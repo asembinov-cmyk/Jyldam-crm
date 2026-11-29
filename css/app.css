@@ -170,7 +170,11 @@
     background:#26282c;
     position:sticky;top:57px;align-self:stretch;height:calc(100vh - 57px);padding:16px 12px;
     display:flex;flex-direction:column;overflow:visible;transition:width .18s ease,flex-basis .18s ease}
-  .side-nav{display:flex;flex-direction:column;gap:3px;overflow-y:auto;flex:1;min-height:0}
+  /* overflow-x:hidden — пункт под курсором сдвигается на 2 px вправо (hover), и при `auto`
+     у списка появлялась горизонтальная полоса прокрутки: 16 px высоты пропадало и
+     возвращалось, и конец списка («Настройки») дёргался под курсором.
+     overscroll-behavior — докрутили меню до конца, и колесо не начинает двигать страницу. */
+  .side-nav{display:flex;flex-direction:column;gap:3px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;flex:1;min-height:0}
   .side-nav::-webkit-scrollbar{width:5px}
   .side-nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:3px}
   .sidebar-logout{margin-top:12px;flex:none;width:100%;justify-content:center;
@@ -1269,7 +1273,7 @@
     .sidebar{position:fixed;top:0;left:0;height:100vh;width:270px;max-width:82vw;z-index:200;
       transform:translateX(-100%);transition:transform .26s ease;border-right:1px solid rgba(255,255,255,.06);
       border-bottom:none;background:#26282c;padding:18px 14px;
-      overflow-y:auto;-webkit-overflow-scrolling:touch;
+      overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
       display:flex;flex-direction:column;align-items:stretch;box-shadow:0 0 40px -8px rgba(0,0,0,.5)}
     .sidebar.open{transform:translateX(0)}
     .side-nav{flex-direction:column;flex-wrap:nowrap;gap:4px;overflow:visible;flex:0 0 auto}
