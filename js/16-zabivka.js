@@ -608,6 +608,7 @@ async function fillRefresh(){
       else S.orders.unshift(row);
     });
   }catch(e){ console.error('fillRefresh', e); toast('Не удалось обновить'); }
+  fillChat = null;   // «Обновить» пересчитывает и заказы из чата
   renderFilling();
 }
 
@@ -623,6 +624,87 @@ function fillEnsureLoaded(){
   if(fillLoadedFrom && fillLoadedFrom <= from) return false;
   fillRefresh();                                         // она сама перерисует экран
   return true;
+}
+
+/* ---------- заказы из чата: сколько принял ассистент WhatsApp ---------- */
+// Просьба владельца 29.11.2026: «показывай, сколько заказов принял из чата ассистент каждый
+// день, а то не можем выявить». В таблицу менеджеров эти заказы не входят намеренно
+// (FILL_IMPORT_NAME выше): менеджер за них не садился. Поэтому у них свой блок под таблицей.
+//
+// СЧИТАЕМ ЗАПРОСОМ К БАЗЕ, а не по S.orders: в памяти вкладки лежат последние две недели,
+// а период здесь выбирают и месяцем. День — когда ассистент ЗАВЁЛ заказ (created_at по
+// местному времени), а не день забора: вопрос «сколько принял за день».
+// Рисуем ТОЛЬКО свой блок: полная перерисовка раздела из загрузки закрутила бы круг
+// «нарисовал → загрузил → нарисовал».
+let fillChat = null;        // {key, at, rows, err}
+let fillChatBusy = '';
+const FILL_CHAT_TTL = 120000;
+const fillChatKey = () => { const p = fillPeriod(); return p.from + '|' + p.to; };
+async function fillChatLoad(){
+  const key = fillChatKey();
+  if(fillChatBusy === key) return;
+  if(fillChat && fillChat.key === key && nowMs() - fillChat.at < FILL_CHAT_TTL) return;
+  fillChatBusy = key;
+  const { from, to } = fillPeriod();
+  const res = { key, at: nowMs(), rows: [], err: '' };
+  try{
+    // границы дня МЕСТНЫЕ: created_at в базе по Гринвичу
+    const a = new Date(from + 'T00:00:00').toISOString(), b = new Date(to + 'T23:59:59.999').toISOString();
+    for(let p = 0; p < 20; p++){
+      const r = await sb.from('orders').select('id,created_at,filled_at,delivery_id,partner_id,sender')
+        .eq('ai_created', true).gte('created_at', a).lte('created_at', b)
+        .order('created_at', { ascending: false }).order('id').range(p * 1000, p * 1000 + 999);
+      if(r.error) throw r.error;
+      res.rows = res.rows.concat(r.data || []);
+      if(!r.data || r.data.length < 1000) break;
+    }
+  }catch(e){ res.err = (e && e.message) || String(e); }
+  fillChatBusy = '';
+  if(fillChatKey() !== key){ fillChatLoad(); return; }   // период сменили, пока грузили
+  fillChat = res;
+  const box = $('fillChatBox'); if(box) box.innerHTML = fillChatHtml();
+}
+function fillChatHtml(){
+  const head = n => `<div class="panel-head"><h2>Заказы из чата</h2>
+    <span class="fc-sub">принял ассистент WhatsApp${n == null ? '' : ` · за период <b>${n}</b>`}</span></div>`;
+  if(!fillChat || fillChat.key !== fillChatKey())
+    return head(null) + '<div class="fc-note">Считаем заказы из чата…</div>';
+  if(fillChat.err)
+    return head(null) + `<div class="fc-note" style="color:var(--rust)">Не удалось посчитать: ${esc(fillChat.err)}</div>`;
+  const by = {}, shopsAll = new Set();
+  const tot = { all: 0, cour: 0, post: 0, wait: 0 };
+  fillChat.rows.forEach(o => {
+    const d = localDateOf(o.created_at);
+    const r = by[d] = by[d] || { day: d, all: 0, cour: 0, post: 0, wait: 0, shops: new Set() };
+    const shop = o.partner_id || o.sender || '';
+    r.all++; tot.all++;
+    if(!o.filled_at){ r.wait++; tot.wait++; }
+    if(o.delivery_id){
+      if(isCourierDelivery(o.delivery_id)){ r.cour++; tot.cour++; } else { r.post++; tot.post++; }
+    }
+    r.shops.add(shop); shopsAll.add(shop);
+  });
+  const days = Object.values(by).sort((x, y) => x.day < y.day ? 1 : -1);
+  if(!days.length)
+    return head(0) + '<div class="fc-note">За этот период ассистент не принял из чата ни одного заказа.</div>';
+  const today = localToday();
+  return head(tot.all) + `<div class="table-scroll"><table class="resp-table ft-tbl"><thead><tr>
+      <th>День</th><th>Принято заказов</th><th>Курьерских</th><th>Почтовых</th><th>Ждут данных</th><th>Магазинов</th>
+    </tr></thead><tbody>
+    ${days.map(r => `<tr>
+      <td data-label="День"><b>${esc(fmtDate(r.day))}</b>${r.day === today ? ' <span class="ft-sub" style="display:inline">сегодня</span>' : ''}</td>
+      <td data-label="Принято заказов"><b class="ft-num">${r.all}</b></td>
+      <td data-label="Курьерских">${r.cour || '—'}</td>
+      <td data-label="Почтовых">${r.post || '—'}</td>
+      <td data-label="Ждут данных">${r.wait ? `<span class="ft-chip warn">${r.wait}</span>` : '—'}</td>
+      <td data-label="Магазинов">${r.shops.size}</td>
+    </tr>`).join('')}
+    </tbody>${days.length > 1 ? `<tfoot><tr class="ft-total">
+      <td>Итого</td><td><b>${tot.all}</b></td><td>${tot.cour || '—'}</td><td>${tot.post || '—'}</td>
+      <td>${tot.wait || '—'}</td><td>${shopsAll.size}</td>
+    </tr></tfoot>` : ''}</table></div>
+    <div class="fc-note">День — когда партнёр написал и ассистент завёл заказ. «Ждут данных» — партнёр ещё не дослал
+      ФИО, адрес или тип доставки. В счёт менеджеров эти заказы не идут. Заказы, которые партнёр отменил, не считаются.</div>`;
 }
 
 /* ---------- экран ---------- */
@@ -897,6 +979,7 @@ function renderFilling(){
         <span class="ft-legend-note">«За день» — сколько времени реально ушло на заказы, простои не считаются</span>
       </div>
     </div>`:''}
+    <div class="panel fill-chat"><div id="fillChatBox">${fillChatHtml()}</div></div>
     <div class="fill-take">
       <button class="btn" id="fillNextBottom" ${free.length||mine.length?'':'disabled'}>Взять следующий</button>
       <span>${free.length
@@ -907,6 +990,7 @@ function renderFilling(){
     </div>`;
 
   fillCdTick();   // обратный отсчёт в «У меня в работе» — и сам погаснет, когда нечего считать
+  fillChatLoad(); // заказы из чата за выбранный период — своим запросом, рисует только свой блок
   ['fillNext','fillNextBottom'].forEach(id=>{const b=$(id);if(b)b.onclick=()=>fillTakeNext();});
   if($('fillFindBtn'))$('fillFindBtn').onclick=()=>fillFind();
   // Замер ИИ живёт в js/25 (подключён ниже) — зовём по имени с проверкой.

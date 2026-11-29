@@ -1588,6 +1588,11 @@
 .ft-legend i.warn{background:#fbf2e2;color:#96661c}
 .ft-legend i.bad{background:#fbeae8;color:#a5342a}
 .ft-legend-note{margin-left:auto}
+/* «Заказы из чата» под таблицей менеджеров */
+.fill-chat .panel-head{flex-wrap:wrap}
+.fc-sub{font-size:13px;color:var(--muted)}
+.fc-sub b{color:var(--ink);font-size:15px}
+.fc-note{padding:12px 20px 16px;font-size:12px;color:var(--muted);line-height:1.5}
 
 /* Дубль кнопки внизу: после сохранения заказа экран возвращается сюда, и к ней
    ближе, чем к шапке. */
