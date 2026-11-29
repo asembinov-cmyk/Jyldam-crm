@@ -352,6 +352,10 @@ function stFindBag(scope) {
   if (!ST_FIND[scope]) ST_FIND[scope] = {};
   return ST_FIND[scope];
 }
+function stClearFind(scope) {
+  const bag = stFindBag(scope);
+  Object.keys(bag).forEach((k) => { delete bag[k]; });
+}
 function stMatchSearch(hay, query) {
   const q = String(query || "").trim().toLowerCase();
   if (!q) return true;
@@ -528,7 +532,8 @@ function stFindBar(scope, spec, rows) {
     <div class="field" style="margin:0"><label>${stEsc(d.label)} по</label><input type="date" data-stscope="${stEsc(scope)}" data-stk="${d.key}_to" value="${stEsc(bag[d.key + "_to"] || "")}"></div>${stDayJumps(scope, d.key, bag)}`).join("");
   return `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:0 0 10px">
     <div class="field" style="margin:0;min-width:200px;flex:1"><label>Поиск</label><input data-stscope="${stEsc(scope)}" data-stk="q" value="${stEsc(bag.q || "")}" placeholder="${stEsc(spec.labels.join(", "))}"></div>
-    ${picks}${dates}</div>`;
+    ${picks}${dates}
+    <button class="btn sm ghost" type="button" data-streset="${stEsc(scope)}" title="Снять поиск, списки и даты этого фильтра">✕ Сброс</button></div>`;
 }
 function stMiss(had, emptyHtml) {
   if (had) return `<div class="empty"><div class="big">Ничего не найдено</div>Измените поиск или фильтр.</div>`;
@@ -1093,6 +1098,10 @@ function settlementsBind(root) {
   if (modeSave) modeSave.onclick = settlementsSaveMode;
   const save = root.querySelector("#st_adm_save");
   if (save) save.onclick = settlementsSaveAdmin;
+  root.querySelectorAll("[data-streset]").forEach((b) => b.onclick = () => {
+    stClearFind(b.dataset.streset);
+    stRedraw();
+  });
   root.querySelectorAll("[data-stdayjump]").forEach((b) => b.onclick = () => {
     const bag = stFindBag(b.dataset.stscope);
     const key = b.dataset.stkey || "period";
