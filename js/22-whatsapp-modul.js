@@ -1123,6 +1123,8 @@ async function waModOpenDialog(norm){
   ]);
   if(waModPhone!==norm)return;   // пока грузили, открыли другой диалог
   waModRedraw();
+  // на телефоне подводим окно переписки к низу экрана — видно свежее, а не начало (js/30)
+  if(typeof waChatIntoView==='function')waChatIntoView('waModScroll');
 }
 
 /* Карточку заказа открывает общий orderModal(id), а он ищет заказ в S.orders. Старого

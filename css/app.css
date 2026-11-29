@@ -2130,7 +2130,14 @@ td .ft-dot{margin:0 0 0 8px}
   .wam-wrap:not(.chat) .wam-chat{display:none}
   .wam-wrap.chat .wam-side{display:none}
   .wam-wrap.chat .wam-back{display:inline-flex}
-  .wam-scroll{max-height:none;min-height:50vh}
+  /* ПЕРЕПИСКА НА ТЕЛЕФОНЕ ПРОКРУЧИВАЕТСЯ ВНУТРИ СВОЕГО ОКНА, как в мессенджере. Пока она
+     росла на всю длину (max-height:none), прокручивалась СТРАНИЦА: «вниз, к свежему» из
+     кода не действовало, и открытый диалог показывал начало переписки. Окно чата не выше
+     экрана под шапкой сайта (57 px) — шапка чата, сообщения и поле ответа видны разом. */
+  .wam-wrap.chat .wam-chat{flex:none;max-height:calc(100vh - 66px);max-height:calc(100dvh - 66px)}
+  .wam-scroll{max-height:none;min-height:140px;flex:1 1 auto}
+  /* Поле ответа теперь у нижнего края экрана — кнопка телефона закрыла бы «Отправить». */
+  body:has(.wam-wrap.chat) #sfRoot{bottom:96px}
   .wam-bub{max-width:88%}
   /* НЕ `width:100%`: пузырь шириной по содержимому, а содержимое — этот же плеер.
      Процент разрешался в ширину схлопнувшегося родителя, и плеер выходил 42 px

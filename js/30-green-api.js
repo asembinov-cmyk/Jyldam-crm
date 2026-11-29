@@ -416,13 +416,34 @@ async function gaOpenDialog(chatId){
   // Заказы клиента — тем же кодом, что в модуле Kelesu; у группы заказов не бывает.
   if(norm&&typeof waModOrdersLoad==='function'){waModOrders=null;waModOrdPhone=norm;waModOrdErr='';}
   gaRedraw();
+  gaChatIntoView();
   await Promise.all([
     gaChatLoad(chatId),
     norm&&typeof waModOrdersLoad==='function'?waModOrdersLoad(norm):Promise.resolve(),
   ]);
   if(gaChatId!==chatId)return;
   gaRedraw();
+  gaChatIntoView();
 }
+
+/* На телефоне окно переписки стоит ниже шапки модуля и карточки заказа. Открыли диалог —
+   подводим окно к низу экрана и прокручиваем к свежему сообщению: видно последнее, а не
+   начало переписки. Только при ОТКРЫТИИ диалога: на каждой перерисовке это дёргало бы
+   страницу под пальцем. Функция общая с модулем «WhatsApp СЗК» (js/22). */
+function waChatIntoView(scrollId){
+  const sc=$(scrollId);if(!sc)return;
+  sc.scrollTop=sc.scrollHeight;
+  let phone=false;
+  try{phone=window.matchMedia('(max-width:760px),(pointer:coarse)').matches;}catch(_e){}
+  if(!phone)return;
+  const chat=sc.closest('.wam-chat');if(!chat)return;
+  const r=chat.getBoundingClientRect();
+  if(r.bottom>window.innerHeight+1||r.top<0){
+    try{chat.scrollIntoView({block:'end'});}catch(_e){}
+    sc.scrollTop=sc.scrollHeight;
+  }
+}
+function gaChatIntoView(){waChatIntoView('gaScroll');}
 
 /* ---------- разметка: переписка ---------- */
 
