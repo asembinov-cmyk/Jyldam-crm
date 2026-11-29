@@ -354,6 +354,7 @@ function barSetMarkup() {
       <button class="btn sm ghost" type="button" data-barjump="today">Сегодня</button>
       <button class="btn sm ghost" type="button" data-barjump="yesterday">Вчера</button>
       <button class="btn sm ghost" type="button" data-barjump="month">Этот месяц</button>
+      <button class="btn sm ghost" type="button" id="barSetReset" title="Вернуть период на этот месяц">✕ Сброс</button>
     </div>
     <div class="stats">
       ${barSetCard("К выплате", barSetMoney(openSum))}
@@ -658,6 +659,12 @@ function barSetBind(root) {
     };
   });
   root.querySelectorAll("[data-barjump]").forEach((btn) => { btn.onclick = () => barSetJump(btn.dataset.barjump); });
+  root.querySelectorAll("[data-streset]").forEach((b) => b.onclick = () => {
+    if (typeof stClearFind === "function") stClearFind(b.dataset.streset || "barset");
+    barSetPaint();
+  });
+  const reset = root.querySelector("#barSetReset");
+  if (reset) reset.onclick = () => barSetJump("month");
   const excel = root.querySelector("#barSetExcel");
   if (excel) excel.onclick = () => barSetCsv();
   const reload = root.querySelector("#barSetReload");
