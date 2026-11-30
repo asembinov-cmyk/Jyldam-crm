@@ -864,7 +864,7 @@ function renderOrders(mode){
   // массовая печать бланков «5 нысан - форма 5» по выбранным почтовым заказам
   if($('printMailLabels'))$('printMailLabels').onclick=async()=>{
     let list;
-    if(ketSelected.size){list=[...ketSelected].map(id=>S.orders.find(o=>o.id===id)).filter(Boolean);}
+    if(ketSelCount()){list=ketSelRows();}
     else{list=filteredOrders();}
     if(!list.length){toast('Нет заказов для печати');return;}
     const btn=$('printMailLabels');const origLabel=btn.textContent;btn.disabled=true;btn.textContent='Готовим PDF…';
@@ -920,7 +920,7 @@ function renderOrders(mode){
   };
   // удаление отмеченных галочками заказов
   if($('ordersDelSel'))$('ordersDelSel').onclick=async()=>{
-    const ids=[...ketSelected];
+    const ids=ketSelIds();
     if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
     // Заказ, уже уехавший в коробке, удалять опаснее прочих: в отправке останется его id,
     // и стоимость коробки продолжит делиться с учётом несуществующего заказа. Предупреждаем,
@@ -946,8 +946,8 @@ function renderOrders(mode){
   };
   if($('kazpostAssignSel'))$('kazpostAssignSel').onclick=async()=>{
     let list,source;
-    if(ketSelected.size){
-      list=[...ketSelected].map(id=>S.orders.find(o=>o.id===id)).filter(Boolean);
+    if(ketSelCount()){
+      list=ketSelRows();
       source='отмеченные';
     }else if(of.pickupCity){
       list=filteredOrders();
@@ -1064,9 +1064,9 @@ function renderOrders(mode){
   };
   if($('ketSendSel'))$('ketSendSel').onclick=async()=>{
     let list, source;
-    if(ketSelected.size){
+    if(ketSelCount()){
       // 1) приоритет — отмеченные галочками заказы
-      list=[...ketSelected].map(id=>S.orders.find(o=>o.id===id)).filter(Boolean);
+      list=ketSelRows();
       source='отмеченные';
     }else if(of.pickupCity){
       // 2) ничего не отмечено, но включён фильтр «Город забора» — шлём все заказы по фильтру
@@ -1234,7 +1234,7 @@ function ordersExcludePartnersModal(){
   const names=Object.keys(by).sort((a,b)=>a.localeCompare(b,'ru'));
   showModal('Исключить партнёров из выбора',`
     <p style="color:var(--muted);font-size:13px;margin:0 0 10px">
-      Отмечено заказов: <b>${ketSelected.size}</b>. Отметьте партнёров, чьи заказы не нужны —
+      Отмечено заказов: <b>${rows.length}</b>. Отметьте партнёров, чьи заказы не нужны —
       с них галочки снимутся.</p>
     <input id="exclSearch" placeholder="Поиск партнёра" style="width:100%;margin-bottom:10px">
     <div id="exclList" style="max-height:46vh;overflow:auto">
@@ -1247,7 +1247,7 @@ function ordersExcludePartnersModal(){
       rows.forEach(o=>{if(picked.includes(orderPartnerLabel(o))){ketSelected.delete(o.id);removed++;}});
       // «выбраны все» больше не действует: иначе при перелистывании снятые вернутся
       ketSelectAll=false;
-      toast(`Снято ${removed} · осталось отмечено ${ketSelected.size}`);
+      toast(`Снято ${removed} · осталось отмечено ${ketSelCount()}`);
       drawOrders();
       return true;
     },{mid:true});
@@ -2487,7 +2487,7 @@ function drawOrders(){
     // заказы отмечены, а кнопка серая и не нажимается. На это жаловались дважды —
     // 28.09 про «Удалить выделенные» и 19.10 про «WhatsApp», — поэтому теперь обе
     // кнопки обновляет ОДНА функция, и третья присоединится к ней сама.
-    updateSelBtns();
+    updateKetAllChk(allRows);
   };
   updateKetAllChk(allRows);
   bindOrdersDupOff();
@@ -2507,16 +2507,20 @@ function drawOrders(){
 // сброс пагинации на первую страницу (при смене фильтров/поиска)
 // Любая смена фильтра проходит через эту функцию — здесь же обновляем подпись на кнопке
 // «Фильтры», иначе счётчик включённых фильтров отставал бы от самих фильтров.
-/* ЛЮБАЯ ПРАВКА ФИЛЬТРА СБРАСЫВАЕТ ВЫБОР ЦЕЛИКОМ (22.10.2026). Жалоба владельца: «при
-   смене статуса, если галочка стоит на все заказы, она не скидывает старый статус, а
-   тянет все в действие». Так и было: сбрасывалась только галочка «выбрать все», а сами
-   отмеченные id оставались в памяти — и «⚙ Действие» работало по ПРЕЖНЕЙ выборке, которой
-   на экране уже нет.
-   Цена ошибки тут не косметическая: по этой выборке уходят ПЛАТНЫЕ сообщения клиентам, и
-   «отметил 1700 в одном статусе, переключил фильтр, нажал рассылку» — ровно тот случай,
-   против которого заведено и ограничение кнопок по статусу.
-   Сброс именно полный, а не «оставить видимые»: человек, сменивший фильтр, набирает
-   выборку заново, и тихо оставленная половина прежней — та же ловушка, только тише. */
+/* ВЫБОР ПЕРЕЖИВАЕТ СМЕНУ ФИЛЬТРА, НО ДЕЙСТВИЯ ИДУТ ТОЛЬКО ПО ВИДИМЫМ ОТМЕЧЕННЫМ (30.11.2026).
+   Жалоба владельца: «выбираешь все заказы, ставишь фильтр „нет телефона", убираешь с них
+   галочки, возвращаешься — галочки слетели». С 22.10.2026 любая правка фильтра стирала
+   выбор целиком: тогда выбор оставался в памяти, и «⚙ Действие» (в том числе ПЛАТНАЯ
+   рассылка) работало по заказам, которых на экране уже нет.
+   Обе жалобы закрывает одно правило: отмеченные id остаются в памяти, а всё, что считает
+   и делает по галочкам, берёт только отмеченные заказы ИЗ ТЕКУЩЕГО СПИСКА — ketSelRows().
+   Отметил всё в одном статусе и переключил на другой — на экране галочек нет, счётчик 0,
+   действовать не по чему; вернулся — галочки на месте. Режим «выбраны все» при смене
+   фильтра снимается: иначе в выбор сами добавлялись бы заказы нового фильтра.
+   НОВОЕ ДЕЙСТВИЕ ПО ГАЛОЧКАМ — берите ketSelRows() / ketSelIds(), а не ketSelected напрямую. */
+function ketSelRows(){return ketSelected.size?filteredOrders().filter(o=>ketSelected.has(o.id)):[];}
+function ketSelIds(){return ketSelRows().map(o=>o.id);}
+function ketSelCount(){return ketSelRows().length;}
 /* СБРОС С ПЕРЕРИСОВКОЙ ПАНЕЛИ — для фильтров, от которых зависит сама панель. Обычный
    `drawOrdersReset` перерисовывает ТОЛЬКО таблицу (`#orderTable`), а меню «⚙ Действие»
    живёт в строке фильтров: от статуса зависит, какие кнопки рассылки в нём остаются
@@ -2524,12 +2528,12 @@ function drawOrders(){
    а в действии не появилось „Прибыл заказ"» — меню оставалось от прежнего статуса. */
 function drawOrdersResetFull(){
   ordersPage=1;ordersMobileLimit=MOBILE_STEP;
-  ketSelectAll=false;ketSelected.clear();
+  ketSelectAll=false;
   renderOrders(ordersMode);
 }
 function drawOrdersReset(){
   ordersPage=1;ordersMobileLimit=MOBILE_STEP;
-  ketSelectAll=false;ketSelected.clear();
+  ketSelectAll=false;
   drawOrders();applyOrdersFiltersToggle();
   if(typeof updateSelBtns==='function')updateSelBtns();
 }
@@ -2546,18 +2550,19 @@ function updateKetAllChk(allRows){
 // такую кнопку — дописывайте её здесь, а не по местам: иначе она будет серой ровно на том
 // пути, который забыли (а забывают всегда «выбрать все»).
 function updateSelBtns(){
-  updateDelSelBtn();
-  if(typeof updateWaSelBtn==='function')updateWaSelBtn();
+  const n=ketSelCount();   // один проход по списку на все кнопки
+  updateDelSelBtn(n);
+  if(typeof updateWaSelBtn==='function')updateWaSelBtn(n);
   const a=$('ordersActBtn');
-  if(a){const n=ketSelected.size;
+  if(a){
     a.textContent=n?`⚙ Действие (${n}) ▾`:'⚙ Действие ▾';
     a.classList.toggle('is-armed',!!n);}
 }
 // Счётчик на кнопке «Удалить выделенные». Галочки меняются без перерисовки страницы,
 // поэтому число на кнопке обновляем отдельно — иначе оно отставало бы от выбора.
-function updateDelSelBtn(){
+function updateDelSelBtn(n){
   const b=$('ordersDelSel');if(!b)return;
-  const n=ketSelected.size;
+  if(n==null)n=ketSelCount();
   b.textContent=n?`🗑 Удалить выделенные (${n})`:'🗑 Удалить выделенные';
   b.disabled=!n;
   b.classList.toggle('is-armed',!!n);

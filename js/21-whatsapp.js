@@ -127,8 +127,8 @@ function waParam(v){
 // Счётчик живёт ВНЕ таблицы и о галочках сам не знает: его дёргает updateKetAllChk,
 // как и кнопку удаления. Любой новый путь, меняющий ketSelected без перерисовки,
 // обязан позвать и эту функцию (раздел 8e).
-function updateWaSelBtn(){
-  const n = ketSelected.size;
+function updateWaSelBtn(n){
+  if (n == null) n = (typeof ketSelCount === 'function') ? ketSelCount() : ketSelected.size;
   // Пунктов в меню столько, сколько строк в WA_BUTTONS, — подписываем каждый по его ключу.
   document.querySelectorAll('[data-wabtn]').forEach(b => {
     const label = (typeof waBtnLabel === 'function') ? waBtnLabel(b.dataset.wabtn) : b.textContent;
@@ -138,7 +138,7 @@ function updateWaSelBtn(){
 }
 
 async function waSendFromSelection(){
-  const list = [...ketSelected].map(id => (S.orders || []).find(o => o.id === id)).filter(Boolean);
+  const list = ketSelRows();
   if (!list.length) { toast('Сначала отметьте заказы галочками'); return; }
   await waSendModal(list);
 }
@@ -621,7 +621,7 @@ async function waResolveForButton(key,label){
    к одному из них было бы неправдой. */
 async function waRegistrySelection(key){
   const label=waBtnLabel(key);
-  const list=[...ketSelected].map(id=>(S.orders||[]).find(o=>o.id===id)).filter(Boolean);
+  const list=ketSelRows();
   if(!list.length){
     waBlockModal('Заказы не отмечены',
       'Отметьте галочками заказы партнёров — реестр собирается по отмеченным.'
@@ -760,11 +760,11 @@ async function waNotifySelection(key){
   // кнопка-реестр шлёт партнёрам, а не получателям — у неё своя ветка
   if(waBtnKind(key)==='partner')return waRegistrySelection(key);
   const label=waBtnLabel(key);
-  const list=[...ketSelected].map(id=>(S.orders||[]).find(o=>o.id===id)).filter(Boolean);
+  const list=ketSelRows();
   if(!list.length){
     waBlockModal('Заказы не отмечены',
       `Отметьте заказы галочками в первой колонке — рассылка идёт только по отмеченным.`
-      +(ketSelected.size?`<br><br>Отмечено ${ketSelected.size}, но этих заказов нет в загруженном списке: смените фильтр или обновите страницу.`:''));
+      +(ketSelected.size?`<br><br>В памяти отмечено ${ketSelected.size}, но в текущем списке их нет: рассылка идёт только по отмеченным заказам, которые сейчас видны в гриде. Смените фильтр или отметьте заказы заново.`:''));
     return;
   }
   const got=await waResolveForButton(key,label);

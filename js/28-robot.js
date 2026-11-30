@@ -349,7 +349,7 @@ async function robotListen(ov){
 
 /* ---------- постановка в очередь из грида заказов ---------- */
 async function robotQueueSelection(){
-  const ids=[...ketSelected];
+  const ids=ketSelIds();
   if(!ids.length){showInfo('Робот-обзвон','<p>Не отмечено ни одного заказа. Поставьте галочки у заказов, которым робот должен позвонить.</p>');return;}
   const sc=await sb.from('tel_robot_scripts').select('id,name,active,text_ru,text_kz,lang').order('created_at',{ascending:true});
   if(sc.error){showInfo('Робот-обзвон',`<p>Не удалось прочитать сценарии: ${esc(sc.error.message||'')}</p><p class="hint">Нужно право «Телефония» в «Ролях и правах».</p>`);return;}
