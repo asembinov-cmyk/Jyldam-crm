@@ -1494,6 +1494,7 @@ function moduleHead(o){
   const hero=o.hero||null;
   const stats=(o.stats||[]).filter(Boolean);
   return `<div class="mhead">
+    ${o.lead||''}
     <div class="mhead-top">
       <div><h1>${o.title||''}</h1>${o.sub?`<p>${o.sub}</p>`:''}</div>
       <div class="head-actions">${o.actions||''}</div>

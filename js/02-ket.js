@@ -1596,6 +1596,11 @@ function writeTabUrl(k){
 function navClickStays(e){
   return !(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button===1);
 }
+// «Барахолка» открывается из «Заказов», поэтому пункт «Заказы» остаётся выбранным
+// и когда на экране список барахолки.
+function navItemActive(k){
+  return S.tab===k||(k==='orders'&&S.tab==='baraholka');
+}
 function buildNav(opts){
   opts=opts||{};
   // восстановить свёрнутые группы меню из localStorage (один раз)
@@ -1609,6 +1614,7 @@ function buildNav(opts){
     if(canMod('dashboard'))main.push({k:'dashboard',label:'Статистика',icon:'stats'});
     if(canMod('pickups'))main.push({k:'pickups',label:'Заявки на забор',icon:'pickups'});
     if(canMod('orders'))main.push({k:'orders',label:'Заказы',icon:'orders'});
+    else if(canMod('baraholka'))main.push({k:'baraholka',label:'Заказы',icon:'orders'});
     // Телефония — журнал звонков и операторы; звонки пишет сервер АТС (раздел 15 в CLAUDE.md).
     if(canMod('telephony'))main.push({k:'telephony',label:'Телефония',icon:'phone'});
     if(main.length)groups.push({title:'Основное',items:main});
@@ -1617,9 +1623,8 @@ function buildNav(opts){
     // «Курьерская доставка» и «Почтовая доставка» из меню убраны: это те же заказы,
     // что в разделе «Заказы», только отфильтрованные по типу. Отдельными пунктами они
     // больше не нужны.
-    // Барахолка — отдельная ветка бизнеса, отдельным правом (по умолчанию только админу).
-    // Стоит в «Доставке». Меняется только место в меню — ключ, права и сам раздел прежние.
-    if(canMod('baraholka'))delivery.push({k:'baraholka',label:'Барахолка',icon:'baraholka'});
+    // Барахолка тоже ушла из меню: её список открывается кнопкой наверху раздела «Заказы».
+    // Ключ вкладки `baraholka` и право на модуль не менялись.
     if(canMod('intercity'))delivery.push({k:'intercity',label:'Отправки межгород',icon:'intercity'});
     if(isAdmin()||canMod('ket_orders'))delivery.push({k:'ket_orders',label:'SPA трафик',icon:'traffic'});
     if(delivery.length)groups.push({title:'Доставка',items:delivery});
@@ -1668,9 +1673,10 @@ function buildNav(opts){
     const items=[];
     if(can('pickups','view'))items.push({k:'pickups',label:'Мои заборы',icon:'pickups'});
     if(can('orders','view'))items.push({k:'orders',label:'Мои заказы',icon:'orders'});
+    else if(can('baraholka','view'))items.push({k:'baraholka',label:'Мои заказы',icon:'orders'});
     if(can('baraholka','view')&&can('settlements','view'))items.push({k:'barsettlements',label:'Взаиморасчёты барахолки',icon:'settlements'});
     const COURIER_EXTRA=[
-      ['baraholka','Барахолка','baraholka'],['whatsapp','WhatsApp СЗК','whatsapp'],['greenapi','WhatsApp Ассистент приёма заявок','assistant'],['telephony','Телефония','phone'],
+      ['whatsapp','WhatsApp СЗК','whatsapp'],['greenapi','WhatsApp Ассистент приёма заявок','assistant'],['telephony','Телефония','phone'],
       ['intercity','Отправки межгород','intercity'],['sorting','Сортировка','scan'],
       ['cash','Склад','warehouse'],['filling','Заполнение','fill'],
       ['dashboard','Статистика','stats'],['calc','Калькуляция','calc'],
@@ -1686,6 +1692,10 @@ function buildNav(opts){
   }
   // собрать список активных ключей для проверки текущей вкладки
   const activeKeys=[];groups.forEach(g=>g.items.forEach(it=>{if(!it.disabled&&!it.href)activeKeys.push(it.k);}));
+  // Вкладка «Барахолка» в меню больше не рисуется, но остаётся открытой: на неё ведёт
+  // кнопка внутри «Заказов» и старые ссылки ?tab=baraholka. Без этого buildNav
+  // счёл бы вкладку чужой и увёл бы человека на первый пункт меню.
+  if(canMod('baraholka')&&!activeKeys.includes('baraholka'))activeKeys.push('baraholka');
   if(!activeKeys.length)activeKeys.push('none');
   // подмену текущей вкладки на первую доступную делаем ТОЛЬКО не в фоновом вызове — иначе фоновое
   // обновление (например, от Realtime по заказам КЕТ) может незаметно перекинуть человека с открытой
@@ -1699,7 +1709,7 @@ function buildNav(opts){
     if(g.title)html+=`<div class="nav-group nav-group-toggle" data-navgroup="${esc(g.title)}" style="cursor:pointer" title="Свернуть/развернуть"><span class="ng-dot" style="background:${col}"></span>${esc(g.title)}<span style="margin-left:auto;font-size:11px;opacity:.6">${collapsed?'▸':'▾'}</span></div>`;
     if(collapsed)return; // группа свёрнута — пункты не рисуем
     g.items.forEach(it=>{
-      const cls=[it.disabled?'disabled':'',S.tab===it.k?'active':''].filter(Boolean).join(' ');
+      const cls=[it.disabled?'disabled':'',navItemActive(it.k)?'active':''].filter(Boolean).join(' ');
       // бейджи: заявки на сегодня (в работе) и срочные задачи в центре контроля
       let badge='';
       if(it.k==='pickups'&&!courier){
@@ -1755,14 +1765,16 @@ function buildBottomNav(){
   if(isCourierBase()){
     if(can('pickups','view'))items.push({k:'pickups',label:'Заборы',icon:'pickups'});
     if(can('orders','view'))items.push({k:'orders',label:'Заказы',icon:'orders'});
+    else if(can('baraholka','view'))items.push({k:'baraholka',label:'Заказы',icon:'orders'});
   }else{
     items.push({k:'dashboard',label:'Статистика',icon:'stats'});
     if(can('pickups','view'))items.push({k:'pickups',label:'Заборы',icon:'pickups'});
     if(can('orders','view'))items.push({k:'orders',label:'Заказы',icon:'orders'});
+    else if(can('baraholka','view'))items.push({k:'baraholka',label:'Заказы',icon:'orders'});
     if(can('directories','view'))items.push({k:'partners',label:'Партнёры',icon:'partners'});
   }
   items=items.slice(0,4); // максимум 4 быстрых
-  let html=items.map(it=>`<button data-bn="${it.k}" class="${S.tab===it.k?'active':''}">${ICONS[it.icon]||''}<span>${esc(it.label)}</span></button>`).join('');
+  let html=items.map(it=>`<button data-bn="${it.k}" class="${navItemActive(it.k)?'active':''}">${ICONS[it.icon]||''}<span>${esc(it.label)}</span></button>`).join('');
   // кнопка «Ещё» — открывает полное боковое меню
   html+=`<button data-bnmore="1"><span class="bn-more">☰</span><span>Ещё</span></button>`;
   el.innerHTML=html;
