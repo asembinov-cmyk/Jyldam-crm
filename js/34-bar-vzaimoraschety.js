@@ -14,6 +14,7 @@ let barSetFrom = "";
 let barSetTo = "";
 let barSetCache = null;
 let barSetGen = 0;
+let barSetLoadKey = "";
 let barSetBusy = false;
 const barSetOpen = new Set();
 const barSetKaspi = {};
@@ -372,22 +373,44 @@ function barSetMarkup() {
     ${find}${note}${body}`;
 }
 
+// Страницы читаются разом, а не одна за другой: первая приносит общее число строк,
+// остальные идут пачкой. Второй ключ сортировки (id) обязателен: у заказов одного реестра
+// дата одна, и без него на границе страниц строки и теряются, и задваиваются.
+const BAR_SET_ORDER_COLS = "id,code,client,sender,partner_id,pickup_date,created_at,order_sum_orig,paid_by_sender,delivery_id,size,weight";
 async function barSetRead(apply) {
-  const rows = [];
-  for (let from = 0; ; from += 1000) {
-    let q = sb.from("orders").select("id,code,client,sender,partner_id,pickup_date,created_at,order_sum_orig,paid_by_sender,delivery_id,size,weight").eq("calc_group", "baraholka").eq("paid_by_sender", true);
-    const res = await apply(q).range(from, from + 999);
+  const page = (from, counted) => {
+    const q = sb.from("orders").select(BAR_SET_ORDER_COLS, counted ? { count: "exact" } : undefined).eq("calc_group", "baraholka").eq("paid_by_sender", true);
+    return apply(q).order("id").range(from, from + 999);
+  };
+  const take = (res) => {
     if (res.error) throw new Error(res.error.message || "Заказы барахолки не прочитались");
-    const chunk = res.data || [];
-    rows.push(...chunk);
-    if (chunk.length < 1000) break;
+    return res.data || [];
+  };
+  const first = await page(0, true);
+  const rows = take(first).slice();
+  if (rows.length < 1000) return rows;
+  if (first.count == null) {
+    for (let from = 1000; ; from += 1000) {
+      const chunk = take(await page(from, false));
+      rows.push(...chunk);
+      if (chunk.length < 1000) break;
+    }
+    return rows;
+  }
+  const starts = [];
+  for (let from = 1000; from < Number(first.count); from += 1000) starts.push(from);
+  for (let i = 0; i < starts.length; i += 6) {
+    const got = await Promise.all(starts.slice(i, i + 6).map((from) => page(from, false)));
+    for (const res of got) rows.push(...take(res));
   }
   return rows;
 }
 async function barSetFetch(from, to) {
   if (typeof sb === "undefined" || !sb) throw new Error("Нет соединения с базой");
-  const dated = await barSetRead((q) => q.gte("pickup_date", from).lte("pickup_date", to).order("pickup_date", { ascending: false }));
-  const loose = await barSetRead((q) => q.is("pickup_date", null).gte("created_at", from + "T00:00:00+05:00").lte("created_at", to + "T23:59:59+05:00"));
+  const [dated, loose] = await Promise.all([
+    barSetRead((q) => q.gte("pickup_date", from).lte("pickup_date", to).order("pickup_date", { ascending: false })),
+    barSetRead((q) => q.is("pickup_date", null).gte("created_at", from + "T00:00:00+05:00").lte("created_at", to + "T23:59:59+05:00")),
+  ]);
   const seen = new Set();
   return dated.concat(loose).filter((row) => {
     if (!row || !row.id || seen.has(row.id)) return false;
@@ -405,14 +428,30 @@ async function barSetPartners() {
   } catch (e) { /* имя останется как в заказе */ }
   return (typeof S !== "undefined" && S.partners) || [];
 }
-async function barSetInvoices(ids) {
-  if (typeof sb === "undefined" || !sb || !ids.length) return [];
+// Счета читаются по отметке «барахолка» одним проходом, а нужные отбираются на месте.
+// Раньше они запрашивались пачками по 80 заказов — на месяц это 71 запрос подряд.
+// Счёт не бывает старше своего заказа, поэтому нижняя граница — самый ранний заказ
+// на экране (с запасом в сутки).
+async function barSetInvoices(orders) {
+  if (typeof sb === "undefined" || !sb) return [];
+  const ids = new Set();
+  let since = 0;
+  for (const o of orders || []) {
+    if (!o || !o.id) continue;
+    ids.add(o.id);
+    const at = Date.parse(o.created_at || "");
+    if (at && (!since || at < since)) since = at;
+  }
+  if (!ids.size) return [];
   const out = [];
-  for (let i = 0; i < ids.length; i += 80) {
-    const chunk = ids.slice(i, i + 80);
-    const res = await sb.from("kaspi_invoices").select("id,order_id,order_code,phone10,amount,status,kaspi_id,note,test,created_at,paid_at,settings_id").eq("note", "baraholka").in("order_id", chunk);
+  for (let from = 0; ; from += 1000) {
+    let q = sb.from("kaspi_invoices").select("id,order_id,order_code,phone10,amount,status,kaspi_id,note,test,created_at,paid_at,settings_id").eq("note", "baraholka");
+    if (since) q = q.gte("created_at", new Date(since - 86400000).toISOString());
+    const res = await q.order("created_at").order("id").range(from, from + 999);
     if (res.error) throw new Error(res.error.message || "Счета барахолки не прочитались");
-    out.push(...(res.data || []));
+    const chunk = res.data || [];
+    for (const row of chunk) if (row && ids.has(row.order_id)) out.push(row);
+    if (chunk.length < 1000) break;
   }
   return out;
 }
@@ -489,11 +528,26 @@ function barSetPartnerIds(orders, partners) {
 async function barSetTerms(ids) {
   const out = {};
   const uniq = [...new Set((ids || []).filter(Boolean))];
-  if (!uniq.length || typeof callEdge !== "function") return out;
-  await Promise.all(uniq.map(async (id) => {
-    const res = await callEdge("settlements", { action: "terms_get", partner_id: id });
-    if (res && !res.error) out[id] = res.terms || {};
-  }));
+  if (!uniq.length) return out;
+  // Условия всех партнёров — одним запросом к базе (settlement_terms_list). Раньше на
+  // каждого партнёра уходил отдельный вызов сервера взаиморасчётов, а тот на любой вызов
+  // читает весь учёт: полсотни партнёров означали полсотни таких чтений разом.
+  if (typeof sb !== "undefined" && sb && typeof sb.rpc === "function") {
+    try {
+      const res = await sb.rpc("settlement_terms_list", { p_ids: uniq });
+      if (!res.error) {
+        for (const row of res.data || []) if (row && row.partner_id) out[row.partner_id] = row;
+        return out;
+      }
+    } catch (e) { /* ниже запасной путь */ }
+  }
+  if (typeof callEdge !== "function") return out;
+  for (let i = 0; i < uniq.length; i += 4) {
+    await Promise.all(uniq.slice(i, i + 4).map(async (id) => {
+      const res = await callEdge("settlements", { action: "terms_get", partner_id: id });
+      if (res && !res.error) out[id] = res.terms || {};
+    }));
+  }
   return out;
 }
 async function barSetSaveField(inp, kind) {
@@ -711,22 +765,29 @@ async function renderBarSettlements() {
     return;
   }
   barSetInitPeriod();
-  const gen = ++barSetGen;
+  let gen = ++barSetGen;
   const cached = barSetCache && barSetCache.from === barSetFrom && barSetCache.to === barSetTo;
   if (!cached) {
     main.innerHTML = '<div class="empty"><div class="big">Загружаем взаиморасчёты барахолки…</div></div>';
+    // Страница перерисовывается на каждое изменение заказов (Realtime), то есть раз в
+    // несколько секунд. Раньше каждая перерисовка начинала загрузку заново, а прежнюю
+    // выбрасывала: список открывался, только когда выпадала тихая минута. Теперь идущая
+    // загрузка того же периода доводится до конца и рисует список сама.
+    const from = barSetFrom, to = barSetTo, key = from + "|" + to;
+    if (barSetLoadKey === key) return;
+    barSetLoadKey = key;
+    let cache;
     try {
-      const orders = await barSetFetch(barSetFrom, barSetTo);
-      const partners = await barSetPartners();
-      const invoices = await barSetInvoices(orders.map((o) => o.id).filter(Boolean));
-      const terms = await barSetTerms(barSetPartnerIds(orders, partners));
-      const cashier = await barSetCashier();
-      if (gen !== barSetGen || (typeof S !== "undefined" && S.tab !== "barsettlements")) return;
-      barSetCache = { from: barSetFrom, to: barSetTo, orders, partners, invoices, terms, kassa: barSetKassaName(cashier), error: "" };
+      const [orders, partners, cashier] = await Promise.all([barSetFetch(from, to), barSetPartners(), barSetCashier()]);
+      const [invoices, terms] = await Promise.all([barSetInvoices(orders), barSetTerms(barSetPartnerIds(orders, partners))]);
+      cache = { from, to, orders, partners, invoices, terms, kassa: barSetKassaName(cashier), error: "" };
     } catch (e) {
-      if (gen !== barSetGen) return;
-      barSetCache = { from: barSetFrom, to: barSetTo, orders: [], partners: [], invoices: [], terms: {}, kassa: "Второй кассир", error: (e && e.message) || "Список не загрузился" };
+      cache = { from, to, orders: [], partners: [], invoices: [], terms: {}, kassa: "Второй кассир", error: (e && e.message) || "Список не загрузился" };
     }
+    if (barSetLoadKey === key) barSetLoadKey = "";
+    if (from !== barSetFrom || to !== barSetTo) return;   // период сменили, пока грузилось
+    barSetCache = cache;
+    gen = ++barSetGen;
   }
   if (typeof S !== "undefined" && S.tab !== "barsettlements") return;
   barSetPaint();
@@ -736,7 +797,7 @@ async function renderBarSettlements() {
   if (gen !== barSetGen || (typeof S !== "undefined" && S.tab !== "barsettlements")) return;
   if (!synced || !synced.ok || !synced.checked) return;
   try {
-    const invoices = await barSetInvoices(ids);
+    const invoices = await barSetInvoices(barSetCache && barSetCache.orders);
     if (gen !== barSetGen || !barSetCache) return;
     barSetCache.invoices = invoices;
     barSetPaint();
