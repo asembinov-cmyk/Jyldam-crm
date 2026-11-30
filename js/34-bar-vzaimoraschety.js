@@ -283,16 +283,18 @@ function barSetCancelCell(g) {
   return g.pendingIds.map((id) => `<button class="btn sm" type="button" data-barcancel="${barSetEsc(id)}">Отменить счёт</button>`).join("");
 }
 function barSetOrderTable(orders) {
-  const body = orders.map((row) => {
+  const head = typeof stNumHead === "function" ? stNumHead() : `<th class="st-num" style="width:46px;color:var(--muted)">№</th>`;
+  const num = (i) => (typeof stNumCell === "function" ? stNumCell(i) : `<td class="st-num" data-label="№" style="color:var(--muted)">${i + 1}</td>`);
+  const body = (orders || []).map((row, i) => {
     const state = barSetStateLabel(row);
     const mark = row.state === "paid" && typeof stStateMark === "function"
       ? stStateMark("paid", row.invoice && row.invoice.paid_at)
       : row.state === "invoiced" && typeof stStateMark === "function"
         ? stStateMark("invoiced", row.invoice && row.invoice.created_at)
         : barSetEsc(state);
-    return `<tr><td>${row.id ? `<button class="btn ghost sm" type="button" data-barorder="${barSetEsc(row.id)}">${barSetEsc(row.code || "Заказ")}</button>` : barSetEsc(row.code || "—")}</td><td>${barSetEsc(row.client || "—")}</td><td>${barSetEsc(barSetDayLabel(row.day))}</td><td>Партнёр</td><td>${row.missing ? "нет тарифа" : barSetMoney(row.amount)}</td><td>${mark}</td></tr>`;
+    return `<tr>${num(i)}<td>${row.id ? `<button class="btn ghost sm" type="button" data-barorder="${barSetEsc(row.id)}">${barSetEsc(row.code || "Заказ")}</button>` : barSetEsc(row.code || "—")}</td><td>${barSetEsc(row.client || "—")}</td><td>${barSetEsc(barSetDayLabel(row.day))}</td><td>Партнёр</td><td>${row.missing ? "нет тарифа" : barSetMoney(row.amount)}</td><td>${mark}</td></tr>`;
   }).join("");
-  return `<table class="resp-table"><thead><tr><th>Заказ</th><th>Клиент</th><th>Период</th><th>Кто платит</th><th>Тариф</th><th>Состояние</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<table class="resp-table"><thead><tr>${head}<th>Заказ</th><th>Клиент</th><th>Период</th><th>Кто платит</th><th>Тариф</th><th>Состояние</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 function barSetKaspiBlock(bills, kassaName) {
   const phone = (v) => (typeof phoneDisplay === "function" ? phoneDisplay(v) : (v ? "+7" + v : "—"));
