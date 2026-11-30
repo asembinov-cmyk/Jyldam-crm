@@ -6,6 +6,11 @@ let settlementsTab = "summary";
 let settlementsModel = null;
 let stSummaryByOrder = false;
 const stSummaryOpen = new Set();
+let stView = "all";          // вкладка таблицы: all | open | invoiced | paid | overdue
+let stHolder = "";           // фильтр «кто держит долг» (holder_type)
+let stOnlyMissing = false;   // только те, кому нельзя выставить счёт без номера Kaspi
+let stModeOpen = false;      // раскрыта ли панель «Настройки режима»
+let stDocsOpen = false;      // раскрыт ли список счетов документами
 
 function stMoney(n) {
   return Number(n || 0).toLocaleString("ru-RU") + " ₸";
@@ -14,20 +19,25 @@ function stEsc(s) {
   return typeof esc === "function" ? esc(s) : String(s ?? "");
 }
 
-const ST_TABS = [
-  ["summary", "Сводка"],
-  ["awaiting", "Ожидает стоимости"],
-  ["partners", "Партнёры"],
-  ["pickup", "Заборщики"],
-  ["delivery", "Доставщики"],
-  ["forgotten", "Забытые смены"],
-  ["admins", "Администраторы"],
-  ["invoices", "Счета"],
+const ST_VIEWS = [
+  ["all", "Все"],
+  ["open", "К выставлению"],
+  ["invoiced", "Счета"],
   ["paid", "Оплачено"],
   ["overdue", "Прошлые периоды"],
-  ["stale", "Старше 31 дня"],
-  ["errors", "Ошибки"],
 ];
+const ST_HOLDERS = [
+  ["partner", "Партнёры", "partners", "#2546c9"],
+  ["pickup_courier", "Заборщики", "pickup_couriers", "#0f7b55"],
+  ["delivery_courier", "Доставщики", "delivery_couriers", "#d97706"],
+  ["admin", "Администраторы", "admins", "#7c3aed"],
+];
+const ST_SUBVIEWS = {
+  awaiting: ["Ожидают стоимости", "У этих заказов ещё нет цены доставки. В счёт они не попадают, пока цена не подтверждена."],
+  forgotten: ["Забытые смены", "Курьер не завершил смену. Завершите её — долг за этот день уйдёт одним счётом."],
+  stale: ["Старше 31 дня", "Задолженность старше автоматического восстановления. Она не исчезает; счёт по ней выставляет менеджер вручную."],
+  errors: ["Ошибки счетов", "Счета, по которым Kaspi вернул ошибку или статус остался неясным."],
+};
 
 function settlementsDemo() {
   return {
@@ -63,54 +73,201 @@ function settlementsDemo() {
   };
 }
 
+/* НОВЫЙ ВИД (30.11.2026, по макету владельца). Раздел — один экран: цепочка денег наверху,
+   «кто держит долг» фильтром, а ниже ОДНА таблица с вкладками по состоянию долга. Прежние
+   двенадцать вкладок свелись к пяти; редкие списки (ожидают стоимости, забытые смены, старше
+   31 дня, ошибки) открываются плашками над таблицей. Данные и запросы к серверу не менялись. */
+function stModeInfo(m) {
+  if (m.load_error) return ["err", "Не удалось загрузить"];
+  if (m.stored_mode === "live" && !m.armed) return ["warn", "Боевой в базе, шлюз не вооружён — счета тестовые"];
+  if (m.mode === "off") return ["off", "Выключено"];
+  if (m.mode === "live") return ["live", "Боевой режим"];
+  return ["warn", "Тестовый режим"];
+}
+function stPlural(n, one, few, many) {
+  const a = Math.abs(Number(n) || 0) % 100;
+  const b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b === 1) return one;
+  if (b >= 2 && b <= 4) return few;
+  return many;
+}
+function stMonthStart() {
+  const today = typeof localToday === "function" ? localToday() : new Date().toISOString().slice(0, 10);
+  return today.slice(0, 8) + "01";
+}
+function stNeedsKaspi(o, m, cat) {
+  if (!stBillable(o)) return false;
+  return stIsFizlicoRow(o, cat) ? !stSummaryBillPhone(o) : stMissingKaspi(o, m);
+}
+function stInView(o, view) {
+  if (view === "open") return o.state !== "paid" && o.state !== "invoiced";
+  if (view === "invoiced") return o.state === "invoiced";
+  if (view === "paid") return o.state === "paid";
+  if (view === "overdue") return o.state !== "paid" && String(o.period_date || "") < stMonthStart();
+  return true;
+}
+
 function settlementsMarkup(m) {
   m = m || settlementsDemo();
+  if (!ST_SUBVIEWS[settlementsTab]) settlementsTab = "summary";
+  const cat = stCatalog();
+  const mode = stModeInfo(m);
+  const since = m.effective_from
+    ? "с " + stEsc(typeof fmtDateTime === "function" ? fmtDateTime(m.effective_from) : String(m.effective_from).slice(0, 16).replace("T", " "))
+    : "дата включения не задана";
+  const head = `<div class="wh3-head"><div><h1 class="wh3-title">Взаиморасчёты</h1>
+      <div class="st2-mode"><span class="st2-dot ${mode[0]}"></span><b>${stEsc(mode[1])}</b><span>· ${since} · новые заказы · оплаты проверяются каждые 30 с</span></div></div>
+    <div class="wh3-head-r">
+      ${m.load_error ? "" : `<button class="wh3-btn${stModeOpen ? " outline" : ""}" id="st_mode_toggle" type="button">⚙ Настройки режима</button>`}
+      <button class="wh3-btn" id="st_excel" type="button">Excel</button>
+      ${m.preview ? "" : `<button class="wh3-btn" id="st_reload" type="button" title="Проверить оплаты сейчас и обновить список">⟳ Обновить</button>`}
+    </div></div>`;
+  const settings = stModeOpen && !m.load_error
+    ? `<div class="st2-settings">${settlementsModeForm(m)}${m.preview ? "" : settlementsAdminForm()}</div>` : "";
+  if (m.load_error) {
+    return `<div class="wh3 st2">${head}<div class="empty"><div class="big">Список не загрузился</div>${stEsc(m.load_error)} Нажмите «Обновить». Заказы на месте, режим из-за этой ошибки не менялся.</div></div>`;
+  }
+  return `<div class="wh3 st2">${head}${settings}${stFlow(m)}${stHoldersCard(m)}${stAttention(m, cat)}${stMainCard(m, cat)}</div>`;
+}
+
+function stFlow(m) {
+  const main = settlementsTab === "summary";
+  const step = (cls, view, label, sum, note) =>
+    `<button type="button" class="st2-step ${cls}${main && stView === view ? " on" : ""}" data-stview="${view}" data-stjump="1"><span>${label}</span><b>${stMoney(sum)}</b><small>${note}</small></button>`;
+  const arrow = `<i class="st2-arrow" aria-hidden="true">→</i>`;
+  return `<div class="st2-flow">${step("", "all", "К выплате", m.debt, "всего долгов")}${arrow}${step("ready", "open", "Готово к счёту", m.ready, "Выставить счета →")}${arrow}${step("", "invoiced", "Уже в счетах", m.invoiced, "ждём оплату в Kaspi")}${arrow}${step("paid", "paid", "Оплачено", m.paid, "оплаченные счета")}</div>`;
+}
+
+function stHoldersCard(m) {
+  const parts = ST_HOLDERS.map(([key, label, field, color]) => ({ key, label, color, sum: Number(m[field]) || 0 }));
+  const total = parts.reduce((s, p) => s + p.sum, 0);
+  const bar = total > 0 ? parts.filter((p) => p.sum > 0).map((p) =>
+    `<i style="width:${(p.sum / total * 100).toFixed(2)}%;background:${p.color}" title="${stEsc(p.label)}: ${stMoney(p.sum)}"></i>`).join("") : "";
+  const chip = (key, label, sum, color) =>
+    `<button type="button" data-sthold="${key}" class="${stHolder === key ? "active" : ""}">${color ? `<span class="st2-sw" style="background:${color}"></span>` : ""}${stEsc(label)} <em>${stMoney(sum)}</em></button>`;
+  return `<div class="wh3-card st2-hold"><div class="st2-hold-head"><b>Кто держит долг</b><small>нажмите — отфильтровать таблицу</small></div>
+    <div class="st2-bar">${bar}</div>
+    <div class="st2-chips">${chip("", "Все", m.debt != null ? m.debt : total)}${parts.map((p) => chip(p.key, p.label, p.sum, p.color)).join("")}</div></div>`;
+}
+
+function stAttention(m, cat) {
+  const need = new Set();
+  (m.obligations || []).forEach((o) => {
+    if (stNeedsKaspi(o, m, cat)) need.add(stIsFizlicoRow(o, cat) ? "o|" + o.order_id : stPayerKey(o));
+  });
+  const errors = (m.invoices || []).filter((i) => i.status === "error" || i.status === "unknown").length;
+  const awaiting = m.awaiting_price != null ? Number(m.awaiting_price) || 0 : (m.awaiting || []).length;
   const tab = settlementsTab;
+  const chip = (attrs, label, value, cls, on, tail) =>
+    `<button type="button" ${attrs} class="${cls}${on ? " active" : ""}">${label}: <b>${value}</b>${tail || ""}</button>`;
+  return `<div class="st2-att">
+    ${chip('data-stmiss="1"', "Без номера Kaspi", need.size, need.size ? "warn" : "", stOnlyMissing && tab === "summary", need.size ? " — заполнить" : "")}
+    ${chip('data-sttab="awaiting"', "Ожидают стоимости", awaiting, "", tab === "awaiting")}
+    ${chip('data-sttab="forgotten"', "Забытые смены", (m.forgotten || []).length, (m.forgotten || []).length ? "warn" : "", tab === "forgotten")}
+    ${chip('data-sttab="stale"', "Старше 31 дня", stMoney(m.stale_amount || 0), "", tab === "stale")}
+    ${chip('data-sttab="errors"', "Ошибки", errors, errors ? "bad" : "", tab === "errors")}
+  </div>`;
+}
+
+function stMainCard(m, cat) {
+  const tab = settlementsTab;
+  if (tab === "summary") return stSummaryCard(m, cat);
   const owed = (m.obligations || []).filter((o) => o.state !== "paid" && !o.unplaced);
-  const older = owed.filter((o) => o.period_date < "2026-11-24");
-  const errors = (m.invoices || []).filter((i) => i.status === "error" || i.status === "unknown");
-  const rows = tab === "partners" ? owed.filter((o) => o.holder_type === "partner")
-    : tab === "pickup" ? owed.filter((o) => o.holder_type === "pickup_courier")
-    : tab === "delivery" ? owed.filter((o) => o.holder_type === "delivery_courier")
-    : tab === "admins" ? owed.filter((o) => o.holder_type === "admin")
-    : tab === "paid" ? (m.invoices || []).filter((i) => i.status === "paid")
-    : tab === "stale" ? owed.filter((o) => m.stale_before && o.period_date < m.stale_before)
-    : tab === "overdue" ? older
-    : tab === "errors" ? errors
-    : tab === "invoices" ? (m.invoices || [])
+  const rows = tab === "stale" ? owed.filter((o) => m.stale_before && o.period_date < m.stale_before)
+    : tab === "errors" ? (m.invoices || []).filter((i) => i.status === "error" || i.status === "unknown")
     : tab === "forgotten" ? (m.forgotten || [])
-    : tab === "awaiting" ? (m.awaiting || [])
-    : (m.obligations || []);
-  const modeLabel = m.load_error ? "не удалось загрузить"
-    : m.stored_mode === "live" && !m.armed ? "боевой в базе, шлюз не вооружён — счета тестовые"
-    : m.mode === "off" ? "выключено" : m.mode === "live" ? "боевой" : "тест";
-  const table = settlementsTable(tab, rows, m);
-  return `
-    <div class="page-head"><div><h1>Взаиморасчёты</h1>
-      <p>Новые заказы после даты включения. Старые заказы и касса не меняются. Режим: ${stEsc(modeLabel)}. Дата включения: ${m.effective_from ? stEsc(String(m.effective_from).slice(0, 16).replace("T", " ")) : "не задана"}.</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn ghost sm" id="st_excel" type="button">Excel</button>
-        ${m.preview ? "" : `<button class="btn sm" id="st_reload" type="button">Обновить</button>`}
-      </div></div>
-    ${m.load_error ? "" : settlementsModeForm(m)}
-    <div class="stats">
-      ${stCard("К выплате", stMoney(m.debt))}
-      ${stCard("Готово к счёту", stMoney(m.ready))}
-      ${stCard("Уже в счетах", stMoney(m.invoiced))}
-      ${stCard("Оплачено", stMoney(m.paid))}
-    </div>
-    <div class="stats">
-      ${stCard("Партнёры", stMoney(m.partners))}
-      ${stCard("Заборщики", stMoney(m.pickup_couriers))}
-      ${stCard("Доставщики", stMoney(m.delivery_couriers))}
-      ${stCard("Администраторы", stMoney(m.admins))}
-    </div>
-    <div class="seg" style="margin-bottom:14px;flex-wrap:wrap">${ST_TABS.map(([k, lbl]) =>
-      `<button type="button" data-sttab="${k}" class="${tab === k ? "active" : ""}">${lbl}</button>`).join("")}</div>
-    ${tab === "summary" ? `<p style="color:var(--muted);font-size:13px;margin-top:0">Ожидают стоимости: ${m.awaiting_price || 0}. Забытых смен: ${(m.forgotten || []).length}. Старше 31 дня: ${m.stale_total || 0} на ${stMoney(m.stale_amount || 0)}. Эти суммы остаются в учёте и не выставляются автоматом. ${(m.missing_kaspi || []).length ? "Без номера Kaspi: " + (m.missing_kaspi || []).length + "." : ""} Статус оплаты проверяется каждые 30 секунд.${stCanIssue() ? " Сумму долга по заказу можно исправить кнопкой ✎, пока счёт не выставлен; у плательщика с несколькими заказами сначала раскройте строку." : ""}</p>` : ""}
-    ${tab === "stale" ? `<p style="color:var(--muted);font-size:13px">Задолженность старше автоматического восстановления. Она не исчезает. Счёт по ней выставляет менеджер вручную.</p>` : ""}
-    ${m.load_error ? `<div class="empty"><div class="big">Список не загрузился</div>${stEsc(m.load_error)} Нажмите «Обновить». Заказы на месте, режим из-за этой ошибки не менялся.</div>` : `${settlementsKaspiBlock(tab, m)}${table}`}
-    ${tab === "admins" && !m.preview ? settlementsAdminForm() : ""}`;
+    : (m.awaiting || []);
+  const info = ST_SUBVIEWS[tab];
+  return `<div class="wh3-card st2-main" id="stMain"><div class="st2-subhead"><button class="wh3-btn sm" type="button" data-sttab="summary">← Все долги</button><div><h2>${info[0]}</h2><small>${info[1]}</small></div></div>
+    <div class="st2-pad">${settlementsTable(tab, rows, m)}</div></div>`;
+}
+
+function stSummaryBar(spec, view) {
+  const scope = "summary";
+  const bag = stFindBag(scope);
+  (spec.picks || []).forEach((p) => {
+    if (bag[p.key] && !stPickValues(view, spec, bag, p.key).includes(bag[p.key])) bag[p.key] = "";
+  });
+  const today = typeof localToday === "function" ? localToday() : "";
+  const ago = (n) => (typeof localDaysAgo === "function" ? localDaysAgo(n) : "");
+  const from = bag.period_from || "";
+  const to = bag.period_to || "";
+  const spans = [["Сегодня", today, today], ["Вчера", ago(1), ago(1)], ["Завтра", ago(-1), ago(-1)], ["Неделя", ago(6), today]];
+  const seg = spans.filter((s) => s[1] && s[2]).map(([label, a, b]) =>
+    `<button type="button" class="${from === a && to === b ? "active" : ""}" data-stspan="${stEsc(a)}|${stEsc(b)}">${label}</button>`).join("");
+  const sel = (key, all) => {
+    const vals = stPickValues(view, spec, bag, key);
+    return `<select class="wh3-sel" data-stscope="${scope}" data-stk="${key}" title="${stEsc(all)}"><option value="">${stEsc(all)}</option>${vals.map((v) => `<option value="${stEsc(v)}" ${bag[key] === v ? "selected" : ""}>${stEsc(v)}</option>`).join("")}</select>`;
+  };
+  const active = !!(bag.q || from || to || bag.delivery || bag.pay || stHolder || stOnlyMissing);
+  return `<div class="st2-filters">
+    <label class="st2-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input data-stscope="${scope}" data-stk="q" value="${stEsc(bag.q || "")}" placeholder="Заказ, заявка, плательщик, телефон" autocomplete="off"></label>
+    <div class="wh3-seg st2-seg">${seg}</div>
+    <div class="st2-dates"><input type="date" data-stscope="${scope}" data-stk="period_from" value="${stEsc(from)}" title="Период с" aria-label="Период с"><span>–</span><input type="date" data-stscope="${scope}" data-stk="period_to" value="${stEsc(to)}" title="Период по" aria-label="Период по"></div>
+    ${sel("delivery", "Все доставки")}${sel("pay", "Любая оплата")}
+    <label class="st2-check" title="Показать каждый заказ отдельной строкой"><input type="checkbox" id="stByOrder" ${stSummaryByOrder ? "checked" : ""}> По заказам</label>
+    ${active ? `<button class="wh3-btn sm" type="button" id="stResetAll" title="Снять поиск, период и все фильтры">✕ Сбросить</button>` : ""}
+  </div>`;
+}
+
+function stSummaryCard(m, cat) {
+  const spec = stObFind("summary");
+  let base = m.obligations || [];
+  if (stHolder) base = base.filter((o) => o.holder_type === stHolder);
+  if (stOnlyMissing) base = base.filter((o) => stNeedsKaspi(o, m, cat));
+  const view = stObView(base, cat, m);
+  const bar = stSummaryBar(spec, view);
+  const found = stSlice(view, spec, "summary").shown;
+  const tabs = ST_VIEWS.map(([k, label]) => {
+    const n = found.filter((r) => stInView(r.raw, k)).length;
+    return `<button type="button" data-stview="${k}" class="${stView === k ? "active" : ""}">${label} <em>${n}</em></button>`;
+  }).join("");
+  const rows = found.filter((r) => stInView(r.raw, stView));
+  const total = rows.reduce((s, r) => s + r.amountNum, 0);
+  const pick = stCanIssue();
+  let table = "";
+  let pickable = [];
+  let payers = 0;
+  if (!rows.length) {
+    table = (m.obligations || []).length
+      ? `<div class="wh3-empty"><b>Ничего не найдено</b>По этим условиям записей нет — смените вкладку или снимите фильтр.</div>`
+      : `<div class="wh3-empty"><b>Записей нет</b>Долг появится после включения режима и подтверждения стоимости новых заказов.</div>`;
+  } else if (stSummaryByOrder) {
+    const sorted = stSortRows(rows, "summary").map((r) => r.raw);
+    pickable = sorted;
+    table = stObTable2(sorted, m, cat, false);
+  } else {
+    const split = stSplitFiz(rows.map((r) => r.raw), cat);
+    const people = stObView(split.fiz, cat, m).map((r) => Object.assign(r, { count: 1, fizRow: true }));
+    const groups = stPayerGroups(split.rest, cat, m);
+    payers = people.length + groups.length;
+    const entries = stSortRows(people.concat(groups), "summary-payers");
+    pickable = split.fiz.concat(groups.filter((g) => g.count > 1 && stSummaryOpen.has(g.key)).flatMap((g) => g.orders));
+    const anyGroupPick = groups.some((g) => stGroupPickBox(g, m, cat));
+    if (anyGroupPick) pickable = pickable.concat([{ groupPick: true }]);
+    const s = "summary-payers";
+    table = `<table class="resp-table st2-table"><thead><tr>${pick ? '<th class="st2-chk"></th>' : ""}${stTh(s, "count", "Заказ")}${stTh(s, "who", "Кто держит долг")}<th>Номер Kaspi</th>${stTh(s, "day", "Период")}${stTh(s, "amountNum", "Сумма")}${stTh(s, "state", "Состояние")}<th></th></tr></thead><tbody>${entries.map((e) =>
+      e.fizRow ? stObRow2(e.raw, pick, cat, m) : stGroupRow(e, pick, cat, m)).join("")}</tbody></table>`;
+  }
+  const anyPick = pick && pickable.some((o) => o.groupPick || (stBillable(o) && (stIsFizlicoRow(o, cat) || !stMissingKaspi(o, m))));
+  const pickBar = anyPick ? `<div class="st2-pick"><label class="st2-check"><input type="checkbox" id="stChkAll"> Выделить все</label>
+    <button class="wh3-btn sm primary" type="button" id="stIssueSelected" disabled>Выставить счета отмеченным</button></div>` : "";
+  const countNote = `${rows.length} ${stPlural(rows.length, "заказ", "заказа", "заказов")}${payers ? ` · ${payers} ${stPlural(payers, "плательщик", "плательщика", "плательщиков")}` : ""}`;
+  const foot = rows.length ? `<div class="st2-foot"><span>Итого по фильтру: <b>${stMoney(total)}</b></span><span>${countNote}</span></div>` : "";
+  let docs = "";
+  if (!m.preview && (stView === "invoiced" || stView === "paid")) {
+    const dtab = stView === "paid" ? "paid" : "invoices";
+    const list = dtab === "paid" ? (m.invoices || []).filter((i) => i.status === "paid") : (m.invoices || []);
+    docs = `<details class="st2-docs" id="stDocs" ${stDocsOpen ? "open" : ""}><summary>${dtab === "paid" ? "Оплаченные счета" : "Все счета"} документами: ${list.length} · удалённые счета Kaspi Pay</summary>
+      <div class="st2-docs-body">${settlementsKaspiBlock(dtab, m)}${settlementsTable(dtab, list, m)}</div></details>`;
+  }
+  const note = pick ? `<div class="st2-note">Сумму долга можно исправить кнопкой ✎, пока счёт не выставлен. Заказы без цены, забытые смены и долги старше 31 дня остаются в учёте и сами в счёт не попадают.</div>` : "";
+  return `<div class="wh3-card st2-main" id="stMain">
+    <div class="wh3-tabs st2-tabs">${tabs}</div>
+    ${bar}${pickBar}
+    <div class="table-scroll">${table}</div>
+    ${foot}${note}${docs}</div>`;
 }
 
 function settlementsModeForm(m) {
@@ -273,15 +430,12 @@ function stPaidClock(iso) {
   if (!iso || typeof fmtDateTime !== "function") return "";
   const text = fmtDateTime(iso);
   if (!text) return "";
-  return `<div style="margin-top:3px;font-size:12px;font-weight:600;color:#1b7a32">${stEsc(text)}</div>`;
+  return `<div class="st2-sub ok">${stEsc(text)}</div>`;
 }
 function stStateMark(kind, iso) {
-  if (kind === "paid") {
-    return `<span style="display:inline-block;padding:2px 8px;border-radius:8px;background:#e5f6e8;color:#1b7a32;font-weight:700">${stEsc(ST_STATE.paid)}</span>${stPaidClock(iso)}`;
-  }
+  if (kind === "paid") return `<span class="st2-badge ok">${stEsc(ST_STATE.paid)}</span>${stPaidClock(iso)}`;
   const age = stAgo(iso);
-  const when = age ? `<div data-stago="${stEsc(iso)}" style="margin-top:3px;font-size:12px;font-weight:600;color:#9a3412">${stEsc(age)}</div>` : "";
-  return `<span style="display:inline-block;padding:2px 8px;border-radius:8px;background:#fdecea;color:#b42318;font-weight:700">${stEsc(ST_STATE.invoiced)}</span>${when}`;
+  return `<span class="st2-badge wait">В счёте</span><div class="st2-sub">счёт отправлен${age ? ` · <span data-stago="${stEsc(iso)}">${stEsc(age)}</span>` : ""}</div>`;
 }
 function stInvoiceAt(id, m) {
   const inv = ((m && m.invoices) || []).find((i) => i.id === id);
@@ -336,7 +490,7 @@ function stAmountCell(o) {
 }
 function stCancelCell(o) {
   if (!stCanIssue() || !o || o.state !== "invoiced" || !o.invoice_id) return "";
-  return `<button class="btn sm" type="button" data-stcancel="${stEsc(o.invoice_id)}">Отменить счёт</button>`;
+  return `<button class="wh3-btn sm" type="button" data-stcancel="${stEsc(o.invoice_id)}">Отменить счёт</button>`;
 }
 function stOpenInvoiceId(orders) {
   const ids = [...new Set((orders || []).filter((o) => o && o.state === "invoiced" && o.invoice_id).map((o) => o.invoice_id))];
@@ -428,7 +582,7 @@ function stSortBag(scope) {
 function stSortRows(rows, scope) {
   const bag = stSortBag(scope);
   const filterScope = scope === "summary-payers" ? "summary" : scope;
-  const byPaid = !bag.col && filterScope === "summary" && (stFindBag("summary").state || "") === "Оплачено";
+  const byPaid = !bag.col && filterScope === "summary" && stView === "paid";
   if (!bag.col && !byPaid) return rows;
   if (byPaid) {
     return rows.slice().sort((a, b) => String(b.paidAt || "").localeCompare(String(a.paidAt || "")));
@@ -468,14 +622,13 @@ const ST_OB_FIND = {
 };
 function stObFind(tab) {
   if (tab !== "summary") return ST_OB_FIND;
+  // «Кто держит долг» и «Состояние» в сводке выбираются плашками и вкладками, а не списками.
   return {
     labels: ST_OB_FIND.labels,
-    text: ST_OB_FIND.text,
+    text: ST_OB_FIND.text.concat(["phones"]),
     picks: [
-      { key: "who", label: "Кто держит долг" },
       { key: "delivery", label: "Тип доставки" },
       { key: "pay", label: "Оплата" },
-      { key: "state", label: "Состояние" },
     ],
     dates: ST_OB_FIND.dates,
   };
@@ -702,19 +855,8 @@ function stObView(rows, cat, m) {
     state: stState(o.state),
     paidAt: o.state === "paid" ? stInvoicePaidAt(o.invoice_id, m) : "",
     day: String(o.period_date || "").slice(0, 10),
+    phones: [o.kaspi_phone, o.whatsapp, o.invoice_phone, o.sender_phone, o.client_phone].filter(Boolean).join(" "),
   }));
-}
-function stSummaryToggle() {
-  return `<label class="pom-paid" style="margin:0 0 10px"><input type="checkbox" id="stByOrder" ${stSummaryByOrder ? "checked" : ""}> Развернуть по заказно</label>`;
-}
-function stPickBar(rows, m, cat) {
-  if (!stCanIssue()) return "";
-  const any = (rows || []).some((o) => stBillable(o) && (stIsFizlicoRow(o, cat) || !stMissingKaspi(o, m)));
-  if (!any) return "";
-  return `<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:0 0 10px">
-    <label class="pom-paid" style="margin:0"><input type="checkbox" id="stChkAll"> Выделить все</label>
-    <button class="btn sm primary" type="button" id="stIssueSelected" disabled>Выставить счета отмеченным</button>
-  </div>`;
 }
 function stSenderPhone(o) {
   const direct = o && String(o.sender_phone || "").trim();
@@ -758,31 +900,14 @@ function stWaCell(o, cat, orders) {
   if (field === "—") return "—";
   return field + stWaChatBtn(o && o.whatsapp);
 }
-function stPartnerCells(o, cat) {
-  return `<td data-label="Оплата">${stEsc(stPayLabel(o))}</td><td data-label="Номер для счёта">${stPartnerInput(o, "kaspi", cat)}</td><td data-label="WhatsApp">${stWaCell(o, cat)}</td>`;
-}
 function stObRow(o, n, pick, cat, m, tab) {
-  const delivery = tab === "summary" ? `<td data-label="Тип доставки">${stEsc(stDeliveryName(o) || "—")}</td>` : "";
-  const partner = tab === "summary" ? stPartnerCells(o, cat) : "";
-  const state = tab === "summary" ? stSummaryState(o, m, cat) : stEsc(stState(o.state));
-  const action = pick ? (tab === "summary" ? stCancelCell(o) : (stIssueCell(o, m, cat) || "")) : "";
-  return `<tr>${stNumCell(n)}${pick ? `<td>${stPickBox(o, m, cat)}</td>` : ""}<td><button class="btn ghost sm" type="button" data-storder="${stEsc(o.order_id)}" title="Открыть карточку заказа">${stEsc(stOrderText(o.order_id, o.order_code, cat))}</button></td><td><button class="btn ghost sm" type="button" data-stpickup="${stEsc(o.pickup_id || "")}">${stEsc(stPickupText(o.pickup_id, o.pickup_name, cat))}</button></td>${delivery}<td>${stHolderCell(o, cat, m, tab)}</td>${partner}<td>${stEsc(stDay(o.period_date))}</td><td data-label="Сумма">${stAmountCell(o)}</td><td>${state}</td>${pick ? `<td>${action}</td>` : ""}</tr>`;
+  return `<tr>${stNumCell(n)}${pick ? `<td data-label="">${stPickBox(o, m, cat)}</td>` : ""}<td data-label="Заказ"><button class="btn ghost sm" type="button" data-storder="${stEsc(o.order_id)}" title="Открыть карточку заказа">${stEsc(stOrderText(o.order_id, o.order_code, cat))}</button></td><td data-label="Заявка"><button class="btn ghost sm" type="button" data-stpickup="${stEsc(o.pickup_id || "")}">${stEsc(stPickupText(o.pickup_id, o.pickup_name, cat))}</button></td><td data-label="Кто держит долг">${stHolderCell(o, cat, m, tab)}</td><td data-label="Период">${stEsc(stDay(o.period_date))}</td><td data-label="Сумма">${stAmountCell(o)}</td><td data-label="Состояние" data-stcell="state">${stEsc(stState(o.state))}</td>${pick ? `<td data-label="">${stIssueCell(o, m, cat) || ""}</td>` : ""}</tr>`;
 }
 function stObTable(tab, rows, m, cat, start) {
   const pick = stCanIssue();
   const from = Number(start) || 0;
-  const delivery = tab === "summary" ? stTh(tab, "delivery", "Тип доставки") : "";
-  const partner = tab === "summary" ? `${stTh(tab, "pay", "Оплата")}<th>Номер для счёта</th><th>WhatsApp</th>` : "";
   const sorted = stSortRows(stObView(rows, cat, m), tab).map((o) => o.raw);
-  return `<table class="resp-table"><thead><tr>${stNumHead()}${pick ? "<th style=\"width:34px\"></th>" : ""}${stTh(tab, "order", "Заказ")}${stTh(tab, "pickup", "Заявка")}${delivery}${stTh(tab, "who", "Кто держит долг")}${partner}${stTh(tab, "day", "Период")}${stTh(tab, "amountNum", "Сумма")}${stTh(tab, "state", "Состояние")}${pick ? "<th></th>" : ""}</tr></thead><tbody>${sorted.map((o, n) => stObRow(o, from + n, pick, cat, m, tab)).join("")}</tbody></table>`;
-}
-function stGroupWho(o, cat, m) {
-  const label = stWho(o.holder_type, o.holder_id, o.holder_name, cat);
-  const note = !stIsFizlicoRow(o, cat) && stMissingKaspi(o, m) ? " · Не указан номер Kaspi" : "";
-  const who = o.holder_type === "partner" && o.holder_id
-    ? `<button class="btn ghost sm" type="button" data-stpartner="${stEsc(o.holder_id)}" data-stwho="${stEsc(label)}" title="Открыть карточку партнёра">${stEsc(label)}</button>`
-    : `<span data-stwho="${stEsc(label)}">${stEsc(label)}</span>`;
-  return who + (note ? stEsc(note) : "");
+  return `<table class="resp-table"><thead><tr>${stNumHead()}${pick ? "<th style=\"width:34px\"></th>" : ""}${stTh(tab, "order", "Заказ")}${stTh(tab, "pickup", "Заявка")}${stTh(tab, "who", "Кто держит долг")}${stTh(tab, "day", "Период")}${stTh(tab, "amountNum", "Сумма")}${stTh(tab, "state", "Состояние")}${pick ? "<th></th>" : ""}</tr></thead><tbody>${sorted.map((o, n) => stObRow(o, from + n, pick, cat, m, tab)).join("")}</tbody></table>`;
 }
 function stPayerGroups(orders, cat, m) {
   const map = new Map();
@@ -823,9 +948,9 @@ function stGroupIssue(g, m, cat) {
   if (!open.length) return "";
   const fiz = stIsFizlicoRow(g.raw, cat);
   if (fiz && (open.length > 1 || open.some((o) => !stSummaryBillPhone(o)))) {
-    return `<button class="btn sm primary" type="button" data-stopen="${stEsc(g.key)}">Выставить счёт</button>`;
+    return `<button class="wh3-btn sm primary" type="button" data-stopen="${stEsc(g.key)}">Выставить счёт</button>`;
   }
-  if (!fiz && stMissingKaspi(g.raw, m)) return `<span style="color:var(--rust);font-size:12px">Сначала номер Kaspi</span>`;
+  if (!fiz && stMissingKaspi(g.raw, m)) return `<button class="wh3-btn sm" type="button" disabled title="Сначала укажите номер Kaspi">Выставить счёт</button>`;
   const days = open.map((o) => String(o.period_date || "").slice(0, 10)).filter(Boolean).sort();
   const start = days[0] || "";
   const end = days[days.length - 1] || start;
@@ -833,53 +958,125 @@ function stGroupIssue(g, m, cat) {
   const ids = open.map((o) => o.order_id).filter(Boolean).join(",");
   const one = fiz ? open[0] : null;
   const mark = one ? ` data-stfiz="1" data-storder="${stEsc(one.order_id)}" data-stphone="${stEsc(stSummaryBillPhone(one))}"` : "";
-  return `<button class="btn sm primary" type="button" data-stissue="${stEsc(g.raw.holder_type)}" data-stholder="${stEsc(g.raw.holder_id)}" data-stday="${stEsc(start)}" data-stend="${stEsc(end)}" data-stamount="${amount}" data-storders="${stEsc(ids)}"${mark}>Выставить счёт</button>`;
+  return `<button class="wh3-btn sm primary" type="button" data-stissue="${stEsc(g.raw.holder_type)}" data-stholder="${stEsc(g.raw.holder_id)}" data-stday="${stEsc(start)}" data-stend="${stEsc(end)}" data-stamount="${amount}" data-storders="${stEsc(ids)}"${mark}>Выставить счёт</button>`;
 }
 function stGroupCancel(g) {
   if (!stCanIssue()) return "";
   const invoiceIds = [...new Set((g.orders || []).filter((o) => o && o.state === "invoiced" && o.invoice_id).map((o) => o.invoice_id))];
   return invoiceIds.map((id) => stCancelCell({ state: "invoiced", invoice_id: id })).join("");
 }
-function stSummaryState(o, m, cat) {
-  if (o.state === "open") {
-    const btn = stIssueCell(o, m, cat);
-    return btn || stEsc(stState(o.state));
-  }
+/* Галочка у СВЁРНУТОЙ строки плательщика: один счёт на все его открытые заказы — то же, что
+   кнопка «Выставить счёт» в этой строке. У раскрытой строки галочки стоят у заказов, поэтому
+   здесь её нет: иначе «Выделить все» выставило бы плательщику два счёта. */
+function stGroupPickBox(g, m, cat) {
+  if (!stCanIssue() || stIsFizlicoRow(g.raw, cat) || stMissingKaspi(g.raw, m)) return "";
+  if (g.count > 1 && stSummaryOpen.has(g.key)) return "";
+  const open = (g.orders || []).filter(stBillable);
+  if (!open.length) return "";
+  const days = open.map((o) => String(o.period_date || "").slice(0, 10)).filter(Boolean).sort();
+  const amount = open.reduce((s, o) => s + (Number(o.amount) || 0), 0);
+  const ids = open.map((o) => o.order_id).filter(Boolean).join(",");
+  if (!ids) return "";
+  return `<input type="checkbox" class="stChk" data-stpick="1" data-stissue="${stEsc(g.raw.holder_type)}" data-stholder="${stEsc(g.raw.holder_id)}" data-stday="${stEsc(days[0] || "")}" data-stend="${stEsc(days[days.length - 1] || days[0] || "")}" data-stamount="${amount}" data-storders="${stEsc(ids)}">`;
+}
+
+function stBadge(kind, text, sub) {
+  return `<span class="st2-badge ${kind}">${stEsc(text)}</span>${sub ? `<div class="st2-sub">${stEsc(sub)}</div>` : ""}`;
+}
+function stStateBadge(o, m, cat) {
   if (o.state === "paid") return stStateMark("paid", stInvoicePaidAt(o.invoice_id, m));
   if (o.state === "invoiced") return stStateMark("invoiced", stInvoiceAt(o.invoice_id, m));
-  return stEsc(stState(o.state));
+  if (o.state !== "open") return stBadge("mute", stState(o.state));
+  if (o.unplaced || !o.holder_id) return stBadge("mute", "К выплате", "плательщик не определён");
+  if (!(Number(o.amount) > 0)) return stBadge("mute", "К выплате", "сумма 0 ₸");
+  if (stNeedsKaspi(o, m, cat)) return stBadge("need", "К выплате", "нужен номер Kaspi");
+  return stBadge("ready", "Готов к счёту");
 }
-function stGroupStateCell(g, m, cat) {
-  const issue = (g.orders || []).some(stBillable) ? stGroupIssue(g, m, cat) : "";
-  if (g.state === "К выплате") return issue || stEsc(g.state);
+function stGroupBadge(g, m, cat) {
+  if (g.count === 1) return stStateBadge(g.orders[0], m, cat);
   if (g.state === "Оплачено") return stStateMark("paid", g.paidAt || stLatestPaidAt(g.orders, m));
   if (g.state === "Выставлен счёт") return stStateMark("invoiced", stEarliestInvoiceAt(g.orders, m));
-  return stEsc(g.state) + (issue ? `<div style="margin-top:6px">${issue}</div>` : "");
-}
-function stSummaryGrouped(view, m, cat) {
-  const spec = stObFind("summary");
-  const matched = stSlice(view, spec, "summary").shown.map((row) => row.raw);
-  const split = stSplitFiz(matched, cat);
-  const groups = stSortRows(stPayerGroups(split.rest, cat, m), "summary-payers");
-  const fiz = stSortRows(stObView(split.fiz, cat, m), "summary").map((row) => row.raw);
-  const allSplit = stSplitFiz(view.map((row) => row.raw), cat);
-  const allGroups = stPayerGroups(allSplit.rest, cat, m).length + allSplit.fiz.length;
-  const barFind = stFindBar("summary", spec, view);
-  const toggle = stSummaryToggle();
-  if (!groups.length && !fiz.length) {
-    return barFind + toggle + stPageNote(0, allGroups, true) + stMiss(view.length, `<div class="empty"><div class="big">Записей нет</div>Долг появится после включения режима и подтверждения стоимости новых заказов.</div>`);
+  if (g.state === "К выплате") {
+    if (!g.orders.some(stBillable)) return stBadge("mute", "К выплате");
+    return stMissingKaspi(g.raw, m) ? stBadge("need", "К выплате", "нужен номер Kaspi") : stBadge("ready", "Готов к счёту");
   }
-  const openOrders = groups.filter((g) => stSummaryOpen.has(g.key)).flatMap((g) => g.orders).concat(fiz);
-  const body = groups.map((g, n) => {
-    const open = stSummaryOpen.has(g.key);
-    const actions = stGroupCancel(g);
-    const head = `<tr class="st-grow" data-stgroup="${stEsc(g.key)}" title="Показать заказы">${stNumCell(fiz.length + n)}<td data-label="Кто оплачивает долг"><span class="st-gmark">${open ? "▼" : "▶"}</span> ${stGroupWho(g.raw, cat, m)}</td><td data-label="Оплата">${stEsc(g.pay)}</td><td data-label="Номер для счёта">${stPartnerInput(g.raw, "kaspi")}</td><td data-label="WhatsApp">${stWaCell(g.raw, cat, g.orders)}</td><td data-label="Тип доставки">${stEsc(g.delivery)}</td><td data-label="Заказов">${g.count}</td><td data-label="Период">${stEsc(g.dayLabel)}</td><td data-label="Сумма">${g.orders.length === 1 ? stAmountCell(g.orders[0]) : stMoney(g.amountNum)}</td><td data-label="Состояние">${stGroupStateCell(g, m, cat)}</td><td data-label="">${actions ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${actions}</div>` : ""}</td></tr>`;
-    if (!open) return head;
-    return head + `<tr class="st-gbody"><td colspan="11" data-label="">${stObTable("summary", g.orders, m, cat)}</td></tr>`;
-  }).join("");
-  const table = groups.length ? `<table class="resp-table st-payers"><thead><tr>${stNumHead()}${stTh("summary-payers", "who", "Кто оплачивает долг")}${stTh("summary-payers", "pay", "Оплата")}<th>Номер для счёта</th><th>WhatsApp</th>${stTh("summary-payers", "delivery", "Тип доставки")}${stTh("summary-payers", "count", "Заказов")}${stTh("summary-payers", "day", "Период")}${stTh("summary-payers", "amountNum", "Сумма")}${stTh("summary-payers", "state", "Состояние")}<th></th></tr></thead><tbody>${body}</tbody></table>` : "";
-  const people = fiz.length ? stObTable("summary", fiz, m, cat, 0) : "";
-  return barFind + toggle + stPageNote(groups.length + fiz.length, allGroups, true) + stPickBar(openOrders, m, cat) + people + table;
+  const n = (state) => g.orders.filter((o) => o.state === state).length;
+  const parts = [[n("open"), "к выплате"], [n("invoiced"), "в счёте"], [n("paid"), "оплачено"], [n("awaiting_admin"), "ждёт подтверждения"]]
+    .filter((p) => p[0]).map((p) => `${p[0]} ${p[1]}`);
+  return stBadge("mute", "Разные", parts.join(" · "));
+}
+
+function stWhoParts(o, cat) {
+  const kind = ST_KIND[o.holder_type] || "Долг";
+  let name = o.holder_name || "";
+  if (!name && o.holder_type === "partner") name = (cat.partner.get(o.holder_id) || {}).name || "";
+  if (!name && o.holder_type === "pickup_courier") name = (cat.courier.get(o.holder_id) || {}).fio || "";
+  if (!name && o.holder_type === "delivery_courier") name = (cat.delivery.get(o.holder_id) || {}).fio || "";
+  return { kind, name: String(name || "") };
+}
+function stWhoCell(o, cat) {
+  const p = stWhoParts(o, cat);
+  const text = p.name || p.kind;
+  const pay = stPayLabel(o);
+  const tail = stIsFizlicoRow(o, cat) ? "счёт на номер из заказа" : (pay !== "—" ? pay.toLowerCase() : "");
+  const sub = [p.name ? p.kind : "", tail].filter(Boolean).join(" · ");
+  const who = o.holder_type === "partner" && o.holder_id
+    ? `<button class="st2-name" type="button" data-stpartner="${stEsc(o.holder_id)}" data-stwho="1" title="Открыть карточку партнёра">${stEsc(text)}</button>`
+    : `<span class="st2-name" data-stwho="1">${stEsc(text)}</span>`;
+  return `<div>${who}${sub ? `<div class="st2-sub">${stEsc(sub)}</div>` : ""}</div>`;
+}
+function stOrderCell(o, cat) {
+  const delivery = stDeliveryName(o);
+  const pickup = stPickupText(o.pickup_id, o.pickup_name, cat);
+  const link = o.pickup_id ? `заявка <button class="st2-lnk" type="button" data-stpickup="${stEsc(o.pickup_id)}" title="Открыть заявку">${stEsc(pickup)}</button>` : "";
+  const sub = [delivery ? stEsc(delivery) : "", link].filter(Boolean).join(" · ");
+  return `<div><button class="st2-code" type="button" data-storder="${stEsc(o.order_id)}" title="Открыть карточку заказа">${stEsc(stOrderText(o.order_id, o.order_code, cat))}</button>${sub ? `<div class="st2-sub">${sub}</div>` : ""}</div>`;
+}
+/* Номер для счёта и WhatsApp — в одной ячейке, двумя строками: это два разных номера, и оба
+   правятся на месте. У физлица номер свой у каждого заказа (поле data-stfizphone), по нему же
+   строка узнаёт, на какой номер уйдёт счёт (stRowBillPhone). */
+function stKaspiCell(o, cat, m, orders) {
+  const fiz = stIsFizlicoRow(o, cat);
+  let kaspi = "—";
+  let miss = false;
+  if (fiz && !(orders && orders.length > 1)) {
+    const val = stSummaryBillPhone(o);
+    miss = stBillable(o) && !val;
+    kaspi = stCanIssue()
+      ? `<input class="st-fiz-phone" data-stfizphone="${stEsc(o.order_id)}" data-stclient="${stEsc(stPhone10(o.client_phone))}" data-stsaved="${stEsc(stPhone10(stFizPhoneValue(o)))}" value="${stEsc(val)}" inputmode="tel" autocomplete="off" placeholder="Номер для счёта" title="Счёт уходит на этот номер">`
+      : stEsc(val || "—");
+  } else if (!fiz) {
+    kaspi = stPartnerInput(o, "kaspi", cat);
+    miss = kaspi !== "—" && stMissingKaspi(o, m) && (orders || [o]).some(stBillable);
+  }
+  const wa = stWaCell(o, cat, orders);
+  if (kaspi === "—" && wa === "—") return `<span class="st2-sub">—</span>`;
+  return `<div><div class="st2-kaspi${miss ? " miss" : ""}">${kaspi}</div>${wa === "—" ? "" : `<div class="st2-wa">${wa}</div>`}</div>`;
+}
+function stIssueBtn(o, m, cat) {
+  if (!stCanIssue() || !stBillable(o)) return "";
+  const fiz = stIsFizlicoRow(o, cat);
+  if (!fiz && stMissingKaspi(o, m)) return `<button class="wh3-btn sm" type="button" disabled title="Сначала укажите номер Kaspi">Выставить счёт</button>`;
+  const mark = fiz ? ` data-stfiz="1" data-storder="${stEsc(o.order_id)}"` : "";
+  return `<button class="wh3-btn sm primary" type="button" data-stissue="${stEsc(o.holder_type)}" data-stholder="${stEsc(o.holder_id)}" data-stday="${stEsc(o.period_date)}" data-stamount="${Number(o.amount) || 0}"${mark}>Выставить счёт</button>`;
+}
+function stObRow2(o, pick, cat, m) {
+  return `<tr>${pick ? `<td class="st2-chk" data-label="">${stPickBox(o, m, cat)}</td>` : ""}<td data-label="Заказ">${stOrderCell(o, cat)}</td><td data-label="Кто держит долг" class="st2-c-who">${stWhoCell(o, cat)}</td><td data-label="Номер Kaspi" class="st2-c-kaspi">${stKaspiCell(o, cat, m)}</td><td data-label="Период">${stEsc(stDay(o.period_date))}</td><td data-label="Сумма" class="st2-money">${stAmountCell(o)}</td><td data-label="Состояние" data-stcell="state"><div>${stStateBadge(o, m, cat)}</div></td><td data-label="" class="st2-act">${stIssueBtn(o, m, cat)}${stCancelCell(o)}</td></tr>`;
+}
+function stObTable2(rows, m, cat, nested) {
+  const pick = stCanIssue();
+  const s = "summary";
+  return `<table class="resp-table st2-table${nested ? " nested" : ""}"><thead><tr>${pick ? '<th class="st2-chk"></th>' : ""}${stTh(s, "order", "Заказ")}${nested ? "" : stTh(s, "who", "Кто держит долг")}${nested ? "" : "<th>Номер Kaspi</th>"}${stTh(s, "day", "Период")}${stTh(s, "amountNum", "Сумма")}${stTh(s, "state", "Состояние")}<th></th></tr></thead><tbody>${rows.map((o) => stObRow2(o, pick, cat, m)).join("")}</tbody></table>`;
+}
+function stGroupRow(g, pick, cat, m) {
+  const one = g.count === 1 ? g.orders[0] : null;
+  const open = !one && stSummaryOpen.has(g.key);
+  const orderCell = one ? stOrderCell(one, cat)
+    : `<div><span class="st2-code"><span class="st-gmark">${open ? "▼" : "▶"}</span>${g.count} ${stPlural(g.count, "заказ", "заказа", "заказов")}</span><div class="st2-sub">${stEsc(g.delivery === "—" ? "показать заказы" : g.delivery)}</div></div>`;
+  const head = `<tr class="${one ? "" : "st-grow"}${open ? " open" : ""}"${one ? "" : ` data-stgroup="${stEsc(g.key)}" title="Показать заказы"`}>${pick ? `<td class="st2-chk" data-label="">${stGroupPickBox(g, m, cat)}</td>` : ""}<td data-label="Заказ">${orderCell}</td><td data-label="Кто держит долг">${stWhoCell(g.raw, cat)}</td><td data-label="Номер Kaspi">${stKaspiCell(g.raw, cat, m, g.orders)}</td><td data-label="Период">${stEsc(g.dayLabel)}</td><td data-label="Сумма" class="st2-money">${one ? stAmountCell(one) : stMoney(g.amountNum)}</td><td data-label="Состояние" data-stcell="state"><div>${stGroupBadge(g, m, cat)}</div></td><td data-label="" class="st2-act">${stGroupIssue(g, m, cat)}${stGroupCancel(g)}</td></tr>`;
+  if (!open) return head;
+  const inner = stSortRows(stObView(g.orders, cat, m), "summary").map((r) => r.raw);
+  return head + `<tr class="st-gbody"><td colspan="${pick ? 8 : 7}" data-label="">${stObTable2(inner, m, cat, true)}</td></tr>`;
 }
 
 function settlementsTable(tab, rows, m) {
@@ -933,11 +1130,11 @@ function settlementsTable(tab, rows, m) {
   const shown = stSortRows(stSlice(view, spec, tab).shown, tab);
   rows = shown.map((o) => o.raw);
   const barFind = stFindBar(tab, spec, view);
-  const toggle = tab === "summary" ? stSummaryToggle() : "";
-  if (tab === "summary" && !stSummaryByOrder) return stSummaryGrouped(view, m, cat);
-  const bare = tab === "summary";
-  if (!rows.length) return barFind + toggle + stPageNote(0, view.length, bare) + stMiss(view.length, `<div class="empty"><div class="big">Записей нет</div>Долг появится после включения режима и подтверждения стоимости новых заказов.</div>`);
-  return barFind + toggle + stPageNote(rows.length, view.length, bare) + stPickBar(rows, m, cat) + stObTable(tab, rows, m, cat);
+  if (!rows.length) return barFind + stPageNote(0, view.length) + stMiss(view.length, `<div class="empty"><div class="big">Записей нет</div></div>`);
+  const anyPick = stCanIssue() && rows.some((o) => stBillable(o) && (stIsFizlicoRow(o, cat) || !stMissingKaspi(o, m)));
+  const pickBar = anyPick ? `<div class="st2-pick"><label class="st2-check"><input type="checkbox" id="stChkAll"> Выделить все</label>
+    <button class="wh3-btn sm primary" type="button" id="stIssueSelected" disabled>Выставить счета отмеченным</button></div>` : "";
+  return barFind + stPageNote(rows.length, view.length) + pickBar + stObTable(tab, rows, m, cat);
 }
 
 function settlementsAdminForm() {
@@ -1056,15 +1253,54 @@ async function stOpenWaChat(phone) {
 
 function settlementsBind(root) {
   if (!root) return;
+  const keep = () => {
+    const y = window.scrollY;
+    return Promise.resolve(stRedraw()).then(() => window.scrollTo(0, y));
+  };
   root.querySelectorAll("[data-sttab]").forEach((b) => b.onclick = () => {
-    settlementsTab = b.dataset.sttab;
-    if (settlementsModel && settlementsModel.preview) {
-      root.innerHTML = settlementsMarkup(settlementsModel);
-      settlementsBind(root);
-      return;
-    }
-    renderSettlements();
+    const next = b.dataset.sttab || "summary";
+    settlementsTab = settlementsTab === next ? "summary" : next;
+    keep();
   });
+  root.querySelectorAll("[data-stview]").forEach((b) => b.onclick = () => {
+    stView = b.dataset.stview || "all";
+    settlementsTab = "summary";
+    const jump = b.dataset.stjump === "1";
+    keep().then(() => {
+      const el = jump && document.getElementById("stMain");
+      if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ block: "start", behavior: "smooth" });
+    });
+  });
+  root.querySelectorAll("[data-sthold]").forEach((b) => b.onclick = () => {
+    stHolder = stHolder === b.dataset.sthold ? "" : (b.dataset.sthold || "");
+    settlementsTab = "summary";
+    keep();
+  });
+  root.querySelectorAll("[data-stmiss]").forEach((b) => b.onclick = () => {
+    stOnlyMissing = !(stOnlyMissing && settlementsTab === "summary");
+    if (stOnlyMissing) stView = "open";
+    settlementsTab = "summary";
+    keep();
+  });
+  root.querySelectorAll("[data-stspan]").forEach((b) => b.onclick = () => {
+    const pair = String(b.dataset.stspan || "").split("|");
+    const bag = stFindBag("summary");
+    const same = bag.period_from === pair[0] && bag.period_to === pair[1];
+    bag.period_from = same ? "" : pair[0];
+    bag.period_to = same ? "" : pair[1];
+    keep();
+  });
+  const modeToggle = root.querySelector("#st_mode_toggle");
+  if (modeToggle) modeToggle.onclick = () => { stModeOpen = !stModeOpen; keep(); };
+  const resetAll = root.querySelector("#stResetAll");
+  if (resetAll) resetAll.onclick = () => {
+    stClearFind("summary");
+    stHolder = "";
+    stOnlyMissing = false;
+    keep();
+  };
+  const docs = root.querySelector("#stDocs");
+  if (docs) docs.ontoggle = () => { stDocsOpen = docs.open; };
   root.querySelectorAll("button[data-storder]:not([data-stissue])").forEach((b) => b.onclick = (e) => {
     e.stopPropagation();
     settlementsOpenOrder(b.dataset.storder);
@@ -1511,6 +1747,14 @@ async function settlementsIssueSelected(root) {
       });
       return;
     }
+    if (c.dataset.storders) {
+      const ids = c.dataset.storders.split(",").map((id) => id.trim()).filter(Boolean);
+      groups.set(`grp|${c.dataset.stissue}|${c.dataset.stholder}|${ids.join(",")}`, {
+        type: c.dataset.stissue, holder: c.dataset.stholder, day: c.dataset.stday, end: c.dataset.stend || c.dataset.stday,
+        amount: Number(c.dataset.stamount) || 0, count: ids.length, orders: ids, phone: stRowBillPhone(c.closest("tr")),
+      });
+      return;
+    }
     const key = `${c.dataset.stissue}|${c.dataset.stholder}|${c.dataset.stday}`;
     const cur = groups.get(key) || { type: c.dataset.stissue, holder: c.dataset.stholder, day: c.dataset.stday, amount: 0, count: 0 };
     cur.amount += Number(c.dataset.stamount) || 0;
@@ -1525,8 +1769,9 @@ async function settlementsIssueSelected(root) {
   if (!list.length) return;
   const sum = list.reduce((s, g) => s + g.amount, 0);
   const word = list.length % 10 === 1 && list.length % 100 !== 11 ? "счёт" : (list.length % 10 >= 2 && list.length % 10 <= 4 && (list.length % 100 < 12 || list.length % 100 > 14) ? "счета" : "счетов");
-  const fizNote = list.some((g) => g.order) ? "\nУ физлица каждый заказ получает свой счёт на номер из строки." : "\nОдин плательщик за один день получает один счёт.";
-  if (!confirm(`Выставить ${list.length} ${word} по ${picked.length} проводкам на ${stMoney(sum)}?${fizNote}`)) return;
+  const fizNote = list.some((g) => g.order) ? "\nУ физлица каждый заказ получает свой счёт на номер из строки." : "\nОдин плательщик получает один счёт.";
+  const orderCount = list.reduce((n, g) => n + (g.count || 1), 0);
+  if (!confirm(`Выставить ${list.length} ${word} по ${orderCount} ${stPlural(orderCount, "заказу", "заказам", "заказам")} на ${stMoney(sum)}?${fizNote}`)) return;
   const go = root.querySelector("#stIssueSelected");
   if (go) go.disabled = true;
   picked.forEach((c) => { c.disabled = true; });
@@ -1537,18 +1782,19 @@ async function settlementsIssueSelected(root) {
     if (go && go.isConnected) go.textContent = `Выставляю ${ok + fails.length + 1} из ${list.length}…`;
     const res = await callEdge("settlements", {
       action: "issue",
-      logical_key: g.order ? `${g.type}:${g.holder}:${g.day}:${g.order}` : `${g.type}:${g.holder}:${g.day}`,
+      logical_key: g.orders ? `${g.type}:${g.holder}:${g.day}:${g.end}:${g.orders.length}`
+        : (g.order ? `${g.type}:${g.holder}:${g.day}:${g.order}` : `${g.type}:${g.holder}:${g.day}`),
       holder_type: g.type,
       holder_id: g.holder,
       period_start: g.day,
-      period_end: g.day,
+      period_end: g.end || g.day,
       launch: "manual",
-      ...(g.order ? { phone: g.phone, order_ids: [g.order] } : {}),
+      ...(g.orders ? { order_ids: g.orders, ...(g.phone ? { phone: g.phone } : {}) } : (g.order ? { phone: g.phone, order_ids: [g.order] } : {})),
     });
     if (!res || res.error || res.success === false) fails.push((res && (res.error || res.message)) || "Счёт не выставлен");
     else {
       ok += 1;
-      stMarkIssued(res.invoice || {}, { type: g.type, holder: g.holder, day: g.day, end: g.day, orders: g.order ? [String(g.order)] : [] });
+      stMarkIssued(res.invoice || {}, { type: g.type, holder: g.holder, day: g.day, end: g.end || g.day, orders: g.orders ? g.orders.map(String) : (g.order ? [String(g.order)] : []) });
     }
   }
   if (typeof toast === "function") toast(fails.length ? `Выставлено ${ok}. Не вышло: ${fails[0]}` : `Выставлено счетов: ${ok}`, 6000);
@@ -1704,8 +1950,8 @@ async function settlementsIssueRow(b) {
     if (b.isConnected) {
       const cell = b.closest("td");
       const row = b.closest("tr");
-      const stateCell = cell && cell.previousElementSibling;
-      if (stateCell) stateCell.innerHTML = stStateMark("invoiced", new Date().toISOString());
+      const stateCell = (row && row.querySelector('[data-stcell="state"]')) || (cell && cell.previousElementSibling);
+      if (stateCell) stateCell.innerHTML = `<div>${stStateMark("invoiced", new Date().toISOString())}</div>`;
       if (row) row.querySelectorAll(".stChk").forEach((c) => { c.checked = false; c.disabled = true; });
       b.remove();
     }

@@ -19,13 +19,18 @@ let barSetBusy = false;
 const barSetOpen = new Set();
 const barSetKaspi = {};
 const barSetWa = {};
+let barSetView = "all";       // вкладка таблицы: all | open | invoiced | paid | nokaspi | notariff
+let barSetDocsOpen = false;   // раскрыт ли список счетов Kaspi
+const BAR_VIEWS = [
+  ["all", "Все"],
+  ["open", "К выставлению"],
+  ["invoiced", "Счета"],
+  ["paid", "Оплачено"],
+];
 const BAR_FIND = {
-  labels: ["Партнёр", "Заказ", "Сумма"],
-  text: ["who", "codes", "amount"],
-  picks: [
-    { key: "who", label: "Кто оплачивает долг" },
-    { key: "state", label: "Состояние" },
-  ],
+  labels: ["Партнёр", "Заказ", "Сумма", "Телефон"],
+  text: ["who", "codes", "amount", "kaspi", "whatsapp"],
+  picks: [],
   dates: [],
 };
 
@@ -262,40 +267,79 @@ function barSetWaCell(g) {
   const btn = typeof stWaChatBtn === "function" ? stWaChatBtn(g.whatsapp) : "";
   return field + btn;
 }
+/* НОВЫЙ ВИД (30.11.2026) — тот же, что у «Взаиморасчётов»: цепочка денег, вкладки по
+   состоянию и одна таблица. Классы .wh3-* и .st2-* общие. Загрузка, счета и отмена не менялись. */
+function barSetPlural(n, one, few, many) {
+  return typeof stPlural === "function" ? stPlural(n, one, few, many) : many;
+}
+function barSetBadge(kind, text, sub) {
+  return `<span class="st2-badge ${kind}">${barSetEsc(text)}</span>${sub ? `<div class="st2-sub">${barSetEsc(sub)}</div>` : ""}`;
+}
+function barSetNeedsKaspi(g) {
+  return g.open.length > 0 && !barSetPhone10(g.kaspi);
+}
+function barSetInView(g, view) {
+  const orders = (g.raw && g.raw.orders) || [];
+  if (view === "open") return g.open.length > 0;
+  if (view === "invoiced") return orders.some((o) => o.state === "invoiced");
+  if (view === "paid") return orders.some((o) => o.state === "paid");
+  if (view === "nokaspi") return barSetNeedsKaspi(g);
+  if (view === "notariff") return orders.some((o) => o.missing);
+  return true;
+}
 function barSetWhoCell(g) {
   const name = g.partnerId
-    ? `<button class="btn ghost sm" type="button" data-barpartner="${barSetEsc(g.partnerId)}" title="Открыть карточку партнёра">${barSetEsc(g.who)}</button>`
-    : barSetEsc(g.who);
-  return `<span class="st-gmark">${barSetOpen.has(g.key) ? "▼" : "▶"}</span> ${name}`;
+    ? `<button class="st2-name" type="button" data-barpartner="${barSetEsc(g.partnerId)}" title="Открыть карточку партнёра">${barSetEsc(g.who)}</button>`
+    : `<span class="st2-name">${barSetEsc(g.who)}</span>`;
+  const sub = g.partnerId ? "Партнёр" + (g.pay !== "—" ? " · " + g.pay.toLowerCase() : "") : "нет карточки партнёра";
+  return `<div>${name}<div class="st2-sub">${barSetEsc(sub)}</div></div>`;
+}
+function barSetKaspiCell(g) {
+  const kaspi = barSetPartnerField(g.partnerId, "kaspi", g.kaspi);
+  const wa = barSetWaCell(g);
+  if (kaspi === "—" && wa === "—") return `<span class="st2-sub">—</span>`;
+  return `<div><div class="st2-kaspi${barSetNeedsKaspi(g) ? " miss" : ""}">${kaspi}</div>${wa === "—" ? "" : `<div class="st2-wa">${wa}</div>`}</div>`;
 }
 function barSetIssueCell(g) {
   if (!barSetCanIssue() || !g.open.length) return "";
-  return `<button class="btn sm primary" type="button" data-barissue="${barSetEsc(g.key)}">Выставить счёт</button>`;
+  return `<button class="wh3-btn sm primary" type="button" data-barissue="${barSetEsc(g.key)}">Выставить счёт</button>`;
 }
 function barSetStateCell(g) {
-  const issue = barSetIssueCell(g);
-  if (g.state === "К выплате") return issue || barSetEsc(g.state);
-  if (g.state === "Оплачено" && typeof stStateMark === "function") return stStateMark("paid", g.paidAt);
-  if (g.state === "Выставлен счёт" && typeof stStateMark === "function") return stStateMark("invoiced", g.invoicedAt);
-  return barSetEsc(g.state) + (issue ? `<div style="margin-top:6px">${issue}</div>` : "");
+  const mark = typeof stStateMark === "function";
+  if (g.state === "Оплачено") return mark ? stStateMark("paid", g.paidAt) : barSetBadge("ok", g.state);
+  if (g.state === "Выставлен счёт") return mark ? stStateMark("invoiced", g.invoicedAt) : barSetBadge("wait", "В счёте");
+  if (g.state === "К выплате") return barSetNeedsKaspi(g) ? barSetBadge("need", "К выплате", "нужен номер Kaspi") : barSetBadge("ready", "Готов к счёту");
+  if (g.state === "Нет тарифа") return barSetBadge("need", "Нет тарифа", "укажите тариф в карточке партнёра");
+  if (g.state === "Тариф 0") return barSetBadge("mute", "Тариф 0");
+  const orders = (g.raw && g.raw.orders) || [];
+  const n = (test) => orders.filter(test).length;
+  const parts = [
+    [g.open.length, "к выплате"],
+    [n((o) => o.state === "invoiced"), "в счёте"],
+    [n((o) => o.state === "paid"), "оплачено"],
+    [n((o) => o.missing), "без тарифа"],
+  ].filter((p) => p[0]).map((p) => `${p[0]} ${p[1]}`);
+  return barSetBadge("mute", "Разные", parts.join(" · "));
 }
 function barSetCancelCell(g) {
   if (!barSetCanIssue()) return "";
-  return g.pendingIds.map((id) => `<button class="btn sm" type="button" data-barcancel="${barSetEsc(id)}">Отменить счёт</button>`).join("");
+  return g.pendingIds.map((id) => `<button class="wh3-btn sm" type="button" data-barcancel="${barSetEsc(id)}">Отменить счёт</button>`).join("");
 }
 function barSetOrderTable(orders) {
-  const head = typeof stNumHead === "function" ? stNumHead() : `<th class="st-num" style="width:46px;color:var(--muted)">№</th>`;
-  const num = (i) => (typeof stNumCell === "function" ? stNumCell(i) : `<td class="st-num" data-label="№" style="color:var(--muted)">${i + 1}</td>`);
-  const body = (orders || []).map((row, i) => {
-    const state = barSetStateLabel(row);
+  const body = (orders || []).map((row) => {
     const mark = row.state === "paid" && typeof stStateMark === "function"
       ? stStateMark("paid", row.invoice && row.invoice.paid_at)
       : row.state === "invoiced" && typeof stStateMark === "function"
         ? stStateMark("invoiced", row.invoice && row.invoice.created_at)
-        : barSetEsc(state);
-    return `<tr>${num(i)}<td>${row.id ? `<button class="btn ghost sm" type="button" data-barorder="${barSetEsc(row.id)}" title="Открыть карточку заказа">${barSetEsc(row.code || "Заказ")}</button>` : barSetEsc(row.code || "—")}</td><td>${barSetEsc(row.client || "—")}</td><td>${barSetEsc(barSetDayLabel(row.day))}</td><td>Партнёр</td><td>${row.missing ? "нет тарифа" : barSetMoney(row.amount)}</td><td>${mark}</td></tr>`;
+        : row.missing ? barSetBadge("need", "Нет тарифа")
+          : !(row.amount > 0) ? barSetBadge("mute", "Тариф 0")
+            : barSetBadge("ready", "К выплате");
+    const code = row.id
+      ? `<button class="st2-code" type="button" data-barorder="${barSetEsc(row.id)}" title="Открыть карточку заказа">${barSetEsc(row.code || "Заказ")}</button>`
+      : `<span class="st2-code">${barSetEsc(row.code || "—")}</span>`;
+    return `<tr><td data-label="Заказ">${code}</td><td data-label="Клиент">${barSetEsc(row.client || "—")}</td><td data-label="Период">${barSetEsc(barSetDayLabel(row.day))}</td><td data-label="Тариф" class="st2-money">${row.missing ? "—" : barSetMoney(row.amount)}</td><td data-label="Состояние"><div>${mark}</div></td></tr>`;
   }).join("");
-  return `<table class="resp-table"><thead><tr>${head}<th>Заказ</th><th>Клиент</th><th>Период</th><th>Кто платит</th><th>Тариф</th><th>Состояние</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<table class="resp-table st2-table nested"><thead><tr><th>Заказ</th><th>Клиент</th><th>Период</th><th>Тариф</th><th>Состояние</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 function barSetKaspiBlock(bills, kassaName) {
   const phone = (v) => (typeof phoneDisplay === "function" ? phoneDisplay(v) : (v ? "+7" + v : "—"));
@@ -334,43 +378,71 @@ function barSetMarkup() {
   const model = barSetCache || { orders: [], partners: [], invoices: [], terms: {}, kassa: "Второй кассир", error: "" };
   const groups = barSetGroups(barSetRows(model.orders, model.partners, model.invoices, model.terms));
   const spec = BAR_FIND;
-  const shown = typeof stSortRows === "function"
-    ? stSortRows(typeof stSlice === "function" ? stSlice(groups, spec, "barset").shown : groups, "barset")
-    : groups;
+  const bag = typeof stFindBag === "function" ? stFindBag("barset") : {};
+  const found = typeof stSlice === "function" ? stSlice(groups, spec, "barset").shown : groups;
+  if (!BAR_VIEWS.some((v) => v[0] === barSetView) && barSetView !== "nokaspi" && barSetView !== "notariff") barSetView = "all";
+  const inView = found.filter((g) => barSetInView(g, barSetView));
+  const shown = typeof stSortRows === "function" ? stSortRows(inView, "barset") : inView;
   const openSum = groups.reduce((s, g) => s + g.openSum, 0);
   const pendingSum = groups.reduce((s, g) => s + g.pendingSum, 0);
   const paidSum = groups.reduce((s, g) => s + g.paidSum, 0);
-  const find = typeof stFindBar === "function" ? stFindBar("barset", spec, groups) : "";
-  const note = typeof stPageNote === "function" ? stPageNote(shown.length, groups.length, true) : "";
-  const head = `${typeof stNumHead === "function" ? stNumHead() : "<th>№</th>"}${typeof stTh === "function" ? `${stTh("barset", "who", "Кто оплачивает долг")}${stTh("barset", "pay", "Оплата")}` : "<th>Кто оплачивает долг</th><th>Оплата</th>"}<th>Номер для счёта</th><th>WhatsApp</th>${typeof stTh === "function" ? `${stTh("barset", "delivery", "Тип доставки")}${stTh("barset", "count", "Заказов")}${stTh("barset", "day", "Период")}${stTh("barset", "amountNum", "Сумма")}${stTh("barset", "state", "Состояние")}` : "<th>Тип доставки</th><th>Заказов</th><th>Период</th><th>Сумма</th><th>Состояние</th>"}<th></th>`;
-  const body = model.error
-    ? `<div class="empty"><div class="big">Список не загрузился</div>${barSetEsc(model.error)}</div>`
-    : !shown.length
-      ? (typeof stMiss === "function" ? stMiss(groups.length, `<div class="empty"><div class="big">За этот период заказов барахолки нет</div>Выберите другие даты.</div>`) : `<div class="empty"><div class="big">Записей нет</div></div>`)
-      : `<table class="resp-table st-payers"><thead><tr>${head}</tr></thead><tbody>${shown.map((g, n) => {
-          const actions = barSetCancelCell(g);
-          const row = `<tr class="st-grow" data-bargroup="${barSetEsc(g.key)}" title="Показать заказы">${typeof stNumCell === "function" ? stNumCell(n) : `<td>${n + 1}</td>`}<td data-label="Кто оплачивает долг">${barSetWhoCell(g)}</td><td data-label="Оплата">${barSetEsc(g.pay)}</td><td data-label="Номер для счёта">${barSetPartnerField(g.partnerId, "kaspi", g.kaspi)}</td><td data-label="WhatsApp">${barSetWaCell(g)}</td><td data-label="Тип доставки">${barSetEsc(g.delivery)}</td><td data-label="Заказов">${g.count}</td><td data-label="Период">${barSetEsc(g.dayLabel)}</td><td data-label="Сумма">${barSetMoney(g.amountNum)}</td><td data-label="Состояние">${barSetStateCell(g)}</td><td>${actions ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${actions}</div>` : ""}</td></tr>`;
-          return barSetOpen.has(g.key) ? row + `<tr class="st-gbody"><td colspan="11">${barSetOrderTable(g.raw.orders)}</td></tr>` : row;
-        }).join("")}</tbody></table>`;
+  const noKaspi = groups.filter(barSetNeedsKaspi).length;
+  const noTariff = groups.reduce((n, g) => n + ((g.raw && g.raw.orders) || []).filter((o) => o.missing).length, 0);
+  const today = typeof localToday === "function" ? localToday() : new Date().toISOString().slice(0, 10);
+  const yest = typeof localDaysAgo === "function" ? localDaysAgo(1) : "";
+  const span = barSetFrom === today && barSetTo === today ? "today"
+    : (yest && barSetFrom === yest && barSetTo === yest) ? "yesterday"
+      : (barSetFrom === barSetMonthStart(today) && barSetTo === today) ? "month" : "";
+  const step = (cls, view, label, sum, note) =>
+    `<button type="button" class="st2-step ${cls}${barSetView === view ? " on" : ""}" data-barview="${view}"><span>${label}</span><b>${barSetMoney(sum)}</b><small>${note}</small></button>`;
+  const arrow = `<i class="st2-arrow" aria-hidden="true">→</i>`;
+  const flow = `<div class="st2-flow">${step("ready", "open", "К выплате", openSum, "Выставить счета →")}${arrow}${step("", "invoiced", "Уже в счетах", pendingSum, "ждём оплату в Kaspi")}${arrow}${step("paid", "paid", "Оплачено", paidSum, "за выбранный период")}</div>`;
+  const chip = (view, label, value, cls, tail) =>
+    `<button type="button" data-barview="${view}" class="${value ? cls : ""}${barSetView === view ? " active" : ""}">${label}: <b>${value}</b>${value && tail ? tail : ""}</button>`;
+  const att = `<div class="st2-att">${chip("nokaspi", "Без номера Kaspi", noKaspi, "warn", " — заполнить")}${chip("notariff", "Заказы без тарифа", noTariff, "warn", " — указать в карточке партнёра")}</div>`;
+  const tabs = BAR_VIEWS.map(([k, label]) =>
+    `<button type="button" data-barview="${k}" class="${barSetView === k ? "active" : ""}">${label} <em>${found.filter((g) => barSetInView(g, k)).length}</em></button>`).join("");
+  const seg = [["today", "Сегодня"], ["yesterday", "Вчера"], ["month", "Этот месяц"]].map(([k, label]) =>
+    `<button type="button" data-barjump="${k}" class="${span === k ? "active" : ""}">${label}</button>`).join("");
+  const dirty = !!(bag.q || barSetView !== "all" || span !== "month");
+  const bar = `<div class="st2-filters">
+      <label class="st2-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input data-stscope="barset" data-stk="q" value="${barSetEsc(bag.q || "")}" placeholder="Партнёр, заказ, сумма, телефон" autocomplete="off"></label>
+      <div class="wh3-seg st2-seg">${seg}</div>
+      <div class="st2-dates"><input type="date" data-bar="from" value="${barSetEsc(barSetFrom)}" title="Период с" aria-label="Период с"><span>–</span><input type="date" data-bar="to" value="${barSetEsc(barSetTo)}" title="Период по" aria-label="Период по"></div>
+      ${dirty ? `<button class="wh3-btn sm" type="button" id="barSetReset" title="Снять поиск и вкладку, вернуть период на этот месяц">✕ Сбросить</button>` : ""}
+    </div>`;
+  const th = (key, label) => (typeof stTh === "function" ? stTh("barset", key, label) : `<th>${label}</th>`);
+  let table;
+  if (model.error) table = `<div class="wh3-empty"><b>Список не загрузился</b>${barSetEsc(model.error)}</div>`;
+  else if (!shown.length) {
+    table = groups.length
+      ? `<div class="wh3-empty"><b>Ничего не найдено</b>По этим условиям записей нет — смените вкладку или снимите поиск.</div>`
+      : `<div class="wh3-empty"><b>За этот период заказов барахолки нет</b>Выберите другие даты.</div>`;
+  } else {
+    table = `<table class="resp-table st2-table"><thead><tr>${th("count", "Заказы")}${th("who", "Кто оплачивает долг")}<th>Номер Kaspi</th>${th("day", "Период")}${th("amountNum", "Сумма")}${th("state", "Состояние")}<th></th></tr></thead><tbody>${shown.map((g) => {
+      const open = barSetOpen.has(g.key);
+      const row = `<tr class="st-grow${open ? " open" : ""}" data-bargroup="${barSetEsc(g.key)}" title="Показать заказы"><td data-label="Заказы"><div><span class="st2-code"><span class="st-gmark">${open ? "▼" : "▶"}</span>${g.count} ${barSetPlural(g.count, "заказ", "заказа", "заказов")}</span><div class="st2-sub">${barSetEsc(g.delivery === "—" ? "показать заказы" : g.delivery)}</div></div></td><td data-label="Кто оплачивает долг">${barSetWhoCell(g)}</td><td data-label="Номер Kaspi">${barSetKaspiCell(g)}</td><td data-label="Период">${barSetEsc(g.dayLabel)}</td><td data-label="Сумма" class="st2-money">${barSetMoney(g.amountNum)}</td><td data-label="Состояние"><div>${barSetStateCell(g)}</div></td><td data-label="" class="st2-act">${barSetIssueCell(g)}${barSetCancelCell(g)}</td></tr>`;
+      return open ? row + `<tr class="st-gbody"><td colspan="7" data-label="">${barSetOrderTable(g.raw.orders)}</td></tr>` : row;
+    }).join("")}</tbody></table>`;
+  }
+  const total = shown.reduce((s, g) => s + g.amountNum, 0);
+  const orderCount = shown.reduce((s, g) => s + g.count, 0);
+  const foot = shown.length && !model.error
+    ? `<div class="st2-foot"><span>Итого по фильтру: <b>${barSetMoney(total)}</b></span><span>${shown.length} ${barSetPlural(shown.length, "партнёр", "партнёра", "партнёров")} · ${orderCount} ${barSetPlural(orderCount, "заказ", "заказа", "заказов")}</span></div>` : "";
   const bills = barSetBills(model.invoices, model.kassa);
-  return `<div class="page-head"><div><h1>Взаиморасчёты</h1>
-      <p>Барахолка. В списке только заказы, которые оплачивает партнёр. Сумма — тариф из его карточки. Счёт уходит со второй кассы Kaspi.</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" id="barSetExcel" type="button">Excel</button><button class="btn sm" id="barSetReload" type="button">Обновить</button></div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:0 0 10px">
-      <div class="field" style="margin:0"><label>Период с</label><input type="date" data-bar="from" value="${barSetEsc(barSetFrom)}"></div>
-      <div class="field" style="margin:0"><label>Период по</label><input type="date" data-bar="to" value="${barSetEsc(barSetTo)}"></div>
-      <button class="btn sm ghost" type="button" data-barjump="today">Сегодня</button>
-      <button class="btn sm ghost" type="button" data-barjump="yesterday">Вчера</button>
-      <button class="btn sm ghost" type="button" data-barjump="month">Этот месяц</button>
-      <button class="btn sm ghost" type="button" id="barSetReset" title="Вернуть период на этот месяц">✕ Сброс</button>
-    </div>
-    <div class="stats">
-      ${barSetCard("К выплате", barSetMoney(openSum))}
-      ${barSetCard("Уже в счетах", barSetMoney(pendingSum))}
-      ${barSetCard("Оплачено", barSetMoney(paidSum))}
-    </div>
-    ${barSetKaspiBlock(bills, model.kassa)}
-    ${find}${note}${body}`;
+  const docs = model.error ? "" : `<details class="st2-docs" id="barSetDocs" ${barSetDocsOpen ? "open" : ""}><summary>Удалённые счета Kaspi Pay: ${bills.length} · касса ${barSetEsc(model.kassa || "Второй кассир")}</summary>
+      <div class="st2-docs-body">${barSetKaspiBlock(bills, model.kassa)}</div></details>`;
+  return `<div class="wh3 st2">
+    <div class="wh3-head"><div><h1 class="wh3-title">Взаиморасчёты барахолки</h1>
+      <div class="st2-mode"><span class="st2-dot live"></span><span>Только заказы, которые оплачивает партнёр · сумма — тариф из его карточки · счёт уходит со второй кассы Kaspi</span></div></div>
+      <div class="wh3-head-r"><button class="wh3-btn" id="barSetExcel" type="button">Excel</button><button class="wh3-btn" id="barSetReload" type="button">⟳ Обновить</button></div></div>
+    ${flow}${att}
+    <div class="wh3-card st2-main" id="barSetMain">
+      <div class="wh3-tabs st2-tabs">${tabs}</div>
+      ${bar}
+      <div class="table-scroll">${table}</div>
+      ${foot}${docs}
+    </div></div>`;
 }
 
 // Страницы читаются разом, а не одна за другой: первая приносит общее число строк,
@@ -748,8 +820,23 @@ function barSetBind(root) {
     if (typeof stClearFind === "function") stClearFind(b.dataset.streset || "barset");
     barSetPaint();
   });
+  root.querySelectorAll("[data-barview]").forEach((btn) => {
+    btn.onclick = () => {
+      const next = btn.dataset.barview || "all";
+      barSetView = barSetView === next && next !== "all" && !btn.closest(".st2-tabs") ? "all" : next;
+      barSetPaint();
+    };
+  });
+  const docs = root.querySelector("#barSetDocs");
+  if (docs) docs.ontoggle = () => { barSetDocsOpen = docs.open; };
   const reset = root.querySelector("#barSetReset");
-  if (reset) reset.onclick = () => barSetJump("month");
+  if (reset) reset.onclick = () => {
+    if (typeof stClearFind === "function") stClearFind("barset");
+    barSetView = "all";
+    const today = typeof localToday === "function" ? localToday() : new Date().toISOString().slice(0, 10);
+    if (barSetFrom === barSetMonthStart(today) && barSetTo === today) barSetPaint();
+    else barSetJump("month");
+  };
   const excel = root.querySelector("#barSetExcel");
   if (excel) excel.onclick = () => barSetCsv();
   const reload = root.querySelector("#barSetReload");
