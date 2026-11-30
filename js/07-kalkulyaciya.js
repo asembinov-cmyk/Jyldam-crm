@@ -475,6 +475,12 @@ let calcNormPeriod={year:new Date().getFullYear(),month:new Date().getMonth()};
 const CALC_MONTHS_RU=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август',
   'Сентябрь','Октябрь','Ноябрь','Декабрь'];
 function calcPeriodStr(p){p=p||calcNormPeriod;return `${p.year}-${String(p.month+1).padStart(2,'0')}`;}
+// Месяц, который сейчас на экране. У «Общей сводки» свой выбор месяца (calcSummaryMonth),
+// у остальных вкладок — calcNormPeriod. По этому месяцу раздел догружает историю заказов
+// (js/29) и считает число в шапке: раньше история бралась всегда по calcNormPeriod, и сводка
+// за другой месяц считалась по двум неделям, лежащим в памяти, то есть выходила пустой.
+function calcViewMonth(){return (calcSub==='bar'||calcSub==='norms'||calcSub==='courier'||calcSub==='mail'||calcSub==='partner')?calcNormPeriod:calcSummaryMonth;}
+function calcViewPeriod(){return calcPeriodStr(calcViewMonth());}
 // период месяца заказа (по дате забора) в формате YYYY-MM
 function orderPeriodStr(o){return (o.pickup_date||o.created_at||'').slice(0,7);}
 function renderCalc(){
@@ -487,11 +493,11 @@ function renderCalc(){
       // А число заказов — общий знаменатель всего раздела: на него делятся месячные фонды
       // (`ordersInOrderMonth`), и считается оно по тому же правилу — месяц по дате забора,
       // а при её отсутствии по дате создания.
-      const per=calcPeriodStr();
+      const per=calcViewPeriod(), perM=calcViewMonth();
       const inMonth=(S.orders||[]).filter(o=>(o.pickup_date||o.created_at||'').slice(0,7)===per);
       const barCnt=inMonth.filter(isBaraholkaOrder).length;
       return moduleHead({title:'Калькуляция',sub:'Себестоимость, прибыль и заработок по заказам',
-        hero:{k:`Заказов · ${esc(CALC_MONTHS_RU[calcNormPeriod.month])} ${calcNormPeriod.year}`,
+        hero:{k:`Заказов · ${esc(CALC_MONTHS_RU[perM.month])} ${perM.year}`,
           v:inMonth.length.toLocaleString('ru-RU')},
         stats:[{v:(inMonth.length-barCnt).toLocaleString('ru-RU'),k:'обычных'},
           baraholkaReady()?{v:barCnt.toLocaleString('ru-RU'),k:'Барахолки'}:null]});
@@ -1794,8 +1800,8 @@ function renderCalcSummary(){
     </div>`;
   if($('calcNoProc'))$('calcNoProc').onclick=e=>{e.preventDefault();calcNoOneList('processor_id',sel,'Заказы без обработчика');};
   if($('calcNoSales'))$('calcNoSales').onclick=e=>{e.preventDefault();calcNoOneList('sales_id',sel,'Заказы без менеджера по продажам');};
-  $('calcSumMonth').onchange=e=>{calcSummaryMonth.month=parseInt(e.target.value,10);renderCalcSummary();};
-  $('calcSumYear').onchange=e=>{calcSummaryMonth.year=parseInt(e.target.value,10);renderCalcSummary();};
+  $('calcSumMonth').onchange=e=>{calcSummaryMonth.month=parseInt(e.target.value,10);renderCalc();};
+  $('calcSumYear').onchange=e=>{calcSummaryMonth.year=parseInt(e.target.value,10);renderCalc();};
 }
 
 /* ---------- MODAL ENGINE ---------- */

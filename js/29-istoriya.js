@@ -357,7 +357,8 @@ function histWrap(name,gate){
 }
 const histMonthStart=()=>localToday().slice(0,8)+'01';
 
-histWrap('renderCalc',()=>canMod('calc')?histGatePage('month',calcPeriodStr(),'Калькуляция'):true);
+// Месяц берётся тот, что на экране: у «Общей сводки» он свой (calcViewPeriod в js/07).
+histWrap('renderCalc',()=>canMod('calc')?histGatePage('month',calcViewPeriod(),'Калькуляция'):true);
 histWrap('renderDashboard',()=>histGatePage('month',dashPeriod.year+'-'+String(dashPeriod.month+1).padStart(2,'0'),'Статистика'));
 histWrap('renderSorting',()=>{
   const d=sortingDate||localToday();
