@@ -1608,7 +1608,7 @@ function buildNav(opts){
     const main=[];
     if(canMod('dashboard'))main.push({k:'dashboard',label:'Статистика',icon:'stats'});
     if(canMod('pickups'))main.push({k:'pickups',label:'Заявки на забор',icon:'pickups'});
-    if(canMod('orders'))main.push({k:'orders',label:'Заказы заборов',icon:'orders'});
+    if(canMod('orders'))main.push({k:'orders',label:'Заказы',icon:'orders'});
     // Телефония — журнал звонков и операторы; звонки пишет сервер АТС (раздел 15 в CLAUDE.md).
     if(canMod('telephony'))main.push({k:'telephony',label:'Телефония',icon:'phone'});
     if(main.length)groups.push({title:'Основное',items:main});

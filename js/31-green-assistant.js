@@ -403,7 +403,7 @@ function gaAiBind(){
   box.querySelectorAll('[data-gaaiord]').forEach(b=>b.onclick=()=>gaAiSetOrders(b.dataset.gaaiord));
   const ordReal=$('gaAiOrdReal');
   if(ordReal)ordReal.onchange=async()=>{
-    if(ordReal.checked&&!confirm('Создавать в тесте настоящие заказы?\n\nОни появятся в «Заказах заборов» и в заявке партнёра, указанного у тестового номера, как обычные; почтовым сразу выдаётся трек-номер. После проверки их нужно будет удалить руками.')){ordReal.checked=false;return;}
+    if(ordReal.checked&&!confirm('Создавать в тесте настоящие заказы?\n\nОни появятся в «Заказах» и в заявке партнёра, указанного у тестового номера, как обычные; почтовым сразу выдаётся трек-номер. После проверки их нужно будет удалить руками.')){ordReal.checked=false;return;}
     if(await gaAiSave({orders_real:ordReal.checked},ordReal.checked?'В тесте создаются настоящие заказы':'В тесте заказы не создаются'))gaAiRedraw();
     else ordReal.checked=!ordReal.checked;
   };

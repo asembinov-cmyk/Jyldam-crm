@@ -3,7 +3,7 @@
 const MODULES=[
   ['dashboard','Статистика'],
   ['pickups','Заявки на забор'],
-  ['orders','Заказы заборов'],
+  ['orders','Заказы'],
   ['baraholka','Барахолка'],
   ['whatsapp','WhatsApp СЗК'],
   ['greenapi','WhatsApp Ассистент приёма заявок'],

@@ -283,7 +283,7 @@ async function trackDupLoad(ids){
 // показывает найденное в самом гриде, полосой сверху.
 async function trackDupShowInGrid(){
   const group=(typeof ordersMode!=='undefined'&&ordersMode==='baraholka')?'baraholka':'main';
-  const where=group==='baraholka'?'в Барахолке':'в заказах заборов';
+  const where=group==='baraholka'?'в Барахолке':'в «Заказах»';
   toast('Ищем дубли трек-кода за все даты…',4000);
   const res=await trackDupScan(null,group);
   if(res.error){toast('Не удалось прочитать заказы: '+res.error,7000);return;}

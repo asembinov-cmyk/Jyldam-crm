@@ -701,7 +701,7 @@ function renderOrders(mode){
   if(!ordersDateInit){const t=localToday();of.createFrom=t;of.createTo=t;ordersDateInit=true;}
   const list=ordersDateScopedList();
   const totalCost=list.reduce((s,o)=>s+orderSum(o),0);
-  const titles={'':'Заказы заборов',courier:'Курьерская доставка',mail:'Почтовая доставка',today:'Заказы сегодня',
+  const titles={'':'Заказы',courier:'Курьерская доставка',mail:'Почтовая доставка',today:'Заказы сегодня',
     baraholka:'Барахолка'};
   const subs={'':'Отправления: курьерская и почтовая доставка',courier:'Заказы с курьерской доставкой',
     mail:'Заказы с почтовой доставкой',today:'Заказы, созданные сегодня'};
@@ -2310,7 +2310,7 @@ function exportInboundToExcel(rows){
 function ordersDupBarHtml(n){
   if(!ordersDupIds)return '';
   return `<div class="dup-bar">🔁 <b>Дубли трек-кода</b> · заказов ${n} в ${ordersDupGroups} `
-    +`${ordersDupGroups===1?'группе':'группах'} · ${ordersMode==='baraholka'?'Барахолка':'заказы заборов'}`
+    +`${ordersDupGroups===1?'группе':'группах'} · ${ordersMode==='baraholka'?'Барахолка':'Заказы'}`
     +` · показаны за все даты, остальные фильтры сейчас не действуют`
     +`<button type="button" class="btn sm ghost" id="ordersDupOff">✕ Показать все заказы</button></div>`;
 }

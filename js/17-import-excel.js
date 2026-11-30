@@ -414,7 +414,7 @@ function impPreviewModal(fileName, rows, dbTracks){
         Если тот месяц уже закрыт и выплачен, цифры по нему изменятся.</div>` : ''}
       ${pt && !pt.is_baraholka ? `<div class="hint" style="color:var(--rust);margin:-4px 0 10px">
         ⚠️ У партнёра «${esc(pt.name)}» не стоит галочка «Барахолка», поэтому заказы попадут
-        не сюда, а в «Заказы заборов» — и смешаются с обычными. Если это реестр Барахолки,
+        не сюда, а в «Заказы» — и смешаются с обычными. Если это реестр Барахолки,
         сначала поставьте галочку в карточке партнёра.</div>` : ''}
       <div class="table-scroll imp-table"><table class="resp-table"><thead><tr>
         <th>Стр.</th><th>ФИО</th><th>Телефон</th><th>Индекс</th><th>Трек</th><th>Вес</th><th>Сумма</th><th>Что будет</th>
@@ -1008,7 +1008,7 @@ function impPickSample(){
   if(typeof xlsxAutoCols === 'function') ws['!cols'] = xlsxAutoCols(aoa);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Заказы');
-  XLSX.writeFile(wb, 'Образец — заказы заборов.xlsx');
+  XLSX.writeFile(wb, 'Образец — заказы.xlsx');
 }
 
 async function importPickupOrdersFromExcel(){
@@ -1172,7 +1172,7 @@ function impPickPreviewModal(fileName, rows, cols){
   };
 
   loadExist();
-  showModal('Заказы заборов — загрузка из Excel', body(), async () => {
+  showModal('Заказы — загрузка из Excel', body(), async () => {
     if(busy) return false;
     const pt = pool.find(p => p.id === partnerId);
     if(!pt){ toast('Выберите партнёра'); return false; }
