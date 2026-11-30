@@ -254,7 +254,7 @@ function wmsOverview(box){
     if(go==='receipt'){wmsReceiptForm();return;}
     if(go==='unmatched'){if(typeof inboundUnmatchedModal==='function')inboundUnmatchedModal();return;}
     if(go==='inventory'){whSub='docs';wmsDocSub='inventory';}
-    else if(go==='assembly')whSub=(whSub==='assembly_mail')?whSub:'assembly_courier';
+    else if(go==='assembly')whSub='assembly';
     else if(go.startsWith('tab:')){S.tab=go.slice(4);if(typeof render==='function')render();return;}
     else if(go.startsWith('products:')){whSub='products';whQuickFilter=go.slice(9);whProdPage=1;}
     else if(go.startsWith('wmsorders:')){whSub='wmsorders';wmsOrdFilter=go.slice(10);}
@@ -646,7 +646,7 @@ async function wmsAsmOpen(id){
   try{
     const o=await wmsCall('wms_order_card',{p_id:id});
     _asmBind=null;
-    _asmOrder={kind:'wms',assemblyType:whAssemblyType,wmsId:o.id,code:o.code,partner:o.partner||'',status:o.stock_status,rcpt:o.comment||'',
+    _asmOrder={kind:'wms',assemblyType:'',wmsId:o.id,code:o.code,partner:o.partner||'',status:o.stock_status,rcpt:o.comment||'',
       items:(o.lines||[]).map(l=>({product_id:l.product_id,qty:l.qty_ordered,scanned:0,reserved:l.qty_reserved||0}))};
     drawAssembly();
     const f=$('asmOrderInput');if(f)f.focus();

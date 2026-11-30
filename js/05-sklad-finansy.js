@@ -12,8 +12,8 @@ function normalizeWhCity(raw){
   return 'Алматы';
 }
 let whCity='Алматы';           // выбранный город склада
-let whSub='products';          // подвкладка: products (товары) | assembly_courier/assembly_mail (сборка) | intake (приёмка)
-let whAssemblyType='courier';  // тип текущей сборки: courier | mail
+let whSub='products';          // подвкладка: products (товары) | assembly (сборка) | intake (приёмка)
+let whAssemblyType='';         // не используется: с 30.11.2026 сборка одна на курьерские и почтовые заказы
 let whSearch='';
 let whPartner='';              // фильтр по партнёру (пусто = все)
 let whProdPage=1;              // текущая страница списка товаров
@@ -76,7 +76,7 @@ function whTabKeyFor(sub){ // внутренний whSub → ключ верхн
   if(sub==='products')return'products';
   if(sub==='moves')return'moves';
   if(sub==='intake')return'returns';
-  if(sub==='assembly_courier'||sub==='assembly_mail')return'assembly';
+  if(sub==='assembly'||sub==='assembly_courier'||sub==='assembly_mail')return'assembly';
   return sub; // overview / receiving / stocktake
 }
 /* ==================== ФИНАНСЫ ==================== */
@@ -874,7 +874,7 @@ function renderCash(){ // ключ модуля остался 'cash', но эт
     const k=b.dataset.whtab;
     if(k==='products')whSub='products';
     else if(k==='returns')whSub='intake';
-    else if(k==='assembly')whSub=(whSub==='assembly_courier'||whSub==='assembly_mail')?whSub:'assembly_courier';
+    else if(k==='assembly')whSub='assembly';
     else whSub=k;
     renderCash();
   });
@@ -893,8 +893,7 @@ function renderCash(){ // ключ модуля остался 'cash', но эт
   // целиком рисует js/35. Прежние экраны (renderWhMoves, renderWhIntake, renderWhOverview,
   // whMoveModal, whReservationModal) больше не вызываются: они писали остаток прямо в товар.
   if(whSub==='products')wmsWithStock(renderWhProducts);
-  else if(whSub==='assembly_courier')wmsWithStock(()=>renderWhAssembly('courier'));
-  else if(whSub==='assembly_mail')wmsWithStock(()=>renderWhAssembly('mail'));
+  else if(whSub==='assembly'||whSub==='assembly_courier'||whSub==='assembly_mail')wmsWithStock(()=>renderWhAssembly());
   else if(whSub==='overview')wmsWithStock(()=>wmsRender('overview'));
   else wmsRender(whSub);
 }
@@ -1551,10 +1550,10 @@ function productImportKetModal(){
 // состав заказа хранится в wh_order_items: {order_code, product_id, qty}
 // пока состав вводится вручную; позже придёт из KET
 let _asmOrder=null;      // текущий собираемый заказ {code, items:[{product_id,qty,scanned}]}
-function renderWhAssembly(asmType){
-  whAssemblyType=asmType||whAssemblyType||'courier';
-  // если переключились на другую вкладку сборки — незавершённую сборку другого типа не показываем
-  if(_asmOrder&&_asmOrder.kind!=='wms'&&_asmOrder.assemblyType!==whAssemblyType)_asmOrder=null;
+/* СБОРКА ОДНА НА ВСЕ ЗАКАЗЫ (просьба владельца 30.11.2026: «курьер и почта объедини, чтобы
+   собирался любой заказ»). Переключателя «Курьер / Почта» больше нет: тип доставки сборке не
+   нужен — она списывает товар одинаково, — и остался только подписью в карточке заказа. */
+function renderWhAssembly(){
   // Очередь — складские заказы, которые ждут сборки. Заказ KET в неё не встаёт: его открывает сканер.
   const qc=wmsData('queue:'+wmsWh,()=>wmsCall('wms_list',{p_kind:'orders',p_status:'new,short,reserved,picking',p_limit:200}));
   const queue=(qc.data||[]).filter(o=>o.warehouse_id===wmsWh);
@@ -1562,13 +1561,9 @@ function renderWhAssembly(asmType){
   $('whContent').innerHTML=wmsOffBanner()+`
     <div class="wh3-card wh3-asm-top">
       <div class="wh3-asm-row">
-        <div class="wh3-seg">
-          <button data-asmtype="courier" class="${whAssemblyType==='courier'?'active':''}">Курьер</button>
-          <button data-asmtype="mail" class="${whAssemblyType==='mail'?'active':''}">Почта</button>
-        </div>
         <label class="wh3-scan">${WH_ICON_SCAN}<input id="asmOrderInput" placeholder="Сканируйте заказ, затем каждый товар" autocomplete="off"><span class="ok">сканер готов</span></label>
       </div>
-      <div class="hint">Отсканируйте штрих-код заказа: он откроется справа. Потом сканируйте товары — каждый отметится сам. Заказ с другим типом доставки откроется без переключения вкладки.</div>
+      <div class="hint">Отсканируйте штрих-код заказа: он откроется справа. Потом сканируйте товары — каждый отметится сам. Собирается любой заказ: курьерский и почтовый.</div>
     </div>
     <div class="wh3-asm">
       <div class="wh3-card">
@@ -1581,7 +1576,6 @@ function renderWhAssembly(asmType){
       </div>
       <div id="asmBody"><div class="wh3-card"><div class="wh3-empty"><b>Заказ не открыт</b>Отсканируйте код заказа или выберите его в очереди слева.</div></div></div>
     </div>`;
-  $('whContent').querySelectorAll('[data-asmtype]').forEach(b=>b.onclick=()=>{whSub='assembly_'+b.dataset.asmtype;renderCash();});
   $('whContent').querySelectorAll('[data-asmq]').forEach(b=>b.onclick=()=>wmsAsmOpen(b.dataset.asmq));
   const inp=$('asmOrderInput');
   if(inp){
@@ -1591,7 +1585,7 @@ function renderWhAssembly(asmType){
       e.preventDefault();
       const code=inp.value.trim();inp.value='';
       if(!code)return;
-      if(_asmOrder)scanItem(code);else await startAssembly(code,whAssemblyType);
+      if(_asmOrder)scanItem(code);else await startAssembly(code);
       const again=$('asmOrderInput');if(again&&!document.querySelector('.overlay'))again.focus();
     };
     if(!document.querySelector('.overlay'))inp.focus();
@@ -1674,13 +1668,13 @@ async function asmBindApply(itemId,btn){
   drawAssembly();
 }
 // находим заказ по коду/треку и его состав
-async function startAssembly(code,asmType){
-  asmType=asmType||whAssemblyType||'courier';
+async function startAssembly(code){
+  let asmType='';   // тип доставки — только подпись в карточке: курьер, почта или неизвестно
   // 1) собственные заказы (созданы из заявок на забор, состав вводится вручную через "Указать состав заказа")
   const order=(S.orders||[]).find(o=>String(o.code||'')===code||String(o.track||'')===code||String(o.id).slice(0,8)===code);
   if(order&&order.delivery_id){
     const ownType=isCourierDelivery(order.delivery_id)?'courier':'mail';
-    if(ownType!==asmType){asmType=ownType;whAssemblyType=ownType;whSub='assembly_'+ownType;}
+    asmType=ownType;
   }
   const items=(S.wh_order_items||[]).filter(it=>it.order_code===code||(order&&it.order_code===String(order.code)));
   if(items.length){
@@ -1695,7 +1689,7 @@ async function startAssembly(code,asmType){
   const inb=found&&found.order;
   if(inb){
     const inbType=inboundDeliveryType(inb);
-    if(inbType!==asmType){asmType=inbType;whAssemblyType=inbType;whSub='assembly_'+inbType;}
+    asmType=inbType;
     if(inb.stock_written){
       $('asmBody').innerHTML=`<div class="panel"><div class="empty"><div class="big">Заказ уже собран</div>Склад по заказу КЕТ «${esc(code)}» уже был списан ранее (в разделе «Заказы КЕТ»).</div></div>`;
       return;
@@ -1728,12 +1722,12 @@ function drawAssembly(){
   const total=_asmOrder.items.reduce((s,it)=>s+it.qty,0);
   const done=_asmOrder.items.reduce((s,it)=>s+Math.min(it.scanned,it.qty),0);
   const allDone=_asmOrder.items.every(it=>it.product_id&&it.scanned>=it.qty);
-  const mail=_asmOrder.assemblyType==='mail';
+  const typeLabel=_asmOrder.assemblyType==='mail'?'Почта':(_asmOrder.assemblyType==='courier'?'Курьер':'');
   $('asmBody').innerHTML=`
     <div class="wh3-card asm3">
       <div class="asm3-head">
         <div>
-          <div class="wh3-crumb">${esc([_asmOrder.partner||(_asmOrder.kind==='ket'?'Заказ KET':'Складской заказ'),mail?'Почта':'Курьер'].join(' · '))}</div>
+          <div class="wh3-crumb">${esc([_asmOrder.partner||(_asmOrder.kind==='ket'?'Заказ KET':'Складской заказ'),typeLabel].filter(Boolean).join(' · '))}</div>
           <h2>Заказ ${esc(_asmOrder.code)}</h2>
           ${_asmOrder.rcpt?`<div class="asm3-rcpt">${_asmOrder.kind==='wms'?'':'Получатель: '}${esc(_asmOrder.rcpt)}</div>`:''}
         </div>
@@ -1768,7 +1762,6 @@ function drawAssembly(){
   $('asmBody').querySelectorAll('[data-asmplus]').forEach(b=>b.onclick=()=>{scanItem('',b.dataset.asmplus);const f=$('asmOrderInput');if(f)f.focus();});
   if($('asmCancel'))$('asmCancel').onclick=()=>{_asmOrder=null;_asmBind=null;renderWhAssembly();};
   if($('asmFinish'))$('asmFinish').onclick=()=>finishAssembly();
-  document.querySelectorAll('.wh3-seg [data-asmtype]').forEach(b=>b.classList.toggle('active',b.dataset.asmtype===_asmOrder.assemblyType));
   document.querySelectorAll('[data-asmq]').forEach(b=>b.classList.toggle('sel',b.dataset.asmq===_asmOrder.wmsId));
 }
 // Сколько этого товара можно взять в заказ: у складского заказа с резервом — сам резерв плюс свободное.
