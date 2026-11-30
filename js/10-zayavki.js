@@ -323,7 +323,7 @@ function drawPickups(){
     pickupOrdersModal(p.id);
   });
   el.querySelectorAll('[data-phist]').forEach(b=>b.onclick=()=>showPickupHistory(b.dataset.phist));
-  el.querySelectorAll('[data-pstatus]').forEach(sel=>sel.onchange=()=>setPickupStatus(sel.dataset.pstatus,sel.value));
+  el.querySelectorAll('[data-pstatus]').forEach(sel=>sel.onchange=()=>setPickupStatus(sel.dataset.pstatus,sel.value,sel));
   el.querySelectorAll('[data-pqty]').forEach(inp=>{
     const commit=async()=>{const p=S.pickups.find(x=>x.id===inp.dataset.pqty);if(!p)return;
       const v=Math.max(0,parseInt(inp.value||'0',10)||0);if(p.orders===v)return;
@@ -460,7 +460,7 @@ function drawCourierPickupCards(el,rows){
   el.querySelectorAll('[data-phist]').forEach(b=>b.onclick=e=>{e.stopPropagation();showPickupHistory(b.dataset.phist);});
   el.querySelectorAll('[data-pstatus]').forEach(sel=>{
     sel.onclick=e=>e.stopPropagation();
-    sel.onchange=()=>{setPickupStatus(sel.dataset.pstatus,sel.value);};
+    sel.onchange=()=>{setPickupStatus(sel.dataset.pstatus,sel.value,sel);};
   });
   el.querySelectorAll('[data-pqty]').forEach(inp=>{
     inp.onclick=e=>e.stopPropagation();
@@ -665,16 +665,62 @@ function bindCourierCardDrag(box){
   });
 }
 
-async function setPickupStatus(id,statusId){
+function isPostponeStatus(id){
+  const s=statusObj(id);
+  return !!(s&&/перенос|перенес/i.test(s.name||''));
+}
+// Дата, которую предлагаем при переносе: следующий день после текущей даты забора.
+// Если заявка уже на сегодня или раньше — предлагаем завтра, а не прошедший день.
+function suggestPostponeDate(current){
+  const today=localToday();
+  const cur=String(current||'').slice(0,10);
+  const base=(/^\d{4}-\d{2}-\d{2}$/.test(cur)&&cur>=today)?cur:today;
+  const d=new Date(base+'T12:00:00');
+  d.setDate(d.getDate()+1);
+  const p=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+async function setPickupStatus(id,statusId,sel){
   const p=S.pickups.find(x=>x.id===id);if(!p||p.status_id===statusId)return;
+  if(isPostponeStatus(statusId)){
+    const suggested=suggestPostponeDate(p.pickup_date);
+    const oldId=p.status_id||'';
+    let saved=false;
+    showModal('Перенос забора',
+      `<div class="field"><label>Новая дата забора</label><input type="date" id="pp_date" value="${esc(suggested)}"><div class="hint">Эта дата запишется в заявку.</div></div>`,
+      async()=>{
+        const date=val('pp_date');
+        if(!date){toast('Укажите дату нового забора');return false;}
+        if(date===String(p.pickup_date||'').slice(0,10)){toast('Выберите другую дату — эта уже стоит в заявке');return false;}
+        const ok=await commitPickupStatus(p,statusId,{pickup_date:date});
+        if(ok)saved=true;
+        return ok;
+      },
+      {saveLabel:'Перенести',onDismiss(){if(!saved&&sel)sel.value=oldId;}}
+    );
+    return;
+  }
+  await commitPickupStatus(p,statusId);
+}
+async function commitPickupStatus(p,statusId,extra){
   const at=new Date().toISOString();
   const hist=Array.isArray(p.status_history)?p.status_history.slice():[];
-  hist.push({statusId,at});
+  hist.push(Object.assign({statusId,at},extra&&extra.pickup_date?{pickup_date:extra.pickup_date}:{}));
   const oldS=p.status_id;
-  const upd=await dbUpdate('pickups',id,{status_id:statusId,status_at:at,status_history:hist});
-  if(upd){Object.assign(p,upd);
-    logAction('status','pickups',{entity_id:p.id,entity_label:pickupLabel(p),changes:[{field:'status_id',label:'Статус',old:logFieldValue('status_id',oldS),new:logFieldValue('status_id',statusId)}]});
-    toast('Статус обновлён');drawPickups();updateCollectedStat();}
+  const oldDate=String(p.pickup_date||'').slice(0,10);
+  const patch={status_id:statusId||null,status_at:at,status_history:hist};
+  if(extra&&extra.pickup_date)patch.pickup_date=extra.pickup_date;
+  const upd=await dbUpdate('pickups',p.id,patch);
+  if(!upd)return false;
+  Object.assign(p,upd);
+  const changes=[{field:'status_id',label:'Статус',old:logFieldValue('status_id',oldS),new:logFieldValue('status_id',statusId)}];
+  if(extra&&extra.pickup_date&&extra.pickup_date!==oldDate){
+    changes.push({field:'pickup_date',label:'Дата забора',old:oldDate?fmtDate(oldDate):'—',new:fmtDate(extra.pickup_date)});
+  }
+  logAction('status','pickups',{entity_id:p.id,entity_label:pickupLabel(p),changes});
+  toast(extra&&extra.pickup_date?`Заявка перенесена на ${fmtDate(extra.pickup_date)}`:'Статус обновлён');
+  drawPickups();updateCollectedStat();
+  return true;
 }
 // точечно обновляет число в плашке «заявок собрано» без полной перерисовки.
 // Ищем по id, а не «первую плашку по порядку»: порядок меняется от правки вёрстки, и
@@ -793,7 +839,8 @@ function showPickupHistory(id){
   const p=S.pickups.find(x=>x.id===id);if(!p)return;
   const hist=(p.status_history||[]).slice().reverse();
   const body=hist.length?`<ul class="hist">${hist.map(h=>{const s=statusObj(h.statusId);const c=s?s.color:'var(--muted)';const n=s?esc(s.name):'Статус снят';
-    return `<li><span class="dot" style="background:${c}"></span><div><div style="font-weight:600">${n}</div><div class="when">${fmtDateTime(h.at)}</div></div></li>`;}).join('')}</ul>`
+    const moved=h.pickup_date?` · на ${esc(fmtDate(h.pickup_date))}`:'';
+    return `<li><span class="dot" style="background:${c}"></span><div><div style="font-weight:600">${n}${moved}</div><div class="when">${fmtDateTime(h.at)}</div></div></li>`;}).join('')}</ul>`
     :`<div class="empty"><div class="big">История пуста</div></div>`;
   showInfo(`История статусов · ${esc(p.name)}`,body);
 }
