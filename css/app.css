@@ -2871,3 +2871,18 @@ button.st2-code:hover,button.st2-name:hover{color:var(--rust);text-decoration:un
   #ofFiltersBody .act-wrap{display:flex}
   #ofFiltersBody .act-wrap>.filters-btn{flex:1}
 }
+
+/* ── Кнопка «Обновить» в шапке на телефоне (01.12.2026) ───────────────────
+   В приложении для iPhone жеста «потяни вниз» нет, и обновить страницу было нечем.
+   На компьютере кнопки нет: там есть обновление браузера. Вид — как у колокольчика. */
+.top-refresh{display:none}
+@media (max-width:760px){
+  .top-refresh{display:inline-flex;align-items:center;justify-content:center;margin-left:auto;
+    min-width:44px;min-height:44px;padding:0;background:none;border:1px solid var(--line);
+    border-radius:10px;color:var(--muted);cursor:pointer}
+  .top-refresh:active{border-color:var(--ink);color:var(--ink)}
+  .top-refresh svg{width:20px;height:20px}
+  .top-refresh.spin svg{animation:topRefSpin .7s linear infinite}
+  .top-refresh + .push-btn{margin-left:0}
+}
+@keyframes topRefSpin{to{transform:rotate(360deg)}}

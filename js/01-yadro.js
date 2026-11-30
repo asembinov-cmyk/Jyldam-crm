@@ -1600,8 +1600,75 @@ function versionMarks(html){
       catch(e){return '';}
     }).filter(Boolean).join(',');
 }
-async function checkAppVersion(){
+// Перезагрузка «начисто»: с другим адресом, иначе браузер снова возьмёт index.html из кеша.
+// Адрес «/?r=…» у GitHub Pages попадает в тот же кеш, что и «/», поэтому идём именно на
+// index.html. Остальные параметры адреса сохраняем: у кабинета партнёра там код «?p=…»,
+// без него перезагрузка выбрасывала бы партнёра на вход для сотрудников.
+function appReloadFresh(){
+  const page=location.pathname.endsWith('index.html')?location.pathname:'index.html';
+  const q=new URLSearchParams(location.search);
+  q.set('r',String(Date.now()));
+  location.replace(page+'?'+q.toString()+location.hash);
+}
+// Можно ли перезагрузить страницу, не спросив человека: ничего не открыто, он не печатает,
+// звонок не идёт.
+function appReloadSafe(){
+  if(document.querySelector('.overlay'))return false;
+  const el=document.activeElement;
+  if(el&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))return false;
+  if(typeof sfCall!=='undefined'&&sfCall)return false;
+  return true;
+}
+/* Кнопка «Обновить» в шапке — на телефоне и в приложении (01.12.2026).
+   В браузере страницу обновляют, потянув её вниз; в приложении для iPhone такого жеста нет
+   намеренно (случайное движение пальцем стоило бы несохранённой карточки), и курьеры не
+   знали, как получить новую версию и свежие данные. Кнопка делает то же, что «Обновить» в
+   полосе «Вышла новая версия»: перезагрузка начисто. Вход при этом сохраняется. */
+function appRefreshAsk(){
+  if(document.querySelector('.overlay')
+     &&!confirm('Открыта карточка — несохранённые изменения пропадут. Обновить приложение?'))return;
+  if(typeof sfCall!=='undefined'&&sfCall
+     &&!confirm('Идёт звонок — он оборвётся. Обновить приложение?'))return;
+  const b=$('topRefresh');if(b){b.classList.add('spin');b.disabled=true;}
+  appReloadFresh();
+}
+function appRefreshBtn(){
+  const bar=document.querySelector('.topbar-inner');
+  if(!bar||$('topRefresh'))return;
+  const btn=document.createElement('button');
+  btn.id='topRefresh';btn.className='top-refresh';btn.type='button';
+  btn.title='Обновить приложение';btn.setAttribute('aria-label','Обновить приложение');
+  btn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
+  // ставим ПЕРЕД местом колокольчика (его js/20 вставляет перед .user-box): порядок — обновить, колокольчик
+  const pb=$('pushBtn'),ub=bar.querySelector('.user-box');
+  if(pb)bar.insertBefore(btn,pb);else if(ub)bar.insertBefore(btn,ub);else bar.appendChild(btn);
+  btn.onclick=appRefreshAsk;
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',appRefreshBtn);
+else appRefreshBtn();
+
+/* Курьеру новая версия ставится САМА, когда он возвращается в приложение (01.12.2026).
+   Курьеры держат приложение открытым сутками и на полосу «Вышла новая версия» не смотрят.
+   Условия: отсутствовал дольше APP_AUTO_AWAY_MS, ничего не открыто (appReloadSafe), и не
+   чаще раза в APP_AUTO_GAP_MS — на случай, если после перезагрузки отпечатки снова не
+   сойдутся. Сотрудникам по-прежнему показываем полосу: у них на экране фильтры и черновики. */
+const APP_AUTO_AWAY_MS=5*60*1000;
+const APP_AUTO_GAP_MS=10*60*1000;
+let _appVerAt=0,_appHiddenAt=0;
+function appAutoReloadOk(away){
+  if(!(away>=APP_AUTO_AWAY_MS))return false;
+  if(typeof isCourier!=='function'||!S.me||!isCourier())return false;
+  if(!appReloadSafe())return false;
+  try{
+    const last=+(sessionStorage.getItem('appAutoReloadAt')||0);
+    if(Date.now()-last<APP_AUTO_GAP_MS)return false;
+    sessionStorage.setItem('appAutoReloadAt',String(Date.now()));
+  }catch(e){return false;}
+  return true;
+}
+async function checkAppVersion(away){
   if(_appVerShown)return;
+  _appVerAt=Date.now();
   try{
     // no-store обязателен: иначе спросим у того же кеша, который и показывает старое
     const res=await fetch('index.html?ts='+Date.now(),{cache:'no-store'});
@@ -1610,6 +1677,7 @@ async function checkAppVersion(){
     const fresh=versionMarks(html);
     const mine=versionMarks();
     if(!fresh||!mine||fresh===mine)return;
+    if(appAutoReloadOk(typeof away==='number'?away:0)){appReloadFresh();return;}
     _appVerShown=true;
     showAppUpdateBar();
   }catch(e){/* нет сети — не беда, просто промолчим */}
@@ -1622,15 +1690,14 @@ function showAppUpdateBar(){
     +'<button type="button" class="btn sm" id="appUpdateBtn">Обновить</button>';
   document.body.appendChild(bar);
   const btn=$('appUpdateBtn');
-  if(btn)btn.onclick=()=>{
-    // Перезагружаем с другим адресом: простая перезагрузка может снова взять index.html
-    // из кеша, а с меткой времени браузеру придётся спросить сервер.
-    // Адрес «/?r=…» у GitHub Pages попадает в тот же кеш, что и «/», поэтому кнопка
-    // снова открывала старую страницу. index.html кешируется отдельно, и именно его
-    // мы только что сверили с сервером.
-    const page=location.pathname.endsWith('index.html')?location.pathname:'index.html';
-    location.replace(page+'?r='+Date.now()+location.hash);
-  };
+  if(btn)btn.onclick=appReloadFresh;
 }
-setTimeout(checkAppVersion,8000);                 // первый раз — вскоре после входа
-setInterval(checkAppVersion,APP_VER_CHECK_MS);    // дальше раз в десять минут
+setTimeout(()=>checkAppVersion(),8000);                 // первый раз — вскоре после входа
+setInterval(()=>checkAppVersion(),APP_VER_CHECK_MS);    // дальше раз в десять минут
+// Вернулись в приложение — проверяем сразу: в фоне таймеры стоят, и без этого телефон,
+// пролежавший ночь, узнавал о новой версии только через десять минут работы.
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){_appHiddenAt=Date.now();return;}
+  const away=_appHiddenAt?Date.now()-_appHiddenAt:0;
+  if(Date.now()-_appVerAt>60000)checkAppVersion(away);
+});
