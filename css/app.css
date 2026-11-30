@@ -477,6 +477,18 @@
   .mhs-click:last-child{padding-right:18px;margin-right:-6px}
   .mhs-click:hover{background:rgba(255,255,255,.12)}
   .mhs-on{background:rgba(255,255,255,.18)}
+  /* Строка статусов внутри синей плашки заявок: сколько карточек в каждом статусе. */
+  .mhero-foot{flex:1 1 100%;padding-top:14px;margin-top:2px;border-top:1px solid rgba(255,255,255,.18)}
+  .mhero-statuses{display:flex;flex-wrap:wrap;gap:8px}
+  .mhero-st{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.12);
+    color:#fff;border:1px solid transparent;border-radius:999px;padding:6px 12px 6px 8px;
+    font:inherit;line-height:1}
+  button.mhero-st{cursor:pointer}
+  .mhero-st i{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 0 1px rgba(255,255,255,.4)}
+  .mhero-st b{font-family:'Fraunces',serif;font-weight:900;font-size:16px}
+  .mhero-st span{font-size:12px;opacity:.9}
+  button.mhero-st:hover{background:rgba(255,255,255,.22)}
+  .mhero-st.on{background:rgba(255,255,255,.28);border-color:rgba(255,255,255,.7)}
   /* История заказа в карточке: кто завёл, кто заполнил, кто принял на складе */
   .ohist{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
   .ohist-row{display:flex;align-items:baseline;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
@@ -1264,6 +1276,9 @@
     .dash-period-filter select{flex:1 1 110px;min-width:0}
     .dash-period-filter .btn{flex:1 1 auto}
     .mhero{padding:16px;gap:16px;align-items:flex-start;flex-direction:column}
+    .mhero-foot{padding-top:12px}
+    .mhero-st{padding:6px 10px 6px 8px}
+    .mhero-st b{font-size:15px}
     .mhero-v{font-size:32px}
     .mhero-stats{width:100%;justify-content:space-between}
     .mhs{padding:0 10px;text-align:center;flex:1}
