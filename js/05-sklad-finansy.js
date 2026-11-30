@@ -435,6 +435,7 @@ function renderFinance(){
       <div class="panel-head"><h2>Проводки</h2><span class="count">${rows.length}</span></div>
       <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap">
         ${can('finance','create')?'<button class="btn primary sm" id="finNew">＋ Новая проводка</button>':''}
+        <button class="btn sm ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">🔄 Обновить</button>
         ${can('finance','create')?'<button class="btn ghost sm" id="finSetBalance">🎯 Задать остаток</button>':''}
         <button class="btn btn-excel sm" id="finExport">⬇ Скачать Excel</button>
       </div>
@@ -468,8 +469,8 @@ function renderFinance(){
         </div></td>
       </tr>`).join(''):`<tr><td colspan="11"><div class="empty"><div class="big">Нет проводок</div>${(finFilter.dateFrom||finFilter.dateTo||finFilter.kassa||finFilter.partner||finFilter.type||finFilter.category)?'Измените фильтры.':'Нажмите «Новая проводка».'}</div></td></tr>`}
       </tbody></table></div>
-      <div class="simple-pager">
-        <button class="btn sm ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">🔄 Обновить</button>
+      ${''/* «Обновить» с 30.11.2026 стоит наверху, рядом с «Новая проводка» (просьба владельца). */}
+      <div class="simple-pager"${rows.length>finPerPage?'':' style="display:none"'}>
         ${rows.length>finPerPage?`
         <button class="btn sm ghost" id="finPgFirst" ${finPage<=1?'disabled':''}>« В начало</button>
         <button class="btn sm ghost" id="finPgPrev" ${finPage<=1?'disabled':''}>‹ Назад</button>
