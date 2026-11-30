@@ -68,7 +68,7 @@ const WH_TABS=[ // ключ, иконка, подпись, реализован�
   ['wmsorders','🧾','Заказы',true],
   ['returns','↩️','Возвраты',true],
   ['docs','🗂','Документы',true],
-  ['journal','📊','Журнал',true],
+  ['journal','📊','Движения',true],
   ['reports','📈','Отчёты',true],
   ['settings','⚙️','Настройки',true],
 ];
@@ -834,54 +834,52 @@ function financePartnerModal(id){const p=id?S.finance_partners.find(x=>x.id===id
       else{const u=await dbInsert('finance_partners',row);if(!u)return false;S.finance_partners.push(u);}
       toast('Сохранено');dirFinancePartners();return true;});}
 /* ==================== /ФИНАНСЫ ==================== */
+const WH_TITLES={overview:'Обзор склада',products:'Товары и остатки',receipts:'Приход товара',assembly:'Сборка заказов',
+  wmsorders:'Складские заказы',returns:'Возвраты',docs:'Документы',journal:'Движения',reports:'Отчёты',settings:'Настройки склада'};
 function renderCash(){ // ключ модуля остался 'cash', но это Склад
   if(!isStaff()){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
   if(typeof removeWhProductsPager==='function')removeWhProductsPager();
   // Склад выбирается в шапке; все остатки и документы — по нему (js/35-sklad-uchet.js).
   wmsInitWarehouse();
-  // на почтовой сборке город — только Алматы/Астана (в Шымкенте почтовой сборки нет)
-  const cityList=whSub==='assembly_mail'?WAREHOUSE_CITIES.filter(c=>c!=='Шымкент'):WAREHOUSE_CITIES;
-  if(whSub==='assembly_mail'&&!cityList.includes(whCity))whCity=cityList[0];
   const activeTab=whTabKeyFor(whSub);
   const canCreate=isAdmin()||can('cash','create');
-  $('main').innerHTML=`
-    <div class="page-head"><div><h1>📦 Склад</h1><p>Товары, остатками и складскими процессами</p></div></div>
-    <div class="wh2-headrow">
-      <div class="wh2-hfields">
-        <div class="wh2-hfield"><span>Склад</span><select id="whWhSel">${wmsWhOptions()}</select></div>
-      </div>
-      <div class="wh2-hactions">
-        <button class="btn ghost" id="whScanBtn">▥ Сканировать</button>
-        ${canCreate?`<button class="btn primary" id="whAddProduct2">＋ Добавить товар</button>
-        <div class="wh2-impexp">
-          <button class="btn ghost" id="whImpExpBtn">⬆ Импорт / экспорт ▾</button>
+  const dash=wmsDash();                  // числа для вкладок и шапки: из памяти, с сервера не чаще раза в полминуты
+  const queueN=wmsQueueCount(dash);
+  const tabN={assembly:queueN,returns:dash&&dash.returns_due};
+  const isAsm=activeTab==='assembly';
+  $('main').innerHTML=`<div class="wh3">
+    <div class="wh3-head">
+      <div><div class="wh3-crumb">Склад · ${esc(wmsWhName(wmsWh))}</div><h1 class="wh3-title">${esc(WH_TITLES[activeTab]||'Склад')}</h1></div>
+      <div class="wh3-head-r">
+        ${isAsm?`<span class="wh3-hstat">Собрано сегодня: <b class="g">${dash?dash.picked_today||0:'…'}</b></span><span class="wh3-hstat">В очереди: <b class="r">${queueN!=null?queueN:'…'}</b></span>`:''}
+        <label class="wh3-whsel"><span>Склад</span><select id="whWhSel">${wmsWhOptions()}</select></label>
+        ${!isAsm&&canCreate?`<div class="wh2-impexp">
+          <button class="wh3-btn" id="whImpExpBtn">Импорт / экспорт</button>
           <div class="wh2-impexp-menu" id="whImpExpMenu" style="display:none">
             <button id="whImpExpImport">⬆ Импорт списка товаров</button>
             <button id="whImpExpImportKet">⬆ Импорт тех.названий KET</button>
             <button id="whImpExpExport">⬇ Экспорт текущего списка (CSV)</button>
           </div>
         </div>`:''}
+        ${!isAsm&&wmsCan('edit')?'<button class="wh3-btn outline" id="whNewReceipt">+ Приход</button>':''}
+        ${!isAsm&&canCreate?'<button class="wh3-btn primary" id="whAddProduct2">+ Товар</button>':''}
       </div>
     </div>
-    <div class="wh2-tabs">
-      ${WH_TABS.map(([k,ic,label,done])=>`<button data-whtab="${k}" class="${activeTab===k?'active':''} ${done?'':'soon'}">${ic} ${esc(label)}</button>`).join('')}
+    <div class="wh3-tabs">
+      ${WH_TABS.map(([k,ic,label])=>`<button data-whtab="${k}" class="${activeTab===k?'active':''}">${esc(label)}${tabN[k]?` · <i>${tabN[k]}</i>`:''}</button>`).join('')}
     </div>
-    <div id="whContent"></div>`;
+    <div id="whContent"></div>
+  </div>`;
   $('main').querySelectorAll('[data-whtab]').forEach(b=>b.onclick=()=>{
     const k=b.dataset.whtab;
     if(k==='products')whSub='products';
-    else if(k==='moves')whSub='moves';
     else if(k==='returns')whSub='intake';
     else if(k==='assembly')whSub=(whSub==='assembly_courier'||whSub==='assembly_mail')?whSub:'assembly_courier';
-    else whSub=k; // overview / receiving / transfers / stocktake / cells / issues
+    else whSub=k;
     renderCash();
   });
-  const whSel=$('whWhSel');if(whSel)whSel.onchange=e=>{wmsSetWarehouse(e.target.value);renderCash();};
-  if($('whScanBtn'))$('whScanBtn').onclick=()=>{
-    const code=prompt('Отсканируйте или введите штрих-код товара:');
-    if(!code)return;
-    whSub='products';whSearch=code.trim();whProdPage=1;renderCash();
-  };
+  const whSel=$('whWhSel');if(whSel)whSel.onchange=e=>{wmsSetWarehouse(e.target.value);whProdSel='';renderCash();};
+  if($('whNewReceipt'))$('whNewReceipt').onclick=()=>wmsReceiptForm();
   if($('whAddProduct2'))$('whAddProduct2').onclick=()=>productModal();
   const impBtn=$('whImpExpBtn'),impMenu=$('whImpExpMenu');
   if(impBtn)impBtn.onclick=e=>{e.stopPropagation();impMenu.style.display=impMenu.style.display==='none'?'block':'none';};
@@ -897,6 +895,7 @@ function renderCash(){ // ключ модуля остался 'cash', но эт
   if(whSub==='products')wmsWithStock(renderWhProducts);
   else if(whSub==='assembly_courier')wmsWithStock(()=>renderWhAssembly('courier'));
   else if(whSub==='assembly_mail')wmsWithStock(()=>renderWhAssembly('mail'));
+  else if(whSub==='overview')wmsWithStock(()=>wmsRender('overview'));
   else wmsRender(whSub);
 }
 // честная заглушка для разделов, которые ещё не реализованы (Этап 2/3) — не выдумываем данные
@@ -996,95 +995,184 @@ async function loadWhUnmatchedCount(){
     _whUnmatchedCount=count||0;
   }catch(e){console.error('loadWhUnmatchedCount',e);_whUnmatchedCount=0;}   // иначе список товаров перезапрашивал бы счётчик по кругу
 }
+let whProdSel='';            // товар, открытый в боковой панели
+let whProdSort='avail';      // avail | fact | name
+const WH_ICON_SCAN='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 8v8M12 8v8M16 8v8"/></svg>';
+function whProdFits(p,f){
+  if(f==='stock')return productStock(p)>0;
+  if(f==='nostock')return productStock(p)<=0;
+  if(f==='reserved')return productReserved(p.id)>0;
+  if(f==='low'){const a=productAvailable(p);return a>0&&a<=WH_LOW_STOCK_THRESHOLD;}
+  if(f==='noket')return !String(p.ket_sku||'').trim();
+  return true;
+}
 function renderWhProducts(){
-  const all=(S.products||[]).filter(p=>{
-    if(whPartner&&p.partner_id!==whPartner)return false;
-    const avail=productAvailable(p);
-    const reserved=productReserved(p.id);
-    if(whQuickFilter==='stock'&&productStock(p)<=0)return false;
-    if(whQuickFilter==='nostock'&&productStock(p)>0)return false;
-    if(whQuickFilter==='reserved'&&reserved<=0)return false;
-    if(!whSearch)return true;
-    const q=whSearch.toLowerCase();
+  const allProds=S.products||[];
+  const base=allProds.filter(p=>!whPartner||p.partner_id===whPartner);
+  const q=(whSearch||'').toLowerCase();
+  const all=base.filter(p=>{
+    if(!whProdFits(p,whQuickFilter))return false;
+    if(!q)return true;
     return (p.name||'').toLowerCase().includes(q)||(p.barcode||'').includes(q)||(p.sku||'').toLowerCase().includes(q)
       ||(p.ket_sku||'').toLowerCase().includes(q)||whPartnerName(p.partner_id).toLowerCase().includes(q);
   });
-  const allProds=S.products||[];
-  const cityStock=all.reduce((s,p)=>s+productStock(p),0);
-  const availSum=all.reduce((s,p)=>s+Math.max(0,productAvailable(p)),0);
-  const reservedSum=all.reduce((s,p)=>s+productReserved(p.id),0);
-  const partnersWithProducts=[...new Set(allProds.map(p=>p.partner_id).filter(Boolean))];
+  const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','ru');
+  all.sort(whProdSort==='name'?byName:whProdSort==='fact'?(a,b)=>productStock(b)-productStock(a)||byName(a,b)
+    :(a,b)=>productAvailable(b)-productAvailable(a)||byName(a,b));
+  const partnersWithProducts=[...new Set(allProds.map(p=>p.partner_id).filter(Boolean))]
+    .sort((a,b)=>whPartnerName(a).localeCompare(whPartnerName(b),'ru'));
   const totalPages=Math.max(1,Math.ceil(all.length/whProdPerPage));
   if(whProdPage>totalPages)whProdPage=totalPages;
   const startIdx=(whProdPage-1)*whProdPerPage;
   const pageRows=all.slice(startIdx,startIdx+whProdPerPage);
-  const QUICK=[['all','Все'],['stock','С остатком'],['nostock','Без остатка'],['reserved','В резерве']];
+  const cnt=f=>base.filter(p=>whProdFits(p,f)).length;
+  const CHIPS=[['stock','С остатком'],['all','Все'],['nostock','Без остатка'],['reserved','В резерве'],['low','Мало'],['noket','Без KET']];
+  const dash=wmsDash();
+  const sel=whProdSel?allProds.find(p=>p.id===whProdSel):null;
+  if(!sel)whProdSel='';
+  const showKet=canMod('ket_orders');
+  wmsReasons();                                   // причины списания — заранее, чтобы окно открывалось сразу
   $('whContent').innerHTML=wmsOffBanner()+`
-    <div class="wh-toolbar">
-      <input id="whProdSearch" placeholder="🔍 Название, штрих-код, артикул, KET, партнёр…" value="${esc(whSearch)}">
-      <select id="whPartnerFilter"><option value="">Все партнёры</option>${partnersWithProducts.map(pid=>`<option value="${pid}" ${whPartner===pid?'selected':''}>${esc(whPartnerName(pid))}</option>`).join('')}</select>
+    <div class="wh3-stats">
+      <div class="wh3-stat"><span>Всего товаров</span><b>${allProds.length.toLocaleString('ru-RU')}</b></div>
+      <div class="wh3-stat"><span>С остатком</span><b class="g">${allProds.filter(p=>productStock(p)>0).length.toLocaleString('ru-RU')}</b></div>
+      <div class="wh3-stat"><span>В резерве</span><b>${allProds.filter(p=>productReserved(p.id)>0).length.toLocaleString('ru-RU')}</b></div>
+      <div class="wh3-stat"><span>Движений сегодня</span><b>${dash?(dash.moves_today||0).toLocaleString('ru-RU'):'…'}</b></div>
+      ${showKet?`<div class="wh3-stat warn"><span>Заказы KET без привязки</span><div class="wh3-stat-row"><b>${_whUnmatchedCount!=null?_whUnmatchedCount.toLocaleString('ru-RU'):'…'}</b><button class="wh3-link" id="whUnmatchedBtn">Привязать →</button></div></div>`:''}
     </div>
-    <div class="wh2-qf">
-      ${QUICK.map(([k,l])=>`<button data-whqf="${k}" class="${whQuickFilter===k?'active':''}">${esc(l)} (${
-        k==='all'?allProds.length:k==='stock'?allProds.filter(p=>productStock(p)>0).length:k==='nostock'?allProds.filter(p=>productStock(p)<=0).length:
-        allProds.filter(p=>productReserved(p.id)>0).length
-      })</button>`).join('')}
-      ${canMod('ket_orders')?`<button id="whUnmatchedBtn" class="${_whUnmatchedCount?'':''}" style="${_whUnmatchedCount?'color:var(--rust)':''}" title="Позиции заказов КЕТ, которым ещё не найден товар">🔍 Требуют привязки (КЕТ): ${_whUnmatchedCount!=null?_whUnmatchedCount:'…'}</button>`:''}
+    <div class="wh3-card wh3-find">
+      <div class="wh3-find-row">
+        <label class="wh3-scan">${WH_ICON_SCAN}<input id="whProdSearch" placeholder="Сканируйте штрих-код или ищите: название, артикул, KET…" value="${esc(whSearch)}" autocomplete="off"><kbd>/</kbd></label>
+        <select id="whPartnerFilter" class="wh3-sel"><option value="">Все партнёры</option>${partnersWithProducts.map(pid=>`<option value="${pid}" ${whPartner===pid?'selected':''}>${esc(whPartnerName(pid))}</option>`).join('')}</select>
+      </div>
+      <div class="wh3-chips">
+        ${CHIPS.map(([k,l])=>`<button data-whqf="${k}" class="${whQuickFilter===k?'active':''}">${esc(l)} <em>${(k==='all'?base.length:cnt(k)).toLocaleString('ru-RU')}</em></button>`).join('')}
+        <label class="wh3-sort">Сортировка:
+          <select id="whProdSort" class="wh3-sel"><option value="avail" ${whProdSort==='avail'?'selected':''}>Доступно ↓</option><option value="fact" ${whProdSort==='fact'?'selected':''}>Факт ↓</option><option value="name" ${whProdSort==='name'?'selected':''}>Название</option></select></label>
+      </div>
     </div>
-    <div class="panel">
-      <div class="panel-head"><h2>Товары</h2><span class="count">${all.length}</span></div>
-      <div class="table-scroll"><table class="resp-table" id="whProdTable"><thead><tr>
-        <th></th><th>Название</th><th>Партнёр</th><th>Штрих-код</th><th>Артикул</th><th>Факт</th><th>Резерв</th><th>Доступно</th><th>Статус</th><th></th>
-      </tr></thead><tbody>
-      ${pageRows.length?pageRows.map(p=>{
-        const reserved=productReserved(p.id);const avail=productAvailable(p);const badge=productStatusBadge(p);
-        return `<tr data-whrow="${p.id}">
-        <td data-label="" style="width:44px"><div class="wh2-thumb" data-whthumb="${p.id}">${p.photo?`<img src="${p.photo}" alt="">`:'📦'}</div></td>
-        <td data-label="Название"><strong>${esc(p.name||'—')}</strong>${p.category?`<div class="wh-cat">${esc(p.category)}</div>`:''}</td>
-        <td data-label="Партнёр">${p.partner_id?esc(whPartnerName(p.partner_id)):'<span class="wh-cat">—</span>'}</td>
-        <td data-label="Штрих-код"><span class="wh-barcode">${esc(p.barcode||'—')}</span></td>
-        <td data-label="Артикул">${esc(p.sku||'—')}</td>
-        <td data-label="Факт"><span class="wh-stock ${productStock(p)>0?'':'wh-zero'}">${productStock(p)}</span></td>
-        <td data-label="Резерв">${reserved>0?'<span style="color:var(--gold)">'+reserved+'</span>':'0'}</td>
-        <td data-label="Доступно">${avail<0?'<b style="color:#c23b3b">'+avail+'</b>':avail}</td>
-        <td data-label="Статус"><span class="wh2-badge ${badge.cls}">${badge.label}</span></td>
-        <td data-label="" class="cell-actions"><div class="row-actions">
-          <button class="btn sm ghost" data-whedit="${p.id}">Открыть</button>
-          <button class="btn sm ghost" data-whlabel="${p.id}">🏷</button>
-        </div></td>
-      </tr>`;}).join(''):`<tr><td colspan="10"><div class="empty"><div class="big">Нет товаров</div>${whSearch||whPartner||whQuickFilter!=='all'?'Измените фильтры.':'Добавьте первый товар или импортируйте список.'}</div></td></tr>`}
-      </tbody></table></div>
+    <div class="wh3-split ${sel?'has-side':''}">
+      <div class="wh3-card">
+        <div class="table-scroll"><table class="wh3-table" id="whProdTable"><thead><tr>
+          <th>Товар</th><th>Ячейка</th><th class="n">Факт</th><th class="n">Резерв</th><th class="n">Доступно</th><th>KET</th><th></th>
+        </tr></thead><tbody>
+        ${pageRows.length?pageRows.map(p=>{
+          const fact=productStock(p),reserved=productReserved(p.id),avail=productAvailable(p);
+          const ket=!!String(p.ket_sku||'').trim();
+          return `<tr data-whrow="${p.id}" class="${p.id===whProdSel?'sel':''}">
+          <td><div class="wh3-pname">${esc(p.name||'—')}</div><div class="wh3-psub">${esc([p.partner_id?whPartnerName(p.partner_id):'',p.barcode||'—'].filter(Boolean).join(' · '))}</div></td>
+          <td>${esc(productCell(p)||'—')}</td>
+          <td class="n">${fact?`<b>${fact}</b>`:'<span class="wh3-zero">0</span>'}</td>
+          <td class="n">${reserved||'<span class="wh3-zero">0</span>'}</td>
+          <td class="n">${avail>0?`<span class="wh3-pill">${avail}</span>`:'<span class="wh3-zero">0</span>'}</td>
+          <td><span class="wh3-ket ${ket?'':'no'}">${ket?'Привязан':'Нет'}</span></td>
+          <td><div class="wh3-acts"><button class="wh3-icon" data-whlabel="${p.id}" title="Этикетка">🖨</button><button class="wh3-icon" data-whedit="${p.id}" title="Карточка товара">⋯</button></div></td>
+        </tr>`;}).join(''):`<tr><td colspan="7"><div class="wh3-empty"><b>Нет товаров</b>${whSearch||whPartner||whQuickFilter!=='all'?'Измените поиск или фильтр.':'Добавьте первый товар или импортируйте список.'}</div></td></tr>`}
+        </tbody></table></div>
+        <div class="wh3-pager">
+          <span>Показано <b>${all.length?startIdx+1:0}–${startIdx+pageRows.length}</b> из <b>${all.length.toLocaleString('ru-RU')}</b></span>
+          <div class="wh3-pager-r">
+            <select id="whProdPer" class="wh3-sel">${[25,50,100].map(n=>`<option value="${n}" ${whProdPerPage===n?'selected':''}>${n} на стр.</option>`).join('')}</select>
+            <button class="wh3-btn sm" id="whProdPrev" ${whProdPage<=1?'disabled':''}>← Назад</button>
+            <span>${whProdPage} / ${totalPages}</span>
+            <button class="wh3-btn sm" id="whProdNext" ${whProdPage>=totalPages?'disabled':''}>Вперёд →</button>
+          </div>
+        </div>
+      </div>
+      ${sel?whProdSideHtml(sel):''}
     </div>`;
-  const s=$('whProdSearch');if(s)s.oninput=e=>{
-    const v=e.target.value;
-    clearTimeout(_whProdSearchTimer);
-    _whProdSearchTimer=setTimeout(()=>{whSearch=v;whProdPage=1;renderWhProducts();const s2=$('whProdSearch');if(s2){s2.focus();s2.setSelectionRange(s2.value.length,s2.value.length);}},350);
-  };
-  if($('whPartnerFilter'))$('whPartnerFilter').onchange=e=>{whPartner=e.target.value;whProdPage=1;renderWhProducts();};
-  $('whContent').querySelectorAll('[data-whqf]').forEach(b=>b.onclick=()=>{whQuickFilter=b.dataset.whqf;whProdPage=1;renderWhProducts();});
-  if($('whAddProduct'))$('whAddProduct').onclick=()=>productModal();
-  if($('whImport'))$('whImport').onclick=()=>productImportModal();
-  if($('whImportKet'))$('whImportKet').onclick=()=>productImportKetModal();
+  const redraw=()=>{if(S.tab==='cash'&&whSub==='products')renderWhProducts();};
+  const s=$('whProdSearch');
+  if(s){
+    s.oninput=e=>{
+      const v=e.target.value;
+      clearTimeout(_whProdSearchTimer);
+      _whProdSearchTimer=setTimeout(()=>{whSearch=v;whProdPage=1;renderWhProducts();const s2=$('whProdSearch');if(s2){s2.focus();s2.setSelectionRange(s2.value.length,s2.value.length);}},350);
+    };
+    // сканер печатает код и жмёт Enter: точное совпадение сразу открывает товар справа
+    s.onkeydown=e=>{
+      if(e.key!=='Enter')return;
+      e.preventDefault();clearTimeout(_whProdSearchTimer);
+      const code=s.value.trim();whSearch=code;whProdPage=1;
+      const hit=code?allProds.filter(p=>String(p.barcode||'')===code||String(p.sku||'').toLowerCase()===code.toLowerCase()):[];
+      if(hit.length===1)whProdSel=hit[0].id;
+      renderWhProducts();const s2=$('whProdSearch');if(s2){s2.focus();s2.select();}
+    };
+  }
+  if($('whPartnerFilter'))$('whPartnerFilter').onchange=e=>{whPartner=e.target.value;whProdPage=1;redraw();};
+  if($('whProdSort'))$('whProdSort').onchange=e=>{whProdSort=e.target.value;whProdPage=1;redraw();};
+  if($('whProdPer'))$('whProdPer').onchange=e=>{whProdPerPage=parseInt(e.target.value,10)||50;whProdPage=1;redraw();};
+  if($('whProdPrev'))$('whProdPrev').onclick=()=>{whProdPage--;redraw();};
+  if($('whProdNext'))$('whProdNext').onclick=()=>{whProdPage++;redraw();};
+  $('whContent').querySelectorAll('[data-whqf]').forEach(b=>b.onclick=()=>{whQuickFilter=b.dataset.whqf;whProdPage=1;redraw();});
   if($('whUnmatchedBtn'))$('whUnmatchedBtn').onclick=async()=>{
-    const btn=$('whUnmatchedBtn');const orig=btn.textContent;btn.disabled=true;btn.textContent='⏳ Проверяем…';
+    const btn=$('whUnmatchedBtn');const orig=btn.textContent;btn.disabled=true;btn.textContent='Проверяем…';
     try{await inboundUnmatchedModal();}
     finally{if(btn){btn.disabled=false;btn.textContent=orig;}}
   };
-  if(_whUnmatchedCount==null)loadWhUnmatchedCount().then(()=>{if(S.tab==='cash'&&whSub==='products')renderWhProducts();}).catch(()=>{});
-  $('whContent').querySelectorAll('[data-whedit]').forEach(b=>b.onclick=()=>productPanel(b.dataset.whedit));
-  $('whContent').querySelectorAll('[data-whlabel]').forEach(b=>b.onclick=()=>productLabelModal(b.dataset.whlabel));
-  $('whContent').querySelectorAll('[data-whrow]').forEach(tr=>bindDoubleTap(tr,()=>productPanel(tr.dataset.whrow)));
-  renderWhProductsPager(all.length,totalPages,startIdx,pageRows.length);
-  // Фото подгружаем только для видимой страницы и дорисовываем на месте — без повторной
-  // отрисовки всего списка, иначе сбрасывался бы курсор в поле поиска.
-  ensureProductPhotos(pageRows.map(x=>x.id)).then(()=>{
-    if(S.tab!=='cash'||whSub!=='products')return;
-    pageRows.forEach(x=>{
-      if(!x.photo)return;
-      const el=document.querySelector(`[data-whthumb="${x.id}"]`);
-      if(el&&!el.querySelector('img'))el.innerHTML=`<img src="${x.photo}" alt="">`;
-    });
+  if(showKet&&_whUnmatchedCount==null)loadWhUnmatchedCount().then(redraw).catch(()=>{});
+  $('whContent').querySelectorAll('[data-whedit]').forEach(b=>b.onclick=e=>{e.stopPropagation();productPanel(b.dataset.whedit);});
+  $('whContent').querySelectorAll('[data-whlabel]').forEach(b=>b.onclick=e=>{e.stopPropagation();productLabelModal(b.dataset.whlabel);});
+  $('whContent').querySelectorAll('[data-whrow]').forEach(tr=>{
+    tr.onclick=()=>{whProdSel=whProdSel===tr.dataset.whrow?'':tr.dataset.whrow;redraw();};
+    tr.ondblclick=()=>productPanel(tr.dataset.whrow);
   });
+  if(sel)whProdSideBind(sel);
+  if(!window._whSlashBound){
+    window._whSlashBound=true;
+    document.addEventListener('keydown',e=>{
+      if(e.key!=='/'||S.tab!=='cash'||whSub!=='products'||document.querySelector('.overlay'))return;
+      const t=e.target;if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return;
+      const f=$('whProdSearch');if(f){e.preventDefault();f.focus();f.select();}
+    });
+  }
+}
+/* Боковая карточка товара: остатки по выбранному складу, действия и последние движения. */
+function whProdSideHtml(p){
+  const r=wmsRow(p.id);
+  const fact=productStock(p),reserved=productReserved(p.id),avail=productAvailable(p);
+  const mc=wmsData('pm:'+wmsWh+':'+p.id,()=>wmsCall('wms_journal',{p_warehouse:wmsWh||null,p_partner:null,p_product:p.id,p_op:null,p_from:null,p_to:null,p_limit:5,p_offset:0}),60000);
+  const moves=(mc.data&&mc.data.rows)||[];
+  const ket=!!String(p.ket_sku||'').trim();
+  const others=(S.warehouses||[]).filter(w=>w.id!==wmsWh&&w.active!==false);
+  return `<aside class="wh3-card wh3-side">
+    <div class="wh3-side-top"><div class="wh3-crumb">${esc(p.partner_id?whPartnerName(p.partner_id):'—')}</div><button class="wh3-icon" id="whSideClose" title="Закрыть">×</button></div>
+    <h3>${esc(p.name||'—')}</h3>
+    ${p.photo?`<img class="wh3-side-photo" src="${p.photo}" alt="">`:''}
+    <div class="wh3-tiles">
+      <div class="wh3-tile"><span>Факт</span><b>${fact}</b></div>
+      <div class="wh3-tile"><span>Резерв</span><b>${reserved}</b></div>
+      <div class="wh3-tile g"><span>Доступно</span><b>${avail}</b></div>
+    </div>
+    <div class="wh3-kv">
+      <span>Штрих-код</span><b>${esc(p.barcode||'—')}</b>
+      <span>Артикул</span><b>${esc(p.sku||'—')}</b>
+      <span>Ячейка</span><b>${esc(productCell(p)||'—')}</b>
+      <span>KET</span><b>${ket?'Привязан':'Нет'}</b>
+      ${r.d||r.c?`<span>Брак / проверка</span><b>${r.d} / ${r.c}</b>`:''}
+      ${r.t||r.w?`<span>В доставке / ждёт возврата</span><b>${r.t} / ${r.w}</b>`:''}
+    </div>
+    <div class="wh3-side-btns">
+      ${wmsCan('edit')?`<button class="wh3-btn primary" id="whSideIn">+ Приход</button><button class="wh3-btn" id="whSideOut">− Списание</button>
+      ${others.length?'<button class="wh3-btn" id="whSideMove">Переместить</button>':''}`:''}
+      <button class="wh3-btn" id="whSideLabel">Этикетка</button>
+    </div>
+    <b style="font-size:14px">Последние движения</b>
+    ${moves.length?`<ul class="wh3-mini">${moves.map(m=>{const sg=wmsMoveSign(m);
+      return `<li><span>${esc(WMS_OP[m.op]||m.op)} · ${esc(wmsWhen(m.created_at))}</span><b class="${sg==='+'?'wh3-plus':sg==='−'?'wh3-minus':''}">${sg}${m.qty}</b></li>`;}).join('')}</ul>`
+      :`<div class="wh3-psub" style="margin:6px 0 8px">${mc.data?'Движений по этому складу ещё нет':(mc.err?esc(mc.err):'Загружаем…')}</div>`}
+    <div style="display:flex;gap:14px;flex-wrap:wrap"><button class="wh3-link" id="whSideHist">Вся история →</button><button class="wh3-link" id="whSideCard">Карточка товара</button></div>
+  </aside>`;
+}
+function whProdSideBind(p){
+  const on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
+  on('whSideClose',()=>{whProdSel='';renderWhProducts();});
+  on('whSideIn',()=>wmsReceiptForm(p.id));
+  on('whSideOut',()=>wmsAdjustForm(p.id,'minus'));
+  on('whSideMove',()=>wmsTransferForm((S.warehouses||[]).filter(w=>w.id!==wmsWh&&w.active!==false),p.id));
+  on('whSideLabel',()=>productLabelModal(p.id));
+  on('whSideCard',()=>productPanel(p.id));
+  on('whSideHist',()=>{wmsJ={from:'',to:'',op:'',product:p.id,productName:p.name||'',limit:100};whSub='journal';renderCash();});
 }
 /* КУДА ВСТАЁТ ПАНЕЛЬ СТРАНИЦ (24.11.2026). На компьютере она плавает у нижнего края экрана.
    На телефоне так нельзя: пять кнопок и подпись складываются в три ряда, и приклеенная к низу
@@ -1466,33 +1554,47 @@ let _asmOrder=null;      // текущий собираемый заказ {code
 function renderWhAssembly(asmType){
   whAssemblyType=asmType||whAssemblyType||'courier';
   // если переключились на другую вкладку сборки — незавершённую сборку другого типа не показываем
-  if(_asmOrder&&_asmOrder.assemblyType!==whAssemblyType)_asmOrder=null;
-  const label=whAssemblyType==='mail'?'Почтовая':'Курьерская';
-  $('whContent').innerHTML=`
-    <div class="wh2-qf" style="margin-bottom:14px">
-      <button data-asmtype="courier" class="${whAssemblyType==='courier'?'active':''}">🚚 Курьер</button>
-      <button data-asmtype="mail" class="${whAssemblyType==='mail'?'active':''}">✉️ Почта</button>
-    </div>
-    <div class="asm-scan">
-      <div class="asm-scan-label">🔍 ${esc(label)} сборка — отсканируйте или введите код заказа</div>
-      <div class="asm-scan-row">
-        <input id="asmOrderInput" placeholder="Код заказа / трек…" autocomplete="off">
-        <button class="btn primary" id="asmOpen">Открыть</button>
+  if(_asmOrder&&_asmOrder.kind!=='wms'&&_asmOrder.assemblyType!==whAssemblyType)_asmOrder=null;
+  // Очередь — складские заказы, которые ждут сборки. Заказ KET в неё не встаёт: его открывает сканер.
+  const qc=wmsData('queue:'+wmsWh,()=>wmsCall('wms_list',{p_kind:'orders',p_status:'new,short,reserved,picking',p_limit:200}));
+  const queue=(qc.data||[]).filter(o=>o.warehouse_id===wmsWh);
+  const openId=_asmOrder&&_asmOrder.wmsId;
+  $('whContent').innerHTML=wmsOffBanner()+`
+    <div class="wh3-card wh3-asm-top">
+      <div class="wh3-asm-row">
+        <div class="wh3-seg">
+          <button data-asmtype="courier" class="${whAssemblyType==='courier'?'active':''}">Курьер</button>
+          <button data-asmtype="mail" class="${whAssemblyType==='mail'?'active':''}">Почта</button>
+        </div>
+        <label class="wh3-scan">${WH_ICON_SCAN}<input id="asmOrderInput" placeholder="Сканируйте заказ, затем каждый товар" autocomplete="off"><span class="ok">сканер готов</span></label>
       </div>
-      <div class="hint">Наведите сканер и пикните штрих-код заказа, или введите код вручную и нажмите «Открыть». Если заказ окажется ${whAssemblyType==='mail'?'курьерским':'почтовым'} — подскажем открыть другую вкладку.</div>
+      <div class="hint">Отсканируйте штрих-код заказа: он откроется справа. Потом сканируйте товары — каждый отметится сам. Заказ с другим типом доставки откроется без переключения вкладки.</div>
     </div>
-    <div id="asmBody"></div>`;
+    <div class="wh3-asm">
+      <div class="wh3-card">
+        <div class="wh3-card-head"><h2>Очередь на сборку</h2><small>${queue.length?queue.length+' · сначала новые':''}</small></div>
+        ${queue.length?queue.map(o=>`<button class="wh3-q ${o.id===openId?'sel':''}" data-asmq="${esc(o.id)}">
+          <div class="wh3-q-top"><b>${esc(o.code)}</b>${wmsBadge(o.stock_status)}</div>
+          <span>${esc(o.partner||'разные партнёры')} · ${o.lines} поз. · ${o.units} шт.</span>
+          <span>создан ${esc(wmsWhen(o.created_at))}</span></button>`).join('')
+          :`<div class="wh3-empty" style="border-top:1px solid var(--line)">${qc.data?'<b>Очередь пуста</b>Заказ KET открывается сканером, складской заказ создаётся во вкладке «Заказы».':(qc.err?esc(qc.err):'Загружаем…')}</div>`}
+      </div>
+      <div id="asmBody"><div class="wh3-card"><div class="wh3-empty"><b>Заказ не открыт</b>Отсканируйте код заказа или выберите его в очереди слева.</div></div></div>
+    </div>`;
   $('whContent').querySelectorAll('[data-asmtype]').forEach(b=>b.onclick=()=>{whSub='assembly_'+b.dataset.asmtype;renderCash();});
-  const open=async()=>{
-    const code=($('asmOrderInput')||{}).value?.trim();
-    if(!code)return;
-    await startAssembly(code,whAssemblyType);
-  };
-  if($('asmOpen'))$('asmOpen').onclick=open;
-  if($('asmOrderInput')){
-    $('asmOrderInput').focus();
-    // сканер-пистолет вводит код и жмёт Enter — ловим Enter
-    $('asmOrderInput').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();open();}};
+  $('whContent').querySelectorAll('[data-asmq]').forEach(b=>b.onclick=()=>wmsAsmOpen(b.dataset.asmq));
+  const inp=$('asmOrderInput');
+  if(inp){
+    // одно поле на всё: сначала код заказа, потом штрих-коды товаров (сканер печатает код и жмёт Enter)
+    inp.onkeydown=async e=>{
+      if(e.key!=='Enter')return;
+      e.preventDefault();
+      const code=inp.value.trim();inp.value='';
+      if(!code)return;
+      if(_asmOrder)scanItem(code);else await startAssembly(code,whAssemblyType);
+      const again=$('asmOrderInput');if(again&&!document.querySelector('.overlay'))again.focus();
+    };
+    if(!document.querySelector('.overlay'))inp.focus();
   }
   if(_asmOrder)drawAssembly();
 }
@@ -1520,7 +1622,7 @@ function asmWrongTabHtml(code,actualType){
 let _asmBind=null;
 async function asmFetchInbound(code){
   try{
-    const {data,error}=await sb.from('inbound_orders').select('id,external_id,index,stock_written,match_status,source')
+    const {data,error}=await sb.from('inbound_orders').select('id,external_id,index,stock_written,match_status,source,client,city,address')
       .eq('external_id',code).order('created_at',{ascending:false}).limit(1);
     if(error)throw error;
     // короткий код (начало id) печатался на старых ярлыках — его ищем только в памяти
@@ -1578,11 +1680,11 @@ async function startAssembly(code,asmType){
   const order=(S.orders||[]).find(o=>String(o.code||'')===code||String(o.track||'')===code||String(o.id).slice(0,8)===code);
   if(order&&order.delivery_id){
     const ownType=isCourierDelivery(order.delivery_id)?'courier':'mail';
-    if(ownType!==asmType){$('asmBody').innerHTML=asmWrongTabHtml(code,ownType);return;}
+    if(ownType!==asmType){asmType=ownType;whAssemblyType=ownType;whSub='assembly_'+ownType;}
   }
   const items=(S.wh_order_items||[]).filter(it=>it.order_code===code||(order&&it.order_code===String(order.code)));
   if(items.length){
-    _asmOrder={kind:'own',assemblyType:asmType,code,order,items:items.map(it=>({product_id:it.product_id,qty:it.qty||1,scanned:0}))};
+    _asmOrder={kind:'own',assemblyType:asmType,code,order,rcpt:order?[order.client,order.address].filter(Boolean).join(' · '):'',items:items.map(it=>({product_id:it.product_id,qty:it.qty||1,scanned:0}))};
     drawAssembly();
     return;
   }
@@ -1593,7 +1695,7 @@ async function startAssembly(code,asmType){
   const inb=found&&found.order;
   if(inb){
     const inbType=inboundDeliveryType(inb);
-    if(inbType!==asmType){$('asmBody').innerHTML=asmWrongTabHtml(code,inbType);return;}
+    if(inbType!==asmType){asmType=inbType;whAssemblyType=inbType;whSub='assembly_'+inbType;}
     if(inb.stock_written){
       $('asmBody').innerHTML=`<div class="panel"><div class="empty"><div class="big">Заказ уже собран</div>Склад по заказу КЕТ «${esc(code)}» уже был списан ранее (в разделе «Заказы КЕТ»).</div></div>`;
       return;
@@ -1608,7 +1710,7 @@ async function startAssembly(code,asmType){
       return;
     }
     _asmBind=null;
-    _asmOrder={kind:'ket',assemblyType:asmType,code,inboundId:inb.id,items:inbItems.map(it=>({itemId:it.id,ket_sku:it.ket_sku,
+    _asmOrder={kind:'ket',assemblyType:asmType,code,inboundId:inb.id,rcpt:[inb.client,inb.city,inb.address].filter(Boolean).join(' · '),items:inbItems.map(it=>({itemId:it.id,ket_sku:it.ket_sku,
       product_id:(it.matched&&it.product_id)?it.product_id:null,qty:it.qty||1,scanned:0}))};
     drawAssembly();
     return;
@@ -1621,69 +1723,79 @@ async function startAssembly(code,asmType){
 }
 
 function drawAssembly(){
-  if(!_asmOrder)return;
-  const pn=id=>{const p=(S.products||[]).find(x=>x.id===id);return p?p.name:'—';};
-  const pbc=id=>{const p=(S.products||[]).find(x=>x.id===id);return p?p.barcode:'';};
-  const allDone=_asmOrder.items.every(it=>it.scanned>=it.qty);
+  if(!_asmOrder||!$('asmBody'))return;
+  const prod=id=>(S.products||[]).find(x=>x.id===id)||null;
+  const total=_asmOrder.items.reduce((s,it)=>s+it.qty,0);
+  const done=_asmOrder.items.reduce((s,it)=>s+Math.min(it.scanned,it.qty),0);
+  const allDone=_asmOrder.items.every(it=>it.product_id&&it.scanned>=it.qty);
+  const mail=_asmOrder.assemblyType==='mail';
   $('asmBody').innerHTML=`
-    <div class="panel">
-      <div class="panel-head"><h2>Сборка заказа ${esc(_asmOrder.code)}
-        <span class="pill ${_asmOrder.assemblyType==='mail'?'gold':'moss'}">${_asmOrder.assemblyType==='mail'?'Почта':'Курьер'}</span>
-        ${_asmOrder.kind==='ket'?' <span class="ket-badge" style="font-size:11px;vertical-align:middle">KET</span>':''}</h2>
-        <button class="btn ghost sm" id="asmCancel" style="margin-left:auto">Отменить</button></div>
-      <div class="asm-scan-row" style="padding:14px 18px">
-        <input id="asmItemInput" placeholder="Пикните штрих-код товара…" autocomplete="off">
-        <span class="asm-progress">${_asmOrder.items.reduce((s,it)=>s+it.scanned,0)} / ${_asmOrder.items.reduce((s,it)=>s+it.qty,0)}</span>
+    <div class="wh3-card asm3">
+      <div class="asm3-head">
+        <div>
+          <div class="wh3-crumb">${esc([_asmOrder.partner||(_asmOrder.kind==='ket'?'Заказ KET':'Складской заказ'),mail?'Почта':'Курьер'].join(' · '))}</div>
+          <h2>Заказ ${esc(_asmOrder.code)}</h2>
+          ${_asmOrder.rcpt?`<div class="asm3-rcpt">${_asmOrder.kind==='wms'?'':'Получатель: '}${esc(_asmOrder.rcpt)}</div>`:''}
+        </div>
+        <div class="asm3-count"><span>Собрано</span><b>${done} / ${total}</b></div>
       </div>
+      <div class="asm3-bar"><i style="width:${total?Math.round(done/total*100):0}%"></i></div>
       <div id="asmFeedback"></div>
       ${asmBindPanelHtml()}
-      <div class="asm-items">
+      <div class="asm3-items">
         ${_asmOrder.items.map(it=>{
-          if(!it.product_id)return `<div class="asm-item asm-unbound"><div class="asm-item-ico">❓</div>
-            <div class="asm-item-body"><div class="asm-item-name">${esc(it.ket_sku||'?')}</div><div class="asm-item-bc">название от KET не привязано — возьмите товар и пикните его штрих-код</div></div>
-            <div class="asm-item-qty">0 / ${it.qty}</div></div>`;
-          const done=it.scanned>=it.qty;
-          const p=(S.products||[]).find(x=>x.id===it.product_id);
-          const stockNow=p?productAvailable(p):0;
-          const short=stockNow<it.qty;
-          return `<div class="asm-item ${done?'asm-ok':''}">
-            <div class="asm-item-ico">${done?'✅':'⬜'}</div>
-            <div class="asm-item-body"><div class="asm-item-name">${esc(pn(it.product_id))}</div><div class="asm-item-bc">${esc(pbc(it.product_id))}${short?` · <span style="color:#c23b3b">доступно: ${stockNow}</span>`:''}</div></div>
-            <div class="asm-item-qty">${it.scanned} / ${it.qty}</div>
+          if(!it.product_id)return `<div class="asm3-item"><div class="asm3-check">?</div>
+            <div class="asm3-item-t"><b>${esc(it.ket_sku||'?')}</b><span>название от KET не привязано — возьмите товар и пикните его штрих-код</span></div>
+            <div class="asm3-item-n">0 / ${it.qty}</div></div>`;
+          const p=prod(it.product_id);
+          const ok=it.scanned>=it.qty;
+          const have=asmStockFor(it,p);
+          const cell=p?productCell(p):'';
+          return `<div class="asm3-item ${ok?'ok':''}">
+            <div class="asm3-check">✓</div>
+            <div class="asm3-item-t"><b>${esc(p?p.name:'—')}</b><span>${esc([p&&p.barcode,cell?'ячейка '+cell:''].filter(Boolean).join(' · ')||'без штрих-кода')}${have<it.qty?` · <span style="color:#b42318">доступно: ${have}</span>`:''}</span></div>
+            <div class="asm3-item-n">${it.scanned} / ${it.qty}</div>
+            <button class="wh3-btn outline sm" data-asmplus="${esc(it.product_id)}" ${ok?'disabled':''}>+1 скан</button>
           </div>`;
         }).join('')}
       </div>
-      <div class="asm-foot">
-        <button class="btn primary" id="asmFinish" ${allDone?'':'disabled'}>${allDone?'✅ Завершить сборку':'Отсканируйте все товары'}</button>
+      <div class="asm3-foot">
+        <button class="wh3-btn primary big" id="asmFinish" ${allDone?'':'disabled'}>${allDone?'Собрано, передать в доставку':'Отсканируйте все товары'}</button>
+        <button class="wh3-btn" id="asmCancel" style="min-height:46px">Отменить</button>
       </div>
     </div>`;
-  const inp=$('asmItemInput');
-  if(inp){inp.focus();inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();scanItem(inp.value.trim());inp.value='';}};}
   $('asmBody').querySelectorAll('[data-asmbind]').forEach(b=>b.onclick=()=>asmBindApply(b.dataset.asmbind,b));
+  $('asmBody').querySelectorAll('[data-asmplus]').forEach(b=>b.onclick=()=>{scanItem('',b.dataset.asmplus);const f=$('asmOrderInput');if(f)f.focus();});
   if($('asmCancel'))$('asmCancel').onclick=()=>{_asmOrder=null;_asmBind=null;renderWhAssembly();};
   if($('asmFinish'))$('asmFinish').onclick=()=>finishAssembly();
+  document.querySelectorAll('.wh3-seg [data-asmtype]').forEach(b=>b.classList.toggle('active',b.dataset.asmtype===_asmOrder.assemblyType));
+  document.querySelectorAll('[data-asmq]').forEach(b=>b.classList.toggle('sel',b.dataset.asmq===_asmOrder.wmsId));
 }
-
-function scanItem(code){
-  if(!code||!_asmOrder)return;
-  const p=(S.products||[]).find(x=>String(x.barcode||'')===code);
+// Сколько этого товара можно взять в заказ: у складского заказа с резервом — сам резерв плюс свободное.
+function asmStockFor(it,p){
+  return (it.reserved||0)+(p?productAvailable(p):0);
+}
+// находим товар по штрих-коду (сканер) или прямо по id (кнопка «+1 скан» — для товара без штрих-кода)
+function scanItem(code,productId){
+  if((!code&&!productId)||!_asmOrder)return;
+  const p=productId?(S.products||[]).find(x=>x.id===productId):(S.products||[]).find(x=>String(x.barcode||'')===code);
   const fb=$('asmFeedback');
   if(!p){flashFeedback(fb,'❌ Товар не найден','err');return;}
   const it=_asmOrder.items.find(i=>i.product_id===p.id&&i.scanned<i.qty)||_asmOrder.items.find(i=>i.product_id===p.id);
   // В заказе есть непривязанные названия от KET, а пикнули товар, которого в нём нет (или он уже
   // собран) — спрашиваем, не он ли это. Спрашиваем кнопкой на экране, см. asmBindApply.
   if((!it||it.scanned>=it.qty)&&_asmOrder.items.some(i=>!i.product_id)){
-    _asmBind={product:p};flashFeedback(fb,`❓ «${p.name}» — укажите, какое это название от KET`,'warn');drawAssembly();return;
+    _asmBind={product:p};drawAssembly();flashFeedback($('asmFeedback'),`❓ «${p.name}» — укажите, какое это название от KET`,'warn');return;
   }
   _asmBind=null;
   if(!it){flashFeedback(fb,`❌ «${p.name}» не в этом заказе`,'err');return;}
   if(it.scanned>=it.qty){flashFeedback(fb,`⚠️ «${p.name}» уже собран полностью`,'warn');return;}
-  // остатка на складе не должно хватать меньше, чем уже отсканировано в этой сборке — иначе уйдём в минус
-  const stockLeft=productStock(p)-it.scanned;
-  if(stockLeft<=0){flashFeedback(fb,`🚫 «${p.name}» — остатка товара нет на складе (${esc(whCity)})`,'err');return;}
+  // доступного остатка не должно быть меньше, чем уже отсканировано в этой сборке
+  const stockLeft=asmStockFor(it,p)-it.scanned;
+  if(stockLeft<=0){flashFeedback(fb,`🚫 «${p.name}» — доступного остатка нет на складе «${wmsWhName(wmsWh)}»`,'err');return;}
   it.scanned++;
-  flashFeedback(fb,`✅ ${p.name} (${it.scanned}/${it.qty})`,'ok');
   drawAssembly();
+  flashFeedback($('asmFeedback'),`✅ ${p.name} (${it.scanned}/${it.qty})`,'ok');
 }
 function flashFeedback(el,msg,kind){
   if(!el)return;

@@ -136,7 +136,40 @@ function wmsData(key,loader,ttl){
   return c;
 }
 function wmsInvalidate(){Object.keys(wmsCache).forEach(k=>{wmsCache[k].at=0;});wmsStockDirty();}
-function wmsRepaint(){if(S.tab==='cash'&&$('whContent'))renderCash();}
+function wmsRepaint(){
+  if(S.tab!=='cash'||!$('whContent'))return;
+  // Фоновая загрузка закончилась — перерисовываем на месте: курсор и набранное в поле не теряются.
+  const a=document.activeElement, keep=a&&a.id&&a.closest&&a.closest('#main')&&/^(INPUT|TEXTAREA)$/.test(a.tagName);
+  const id=keep?a.id:'', v=keep?a.value:'', pos=keep?a.selectionStart:0;
+  renderCash();
+  if(!id)return;
+  const el=$(id);
+  if(el){el.value=v;el.focus();try{el.setSelectionRange(pos,pos);}catch(e){}}
+}
+/* Числа склада для шапки, вкладок и обзора — один запрос на все. */
+function wmsDashData(){
+  return wmsData('dash:'+wmsWh,async()=>({d:await wmsCall('wms_dashboard',{p_warehouse:wmsWh||null}),
+    alerts:await wmsCall('wms_list',{p_kind:'alerts',p_status:null,p_limit:6}),
+    moves:((await wmsCall('wms_journal',{p_warehouse:wmsWh||null,p_partner:null,p_product:null,p_op:null,p_from:null,p_to:null,p_limit:7,p_offset:0}))||{}).rows||[]}));
+}
+function wmsDash(){if(!wmsWh)return null;const c=wmsDashData();return c.data?c.data.d:null;}
+// Сколько заказов в очереди на сборку: по загруженной очереди, а пока её нет — по счётчику обзора.
+function wmsQueueCount(dash){
+  const q=wmsCache['queue:'+wmsWh];
+  if(q&&q.data)return q.data.filter(o=>o.warehouse_id===wmsWh).length;
+  return dash?dash.to_pick||0:null;
+}
+// «1 товар, 2 товара, 5 товаров»
+function wmsPl(n,one,few,many){
+  n=Math.abs(n||0)%100;const d=n%10;
+  return n>10&&n<20?many:d===1?one:d>=2&&d<=4?few:many;
+}
+const WMS_PHYS=['available','reserved','picked','checking','defect'];
+// Знак движения относительно остатка на складе: пришло, ушло или переложили внутри.
+function wmsMoveSign(m){
+  const to=WMS_PHYS.includes(m.to_bucket), from=WMS_PHYS.includes(m.from_bucket);
+  return to&&!from?'+':from&&!to?'−':'';
+}
 function wmsAfter(){wmsInvalidate();if(S.tab==='cash')renderCash();}
 function wmsWait(c,title){
   if(c.err&&!c.data)return `<div class="panel"><div class="empty"><div class="big">${esc(title||'Склад')}</div>${esc(c.err)}<div style="margin-top:12px"><button class="btn ghost" id="wmsRetry">Повторить</button></div></div></div>`;
@@ -156,37 +189,78 @@ function wmsRender(sub){
 
 /* ==================== ОБЗОР ==================== */
 function wmsOverview(box){
-  const c=wmsData('dash:'+wmsWh,async()=>({d:await wmsCall('wms_dashboard',{p_warehouse:wmsWh||null}),
-    alerts:await wmsCall('wms_list',{p_kind:'alerts',p_status:null,p_limit:12})}));
+  const c=wmsDashData();
   if(!c.data){box.innerHTML=wmsWait(c,'Обзор склада');return;}
-  const d=c.data.d||{},al=c.data.alerts||[];
-  const card=(cls,ic,label,v,go)=>`<button type="button" class="wh2-stat wh2-stat--${cls} wms-go" data-go="${go}"><div class="wh2-stat-ic">${ic}</div><div class="wh2-stat-txt"><span>${esc(label)}</span><b>${(v||0).toLocaleString('ru-RU')}</b></div></button>`;
-  box.innerHTML=`
-    <div class="wh2-stats">
-      ${card('blue','📦','На складе (факт)',d.physical,'products')}
-      ${card('green','✅','Доступно',d.available,'products')}
-      ${card('gold','⏳','В резерве и собрано',(d.reserved||0)+(d.picked||0),'wmsorders')}
-      ${card('blue','🚚','В доставке',d.in_delivery,'wmsorders')}
-      ${card('gold','↩️','Ждёт возврата',d.awaiting_return,'intake')}
-      ${card('red','⚠️','Брак и проверка',(d.defect||0)+(d.checking||0),'products')}
+  const d=c.data.d||{},al=c.data.alerts||[],mv=c.data.moves||[];
+  const prods=S.products||[];
+  const withStock=prods.filter(p=>productStock(p)>0).length;
+  const zero=prods.length-withStock;
+  const busy=(d.reserved||0)+(d.picked||0);
+  const pct=d.physical?Math.round((d.available||0)/d.physical*100):0;
+  const nf=n=>(n||0).toLocaleString('ru-RU');
+  let pick=0;try{pick=typeof pickupsTodayActive==='function'?pickupsTodayActive():0;}catch(e){}
+  const task=(dot,title,sub,n,go,label,primary)=>`<div class="wh3-task"><i class="wh3-dot ${n?dot:'z'}"></i>
+    <div class="wh3-task-t"><b>${esc(title)}</b><span>${esc(sub)}</span></div><div class="wh3-task-n">${nf(n)}</div>
+    <button class="wh3-btn ${primary&&n?'primary':''}" data-go="${go}">${esc(label)}</button></div>`;
+  const ic={inn:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+    box:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM3 4h18v4H3zM10 12h4"/></svg>',
+    ret:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+    inv:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9zM7 5H5v15h14V5h-2M9 13l2 2 4-4"/></svg>'};
+  const opCls=m=>m.op==='receipt'||/^adjust_plus|^return_good/.test(m.op)?'in':/^return|await_return/.test(m.op)?'ret':/pick|ship|reserve|deliver/.test(m.op)?'out':'';
+  const showKet=canMod('ket_orders');
+  if(showKet&&_whUnmatchedCount==null)loadWhUnmatchedCount().then(()=>{if(S.tab==='cash'&&whSub==='overview')wmsRender('overview');}).catch(()=>{});
+  box.innerHTML=wmsOffBanner()+`
+    <div class="wh3-stats">
+      <div class="wh3-stat"><span>Товарных позиций</span><b>${nf(prods.length)}</b><small>из них с остатком — ${nf(withStock)}</small></div>
+      <div class="wh3-stat"><span>Единиц на складе</span><b>${nf(d.physical)}</b><small>${esc(wmsWhName(wmsWh))}</small></div>
+      <div class="wh3-stat"><span>Доступно к отгрузке</span><b class="g">${nf(d.available)}</b><small>${pct}% от остатка</small></div>
+      <div class="wh3-stat"><span>В резерве и собрано</span><b>${nf(busy)}</b><small>в доставке — ${nf(d.in_delivery)}${(d.defect||0)+(d.checking||0)?' · брак и проверка — '+nf((d.defect||0)+(d.checking||0)):''}</small></div>
     </div>
-    <div class="wh2-overview-grid">
-      <div class="wh2-tasks">
-        <h3>📋 Работа на сегодня</h3>
-        <ul>
-          <li>🧾 Заказов ждёт сборки <b>${d.to_pick||0}</b></li>
-          <li>✅ Собрано сегодня <b>${d.picked_today||0}</b></li>
-          <li>🚚 Передано в доставку сегодня <b>${d.shipped_today||0}</b></li>
-          <li>↩️ Заказов ждёт возврата <b>${d.returns_due||0}</b></li>
-          <li>📉 Товаров с малым остатком <b>${d.low||0}</b></li>
-        </ul>
+    <div class="wh3-grid2">
+      <div class="wh3-card">
+        <div class="wh3-card-head"><h2>Задачи на сегодня</h2><small>собрано сегодня — ${nf(d.picked_today)} · передано — ${nf(d.shipped_today)}</small></div>
+        ${task('','Собрать заказы','ждут сборки на складе',d.to_pick,'assembly','Начать сборку',true)}
+        ${task('y','Принять возвраты','отказы, которые едут обратно',d.returns_due,'intake','Открыть')}
+        ${task('y','Согласовать корректировки','списания, ожидающие проверки',d.pending_adjust,'docs','Открыть')}
+        ${canMod('pickups')?task('b','Заявки на забор','от партнёров, на сегодня в работе',pick,'tab:pickups','Открыть'):''}
       </div>
-      <div class="wh2-tasks">
-        <h3>🔔 События</h3>
-        ${al.length?`<ul>${al.map(a=>`<li>${esc(a.message)} <span class="wh-cat">${esc(wmsWhen(a.created_at))}</span></li>`).join('')}</ul>`:'<div class="hint">Новых событий нет</div>'}
+      <div class="wh3-card">
+        <div class="wh3-card-head"><h2>Быстрые действия</h2></div>
+        <div class="wh3-quick">
+          <button data-go="receipt">${ic.inn}<b>Приёмка</b><span>приход от партнёра</span></button>
+          <button data-go="assembly">${ic.box}<b>Сборка</b><span>сканировать заказ</span></button>
+          <button data-go="intake">${ic.ret}<b>Возврат</b><span>принять на склад</span></button>
+          <button data-go="inventory">${ic.inv}<b>Инвентаризация</b><span>пересчитать остаток</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="wh3-grid2 even">
+      <div class="wh3-card">
+        <div class="wh3-card-head"><h2>Требуют внимания</h2></div>
+        ${showKet&&_whUnmatchedCount?`<div class="wh3-att warn"><div><b>${nf(_whUnmatchedCount)} ${wmsPl(_whUnmatchedCount,'заказ','заказа','заказов')} KET без привязки товаров</b><span>Их нельзя собрать, пока названия от KET не привязаны к товарам</span></div><button class="wh3-btn warn" data-go="unmatched">Привязать</button></div>`:''}
+        ${al.filter(a=>a.kind==='short').slice(0,3).map(a=>`<div class="wh3-att warn"><div><b>${esc(a.message)}</b><span>${esc(wmsWhen(a.created_at))}</span></div><button class="wh3-btn" data-go="wmsorders:short">Открыть</button></div>`).join('')}
+        ${d.low?`<div class="wh3-att"><div><b>${nf(d.low)} ${wmsPl(d.low,'товар','товара','товаров')} с малым остатком</b><span>Доступно меньше порога — пора заказывать поставку</span></div><button class="wh3-btn" data-go="products:low">Посмотреть</button></div>`:''}
+        <div class="wh3-att"><div><b>${nf(zero)} ${wmsPl(zero,'позиция','позиции','позиций')} с нулевым остатком</b><span>На этом складе их сейчас нет</span></div><button class="wh3-btn" data-go="products:nostock">Посмотреть</button></div>
+      </div>
+      <div class="wh3-card">
+        <div class="wh3-card-head"><h2>Последние движения</h2><button class="wh3-link" data-go="journal">Все движения →</button></div>
+        ${mv.length?`<ul class="wh3-moves">${mv.map(m=>{const sg=wmsMoveSign(m);
+          return `<li><i class="wh3-op ${opCls(m)}" style="font-style:normal">${esc(WMS_OP[m.op]||m.op)}</i><span>${esc(m.product||'—')}</span><time>${esc(wmsWhen(m.created_at))}</time><b class="${sg==='+'?'wh3-plus':sg==='−'?'wh3-minus':''}">${sg}${m.qty}</b></li>`;}).join('')}</ul>`
+          :'<div class="wh3-empty"><b>Движений ещё нет</b>Остаток появляется приходом: кнопка «+ Приход» наверху.</div>'}
       </div>
     </div>`;
-  box.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{whSub=b.dataset.go;renderCash();});
+  box.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{
+    const go=b.dataset.go;
+    if(go==='receipt'){wmsReceiptForm();return;}
+    if(go==='unmatched'){if(typeof inboundUnmatchedModal==='function')inboundUnmatchedModal();return;}
+    if(go==='inventory'){whSub='docs';wmsDocSub='inventory';}
+    else if(go==='assembly')whSub=(whSub==='assembly_mail')?whSub:'assembly_courier';
+    else if(go.startsWith('tab:')){S.tab=go.slice(4);if(typeof render==='function')render();return;}
+    else if(go.startsWith('products:')){whSub='products';whQuickFilter=go.slice(9);whProdPage=1;}
+    else if(go.startsWith('wmsorders:')){whSub='wmsorders';wmsOrdFilter=go.slice(10);}
+    else whSub=go;
+    renderCash();
+  });
 }
 
 /* ==================== СТРОКИ ДОКУМЕНТА: поиск товара и количества ====================
@@ -524,6 +598,15 @@ async function wmsFinishAssembly(asm){
     let res;
     if(asm.kind==='ket'&&asm.inboundId){
       res=await wmsCall('wms_assemble_inbound',{p_inbound:asm.inboundId,p_warehouse:wmsWh,p_ship:true,p_courier:null});
+    }else if(asm.kind==='wms'&&asm.wmsId){
+      res={ok:true,id:asm.wmsId,code:asm.code,status:asm.status};
+      if(res.status==='new'||res.status==='short'){
+        const r=await wmsCall('wms_reserve',{p_order:asm.wmsId});
+        if(r.status==='short'){res={ok:false,status:'short',missing:(r.missing||[]).map(m=>Object.assign({name:(wmsProd(m.product_id)||{}).name},m))};}
+        else res.status='reserved';
+      }
+      if(res.ok&&(res.status==='reserved'||res.status==='picking')){await wmsCall('wms_pick_finish',{p_order:asm.wmsId});res.status='picked';}
+      if(res.ok&&res.status==='picked'){await wmsCall('wms_ship',{p_order:asm.wmsId,p_courier:null});res.status='shipped';}
     }else{
       const lines={};
       (asm.items||[]).forEach(it=>{if(it.product_id)lines[it.product_id]=(lines[it.product_id]||0)+(it.qty||1);});
@@ -544,7 +627,7 @@ async function wmsFinishAssembly(asm){
       showInfo('Не хватает товара',`<p>Заказ <b>${esc(asm.code)}</b> не собран, остаток не изменился.</p>
         <ul>${(res.missing||[]).map(m=>`<li><b>${esc(m.name||'товар')}</b>: нужно ${m.need}, доступно ${m.have}</li>`).join('')}</ul>
         <p class="hint">Оформите приход или корректировку и соберите заказ снова.</p>`);
-      if(btn){btn.disabled=false;btn.textContent='✅ Завершить сборку';}
+      if(btn){btn.disabled=false;btn.textContent='Собрано, передать в доставку';}
       return false;
     }
     if(asm.kind==='ket'&&asm.inboundId){
@@ -556,9 +639,21 @@ async function wmsFinishAssembly(asm){
     return true;
   }catch(e){
     toast(e.message,4500);
-    if(btn){btn.disabled=false;btn.textContent='✅ Завершить сборку';}
+    if(btn){btn.disabled=false;btn.textContent='Собрано, передать в доставку';}
     return false;
   }
+}
+
+// Открыть в сборке складской заказ из очереди.
+async function wmsAsmOpen(id){
+  try{
+    const o=await wmsCall('wms_order_card',{p_id:id});
+    _asmBind=null;
+    _asmOrder={kind:'wms',assemblyType:whAssemblyType,wmsId:o.id,code:o.code,partner:o.partner||'',status:o.stock_status,rcpt:o.comment||'',
+      items:(o.lines||[]).map(l=>({product_id:l.product_id,qty:l.qty_ordered,scanned:0,reserved:l.qty_reserved||0}))};
+    drawAssembly();
+    const f=$('asmOrderInput');if(f)f.focus();
+  }catch(e){toast(e.message,4000);}
 }
 
 /* ==================== ВОЗВРАТЫ ==================== */
@@ -666,12 +761,13 @@ function wmsAdjust(box){
     catch(e){toast(e.message,4000);b.disabled=false;}
   });
 }
-function wmsAdjustForm(presetProduct){
-  const reasons=(wmsCache.reasons&&wmsCache.reasons.data)||[];
-  if(!reasons.length){toast('Причины ещё загружаются — нажмите ещё раз');wmsReasons();return;}
+function wmsAdjustForm(presetProduct,dir){
+  const allReasons=(wmsCache.reasons&&wmsCache.reasons.data)||[];
+  if(!allReasons.length){toast('Причины ещё загружаются — нажмите ещё раз');wmsReasons();return;}
+  const reasons=dir?allReasons.filter(r=>r.direction===dir&&!/^inv_/.test(r.code)):allReasons;
   const pp=presetProduct?wmsProd(presetProduct):null;
   const key=wmsKey();
-  wmsForm('Корректировка остатка · «'+wmsWhName(wmsWh)+'»',`
+  wmsForm((dir==='minus'?'Списание':'Корректировка остатка')+' · «'+wmsWhName(wmsWh)+'»',`
     <div class="form-grid">
       <div class="field"><label>Партнёр склада <span style="color:var(--rust)">*</span></label>${wmsPartnerSel('wa_partner',pp?pp.partner_id:'')}</div>
       <div class="field"><label>Причина <span style="color:var(--rust)">*</span></label>
@@ -773,17 +869,18 @@ function wmsTransfer(box){
   box.querySelectorAll('[data-wmsdoc]').forEach(tr=>tr.onclick=e=>{if(e.target.closest('button'))return;wmsDocModal('transfer',tr.dataset.wmsdoc);});
   box.querySelectorAll('[data-wmsrecv]').forEach(b=>b.onclick=()=>wmsTransferReceive(b.dataset.wmsrecv));
 }
-function wmsTransferForm(others){
+function wmsTransferForm(others,presetProduct){
   const key=wmsKey();
+  const pp=presetProduct?wmsProd(presetProduct):null;
   wmsForm('Перемещение со склада «'+wmsWhName(wmsWh)+'»',`
     <div class="form-grid">
-      <div class="field"><label>Партнёр склада <span style="color:var(--rust)">*</span></label>${wmsPartnerSel('wt_partner','')}</div>
+      <div class="field"><label>Партнёр склада <span style="color:var(--rust)">*</span></label>${wmsPartnerSel('wt_partner',pp?pp.partner_id:'')}</div>
       <div class="field"><label>Куда <span style="color:var(--rust)">*</span></label><select id="wt_to">${others.map(w=>`<option value="${esc(w.id)}">${esc(w.name)}</option>`).join('')}</select></div>
       <div class="field full"><label>Комментарий</label><input id="wt_comment" placeholder="машина, водитель, номер рейса"></div>
       <div class="field full"><label>Товары</label><div id="wt_lines"></div>
         <span class="hint">После отправки товар числится «в пути» и не входит в остаток ни одного склада, пока склад-получатель его не примет.</span></div>
     </div>`,root=>{
-    const lines=wmsLines(root.querySelector('#wt_lines'),[['qty','Количество','']],{partner:()=>val('wt_partner')});
+    const lines=wmsLines(root.querySelector('#wt_lines'),[['qty','Количество','']],{partner:()=>val('wt_partner'),rows:pp?[{product_id:pp.id}]:null});
     $('wt_partner').onchange=()=>lines.reset();
     return async()=>{
       if(!val('wt_partner')){toast('Выберите партнёра');return false;}
