@@ -1902,22 +1902,25 @@ function showModal(title,bodyHtml,onSave,opts={}){
     syncModalOpenClass();
     document.querySelectorAll('.orders-pager[data-hidden-by-modal]').forEach(p=>{p.style.display='';delete p.dataset.hiddenByModal;});
   };
-  // жёсткое закрытие — всегда работает (крестик, Escape, клик мимо): выход без сохранения
+  // жёсткое закрытие — всегда работает (крестик, Escape, клик мимо): выход без сохранения.
+  // onDismiss зовётся только с этих выходов, не с «Сохранить»: вызывающий может
+  // вернуть поле в прежнее значение, если человек передумал.
   const forceClose=()=>{ov.remove();restorePagers();};
+  const dismiss=()=>{forceClose();if(typeof opts.onDismiss==='function')opts.onDismiss();};
   // закрытие с проверкой (кнопка Сохранить/Закрыть): beforeClose может запретить
   const close=()=>{
     if(typeof opts.beforeClose==='function'&&opts.beforeClose()===false)return;
     ov.remove();restorePagers();
   };
-  ov.querySelector('.x').onclick=forceClose;         // крестик — всегда закрывает
-  if(ov.querySelector('[data-cancel]'))ov.querySelector('[data-cancel]').onclick=forceClose;
+  ov.querySelector('.x').onclick=dismiss;         // крестик — всегда закрывает
+  if(ov.querySelector('[data-cancel]'))ov.querySelector('[data-cancel]').onclick=dismiss;
   if(ov.querySelector('[data-close]'))ov.querySelector('[data-close]').onclick=close; // кнопка «Сохранить» — с проверкой
-  ov.onclick=e=>{if(e.target===ov)forceClose();};    // клик мимо — закрывает
+  ov.onclick=e=>{if(e.target===ov)dismiss();};    // клик мимо — закрывает
   const sv=ov.querySelector('[data-save]');
   if(sv)sv.onclick=async()=>{sv.disabled=true;const ok=await onSave();sv.disabled=false;if(ok!==false)forceClose();};
   const clr=ov.querySelector('[data-clear]');
   if(clr&&typeof opts.clearBtn==='function')clr.onclick=()=>opts.clearBtn(ov);
-  document.addEventListener('keydown',function esc2(e){if(e.key==='Escape'){forceClose();document.removeEventListener('keydown',esc2);}});
+  document.addEventListener('keydown',function esc2(e){if(e.key==='Escape'){dismiss();document.removeEventListener('keydown',esc2);}});
   const first=ov.querySelector('input,select,textarea');if(first)setTimeout(()=>first.focus(),50);
   return ov;
 }
