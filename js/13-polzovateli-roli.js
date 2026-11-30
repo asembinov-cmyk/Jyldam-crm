@@ -9,7 +9,7 @@ const MODULES=[
   ['greenapi','WhatsApp Ассистент приёма заявок'],
   ['telephony','Телефония'],
   ['filling','Заполнение'],
-  ['ket_orders','SPA трафик'],
+  ['ket_orders','CPA трафик'],
   ['courier','Курьерская доставка'],
   ['mail','Почтовая доставка'],
   ['intercity','Отправки межгород'],
@@ -453,7 +453,7 @@ function permLevel(p){
 const PERM_LEVEL_LABEL={none:'нет доступа',view:'только просмотр',partial:'просмотр + частично',full:'полный доступ'};
 // Короткие подписи столбцов: в матрице они стоят вертикально, и «Курьерская доставка»
 // растянула бы шапку вдвое. Полное название всё равно видно в подсказке ячейки.
-const MODULE_SHORT={pickups:'Заявки',orders:'Заказы',ket_orders:'SPA трафик',courier:'Курьерская',
+const MODULE_SHORT={pickups:'Заявки',orders:'Заказы',ket_orders:'CPA трафик',courier:'Курьерская',
   mail:'Почтовая',intercity:'Межгород',cash:'Склад',notify:'Контроль',history:'История',
   directories:'Настройки',greenapi:'Green API'};
 const moduleShort=(m,lbl)=>MODULE_SHORT[m]||lbl;
