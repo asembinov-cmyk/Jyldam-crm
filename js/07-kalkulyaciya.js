@@ -205,6 +205,57 @@ const CALC_POST_FIELDS=[
   // Колонка calc_settings.post_admin — db/82. В ежедневном отчёте статья продублирована (CALC_POST).
   {key:'post_admin',  label:'ЗП Администратор почтового (за заказ)', hint:'Фиксированная ставка за заказ'},
 ];
+/* ПЕРЕВЕС ПОЧТОВОГО ЗАКАЗА (30.11.2026). С клиента за каждый начатый кг сверх бесплатного
+   веса берётся надбавка из «Размеры пакетов и перевес» (100 ₸), а почте мы платим меньше
+   (60 ₸). Здесь — сколько платим почте: статья расхода считается от ВЕСА заказа, а не одной
+   суммой на заказ, поэтому поле стоит отдельно от CALC_POST_FIELDS. Колонка
+   calc_settings.post_overweight — db/82. Порог веса общий с надбавкой клиенту. */
+const CALC_POST_KG_FIELDS=[
+  {key:'post_overweight',label:'Перевес — платим почте (за кг)',hint:'За каждый начатый кг сверх бесплатного веса'},
+];
+function calcPostOverweight(o,period){
+  const rate=calcNorm('post_overweight',period);
+  const free=typeof priceNorm==='function'?priceNorm('weight_free_kg'):2;
+  const w=parseFloat(o.weight);
+  const kg=(isNaN(w)||w<=free)?0:Math.ceil(w-free);
+  return {kg,rate,amount:kg*rate,noWeight:isNaN(w)||w<=0};
+}
+/* СТАВКА КУРЬЕРА — ПО ГОРОДУ ПОЛУЧЕНИЯ (с ноября 2026, просьба владельца 30.11.2026). Раньше
+   норматив «Курьер» брался по городу ЗАБОРА (orderCalcCity), то есть заказ из Алматы в Атырау
+   считался по алматинской ставке. Курьер получает за доставку в своём городе, поэтому теперь
+   смотрим на «Город (курьерская)» заказа — справочник courier_cities. Нормативы для него лежат
+   в тех же calc_city_norms, но с courier_city_id; пока строки не сохранены в новом виде,
+   значение берётся из прежних строк по совпадению названия города.
+   Месяцы ДО ноября 2026 считаются по-старому: они закрыты, а расчёт идёт на лету. */
+const CALC_DEST_FROM='2026-11';
+function calcDestRule(period){return !!period&&period>=CALC_DEST_FROM;}
+function calcCityKey(v){return String(v||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');}
+// ставка курьера для города получения; null — своей ставки у города нет (берётся общий норматив)
+function calcDestNormRaw(ccId,period){
+  if(!ccId)return null;
+  const all=S.calcCityNorms||[];
+  const fresh=(a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''));
+  const pick=rows=>{
+    let row=rows.filter(r=>r.period===period).sort(fresh)[0];
+    if(!row)row=rows.filter(r=>r.period&&r.period<period).sort((a,b)=>b.period.localeCompare(a.period)||fresh(a,b))[0];
+    if(!row)row=rows.find(r=>!r.period);
+    return row||null;
+  };
+  const val=row=>(row&&row.courier!=null&&row.courier!=='')?parseFloat(row.courier):null;
+  // своя строка города получения сильнее прежних: очищенное поле в ней значит «общий норматив»
+  const own=pick(all.filter(r=>r.courier_city_id===ccId));
+  if(own)return val(own);
+  const cc=(S.courier_cities||[]).find(c=>c.id===ccId);
+  if(!cc)return null;
+  const key=calcCityKey(cc.name);
+  const ids=(S.cities||[]).filter(c=>calcCityKey(c.name)===key).map(c=>c.id);
+  if(!ids.length)return null;
+  return val(pick(all.filter(r=>!r.courier_city_id&&ids.includes(r.city_id))));
+}
+function calcDestNorm(ccId,period){
+  const v=calcDestNormRaw(ccId,period);
+  return v!=null?v:calcNorm('courier',period);
+}
 // настройки калькуляции для периода: сначала ищем строку месяца, иначе дефолтную (без периода)
 function calcSettingsFor(period){
   const all=S.calcSettingsAll||[];
@@ -230,7 +281,9 @@ function calcNorm(key,period){const cs=calcSettingsFor(period||calcPeriodStr());
 function calcMinProfit(period){const cs=calcSettingsFor(period||calcPeriodStr());return cs.min_profit!=null&&cs.min_profit!==''?parseFloat(cs.min_profit):0;}
 // городской норматив (курьер/межгород) по id города и периоду; фолбэк: период→дефолт→общий
 function calcCityNorm(cityId,key,period){
-  const all=S.calcCityNorms||[];
+  // строки городов ПОЛУЧЕНИЯ (courier_city_id) сюда не входят: у них city_id пуст, и заказ без
+  // города забора иначе совпал бы с первой из них
+  const all=(S.calcCityNorms||[]).filter(r=>!r.courier_city_id);
   let row=period?all.find(r=>r.city_id===cityId&&r.period===period):null;
   if(!row&&period)row=all.filter(r=>r.city_id===cityId&&r.period&&r.period<period).sort((a,b)=>b.period.localeCompare(a.period))[0];
   if(!row)row=all.find(r=>r.city_id===cityId&&!r.period)||all.find(r=>r.city_id===cityId);
@@ -410,7 +463,7 @@ function calcOrder(o){
       else if(f.key==='freight'){
         amount=(o.intercity_cost!=null&&o.intercity_cost!=='')?parseFloat(o.intercity_cost)||0:0; // только реальная стоимость из «Отправок межгород» — не привязан к отправке, не считаем эту статью вообще
       }
-      else if(f.key==='courier')amount=calcCityNorm(cityId,f.key,P);
+      else if(f.key==='courier')amount=calcDestRule(P)?calcDestNorm(o.courier_city_id,P):calcCityNorm(cityId,f.key,P);
       else amount=calcNorm(f.key,P);
       return {key:f.key,label:f.label,amount};
     });
@@ -428,6 +481,9 @@ function calcOrder(o){
       else amount=Math.round((calcNorm(f.key,P)/monthOrders)*100)/100;
       return {key:f.key,label:f.label,amount};
     });
+    // перевес: платим почте за каждый начатый кг сверх бесплатного веса
+    const ow=calcPostOverweight(o,P);
+    postItems.push({key:'post_overweight',label:'Перевес — оплата почте',amount:ow.amount,kg:ow.kg,noWeight:ow.noWeight});
     items=postItems.concat(fundItems);
   }
   // статьи «оклад + за заказ»: обработчик (общий) + менеджер продаж (персональный)
@@ -1371,8 +1427,13 @@ function renderCalcNorms(){
     <div class="cn-label">${esc(f.label)}<span class="cn-hint">${esc(f.hint)}</span></div>
     <div class="cn-input"><input type="number" min="0" step="${f.step||'0.01'}" data-pricenorm="${f.key}" value="${(S.pricing&&S.pricing[f.key]!=null&&S.pricing[f.key]!=='')?esc(S.pricing[f.key]):''}" placeholder="${esc(PRICING_DEFAULTS[f.key])}"> ${esc(f.unit||'₸')}</div>
   </div>`;
-  const cities=(S.cities||[]);
-  const cityNorm=(cid,key)=>{const all=S.calcCityNorms||[];let r=all.find(x=>x.city_id===cid&&x.period===P)||all.find(x=>x.city_id===cid&&!x.period);return r&&r[key]!=null&&r[key]!==''?r[key]:'';};
+  // С ноября 2026 ставка курьера задаётся по ГОРОДУ ПОЛУЧЕНИЯ (справочник courier_cities), и в
+  // поле стоит то, что реально берёт расчёт: своя строка города либо прежняя, по названию.
+  const destMode=calcDestRule(P);
+  const cities=destMode?(S.courier_cities||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru')):(S.cities||[]);
+  const cityNorm=destMode
+    ?(cid)=>{const v=calcDestNormRaw(cid,P);return v!=null?v:'';}
+    :(cid,key)=>{const all=S.calcCityNorms||[];let r=all.find(x=>x.city_id===cid&&x.period===P)||all.find(x=>x.city_id===cid&&!x.period);return r&&r[key]!=null&&r[key]!==''?r[key]:'';};
   const periodBar=`<div class="calc-period-bar"><span>Нормативы за:</span>
     <select id="calcNormMonth">${monthsRU.map((m,i)=>`<option value="${i}" ${calcNormPeriod.month===i?'selected':''}>${m}</option>`).join('')}</select>
     <select id="calcNormYear">${(()=>{const ny=new Date().getFullYear();let o='';for(let y=2025;y<=ny+1;y++)o+=`<option value="${y}" ${calcNormPeriod.year===y?'selected':''}>${y}</option>`;return o;})()}</select></div>`;
@@ -1449,14 +1510,19 @@ function renderCalcNorms(){
           <h3 class="calc-h">Почтовая доставка — фиксированные расходы (за заказ)</h3>
           <p class="calc-note">Применяются к заказам с типом доставки «почта».</p>
           ${CALC_POST_FIELDS.map(fieldRow).join('')}
+          ${CALC_POST_KG_FIELDS.map(fieldRow).join('')}
+          <p class="calc-note" style="margin:10px 0 0">Перевес считается от веса заказа: за каждый начатый кг свыше ${typeof priceNorm==='function'?priceNorm('weight_free_kg'):2} кг.
+            С клиента берём ${typeof priceNorm==='function'?priceNorm('weight_step_fee'):100} ₸ за кг (меняется в «Размеры пакетов и перевес»), почте платим ставку из этого поля — разница остаётся нам.</p>
         </div>
       </div>
       ${fundsBlock}
     </div>
     <div class="panel calc-panel" style="margin-bottom:18px">
       <h3 class="calc-h">Нормативы по городам</h3>
-      <p class="calc-note">Курьер и доставка груза по городам. Пусто = берётся общий норматив. Показаны города, где заданы значения.</p>
-      ${compactCityNorms(cities,cityNorm)}
+      <p class="calc-note">${destMode
+        ?'Ставка курьера по городу ПОЛУЧЕНИЯ заказа — поле «Город (курьерская)» в карточке. Пусто = общий норматив «Курьер (за заказ)»; его же получает заказ без города.'
+        :'До ноября 2026 ставка курьера бралась по городу забора. Пусто = общий норматив.'}</p>
+      ${compactCityNorms(cities,cityNorm,destMode)}
     </div>`;
   $('calcContent').innerHTML=periodBar+html+
     `<div class="calc-save-bar"><button class="btn primary" id="calcSaveBtn">Сохранить нормативы за ${esc(monthsRU[calcNormPeriod.month])} ${calcNormPeriod.year}</button><span class="calc-saved" id="calcSaved"></span></div>`;
@@ -1472,8 +1538,8 @@ function renderCalcNorms(){
 
 // сворачиваемый блок городских нормативов: по умолчанию свёрнут, раскрывается по кнопке
 let _calcShowAllCities=false;
-function compactCityNorms(cities,cityNorm){
-  const row=c=>`<div class="calc-city-row" data-citynorm="${c.id}" style="grid-template-columns:1fr 110px">
+function compactCityNorms(cities,cityNorm,destMode){
+  const row=c=>`<div class="calc-city-row" data-citynorm="${c.id}"${destMode?' data-citydest="1"':''} style="grid-template-columns:1fr 110px">
     <span class="ccr-name">${esc(c.name)}</span>
     <input type="number" min="0" step="0.01" data-ccourier="${c.id}" value="${esc(cityNorm(c.id,'courier'))}" placeholder="общий">
   </div>`;
@@ -1512,9 +1578,15 @@ async function saveCalcSettings(){
     for(const el of cityRows){
       const cid=el.dataset.citynorm;
       const courierV=el.querySelector(`[data-ccourier="${cid}"]`).value.trim();
-      const existing=(S.calcCityNorms||[]).find(r=>r.city_id===cid&&r.period===P);
-      if(courierV===''&&!existing)continue;
-      const payload={city_id:cid,period:P,courier:courierV===''?null:parseFloat(courierV)||0};
+      // строка города получения (courier_cities) или прежняя — города забора (cities)
+      const dest=el.dataset.citydest==='1';
+      const existing=(S.calcCityNorms||[]).find(r=>(dest?r.courier_city_id===cid:(r.city_id===cid&&!r.courier_city_id))&&r.period===P);
+      // пустое поле без своей строки пропускаем — кроме случая, когда ставка пришла из прежней
+      // строки по названию: чтобы вернуть город на общий норматив, нужна своя пустая строка
+      if(courierV===''&&!existing&&!(dest&&calcDestNormRaw(cid,P)!=null))continue;
+      const payload=dest
+        ?{courier_city_id:cid,period:P,courier:courierV===''?null:parseFloat(courierV)||0}
+        :{city_id:cid,period:P,courier:courierV===''?null:parseFloat(courierV)||0};
       if(existing){const u=await dbUpdate('calc_city_norms',existing.id,payload);if(u)Object.assign(existing,u);}
       else{const u=await dbInsert('calc_city_norms',payload);if(u){if(!S.calcCityNorms)S.calcCityNorms=[];S.calcCityNorms.push(u);}}
     }
@@ -1620,13 +1692,40 @@ function renderCalcSummary(){
   const courierRows=Object.entries(byCourier)
     .map(([cid,v])=>({name:orderCourierName(cid),count:v.count,earn:v.earn}))
     .sort((a,b)=>b.earn-a.earn);
+  // оплата курьерам по городам: с ноября 2026 — город получения, раньше — город забора
+  const destSel=calcDestRule(sel);
+  const byPayCity={};
+  mainCalcs.forEach(({o,c})=>{
+    if(!c.isCourierType)return;
+    const amount=(c.items.find(i=>i.key==='courier')||{}).amount||0;
+    const name=destSel
+      ?(((S.courier_cities||[]).find(x=>x.id===o.courier_city_id)||{}).name||'— город получения не указан —')
+      :(c.cityId?cityName(c.cityId):'— город забора не указан —');
+    if(!byPayCity[name])byPayCity[name]={name,count:0,sum:0,rates:new Set()};
+    byPayCity[name].count++;byPayCity[name].sum+=amount;byPayCity[name].rates.add(amount);
+  });
+  const payCityRows=Object.values(byPayCity).sort((a,b)=>b.sum-a.sum);
+  const payCityTotal=payCityRows.reduce((s,r)=>s+r.sum,0);
+  // расчёт с почтой: доставка за заказ и перевес за кг
+  const postPay={count:0,freight:0,kg:0,over:0,overOrders:0,noWeight:0};
+  mainCalcs.forEach(({c})=>{
+    if(c.isCourierType)return;
+    postPay.count++;
+    postPay.freight+=(c.items.find(i=>i.key==='post_freight')||{}).amount||0;
+    const ow=c.items.find(i=>i.key==='post_overweight')||{};
+    postPay.kg+=ow.kg||0;postPay.over+=ow.amount||0;
+    if(ow.kg)postPay.overOrders++;
+    if(ow.noWeight)postPay.noWeight++;
+  });
+  const clientKgFee=typeof priceNorm==='function'?priceNorm('weight_step_fee'):100;
+  const postKgRate=calcNorm('post_overweight',sel);
   // разбивка по каждой статье расходов — курьерский и почтовый аналог одной и той же статьи
   // (например pack/post_pack — оба «Пакет») объединяем в одну строку, чтобы видеть общую сумму
   const EXPENSE_LABELS={
     courier:'Курьер (доставка)',pack:'Пакеты',post_pack:'Пакеты',gofra:'Гофра',post_gofra:'Гофра',
     blank:'Бланки (печать наклеек)',post_blank:'Бланки (печать наклеек)',sms:'SMS-уведомления',post_sms:'SMS-уведомления',
     freight:'Межгород / доставка груза',post_freight:'Доставка почтой (Казпочта)',
-    admin_courier:'ЗП администратора курьеров',post_admin:'ЗП администратора почтового',fund_logist:'Фонд ЗП менеджера заказов',
+    admin_courier:'ЗП администратора курьеров',post_admin:'ЗП администратора почтового',post_overweight:'Перевес — оплата почте',fund_logist:'Фонд ЗП менеджера заказов',
     fund_pickers:'Фонд ЗП заборщиков',salary_processor:'ЗП обработчиков',sales_manager:'ЗП менеджеров по продажам',
   };
   // БАРАХОЛКА В ЭТУ РАЗБИВКУ НЕ ВХОДИТ (решение владельца 28.09.2026). У неё свой набор
@@ -1793,9 +1892,33 @@ function renderCalcSummary(){
         <tr style="border-top:2px solid var(--line)"><td><b>Итого расходы</b></td><td><b>${fmtMoney(expenseCost)}</b></td><td><b>100%</b></td></tr></tbody></table></div>`
         :'<div class="empty"><div class="big">Нет данных</div>За этот месяц нет заказов.</div>'}
     </div>
+    <div class="panel calc-panel" style="margin-bottom:18px">
+      <h3 class="calc-h">Расчёт с почтой</h3>
+      <p class="calc-note">Сколько мы должны почте за почтовые заказы месяца: доставка за каждый заказ и перевес за каждый начатый кг сверх бесплатного веса.${
+        barSum.cnt?' Барахолка сюда не входит.':''}</p>
+      <div class="table-scroll"><table class="calc-courier-tbl"><thead><tr><th>Статья</th><th>Количество</th><th>Ставка</th><th>Сумма</th></tr></thead><tbody>
+        <tr><td>Доставка почтой</td><td>${postPay.count} зак.</td><td>${fmtMoney(calcNorm('post_freight',sel))}</td><td><b>${fmtMoney(postPay.freight)}</b></td></tr>
+        <tr><td>Перевес — платим почте</td><td>${postPay.kg} кг · ${postPay.overOrders} зак.</td><td>${fmtMoney(postKgRate)} за кг</td><td><b>${fmtMoney(postPay.over)}</b></td></tr>
+        <tr style="border-top:2px solid var(--line)"><td><b>Итого к оплате почте</b></td><td></td><td></td><td><b>${fmtMoney(postPay.freight+postPay.over)}</b></td></tr>
+        <tr><td style="color:var(--muted)">С клиентов за этот перевес — по ${fmtMoney(clientKgFee)} за кг</td><td>${postPay.kg} кг</td><td></td><td>${fmtMoney(postPay.kg*clientKgFee)}</td></tr>
+        <tr><td style="color:var(--muted)">Остаётся нам с перевеса</td><td></td><td></td><td><b style="color:${(postPay.kg*clientKgFee-postPay.over)<0?'#c0392b':'#2e7d32'}">${fmtMoney(postPay.kg*clientKgFee-postPay.over)}</b></td></tr>
+      </tbody></table></div>
+      ${!postKgRate?'<p class="calc-note" style="color:var(--rust);margin:10px 0 0">Ставка «Перевес — платим почте (за кг)» за этот месяц не задана — перевес почте считается нулём. Впишите её в «Расходах компании».</p>':''}
+      ${postPay.noWeight?`<p class="calc-note" style="margin:10px 0 0">Почтовых заказов без веса: ${postPay.noWeight} — перевес по ним не посчитан.</p>`:''}
+    </div>
+    <div class="panel calc-panel" style="margin-bottom:18px">
+      <h3 class="calc-h">Оплата курьерам по городам</h3>
+      <p class="calc-note">${destSel
+        ?'Ставка курьера берётся по городу получения заказа из «Нормативов по городам»; у города без своей ставки и у заказа без города — общий норматив «Курьер (за заказ)».'
+        :'До ноября 2026 ставка курьера бралась по городу забора заказа.'}</p>
+      ${payCityRows.length?`<div class="table-scroll"><table class="calc-courier-tbl"><thead><tr><th>${destSel?'Город получения':'Город забора'}</th><th>Заказов</th><th>Ставка</th><th>Сумма</th></tr></thead>
+        <tbody>${payCityRows.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.count}</td><td>${[...r.rates].sort((a,b)=>a-b).map(v=>fmtMoney(v)).join(' / ')}</td><td><b>${fmtMoney(r.sum)}</b></td></tr>`).join('')}
+        <tr style="border-top:2px solid var(--line)"><td><b>Итого курьерам</b></td><td><b>${payCityRows.reduce((s,r)=>s+r.count,0)}</b></td><td></td><td><b>${fmtMoney(payCityTotal)}</b></td></tr></tbody></table></div>`
+        :'<div class="empty"><div class="big">Нет данных</div>За этот месяц нет курьерских заказов.</div>'}
+    </div>
     <div class="panel calc-panel">
       <h3 class="calc-h">Заработок курьеров доставки</h3>
-      <p class="calc-note">Считается по нормативу «Курьер» города заказа, для заказов, присвоенных курьеру в этом месяце.</p>
+      <p class="calc-note">Считается по нормативу «Курьер» ${destSel?'города получения заказа':'города заказа'}, для заказов, присвоенных курьеру в этом месяце.</p>
       ${courierRows.length?`<div class="table-scroll"><table class="calc-courier-tbl"><thead><tr><th>Курьер</th><th>Заказов</th><th>Заработок</th></tr></thead>
         <tbody>${courierRows.map(r=>`<tr><td>${esc(r.name)}</td><td>${r.count}</td><td><b>${fmtMoney(r.earn)}</b></td></tr>`).join('')}</tbody></table></div>`
         :'<div class="empty"><div class="big">Нет данных</div>За этот месяц нет заказов с назначенным курьером.</div>'}
