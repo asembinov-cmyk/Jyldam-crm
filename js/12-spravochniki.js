@@ -170,7 +170,7 @@ function renderApiDocsSettings(){
       <div class="panel-head"><h2>Документация API</h2></div>
       <div style="display:flex;flex-direction:column;gap:10px;padding:4px 16px 18px">
         <button class="btn ghost" id="docsKetBtn" style="justify-content:flex-start">📄 Документация API КЕТ</button>
-        <button class="btn ghost" id="docsPartnerBtn" style="justify-content:flex-start">📄 Документация API «Заказы заборов» (партнёрская интеграция)</button>
+        <button class="btn ghost" id="docsPartnerBtn" style="justify-content:flex-start">📄 Документация API «Заказы» (партнёрская интеграция)</button>
       </div>
     </div>`;
   if($('docsKetBtn'))$('docsKetBtn').onclick=()=>ketDocsModal();
@@ -525,7 +525,7 @@ function partnerModal(id){
         <span class="wh-cat">${p.api_token_hash?'✅ токен настроен':'токен не выдан'}</span>
         <button type="button" class="btn ghost sm" id="p_gen_token">🔑 ${p.api_token_hash?'Перевыпустить токен':'Выдать токен'}</button>
       </div>
-      <small style="color:var(--muted);font-size:12px">Партнёр сможет присылать готовые заказы напрямую через API — они автоматически попадут в «Заказы заборов» с заявкой на забор, выделены другим цветом. Перевыпуск токена отзывает старый — если у партнёра уже настроена интеграция, старый токен перестанет работать.</small>
+      <small style="color:var(--muted);font-size:12px">Партнёр сможет присылать готовые заказы напрямую через API — они автоматически попадут в «Заказы» с заявкой на забор, выделены другим цветом. Перевыпуск токена отзывает старый — если у партнёра уже настроена интеграция, старый токен перестанет работать.</small>
       <div id="p_token_reveal"></div>
     </div>`:''}`,
     async()=>{
@@ -887,8 +887,8 @@ function statusModal(id){const s=id?S.statuses.find(x=>x.id===id):{name:'',color
 /* РАЗДЕЛ У СТАТУСА — ОДНОСТОРОННИЙ (22.10.2026): в Барахолке видны ВСЕ статусы, а
    пометка прячет статус только в «Заказах заборов». Поэтому и вариантов в карточке два,
    а не три; прежнее значение 'main' равнозначно пустому. */
-const STATUS_SECTIONS=[['','Виден везде'],['baraholka','Скрыть в «Заказах заборов»']];
-const statusSectionLabel=st=>statusSection(st)==='baraholka'?'не видно в заборах':'везде';
+const STATUS_SECTIONS=[['','Виден везде'],['baraholka','Скрыть в «Заказах»']];
+const statusSectionLabel=st=>statusSection(st)==='baraholka'?'не видно в «Заказах»':'везде';
 function dirOrderStatuses(){
   dirGrid({title:'Статусы заказа',arrKey:'orderStatuses',table:'order_statuses',
     modalFn:id=>orderStatusModal(id),
@@ -910,7 +910,7 @@ function orderStatusModal(id){const s=id?S.orderStatuses.find(x=>x.id===id):{nam
     <div class="field"><label>Цвет метки</label><input type="color" id="os_color" value="${esc(s.color||'#3a7d44')}" style="height:44px;padding:4px;cursor:pointer"></div>
     ${statusSectionReady()?`<div class="field"><label>Где предлагать</label><select id="os_section">${STATUS_SECTIONS.map(([v,t])=>
       `<option value="${v}" ${curSec===v?'selected':''}>${esc(t)}</option>`).join('')}</select>
-      <span class="hint">В Барахолке видны все статусы. Пометка прячет статус только в «Заказах заборов» — например «Ожидает получателя в пункте выдачи» курьерским заказам ни к чему.</span></div>`:''}`,
+      <span class="hint">В Барахолке видны все статусы. Пометка прячет статус только в «Заказах» — например «Ожидает получателя в пункте выдачи» курьерским заказам ни к чему.</span></div>`:''}`,
     async()=>{const name=val('os_name').trim();if(!name){toast('Укажите название');return false;}
       // поле шлём, только когда колонка есть: иначе PostgREST отклонит весь запрос
       const row={name,color:val('os_color')||'#3a7d44',
