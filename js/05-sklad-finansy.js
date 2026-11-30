@@ -254,7 +254,11 @@ let finColOrder=(()=>{try{const saved=JSON.parse(localStorage.getItem('finColOrd
 let finColWidths=(()=>{try{return JSON.parse(localStorage.getItem('finColWidths')||'{}')||{};}catch(e){return {};}})();
 function finColumnsInOrder(){return finColOrder.map(k=>FIN_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 function finColWidth(key){const c=FIN_COLUMNS.find(x=>x.key===key);return finColWidths[key]||( c?c.width:140);}
-let finTab='entries'; // entries | summary
+let finTab='entries'; // entries | summary | dirs
+// Справочники финансов — вкладка «Справочник категорий и партнёров» в самом модуле
+// (просьба владельца 30.11.2026), а не три пункта в «Настройках»: категории и партнёров
+// заводят те, кто ведёт проводки, и ходить за ними в другой раздел было незачем.
+let finDir='expense'; // expense | income | partners
 let finPage=1;
 let finSummaryPage=1;
 let finSort={col:null,dir:1}; // col: 'category'|'amount'; dir: 1=по возрастанию, -1=по убыванию
@@ -340,7 +344,25 @@ function renderFinance(){
     <div class="subtabs">
       <button data-fintab="entries" class="${finTab==='entries'?'active':''}">Проводки</button>
       <button data-fintab="summary" class="${finTab==='summary'?'active':''}">Общая сводка</button>
+      <button data-fintab="dirs" class="${finTab==='dirs'?'active':''}">Справочник категорий и партнёров</button>
     </div>`;
+  if(finTab==='dirs'){
+    // Права — по модулю «Финансы» (или «Справочники», у кого были): так же их спрашивает
+    // и база (jyldam_can('finance', …)). Сами списки рисуют прежние dirFinance*() — в
+    // #dirContent, как в «Настройках»; после сохранения и удаления они перерисовывают себя.
+    dirRight='finance';
+    const dirs=[['expense','Категории расходов',dirFinanceCategories],
+                ['income','Категории приходов',dirFinanceIncomeCategories],
+                ['partners','Партнёры',dirFinancePartners]];
+    if(!dirs.some(d=>d[0]===finDir))finDir='expense';
+    $('main').innerHTML=head+`<div class="filters fin-dirs" style="margin-bottom:14px">${dirs.map(([k,l])=>
+      `<button type="button" class="btn sm ghost${finDir===k?' active':''}" data-findir="${k}">${l}</button>`).join('')}</div>
+      <div id="dirContent"></div>`;
+    $('main').querySelectorAll('[data-fintab]').forEach(b=>b.onclick=()=>{finTab=b.dataset.fintab;renderFinance();});
+    $('main').querySelectorAll('[data-findir]').forEach(b=>b.onclick=()=>{finDir=b.dataset.findir;renderFinance();});
+    dirs.find(d=>d[0]===finDir)[2]();
+    return;
+  }
   if(finTab==='summary'){
     // общая сводка: по каждому партнёру — текущий остаток (последняя проводка по дате/времени),
     // сколько всего проводок, дата последней. Показываем ВСЕХ партнёров, даже с нулём проводок.
