@@ -1263,7 +1263,7 @@ function productModal(){
       <div class="field full"><label>Название товара <span style="color:var(--rust)">*</span></label><input id="p_name" placeholder="Напр. Кроссовки Nike Air Max 42"></div>
       <div class="field full"><label>Партнёр склада <span style="color:var(--rust)">*</span></label>
         <select id="p_partner"><option value="">— выберите партнёра склада —</option>${(S.warehouse_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(pt=>`<option value="${pt.id}">${esc(pt.name)}</option>`).join('')}</select>
-        ${(!S.warehouse_partners||!S.warehouse_partners.length)?'<span class="hint" style="color:var(--rust)">Сначала добавьте партнёров склада в разделе Партнёры → Партнёры склада</span>':''}</div>
+        ${(!S.warehouse_partners||!S.warehouse_partners.length)?'<span class="hint" style="color:var(--rust)">Сначала добавьте партнёра склада: «Склад» → «Настройки» → «Партнёры склада»</span>':''}</div>
       <div class="field"><label>Штрих-код</label><input id="p_barcode" placeholder="Оставьте пустым — сгенерируем"></div>
       <div class="field"><label>Артикул</label><input id="p_sku" placeholder="напр. NK-42"><span class="hint">Внутренний код товара. Раньше его можно было задать только импортом, поэтому колонка «Артикул» в списке почти всегда пустовала.</span></div>
       <div class="field full"><label>Коды KET (ket_sku)</label><input id="p_ketsku" placeholder="напр. brutalin, brutalin2, brutalin-m"><span class="hint">Если у товара несколько тех-названий в KET (разные листинги) — перечислите через запятую.</span></div>

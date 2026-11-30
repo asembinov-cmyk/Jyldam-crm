@@ -178,7 +178,7 @@ function renderApiDocsSettings(){
   if($('docsPartnerBtn'))$('docsPartnerBtn').onclick=()=>partnerApiDocsModal();
 }
 // отдельная страница «Партнёры» (вынесена из справочников в боковое меню)
-let partnersTab='delivery'; // delivery | baraholka | warehouse
+let partnersTab='delivery'; // delivery | baraholka. Партнёры склада с 30.11.2026 живут в «Склад» → «Настройки» (js/35)
 function renderPartnersPage(){
   /* НА СТРАНИЦЕ ПАРТНЁРОВ СПРАШИВАЕМ МОДУЛЬ «Партнёры»: её и открывают по нему
      (`canMod('partners')` в меню), значит и правка должна идти по нему же. */
@@ -189,68 +189,19 @@ function renderPartnersPage(){
      иначе остался бы смотреть закрытый раздел до перезагрузки (та же механика, что с
      подвкладкой Барахолки в «Статистике», раздел 5f). */
   const barTab=baraholkaReady()&&canMod('baraholka');
-  if(partnersTab==='baraholka'&&!barTab)partnersTab='delivery';
+  if(partnersTab!=='delivery'&&!(partnersTab==='baraholka'&&barTab))partnersTab='delivery';
   $('main').innerHTML=`
-    <div class="page-head"><div><h1>Партнёры</h1><p>Партнёры доставки и партнёры склада</p></div></div>
-    <div class="subtabs">
+    <div class="page-head"><div><h1>Партнёры</h1><p>Партнёры доставки. Партнёры склада — в разделе «Склад» → «Настройки».</p></div></div>
+    ${barTab?`<div class="subtabs">
       <button data-ptab="delivery" class="${partnersTab==='delivery'?'active':''}">🚚 Партнёры доставки</button>
-      ${barTab?`<button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Барахолка</button>`:''}
-      <button data-ptab="warehouse" class="${partnersTab==='warehouse'?'active':''}">📦 Партнёры склада</button>
-    </div>
+      <button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Барахолка</button>
+    </div>`:''}
     <div id="dirContent"></div>`;
   $('main').querySelectorAll('[data-ptab]').forEach(b=>b.onclick=()=>{partnersTab=b.dataset.ptab;renderPartnersPage();});
   if(partnersTab==='delivery')dirPartners();
   else if(partnersTab==='baraholka'&&barTab)dirPartners(true);
-  else renderWhPartners();
 }
 
-// справочник партнёров склада (отдельная сущность)
-function renderWhPartners(){
-  const arr=[...(S.warehouse_partners||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||''));
-  const canEd=dirCan('create');
-  $('dirContent').innerHTML=`<div class="panel">
-    <div class="panel-head"><h2>Партнёры склада</h2><span class="count">${arr.length}</span>
-      ${canEd?`<button class="btn primary sm" id="whpAdd" style="margin-left:auto">＋ Добавить</button>`:''}</div>
-    <div class="table-scroll"><table class="resp-table"><thead><tr>
-      <th>Название</th><th>Контакт</th><th>Телефон</th><th>Комментарий</th><th></th>
-    </tr></thead><tbody>
-    ${arr.length?arr.map(p=>`<tr>
-      <td data-label="Название"><strong>${esc(p.name||'—')}</strong></td>
-      <td data-label="Контакт">${esc(p.contact||'—')}</td>
-      <td data-label="Телефон">${p.phone?phoneLink(p.phone):'—'}</td>
-      <td data-label="Комментарий">${esc(p.comment||'—')}</td>
-      <td data-label="" class="cell-actions">${dirCan('edit')||dirCan('delete')?`<div class="row-actions">
-        ${dirCan('edit')?`<button class="btn sm ghost" data-whpe="${p.id}">Изм.</button>`:''}
-        ${dirCan('delete')?`<button class="btn sm danger" data-whpd="${p.id}">✕</button>`:''}
-      </div>`:''}</td>
-    </tr>`).join(''):`<tr><td colspan="5"><div class="empty"><div class="big">Нет партнёров склада</div>Добавьте бутики/магазины, чьи товары хранятся на складе.</div></td></tr>`}
-    </tbody></table></div></div>`;
-  if($('whpAdd'))$('whpAdd').onclick=()=>whPartnerModal();
-  $('dirContent').querySelectorAll('[data-whpe]').forEach(b=>b.onclick=()=>whPartnerModal(b.dataset.whpe));
-  $('dirContent').querySelectorAll('[data-whpd]').forEach(b=>b.onclick=async()=>{
-    const p=(S.warehouse_partners||[]).find(x=>x.id===b.dataset.whpd);
-    if(!confirm(`Удалить «${p&&p.name||'партнёра'}»?`))return;
-    if(await dbDelete('warehouse_partners',b.dataset.whpd)){S.warehouse_partners=S.warehouse_partners.filter(x=>x.id!==b.dataset.whpd);toast('Удалено');renderPartnersPage();}
-  });
-}
-function whPartnerModal(id){
-  const p=id?(S.warehouse_partners||[]).find(x=>x.id===id):null;const d=p||{};
-  const body=`<div class="form-grid">
-    <div class="field full"><label>Название <span style="color:var(--rust)">*</span></label><input id="whp_name" value="${esc(d.name||'')}" placeholder="Напр. Бутик Viterro"></div>
-    <div class="field"><label>Контактное лицо</label><input id="whp_contact" value="${esc(d.contact||'')}"></div>
-    <div class="field"><label>Телефон</label><input id="whp_phone" value="${esc(d.phone||'')}"></div>
-    <div class="field full"><label>Комментарий</label><input id="whp_comment" value="${esc(d.comment||'')}"></div>
-  </div>`;
-  showModal(id?'Изменить партнёра склада':'Новый партнёр склада',body,async()=>{
-    const name=val('whp_name').trim();if(!name){toast('Введите название');return false;}
-    const payload={name,contact:val('whp_contact').trim()||null,phone:val('whp_phone').trim()||null,comment:val('whp_comment').trim()||null};
-    let saved;
-    if(id){saved=await dbUpdate('warehouse_partners',id,payload);if(saved){const i=S.warehouse_partners.findIndex(x=>x.id===id);if(i>=0)Object.assign(S.warehouse_partners[i],saved);}}
-    else{saved=await dbInsert('warehouse_partners',payload);if(saved){if(!S.warehouse_partners)S.warehouse_partners=[];S.warehouse_partners.unshift(saved);}}
-    if(!saved){toast('Не удалось сохранить');return false;}
-    toast(id?'Изменено':'Добавлено');renderPartnersPage();return true;
-  });
-}
 function dirShell(title,count,onAdd,tableHtml){
   $('dirContent').innerHTML=`<div class="panel"><div class="panel-head"><h2>${esc(title)}</h2><span class="count">${count}</span>
     ${dirCan('create')?`<button class="btn primary sm" id="dirAdd" style="margin-left:auto">＋ Добавить</button>`:''}</div>${tableHtml}</div>`;

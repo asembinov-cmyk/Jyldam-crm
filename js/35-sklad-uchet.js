@@ -1043,6 +1043,7 @@ function wmsSettings(box){
         <td data-label="">${canEdit?`<button class="btn sm ghost" data-wmswh="${esc(w.id)}">Изменить</button>`:''}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="hint" style="padding:10px 16px">Те же склады выбираются в «Отправках межгород». Склад, отмеченный «не работает», пропадает из выбора в «Складе», история по нему остаётся.</div></div>
+    ${wmsPartnersPanel()}
     <div class="panel"><div class="panel-head"><h2>Пороги</h2></div>
       <div class="form-grid" style="padding:14px 16px">
         <div class="field"><label>Малый остаток, шт</label><input type="number" min="0" id="ws_low" value="${esc(st.low_stock)}" ${canSet?'':'disabled'}></div>
@@ -1070,12 +1071,69 @@ function wmsSettings(box){
       }catch(e){toast(e.message,4000);return false;}
     });
   };
+  wmsPartnersBind(box);
   if($('wmsNewWh'))$('wmsNewWh').onclick=()=>whForm();
   box.querySelectorAll('[data-wmswh]').forEach(b=>b.onclick=()=>whForm(wh.find(w=>w.id===b.dataset.wmswh)));
   if($('ws_save'))$('ws_save').onclick=async()=>{
     try{await wmsCall('wms_save_settings',{p:{low_stock:wmsNum(val('ws_low')),return_due_days:wmsNum(val('ws_ret'))}});toast('Пороги сохранены');wmsAfter();}
     catch(e){toast(e.message,4000);}
   };
+}
+
+/* ПАРТНЁРЫ СКЛАДА — магазины, чьи товары лежат на складе (таблица warehouse_partners). До
+   30.11.2026 список жил вкладкой на странице «Партнёры»; владелец попросил перенести его в
+   «Склад» → «Настройки». Права теперь по модулю «Склад»: создание, редактирование, удаление. */
+function wmsPartnersPanel(){
+  const arr=[...(S.warehouse_partners||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
+  const goods={};(S.products||[]).forEach(p=>{if(p.partner_id)goods[p.partner_id]=(goods[p.partner_id]||0)+1;});
+  const canEd=wmsCan('edit'),canDel=wmsCan('delete');
+  return `<div class="panel">${wmsHeadBar('Партнёры склада',arr.length,'wmsNewPartner','＋ Партнёр',wmsCan('create'))}
+    <div class="table-scroll"><table class="resp-table"><thead><tr><th>Название</th><th>Контакт</th><th>Телефон</th><th>Комментарий</th><th>Товаров</th><th></th></tr></thead><tbody>
+    ${arr.length?arr.map(p=>`<tr>
+      <td data-label="Название"><strong>${esc(p.name||'—')}</strong></td>
+      <td data-label="Контакт">${esc(p.contact||'—')}</td>
+      <td data-label="Телефон">${p.phone?(typeof phoneLink==='function'?phoneLink(p.phone):esc(p.phone)):'—'}</td>
+      <td data-label="Комментарий">${esc(p.comment||'—')}</td>
+      <td data-label="Товаров">${goods[p.id]||0}</td>
+      <td data-label="" class="cell-actions">${canEd||canDel?`<div class="row-actions">
+        ${canEd?`<button class="btn sm ghost" data-whpe="${esc(p.id)}">Изменить</button>`:''}
+        ${canDel?`<button class="btn sm danger" data-whpd="${esc(p.id)}" title="Удалить">✕</button>`:''}
+      </div>`:''}</td>
+    </tr>`).join(''):`<tr><td colspan="6"><div class="empty"><div class="big">Нет партнёров склада</div>Добавьте магазины, чьи товары хранятся на складе.</div></td></tr>`}
+    </tbody></table></div>
+    <div class="hint" style="padding:10px 16px">Партнёр склада выбирается в карточке товара, в приходе и в фильтрах. Это отдельный список: партнёры доставки ведутся в разделе «Партнёры».</div></div>`;
+}
+function wmsPartnersBind(box){
+  if($('wmsNewPartner'))$('wmsNewPartner').onclick=()=>whPartnerModal();
+  box.querySelectorAll('[data-whpe]').forEach(b=>b.onclick=()=>whPartnerModal(b.dataset.whpe));
+  box.querySelectorAll('[data-whpd]').forEach(b=>b.onclick=async()=>{
+    const p=(S.warehouse_partners||[]).find(x=>x.id===b.dataset.whpd);
+    const n=(S.products||[]).filter(x=>x.partner_id===b.dataset.whpd).length;
+    if(n){toast(`У партнёра ${n} ${wmsPl(n,'товар','товара','товаров')} — сначала переведите их на другого партнёра или удалите`,5000);return;}
+    if(!confirm(`Удалить «${(p&&p.name)||'партнёра'}»?`))return;
+    if(await dbDelete('warehouse_partners',b.dataset.whpd)){
+      S.warehouse_partners=(S.warehouse_partners||[]).filter(x=>x.id!==b.dataset.whpd);
+      toast('Удалено');if(S.tab==='cash')renderCash();
+    }
+  });
+}
+function whPartnerModal(id){
+  const p=id?(S.warehouse_partners||[]).find(x=>x.id===id):null;const d=p||{};
+  const body=`<div class="form-grid">
+    <div class="field full"><label>Название <span style="color:var(--rust)">*</span></label><input id="whp_name" value="${esc(d.name||'')}" placeholder="Напр. Бутик Viterro"></div>
+    <div class="field"><label>Контактное лицо</label><input id="whp_contact" value="${esc(d.contact||'')}"></div>
+    <div class="field"><label>Телефон</label><input id="whp_phone" value="${esc(d.phone||'')}" inputmode="tel"></div>
+    <div class="field full"><label>Комментарий</label><input id="whp_comment" value="${esc(d.comment||'')}"></div>
+  </div>`;
+  showModal(id?'Изменить партнёра склада':'Новый партнёр склада',body,async()=>{
+    const name=val('whp_name').trim();if(!name){toast('Введите название');return false;}
+    const payload={name,contact:val('whp_contact').trim()||null,phone:val('whp_phone').trim()||null,comment:val('whp_comment').trim()||null};
+    let saved;
+    if(id){saved=await dbUpdate('warehouse_partners',id,payload);if(saved){const i=S.warehouse_partners.findIndex(x=>x.id===id);if(i>=0)Object.assign(S.warehouse_partners[i],saved);}}
+    else{saved=await dbInsert('warehouse_partners',payload);if(saved){if(!S.warehouse_partners)S.warehouse_partners=[];S.warehouse_partners.unshift(saved);}}
+    if(!saved){toast('Не удалось сохранить');return false;}
+    toast(id?'Изменено':'Добавлено');if(S.tab==='cash')renderCash();return true;
+  });
 }
 
 /* ==================== КАРТОЧКА ТОВАРА: остатки и движения ==================== */
