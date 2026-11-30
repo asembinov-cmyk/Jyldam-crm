@@ -403,9 +403,9 @@ function wmsReceipts(box){
   if(!c.data){box.innerHTML=wmsWait(c,'Приход');return;}
   const rows=(c.data||[]).filter(r=>r.warehouse_id===wmsWh);
   box.innerHTML=`<div class="panel">${wmsHeadBar('Приход товара',rows.length,'wmsNewReceipt','＋ Приход',wmsCan('create'))}
-    <div class="table-scroll"><table class="resp-table"><thead><tr><th>Номер</th><th>Дата</th><th>Партнёр</th><th>Накладная</th><th>Годных</th><th>Брак</th><th>Статус</th></tr></thead><tbody>
-    ${rows.map(r=>`<tr data-wmsdoc="${esc(r.id)}" style="cursor:pointer"><td data-label="Номер"><strong>${esc(r.number)}</strong></td><td data-label="Дата">${esc(wmsWhen(r.posted_at||r.created_at))}</td><td data-label="Партнёр">${esc(r.partner||'—')}</td><td data-label="Накладная">${esc(r.partner_doc||'—')}</td><td data-label="Годных">${r.good||0}</td><td data-label="Брак">${r.defect||0}</td><td data-label="Статус">${wmsBadge(r.status)}</td></tr>`).join('')
-      ||'<tr><td colspan="7"><div class="empty"><div class="big">Приходов ещё нет</div>Остаток на складе появляется только приходом.</div></td></tr>'}
+    <div class="table-scroll"><table class="resp-table"><thead><tr><th>Номер</th><th>Дата</th><th>Партнёр</th><th>Количество</th><th>Статус</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr data-wmsdoc="${esc(r.id)}" style="cursor:pointer"><td data-label="Номер"><strong>${esc(r.number)}</strong></td><td data-label="Дата">${esc(wmsWhen(r.posted_at||r.created_at))}</td><td data-label="Партнёр">${esc(r.partner||'—')}</td><td data-label="Количество">${r.good||0}</td><td data-label="Статус">${wmsBadge(r.status)}</td></tr>`).join('')
+      ||'<tr><td colspan="5"><div class="empty"><div class="big">Приходов ещё нет</div>Остаток на складе появляется только приходом.</div></td></tr>'}
     </tbody></table></div></div>`;
   if($('wmsNewReceipt'))$('wmsNewReceipt').onclick=()=>wmsReceiptForm();
   box.querySelectorAll('[data-wmsdoc]').forEach(tr=>tr.onclick=()=>wmsDocModal('receipt',tr.dataset.wmsdoc));
@@ -417,22 +417,19 @@ function wmsReceiptForm(presetProduct){
   wmsForm('Приход на склад «'+wmsWhName(wmsWh)+'»',`
     <div class="form-grid">
       <div class="field"><label>Партнёр склада <span style="color:var(--rust)">*</span></label>${wmsPartnerSel('wr_partner',pp?pp.partner_id:'')}</div>
-      <div class="field"><label>Накладная партнёра</label><input id="wr_doc" placeholder="номер, если есть"></div>
-      <div class="field full"><label>Комментарий</label><input id="wr_comment" placeholder="необязательно"></div>
       <div class="field full"><label>Товары</label><div id="wr_lines"></div>
-        <span class="hint">«Годных» встаёт в доступный остаток, «Брак» — в брак. Принимается только товар выбранного партнёра.</span></div>
+        <span class="hint">Количество встаёт в доступный остаток. Принимается только товар выбранного партнёра.</span></div>
     </div>`,root=>{
-    const lines=wmsLines(root.querySelector('#wr_lines'),[['good_qty','Годных',''],['defect_qty','Брак','0']],
+    const lines=wmsLines(root.querySelector('#wr_lines'),[['good_qty','Количество','']],
       {partner:()=>val('wr_partner'),rows:pp?[{product_id:pp.id}]:null});
     $('wr_partner').onchange=()=>lines.reset();
     return async()=>{
       const partner=val('wr_partner');
       if(!partner){toast('Выберите партнёра');return false;}
       const items=lines.read();if(!items)return false;
-      if(items.some(i=>i.good_qty+i.defect_qty<=0)){toast('У каждой строки укажите количество');return false;}
-      const res=await wmsCall('wms_save_receipt',{p:{client_key:key,partner_id:partner,warehouse_id:wmsWh,partner_doc:val('wr_doc').trim()||null,
-        comment:val('wr_comment').trim()||null,post:true,
-        items:items.map(i=>({product_id:i.product_id,declared_qty:i.good_qty+i.defect_qty,accepted_qty:i.good_qty+i.defect_qty,good_qty:i.good_qty,defect_qty:i.defect_qty}))}});
+      if(items.some(i=>i.good_qty<=0)){toast('У каждой строки укажите количество');return false;}
+      const res=await wmsCall('wms_save_receipt',{p:{client_key:key,partner_id:partner,warehouse_id:wmsWh,post:true,
+        items:items.map(i=>({product_id:i.product_id,declared_qty:i.good_qty,accepted_qty:i.good_qty,good_qty:i.good_qty,defect_qty:0}))}});
       toast('Приход '+res.number+' проведён');
       return true;
     };
@@ -447,8 +444,8 @@ async function wmsDocModal(kind,id){
   let title='Документ',body='';
   if(kind==='receipt'){
     title='Приход '+d.number;
-    body=head([['Статус',wmsBadge(d.status),1],['Партнёр',d.partner],['Склад',d.warehouse],['Проведён',wmsWhen(d.posted_at)],['Накладная',d.partner_doc],['Комментарий',d.comment]])
-      +wmsItemsTable(d.items,[['good_qty','Годных'],['defect_qty','Брак']])
+    body=head([['Статус',wmsBadge(d.status),1],['Партнёр',d.partner],['Склад',d.warehouse],['Проведён',wmsWhen(d.posted_at)]])
+      +wmsItemsTable(d.items,[['good_qty','Количество']])
       +(d.status==='posted'&&wmsCan('reverse')?'<div style="margin-top:12px"><button class="btn ghost" id="wmsReverse" style="color:#c23b3b">Сторнировать приход</button> <span class="hint">Снимает принятое количество с остатка. Возможно, пока товар не разошёлся.</span></div>':'');
   }else if(kind==='adjustment'){
     title='Корректировка '+d.number;
