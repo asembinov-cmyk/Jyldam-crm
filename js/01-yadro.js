@@ -1498,15 +1498,16 @@ function moduleHead(o){
       <div><h1>${o.title||''}</h1>${o.sub?`<p>${o.sub}</p>`:''}</div>
       <div class="head-actions">${o.actions||''}</div>
     </div>
-    ${(hero||stats.length)?`<div class="mhero">
+    ${(hero||stats.length||o.foot)?`<div class="mhero">
       ${hero?`<div class="mhero-main">
         <div class="mhero-k">${hero.k||''}</div>
-        <div class="mhero-v">${hero.v}${hero.unit?`<span>${hero.unit}</span>`:''}</div>
+        <div class="mhero-v"${hero.id?` id="${hero.id}"`:''}>${hero.v}${hero.unit?`<span>${hero.unit}</span>`:''}</div>
       </div>`:''}
       ${stats.length?`<div class="mhero-stats">${stats.map(st=>
         `<div class="mhs${st.active?' mhs-on':''}${st.click?' mhs-click':''}"${st.id?` id="${st.id}"`:''}${st.title?` title="${esc(st.title)}"`:''}>
           <b>${st.v}</b><span>${st.k||''}</span>
         </div>`).join('')}</div>`:''}
+      ${o.foot||''}
     </div>`:''}
   </div>`;
 }

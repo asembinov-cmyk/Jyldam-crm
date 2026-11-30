@@ -102,13 +102,14 @@ function renderPickups(){
       actions:`${(typeof Notification!=='undefined'&&Notification.permission==='default')?'<button class="btn ghost" id="pkNotifyEnable">🔔 Включить уведомления</button>':''}${(can('pickups','create')&&!isCourier())?`<button class="btn primary" id="newPickup">＋ Создать карточку забора</button>`:''}`,
       // Главное число — заказы: заявка это обещание «у меня N заказов», и объём работы
       // считается в них, а не в карточках.
-      hero:{k:'Собрано заказов',v:totalOrders},
+      hero:{k:'Собрано заказов',v:totalOrders,id:'pkHeroOrders'},
       stats:[
         {v:`${collectedCount}<small> / ${list.length}</small>`,k:'заявок собрано',id:'pkCollected'},
-        {v:list.filter(p=>p.pickup_date===today).length,k:'сегодня'},
+        {v:list.filter(p=>p.pickup_date===today).length,k:'сегодня',id:'pkTodayStat'},
         isCourier()?null:{v:list.filter(p=>p.partner_id).length,k:'по QR',id:'pkQrStat',click:true,
           active:!!pf.qr,title:'Показать только заявки, пришедшие от партнёров'},
-      ]})}
+      ],
+      foot:'<div class="mhero-foot"><div class="mhero-statuses" id="pkStatusBar"></div></div>'})}
     <div class="panel">
       <div class="panel-head pk-head"><h2>Карточки забора</h2><span class="count" id="pickupsCount">${list.length}</span><span class="count pk-orders" id="pickupsOrders">${esc(pickupOrdersLabel(list))}</span></div>
       <div class="filters">
@@ -199,7 +200,8 @@ async function buildCourierRoute(){
     toast('Не удалось определить местоположение: '+(err&&err.message||'разрешите доступ к геолокации'));
   },{enableHighAccuracy:true,timeout:15000});
 }
-function filteredPickups(){
+function filteredPickups(opts){
+  const skipStatus=!!(opts&&opts.skipStatus);
   const q=pf.q.toLowerCase().trim();
   const rows=visiblePickups().filter(p=>{
     if(pf.city&&p.city_id!==pf.city)return false;
@@ -209,8 +211,12 @@ function filteredPickups(){
     // из справочника, а условие по заявке, поэтому значение заведомо не может совпасть
     // с id статуса. Пустую строку сюда поставить нельзя — её не отличить от «все статусы»
     // (та же причина, что у «— курьер не назначен —» в «Сортировке», раздел 6).
-    if(pf.status==='-nocourier'){ if(p.courier_id)return false; }
-    else if(pf.status&&p.status_id!==pf.status)return false;
+    // Строка статусов в шапке считает БЕЗ этого фильтра: иначе выбранный статус
+    // обнулил бы все остальные числа, и переключиться было бы не на что.
+    if(!skipStatus){
+      if(pf.status==='-nocourier'){ if(p.courier_id)return false; }
+      else if(pf.status&&p.status_id!==pf.status)return false;
+    }
     if(pf.qr&&!p.partner_id)return false;
     const pd=(p.pickup_date||'').slice(0,10);
     if(pf.dateFrom&&(!pd||pd<pf.dateFrom))return false;
@@ -253,7 +259,54 @@ function filteredPickups(){
     return (b.created_at||b.pickup_date||'').localeCompare(a.created_at||a.pickup_date||'');
   });
 }
+// Сколько заявок в каждом статусе забора. Считаем тот же срез, что и список
+// (город, курьер, даты, поиск), но без фильтра по статусу: строка в шапке должна
+// показывать расклад, а не схлопываться в один пункт, когда его уже выбрали.
+function pickupStatusItems(rows){
+  const counts={};
+  let none=0;
+  (rows||[]).forEach(p=>{
+    if(p.status_id&&statusObj(p.status_id))counts[p.status_id]=(counts[p.status_id]||0)+1;
+    else none++;
+  });
+  const items=(S.statuses||[]).map((s,i)=>({
+    id:s.id,name:s.name||'—',
+    color:/^#[0-9a-fA-F]{3,8}$/.test(s.color||'')?s.color:'#ffffff',
+    n:counts[s.id]||0,rank:pickupStatusRank(s.id),i
+  }));
+  items.sort((a,b)=>a.rank-b.rank||a.i-b.i);
+  if(none)items.push({id:'',name:'Без статуса',color:'#ffffff',n:none,plain:true});
+  return items;
+}
+function pickupStatusBarHtml(items){
+  return items.map(it=>{
+    const inner=`<i style="background:${it.color}"></i><b>${it.n}</b><span>${esc(it.name)}</span>`;
+    if(it.plain)return `<span class="mhero-st">${inner}</span>`;
+    const on=pf.status===it.id?' on':'';
+    return `<button type="button" class="mhero-st${on}" data-pkstat="${esc(it.id)}" title="Показать заявки со статусом «${esc(it.name)}»">${inner}</button>`;
+  }).join('');
+}
+function paintPickupHead(){
+  const rows=filteredPickups();
+  const set=(id,html)=>{const n=$(id);const b=n&&n.querySelector('b');if(b)b.innerHTML=html;};
+  const today=localToday();
+  const hv=$('pkHeroOrders');if(hv)hv.textContent=String(rows.reduce((s,p)=>s+(+p.orders||0),0));
+  set('pkCollected',`${rows.filter(p=>isCollectedStatus(p.status_id)).length}<small> / ${rows.length}</small>`);
+  set('pkTodayStat',String(rows.filter(p=>(p.pickup_date||'').slice(0,10)===today).length));
+  const qr=$('pkQrStat');
+  if(qr){const b=qr.querySelector('b');if(b)b.textContent=String(rows.filter(p=>p.partner_id).length);qr.classList.toggle('mhs-on',!!pf.qr);}
+  const box=$('pkStatusBar');
+  if(!box)return;
+  box.innerHTML=pickupStatusBarHtml(pickupStatusItems(filteredPickups({skipStatus:true})));
+  box.querySelectorAll('[data-pkstat]').forEach(btn=>btn.onclick=()=>{
+    const id=btn.dataset.pkstat;
+    pf.status=pf.status===id?'':id;
+    pickupsPage=1;
+    renderPickups();
+  });
+}
 function drawPickups(){
+  paintPickupHead();
   const el=$('pickupTable');const allRows=filteredPickups();
   // счётчик карточек и заказы в них — по тому же отфильтрованному списку
   {const cnt=$('pickupsCount');if(cnt)cnt.textContent=allRows.length;}
@@ -725,12 +778,7 @@ async function commitPickupStatus(p,statusId,extra){
 // точечно обновляет число в плашке «заявок собрано» без полной перерисовки.
 // Ищем по id, а не «первую плашку по порядку»: порядок меняется от правки вёрстки, и
 // молча обновлялась бы чужая цифра.
-function updateCollectedStat(){
-  const list=filteredPickups();
-  const collected=list.filter(p=>isCollectedStatus(p.status_id)).length;
-  const box=$('pkCollected');const v=box&&box.querySelector('b');
-  if(v)v.innerHTML=`${collected}<small> / ${list.length}</small>`;
-}
+function updateCollectedStat(){paintPickupHead();}
 
 /* ---------- ФОТО ЗАЯВКИ: рендер блока и обработчики ---------- */
 const pickupPhotos=p=>Array.isArray(p.photos)?p.photos:[];
