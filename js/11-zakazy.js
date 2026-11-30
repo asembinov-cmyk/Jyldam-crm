@@ -2687,9 +2687,16 @@ function packageSizeAmount(partner,key,base,surchargeKey){
   if(isExplicitNum(partner&&partner[key]))return +partner[key];
   return base+priceNorm(surchargeKey);
 }
+/* СТАНДАРТНЫЙ ТАРИФ — когда в карточке партнёра тариф не заполнен (решение владельца
+   30.11.2026: почта 2000, курьер 3000). Раньше почта по умолчанию была 1500, а цена для
+   «Оплачено отправителем» при пустом тарифе не считалась вовсе: менеджер менял доставку на
+   почтовую, а во взаиморасчётах оставались курьерские 3000 (заказ 7907248). Те же числа стоят
+   значениями по умолчанию у колонок partners.tariff_post / tariff_courier (db/78) и в
+   functions/green-assistant (sizeAmount) — меняете здесь, поменяйте там. */
+const STD_TARIFF_POST=2000, STD_TARIFF_COURIER=3000;
 function packageSizesFor(partner){
-  const baseCourier=isExplicitNum(partner&&partner.tariff_courier)?+partner.tariff_courier:3000;
-  const baseMail=isExplicitNum(partner&&partner.tariff_post)?+partner.tariff_post:1500;
+  const baseCourier=isExplicitNum(partner&&partner.tariff_courier)?+partner.tariff_courier:STD_TARIFF_COURIER;
+  const baseMail=isExplicitNum(partner&&partner.tariff_post)?+partner.tariff_post:STD_TARIFF_POST;
   if(partner&&partner.is_protected){
     return {
       S:{label:PACKAGE_SIZE_LABELS.S,courier:baseCourier,mail:baseMail},
@@ -2752,8 +2759,7 @@ function isExplicitNum(v){return v!=null&&v!==''&&!isNaN(+v);}
 function deliveryTariffPrice(partner, deliveryId, size, weight, bar){
   if(!partner)return null;
   const courier=typeof isCourierDelivery==='function'&&isCourierDelivery(deliveryId);
-  const raw=courier?partner.tariff_courier:partner.tariff_post;
-  if(!isExplicitNum(raw))return null;
+  // тариф в карточке пуст — считаем по стандартному (packageSizesFor), а не «цены нет»
   const sizes=packageSizesFor(partner);
   const key=size&&sizes[size]?size:'S';
   return (courier?sizes[key].courier:sizes[key].mail)+weightSurcharge(weight,courier,!!bar);
@@ -2761,8 +2767,6 @@ function deliveryTariffPrice(partner, deliveryId, size, weight, bar){
 function orderTariffPrice(partner, order){
   if(!partner||!order)return null;
   const courier=typeof isCourierDelivery==='function'&&isCourierDelivery(order.delivery_id);
-  const raw=courier?partner.tariff_courier:partner.tariff_post;
-  if(!isExplicitNum(raw))return null;
   const sizes=packageSizesFor(partner);
   const size=order.size&&sizes[order.size]?order.size:'S';
   const base=courier?sizes[size].courier:sizes[size].mail;
