@@ -213,8 +213,13 @@ const CALC_POST_FIELDS=[
 const CALC_POST_KG_FIELDS=[
   {key:'post_overweight',label:'Перевес — платим почте (за кг)',hint:'За каждый начатый кг сверх бесплатного веса'},
 ];
-function calcPostOverweight(o,period){
-  const rate=calcNorm('post_overweight',period);
+// У Барахолки ставка своя (calc_settings.bar_post_overweight), а порог веса тот же: это порог
+// ПОЧТЫ, а не наша надбавка клиенту — пара `bar_weight_*` к оплате почте отношения не имеет.
+const CALC_BAR_KG_FIELDS=[
+  {key:'bar_post_overweight',label:'Перевес — платим почте (за кг)',hint:'За каждый начатый кг сверх бесплатного веса'},
+];
+function calcPostOverweight(o,period,rateKey){
+  const rate=calcNorm(rateKey||'post_overweight',period);
   const free=typeof priceNorm==='function'?priceNorm('weight_free_kg'):2;
   const w=parseFloat(o.weight);
   const kg=(isNaN(w)||w<=free)?0:Math.ceil(w-free);
@@ -445,6 +450,8 @@ function calcOrder(o){
       return {key:f.key,label:f.label,amount};
     });
     const barMargin=salesMarginFor(o,P);
+    const barOw=calcPostOverweight(o,P,'bar_post_overweight');
+    barFixed.push({key:'bar_post_overweight',label:'Перевес — оплата почте',amount:barOw.amount,kg:barOw.kg,noWeight:barOw.noWeight});
     const barItems=barFixed.concat(barFunds)
       .concat(barMargin?[{key:'sales_margin',label:'Доля менеджера сверх базового тарифа',amount:barMargin}]:[]);
     const barCost=barItems.reduce((s2,it)=>s2+(it.amount||0),0);
@@ -1287,6 +1294,8 @@ function renderCalcBarNorms(){
         <p class="calc-note">Применяются к заказам партнёров, отмеченных как «Барахолка».
           Курьера и межгорода у них нет: посылки сданы в почту готовыми.</p>
         ${CALC_BAR_FIELDS.map(fieldRow).join('')}
+        ${CALC_BAR_KG_FIELDS.map(fieldRow).join('')}
+        <p class="calc-note" style="margin:10px 0 0">Перевес считается от веса заказа: за каждый начатый кг свыше ${typeof priceNorm==='function'?priceNorm('weight_free_kg'):2} кг почте платится ставка из этого поля.</p>
       </div>
       ${barWeightReady()?`<div class="panel calc-panel">
         <h3 class="calc-h">Барахолка — надбавка за перевес</h3>
@@ -1351,6 +1360,16 @@ function barSummaryHtml(P){
   const salesRows=Object.values(bySales).map(r=>({...r,name:salesName(r.id)}))
     .sort((a,b)=>b.margin-a.margin);
   const profitColor=profit<0?'#c0392b':'#2e7d32';
+  // расчёт с почтой: доставка за заказ и перевес за кг
+  const postPay={freight:0,kg:0,over:0,overOrders:0,noWeight:0};
+  calcs.forEach(c=>{
+    postPay.freight+=(c.items.find(i=>i.key==='bar_freight')||{}).amount||0;
+    const ow=c.items.find(i=>i.key==='bar_post_overweight')||{};
+    postPay.kg+=ow.kg||0;postPay.over+=ow.amount||0;
+    if(ow.kg)postPay.overOrders++;
+    if(ow.noWeight)postPay.noWeight++;
+  });
+  const postKgRate=calcNorm('bar_post_overweight',P);
   return `
     <h3 class="calc-h" style="margin:22px 0 10px">Итоги Барахолки за ${esc(P)}</h3>
     <div class="calc-sum-bar">
@@ -1375,7 +1394,7 @@ function barSummaryHtml(P){
       поэтому в первые дни прибыль занижена, и это не ошибка расчёта.</p>`:''}
     <div class="panel calc-panel" style="margin-top:18px">
       <h3 class="calc-h">Разбивка по статьям расходов</h3>
-      <p class="calc-note">Свои пять статей за заказ и четыре месячных фонда. Курьера, межгорода и
+      <p class="calc-note">Свои статьи за заказ, перевес почте и четыре месячных фонда. Курьера, межгорода и
         общих фондов у Барахолки нет вовсе — за ней курьер не ездил.</p>
       <div class="table-scroll"><table class="calc-courier-tbl"><thead><tr>
         <th>Статья</th><th>Сумма за месяц</th><th>На заказ</th><th>Доля</th>
@@ -1389,6 +1408,17 @@ function barSummaryHtml(P){
         <tr style="border-top:2px solid var(--line)"><td><b>Итого расходы</b></td>
           <td><b>${fmtMoney(cost)}</b></td><td><b>${fmtMoney(cost/list.length)}</b></td><td><b>100%</b></td></tr>
       </tbody></table></div>
+    </div>
+    <div class="panel calc-panel" style="margin-top:18px">
+      <h3 class="calc-h">Расчёт с почтой</h3>
+      <p class="calc-note">Сколько мы должны почте за заказы Барахолки этого месяца: доставка за каждый заказ и перевес за каждый начатый кг сверх бесплатного веса.</p>
+      <div class="table-scroll"><table class="calc-courier-tbl"><thead><tr><th>Статья</th><th>Количество</th><th>Ставка</th><th>Сумма</th></tr></thead><tbody>
+        <tr><td>Доставка почтой</td><td>${list.length} зак.</td><td>${fmtMoney(calcNorm('bar_freight',P))}</td><td><b>${fmtMoney(postPay.freight)}</b></td></tr>
+        <tr><td>Перевес — платим почте</td><td>${postPay.kg} кг · ${postPay.overOrders} зак.</td><td>${fmtMoney(postKgRate)} за кг</td><td><b>${fmtMoney(postPay.over)}</b></td></tr>
+        <tr style="border-top:2px solid var(--line)"><td><b>Итого к оплате почте</b></td><td></td><td></td><td><b>${fmtMoney(postPay.freight+postPay.over)}</b></td></tr>
+      </tbody></table></div>
+      ${!postKgRate?'<p class="calc-note" style="color:var(--rust);margin:10px 0 0">Ставка «Перевес — платим почте (за кг)» за этот месяц не задана — перевес почте считается нулём. Впишите её выше, в «Барахолка — расходы за заказ».</p>':''}
+      ${postPay.noWeight?`<p class="calc-note" style="margin:10px 0 0">Заказов без веса: ${postPay.noWeight} — перевес по ним не посчитан.</p>`:''}
     </div>
     ${salesRows.length?`<div class="panel calc-panel" style="margin-top:18px">
       <h3 class="calc-h">Заработок менеджеров по продажам</h3>
