@@ -2470,3 +2470,6 @@ td .chat-tag{margin-left:0}
   .rec-btn{min-height:40px;padding:8px 14px;font-size:14px}
   .ohist-toggle{min-height:44px;font-size:15px}
 }
+
+/* Номер строки в гридах справочников (cfg.rowNum у dirGrid) */
+.dir-num{width:1%;white-space:nowrap;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
