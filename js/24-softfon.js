@@ -46,6 +46,7 @@ function sfLsSet(k,v){try{v===null?localStorage.removeItem(k):localStorage.setIt
 
 // Зовётся из enterApp после входа. Курьеру и складу кнопка не рисуется вовсе.
 async function sfBoot(){
+  if(callPickupCourier())return;   // заборщик через станцию не звонит вовсе
   cbBoot();       // обратный звонок от права «Телефония» не зависит — он для курьеров
   if(sfOp||!S.me||!canMod('telephony'))return;
   try{
@@ -70,6 +71,15 @@ function sfShutdown(){
 }
 window.addEventListener('pagehide',()=>{try{if(sfUA)sfUA.stop();}catch(e){}});
 
+/* КНОПКА ТЕЛЕФОНА ВИДНА ТОЛЬКО В РАЗДЕЛЕ «ТЕЛЕФОНИЯ» (просьба владельца 30.11.2026: «он по
+   всем модулям гуляет»). В остальных разделах она появляется сама, только пока идёт звонок или
+   звонят нам (класс sf-busy) — иначе на входящий было бы нечем ответить, а трубку не положить.
+   Сам телефон при этом остаётся на линии: скрывается кнопка, а не связь со станцией.
+   Зовётся из роутера render() при каждой смене раздела и из sfRender. */
+function sfSyncTab(){
+  const r=document.getElementById('sfRoot');
+  if(r)r.classList.toggle('sf-home',typeof S!=='undefined'&&S.tab==='telephony');
+}
 function sfMount(){
   if(document.getElementById('sfRoot'))return;
   const r=document.createElement('div');
@@ -386,6 +396,7 @@ function sfRender(){
   box.innerHTML=(sfOpen?sfPanelHtml():'')
     +`<button type="button" class="${fabCls}" data-sf="toggle" title="${esc(title)}" aria-label="${esc(title)}">${SF_ICON}<span class="sf-dot sf-${sfState}"></span></button>`;
   document.getElementById('sfRoot').classList.toggle('sf-busy',!!sfCall);
+  sfSyncTab();
   const inp=document.getElementById('sfNum');
   if(inp){
     inp.oninput=()=>{sfNum=inp.value;};
@@ -440,9 +451,19 @@ async function cbBoot(){
   // Карточки уже нарисованы без кнопки — перерисуем, если линия есть и человек не занят.
   if(cbReady&&typeof render==='function'&&typeof canAutoRefresh==='function'&&canAutoRefresh())render();
 }
-// kind: 'order' | 'pickup'
+/* КУРЬЕР-ЗАБОРЩИК ЧЕРЕЗ СТАНЦИЮ НЕ ЗВОНИТ (решение владельца 30.11.2026): звонки клиентам —
+   у курьеров по заказам и у сотрудников. Заборщик — тип курьера `pickup` в карточке сотрудника,
+   а при пустом типе — роль с «заборщ» в названии (у доставщиков тип часто не заполнен).
+   То же правило стоит в мосте (/api/call/callback): кнопку можно обойти, отказ сервера — нет. */
+function callPickupCourier(){
+  if(typeof isCourierBase!=='function'||!S.me||!isCourierBase())return false;
+  if(S.me.courier_kind)return S.me.courier_kind==='pickup';
+  const r=(S.roles||[]).find(x=>x.id===S.me.role_id);
+  return /заборщ/i.test((r&&r.name)||'');
+}
+// kind: 'order' — звонок клиенту по заказу. По заявке на забор ('pickup') кнопки больше нет.
 function cbBtn(kind,id){
-  if(!cbReady||!id)return '';
+  if(!cbReady||!id||kind!=='order'||callPickupCourier())return '';
   return `<button type="button" class="cb-btn" data-cb="${kind}:${esc(id)}" title="Станция позвонит вам и соединит с клиентом">📞 Позвонить через станцию</button>`;
 }
 async function cbCall(btn){
@@ -481,7 +502,7 @@ document.addEventListener('click',e=>{
    • Остальные, в первую очередь курьеры, — обратный звонок: станция звонит человеку на
      мобильный и соединяет с клиентом. Клиент в обоих случаях видит номер компании.
    Кнопки нет вовсе, если человеку звонить нечем: ни телефона в CRM, ни линии. */
-function callAvailable(){return !!sfOp||!!cbReady;}
+function callAvailable(){return !callPickupCourier()&&(!!sfOp||!!cbReady);}
 // field — id поля с телефоном: тогда берём то, что в нём набрано СЕЙЧАС, а не сохранённое.
 function callBtn(phone,orderId,field){
   if(!callAvailable())return '';
@@ -504,7 +525,8 @@ async function callFromCard(btn){
     sfCard={num:'7'+num,orderId};
     sfNum='7'+num;sfOpen=true;
     if(sfSession){sfRender();toast('Сначала завершите текущий разговор');return;}
-    if(sfState!=='online'){sfRender();toast('Номер подставлен. Нажмите «Выйти на линию», затем «Позвонить»',6000);return;}
+    // Кнопка телефона вне «Телефонии» скрыта — говорим, где выйти на линию.
+    if(sfState!=='online'){sfRender();toast(S.tab==='telephony'?'Номер подставлен. Нажмите «Выйти на линию», затем «Позвонить»':'Вы не на линии. Откройте раздел «Телефония», нажмите на телефон справа внизу и «Выйти на линию» — номер уже подставлен',8000);return;}
     sfDial('7'+num,{orderId});
     return;
   }
