@@ -3174,6 +3174,18 @@ function orderModal(id,readonly){
     if(!name)return null;
     return S.partners.find(x=>(x.name||'').trim().toLowerCase().replace(/\s+/g,' ')===name)||null;
   };
+  /* ПРИВЯЗКА ЗАКАЗА К КАРТОЧКЕ ПАРТНЁРА (30.11.2026). Карточка писала только название
+     отправителя, а orders.partner_id получали лишь заказы из заявки. Заказ, заведённый кнопкой
+     «Создать заказ», оставался без привязки: взаиморасчёты не могли открыть по нему долг
+     («плательщик не определён»), а смена менеджера в карточке партнёра его не касалась.
+     Привязываем, только когда название в поле совпало РОВНО с одним партнёром: при двух
+     одноимённых карточках выбирать за человека нельзя. */
+  const senderPartnerId=(name)=>{
+    const key=v=>String(v||'').trim().toLowerCase().replace(/ё/g,'е').replace(/[«»“”„']/g,'"').replace(/\s+/g,' ');
+    const k=key(name);if(!k)return null;
+    const hit=(S.partners||[]).filter(x=>key(x.name)===k);
+    return hit.length===1?hit[0].id:null;
+  };
   const _initSizes=packageSizesFor(_initPartner);
   // Менеджер «Заполнения» правит ровно тот заказ, который сам взял в работу, — и
   // только пока захват живой. Общего права на «Заказы заборов» у него нет, и
@@ -3385,6 +3397,9 @@ function orderModal(id,readonly){
         cost:(val('o_sum')!==''?parseFloat(val('o_sum')):0),pay_date:val('o_pay')||null,deliver_date:val('o_deliver')||null,post_ip_id:val('o_ip')||null,
         size:val('o_size')||null,
         order_courier_id:val('o_ocourier')||null};
+      // Название не совпало ни с одним партнёром — привязку не трогаем: у заказа из заявки она
+      // могла быть проставлена раньше.
+      {const pid=senderPartnerId(row.sender);if(pid&&pid!==((o&&o.partner_id)||null))row.partner_id=pid;}
       // Новый заказ получает раздел от партнёра; у существующего не трогаем —
       // он мог быть выставлен вручную или создан, когда партнёр был другим.
       if(!id&&typeof baraholkaReady==='function'&&baraholkaReady()){

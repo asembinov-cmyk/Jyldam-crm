@@ -987,7 +987,11 @@ function stStateBadge(o, m, cat) {
   if (o.state === "paid") return stStateMark("paid", stInvoicePaidAt(o.invoice_id, m));
   if (o.state === "invoiced") return stStateMark("invoiced", stInvoiceAt(o.invoice_id, m));
   if (o.state !== "open") return stBadge("mute", stState(o.state));
-  if (o.unplaced || !o.holder_id) return stBadge("mute", "К выплате", "плательщик не определён");
+  // Долг не открыт: сервер не знает, на кого его записать. У партнёра причина — заказ без
+  // привязки к карточке (orders.partner_id); она ставится при сохранении карточки заказа.
+  if (o.unplaced || !o.holder_id) {
+    return stBadge("need", "Долг не открыт", o.holder_type === "pickup_courier" ? "в заявке не выбран заборщик" : "заказ не привязан к партнёру — выберите отправителя в заказе и сохраните");
+  }
   if (!(Number(o.amount) > 0)) return stBadge("mute", "К выплате", "сумма 0 ₸");
   if (stNeedsKaspi(o, m, cat)) return stBadge("need", "К выплате", "нужен номер Kaspi");
   return stBadge("ready", "Готов к счёту");
