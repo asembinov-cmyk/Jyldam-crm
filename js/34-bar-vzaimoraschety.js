@@ -292,7 +292,7 @@ function barSetOrderTable(orders) {
       : row.state === "invoiced" && typeof stStateMark === "function"
         ? stStateMark("invoiced", row.invoice && row.invoice.created_at)
         : barSetEsc(state);
-    return `<tr>${num(i)}<td>${row.id ? `<button class="btn ghost sm" type="button" data-barorder="${barSetEsc(row.id)}">${barSetEsc(row.code || "Заказ")}</button>` : barSetEsc(row.code || "—")}</td><td>${barSetEsc(row.client || "—")}</td><td>${barSetEsc(barSetDayLabel(row.day))}</td><td>Партнёр</td><td>${row.missing ? "нет тарифа" : barSetMoney(row.amount)}</td><td>${mark}</td></tr>`;
+    return `<tr>${num(i)}<td>${row.id ? `<button class="btn ghost sm" type="button" data-barorder="${barSetEsc(row.id)}" title="Открыть карточку заказа">${barSetEsc(row.code || "Заказ")}</button>` : barSetEsc(row.code || "—")}</td><td>${barSetEsc(row.client || "—")}</td><td>${barSetEsc(barSetDayLabel(row.day))}</td><td>Партнёр</td><td>${row.missing ? "нет тарифа" : barSetMoney(row.amount)}</td><td>${mark}</td></tr>`;
   }).join("");
   return `<table class="resp-table"><thead><tr>${head}<th>Заказ</th><th>Клиент</th><th>Период</th><th>Кто платит</th><th>Тариф</th><th>Состояние</th></tr></thead><tbody>${body}</tbody></table>`;
 }
@@ -668,8 +668,12 @@ function barSetBind(root) {
   });
   root.querySelectorAll("[data-barorder]").forEach((btn) => {
     btn.onclick = (e) => {
+      e.preventDefault();
       e.stopPropagation();
-      if (typeof openOrder === "function") openOrder(btn.dataset.barorder);
+      const id = btn.dataset.barorder;
+      if (typeof settlementsOpenOrder === "function") settlementsOpenOrder(id);
+      else if (typeof orderModal === "function") orderModal(id);
+      else if (typeof toast === "function") toast("Карточка заказа недоступна");
     };
   });
   root.querySelectorAll('input[type="date"][data-bar]').forEach((el) => {
