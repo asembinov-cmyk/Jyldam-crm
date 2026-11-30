@@ -60,12 +60,17 @@ function resizeImageToDataURL(file,maxSize){
 // Вкладки-заглушки («Приёмка», «Инвентаризация») убраны: они показывали только надпись
 // «в разработке» и создавали впечатление недоделанного раздела. Вернуть их — одна строка,
 // когда эти разделы действительно появятся. Функция renderWhSoon оставлена для этого.
-const WH_TABS=[ // ключ, иконка, подпись, реализовано ли (false = «скоро», честная заглушка)
+const WH_TABS=[ // ключ, иконка, подпись, реализовано ли
   ['overview','🏠','Обзор',true],
   ['products','📦','Товары',true],
+  ['receipts','📥','Приход',true],
   ['assembly','🚚','Сборка',true],
-  ['returns','↩️','Возвраты',true],   // = существующая «Приёмка невыкупа»
-  ['moves','📊','Движения',true],
+  ['wmsorders','🧾','Заказы',true],
+  ['returns','↩️','Возвраты',true],
+  ['docs','🗂','Документы',true],
+  ['journal','📊','Журнал',true],
+  ['reports','📈','Отчёты',true],
+  ['settings','⚙️','Настройки',true],
 ];
 function whTabKeyFor(sub){ // внутренний whSub → ключ верхней вкладки (для подсветки активной)
   if(sub==='products')return'products';
@@ -832,6 +837,8 @@ function financePartnerModal(id){const p=id?S.finance_partners.find(x=>x.id===id
 function renderCash(){ // ключ модуля остался 'cash', но это Склад
   if(!isStaff()){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
   if(typeof removeWhProductsPager==='function')removeWhProductsPager();
+  // Склад выбирается в шапке; все остатки и документы — по нему (js/35-sklad-uchet.js).
+  wmsInitWarehouse();
   // на почтовой сборке город — только Алматы/Астана (в Шымкенте почтовой сборки нет)
   const cityList=whSub==='assembly_mail'?WAREHOUSE_CITIES.filter(c=>c!=='Шымкент'):WAREHOUSE_CITIES;
   if(whSub==='assembly_mail'&&!cityList.includes(whCity))whCity=cityList[0];
@@ -841,7 +848,7 @@ function renderCash(){ // ключ модуля остался 'cash', но эт
     <div class="page-head"><div><h1>📦 Склад</h1><p>Товары, остатками и складскими процессами</p></div></div>
     <div class="wh2-headrow">
       <div class="wh2-hfields">
-        <div class="wh2-hfield"><span>Город</span><select id="whCitySel">${cityList.map(c=>`<option value="${esc(c)}" ${whCity===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+        <div class="wh2-hfield"><span>Склад</span><select id="whWhSel">${wmsWhOptions()}</select></div>
       </div>
       <div class="wh2-hactions">
         <button class="btn ghost" id="whScanBtn">▥ Сканировать</button>
@@ -869,7 +876,7 @@ function renderCash(){ // ключ модуля остался 'cash', но эт
     else whSub=k; // overview / receiving / transfers / stocktake / cells / issues
     renderCash();
   });
-  const citySel=$('whCitySel');if(citySel)citySel.onchange=e=>{whCity=e.target.value;renderCash();};
+  const whSel=$('whWhSel');if(whSel)whSel.onchange=e=>{wmsSetWarehouse(e.target.value);renderCash();};
   if($('whScanBtn'))$('whScanBtn').onclick=()=>{
     const code=prompt('Отсканируйте или введите штрих-код товара:');
     if(!code)return;
@@ -884,13 +891,13 @@ function renderCash(){ // ключ модуля остался 'cash', но эт
     if($('whImpExpImportKet'))$('whImpExpImportKet').onclick=()=>{impMenu.style.display='none';productImportKetModal();};
     if($('whImpExpExport'))$('whImpExpExport').onclick=()=>{impMenu.style.display='none';exportProductsCsv();};
   }
-  if(whSub==='products')renderWhProducts();
-  else if(whSub==='moves')renderWhMoves();
-  else if(whSub==='assembly_courier')renderWhAssembly('courier');
-  else if(whSub==='assembly_mail')renderWhAssembly('mail');
-  else if(whSub==='intake')renderWhIntake();
-  else if(whSub==='overview')renderWhOverview();
-  else renderWhSoon(whSub);
+  // Остатки ведёт регистр (db/81): «Товары» и «Сборка» берут числа из него, остальные вкладки
+  // целиком рисует js/35. Прежние экраны (renderWhMoves, renderWhIntake, renderWhOverview,
+  // whMoveModal, whReservationModal) больше не вызываются: они писали остаток прямо в товар.
+  if(whSub==='products')wmsWithStock(renderWhProducts);
+  else if(whSub==='assembly_courier')wmsWithStock(()=>renderWhAssembly('courier'));
+  else if(whSub==='assembly_mail')wmsWithStock(()=>renderWhAssembly('mail'));
+  else wmsRender(whSub);
 }
 // честная заглушка для разделов, которые ещё не реализованы (Этап 2/3) — не выдумываем данные
 function renderWhSoon(key){
@@ -951,19 +958,16 @@ function renderWhOverview(){
 }
 
 // остаток товара в текущем городе
-function productStock(p){
-  const st=(p.stock&&typeof p.stock==='object')?p.stock:{};
-  return parseInt(st[whCity]||0,10)||0;
+function productStock(p){   // физически на складе: доступно, резерв, собрано, проверка и брак
+  const r=wmsRow(p.id);return r.a+r.r+r.p+r.c+r.d;
 }
-// сумма активных резервов товара в указанном городе (по умолчанию — текущий выбранный город)
-function productReserved(productId,city){
-  city=city||whCity;
-  return (S.wh_reservations||[]).filter(r=>r.product_id===productId&&r.city===city&&r.status==='active')
-    .reduce((s,r)=>s+(parseInt(r.quantity,10)||0),0);
+// занято заказами: резерв и уже собранное
+function productReserved(productId){
+  const r=wmsRow(productId);return r.r+r.p;
 }
-// доступно = факт − активный резерв (может уйти в минус, если резерв больше факта — это статус «Ошибка»)
-function productAvailable(p,city){
-  return productStock(p)-productReserved(p.id,city||whCity);
+// доступно к отгрузке — считает сервер, в минус не уходит
+function productAvailable(p){
+  return wmsRow(p.id).a;
 }
 // ячейка хранения товара в текущем городе (jsonb по городам, как и stock)
 function productCell(p,city){
@@ -990,7 +994,7 @@ async function loadWhUnmatchedCount(){
   try{
     const {count}=await sb.from('inbound_orders').select('id',{count:'exact',head:true}).eq('match_status','unmatched');
     _whUnmatchedCount=count||0;
-  }catch(e){console.error('loadWhUnmatchedCount',e);}
+  }catch(e){console.error('loadWhUnmatchedCount',e);_whUnmatchedCount=0;}   // иначе список товаров перезапрашивал бы счётчик по кругу
 }
 function renderWhProducts(){
   const all=(S.products||[]).filter(p=>{
@@ -1015,7 +1019,7 @@ function renderWhProducts(){
   const startIdx=(whProdPage-1)*whProdPerPage;
   const pageRows=all.slice(startIdx,startIdx+whProdPerPage);
   const QUICK=[['all','Все'],['stock','С остатком'],['nostock','Без остатка'],['reserved','В резерве']];
-  $('whContent').innerHTML=`
+  $('whContent').innerHTML=wmsOffBanner()+`
     <div class="wh-toolbar">
       <input id="whProdSearch" placeholder="🔍 Название, штрих-код, артикул, KET, партнёр…" value="${esc(whSearch)}">
       <select id="whPartnerFilter"><option value="">Все партнёры</option>${partnersWithProducts.map(pid=>`<option value="${pid}" ${whPartner===pid?'selected':''}>${esc(whPartnerName(pid))}</option>`).join('')}</select>
@@ -1177,7 +1181,7 @@ function productModal(){
       <div class="field full"><label>Коды KET (ket_sku)</label><input id="p_ketsku" placeholder="напр. brutalin, brutalin2, brutalin-m"><span class="hint">Если у товара несколько тех-названий в KET (разные листинги) — перечислите через запятую.</span></div>
       <div class="field full"><label>Начальные остатки по городам</label>
         <div class="wh-stock-grid">
-          ${WAREHOUSE_CITIES.map(c=>`<div class="wh-stock-inp"><span>${esc(c)}</span><input type="number" min="0" step="1" data-pstock="${esc(c)}" value="0" placeholder="0"></div>`).join('')}
+          <span class="hint">Остаток появится после прихода: «Склад» → «Приход».</span>
         </div>
         <span class="hint">Это стартовый остаток нового товара. Дальнейшие изменения — только через складские операции.</span>
       </div>
@@ -1259,45 +1263,13 @@ function productPanel(id){
       <div class="field"><label>Штрих-код</label><input id="p_barcode" value="${esc(p.barcode||'')}" ${canEdit?'':'disabled'}></div>
       <div class="field"><label>Артикул</label><input id="p_sku" value="${esc(p.sku||'')}" ${canEdit?'':'disabled'}></div>
       <div class="field full"><label>Коды KET (ket_sku)</label><input id="p_ketsku" value="${esc(p.ket_sku||'')}" ${canEdit?'':'disabled'}><span class="hint">Через запятую, если несколько тех-названий.</span></div>
-      <div class="field full"><label>Остатки и резерв по городам</label>
-        <div class="table-scroll"><table class="resp-table wh-prod-city-tbl"><thead><tr>
-          <th>Город</th><th>Факт</th><th>Резерв</th><th>Доступно</th><th></th>
-        </tr></thead><tbody>
-        ${WAREHOUSE_CITIES.map(c=>{
-          const fact=parseInt(stock[c]||0,10)||0;
-          const reserved=productReserved(id,c);
-          const avail=fact-reserved;
-          return `<tr>
-            <td>${esc(c)}</td>
-            <td><b>${fact}</b></td>
-            <td>${reserved>0?'<span style="color:var(--rust)">'+reserved+'</span>':'0'}</td>
-            <td>${avail<0?'<b style="color:var(--rust)">'+avail+'</b>':avail}</td>
-            <td><div class="row-actions">
-              <button type="button" class="btn sm ghost" data-wmquick="${esc(c)}">Скорректировать</button>
-              <button type="button" class="btn sm ghost" data-wrquick="${esc(c)}">Резерв</button>
-            </div></td>
-          </tr>`;
-        }).join('')}
-        </tbody></table></div>
-        <span class="hint">Остаток меняется только через складские операции. Ячейку можно менять здесь напрямую.</span>
+      <div class="field full"><label>Остатки по складам</label>
+        <div id="pp_wms" class="hint">Загружаем остатки…</div>
       </div>
     </div>`;
   }
   function movesHtml(){
-    const rows=(S.wh_moves||[]).filter(m=>m.product_id===id).slice(0,50);
-    if(!rows.length)return '<div class="empty">Движений по этому товару ещё нет</div>';
-    return `<div class="table-scroll"><table class="resp-table"><thead><tr>
-      <th>Дата</th><th>Тип</th><th>Город</th><th>Δ</th><th>Остаток</th><th>Причина</th><th>Комментарий</th><th>Сотрудник</th>
-    </tr></thead><tbody>${rows.map(m=>{
-      const t=whMoveType(m.op);const tt=fmtLogTime(m.created_at);
-      return `<tr>
-        <td>${esc(tt.date||'—')}<br><span class="wh-cat">${esc(tt.time||'')}</span></td>
-        <td>${esc(t.label)}</td><td>${esc(m.city||'—')}</td>
-        <td class="${t.dir>0?'wh-op-in':t.dir<0?'wh-op-out':''}">${t.dir>0?'+':t.dir<0?'−':''}${Math.abs(m.qty||0)}</td>
-        <td>${m.balance_before!=null?m.balance_before+' → ':''}${m.balance_after!=null?m.balance_after:'—'}</td>
-        <td>${esc(m.reason||'—')}</td><td>${esc(m.comment||'—')}</td><td>${esc(m.user_name||'—')}</td>
-      </tr>`;
-    }).join('')}</tbody></table></div>`;
+    return '<div id="pp_wmsmoves" class="hint">Загружаем движения…</div>';
   }
   function wireInfoActions(){
     document.querySelectorAll('[data-wmquick]').forEach(b=>b.onclick=()=>{ov.remove();whMoveModal(id,b.dataset.wmquick);});
@@ -1314,6 +1286,7 @@ function productPanel(id){
   function paint(){
     ov.querySelectorAll('[data-wptab]').forEach(b=>b.classList.toggle('active',b.dataset.wptab===tab));
     $('wp_body').innerHTML=tab==='info'?infoHtml():movesHtml();
+    wmsFillProductPanel(id,tab,()=>ov.remove());
     $('wp_foot').innerHTML=tab==='info'&&canEdit?`<button class="btn ghost" id="wp_cancel">Закрыть</button><button class="btn primary" id="wp_save">Сохранить</button>`:`<button class="btn ghost" id="wp_cancel">Закрыть</button>`;
     $('wp_cancel').onclick=()=>ov.remove();
     if(tab==='info'){
@@ -1671,11 +1644,11 @@ function drawAssembly(){
             <div class="asm-item-qty">0 / ${it.qty}</div></div>`;
           const done=it.scanned>=it.qty;
           const p=(S.products||[]).find(x=>x.id===it.product_id);
-          const stockNow=p?productStock(p):0;
+          const stockNow=p?productAvailable(p):0;
           const short=stockNow<it.qty;
           return `<div class="asm-item ${done?'asm-ok':''}">
             <div class="asm-item-ico">${done?'✅':'⬜'}</div>
-            <div class="asm-item-body"><div class="asm-item-name">${esc(pn(it.product_id))}</div><div class="asm-item-bc">${esc(pbc(it.product_id))}${short?` · <span style="color:#c23b3b">на складе: ${stockNow}</span>`:''}</div></div>
+            <div class="asm-item-body"><div class="asm-item-name">${esc(pn(it.product_id))}</div><div class="asm-item-bc">${esc(pbc(it.product_id))}${short?` · <span style="color:#c23b3b">доступно: ${stockNow}</span>`:''}</div></div>
             <div class="asm-item-qty">${it.scanned} / ${it.qty}</div>
           </div>`;
         }).join('')}
@@ -1739,57 +1712,11 @@ function assemblyOrderCity(asm){
   }
   return '';
 }
+// Конец сборки — одно серверное действие (js/35): резерв, сборка и передача в доставку
+// проходят вместе или не проходят вовсе. Раньше остаток правился здесь, в самом товаре.
 async function finishAssembly(){
   if(!_asmOrder)return;
-  const code=_asmOrder.code;
-  // 1) Не списываем дважды.
-  const already=await assemblyAlreadyWritten(code);
-  if(already&&!confirm(`Склад по заказу «${code}» уже списывали (${already}).\nСписать ещё раз?`))return;
-  // 2) Город. Списание идёт в тот город, что выбран в шапке склада. Если заказ относится
-  //    к другому — спрашиваем прямо, а не уводим остаток с чужого склада молча.
-  const orderCity=assemblyOrderCity(_asmOrder);
-  if(orderCity&&orderCity!==whCity&&
-     !confirm(`Заказ «${code}» — город «${orderCity}», а выбран склад «${whCity}».\nВсё равно списать со склада «${whCity}»?`))return;
-  // 3) Нехватка. Раньше остаток упирался в ноль: было 2, списали 5 — стало 0, и расхождение
-  //    исчезало. Теперь оно видно: предупреждаем и списываем как есть, в минус.
-  const pn=id=>{const p=(S.products||[]).find(x=>x.id===id);return p?p.name:'—';};
-  const short=[];
-  for(const it of _asmOrder.items){
-    const p=(S.products||[]).find(x=>x.id===it.product_id);if(!p)continue;
-    const before=parseInt(((p.stock&&typeof p.stock==='object')?p.stock:{})[whCity]||0,10)||0;
-    if(before<it.qty)short.push(`${pn(it.product_id)}: на складе ${before}, нужно ${it.qty}`);
-  }
-  if(short.length&&!confirm(`На складе «${whCity}» не хватает товара:\n\n${short.join('\n')}\n\nСписать всё равно? Остаток уйдёт в минус — это и покажет недостачу.`))return;
-  // списываем товары со склада (расход — отгрузка) и пишем движения
-  for(const it of _asmOrder.items){
-    const p=(S.products||[]).find(x=>x.id===it.product_id);if(!p)continue;
-    const stock=(p.stock&&typeof p.stock==='object')?Object.assign({},p.stock):{};
-    const before=parseInt(stock[whCity]||0,10)||0;
-    const after=before-it.qty;   // без обрезки по нулю: недостача должна быть видна
-    stock[whCity]=after;
-    const move={product_id:it.product_id,city:whCity,op:'out_courier',qty:it.qty,balance_after:after,
-      target:`Заказ ${_asmOrder.code}`,comment:'Сборка заказа',user_id:(S.me&&S.me.id)||null,user_name:(S.me&&(S.me.full_name||S.me.email))||'—'};
-    const sm=await dbInsert('wh_moves',move);if(sm){if(!S.wh_moves)S.wh_moves=[];S.wh_moves.unshift(sm);}
-    const sp=await dbUpdate('products',it.product_id,{stock});if(sp){const i=S.products.findIndex(x=>x.id===it.product_id);if(i>=0)S.products[i].stock=stock;}
-  }
-  // 4) Снимаем резервы этого заказа: товар уже уехал, держать его «занятым» незачем.
-  //    Раньше резерв не снимался ничем, кроме ручной отмены, и «Доступно» оставалось
-  //    заниженным навсегда.
-  let released=0;
-  for(const r of (S.wh_reservations||[]).filter(r=>r.status==='active'&&r.order_code===code)){
-    const u=await dbUpdate('wh_reservations',r.id,{status:'cancelled',updated_at:new Date().toISOString()});
-    if(u){Object.assign(r,u);released++;}
-  }
-  logAction('create','wh_moves',{entity_label:`Собран заказ ${_asmOrder.code}`});
-  // если это заказ из интеграции KET — помечаем его как списанный, чтобы не списать склад повторно
-  if(_asmOrder.kind==='ket'&&_asmOrder.inboundId){
-    const upd={stock_written:true,stock_written_at:new Date().toISOString()};
-    await dbUpdate('inbound_orders',_asmOrder.inboundId,upd);
-    const inb=(S.inbound_orders||[]).find(x=>x.id===_asmOrder.inboundId);
-    if(inb)Object.assign(inb,upd);
-  }
-  toast(`Заказ ${_asmOrder.code} собран ✅${released?` · снято резервов: ${released}`:''}`);
-  _asmOrder=null;renderWhAssembly();
+  if(await wmsFinishAssembly(_asmOrder)){_asmOrder=null;renderWhAssembly();}
 }
 
 // ручной ввод состава заказа (пока нет интеграции с KET)
