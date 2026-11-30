@@ -700,8 +700,8 @@ function fillChatHtml(){
       <td data-label="Магазинов">${r.shops.size}</td>
     </tr>`).join('')}
     </tbody>${days.length > 1 ? `<tfoot><tr class="ft-total">
-      <td>Итого</td><td><b>${tot.all}</b></td><td>${tot.cour || '—'}</td><td>${tot.post || '—'}</td>
-      <td>${tot.wait || '—'}</td><td>${shopsAll.size}</td>
+      <td data-label="" class="ft-total-ttl">Итого</td><td data-label="Принято заказов"><b>${tot.all}</b></td><td data-label="Курьерских">${tot.cour || '—'}</td><td data-label="Почтовых">${tot.post || '—'}</td>
+      <td data-label="Ждут данных">${tot.wait || '—'}</td><td data-label="Магазинов">${shopsAll.size}</td>
     </tr></tfoot>` : ''}</table></div>
     <div class="fc-note">День — когда партнёр написал и ассистент завёл заказ. «Ждут данных» — партнёр ещё не дослал
       ФИО, адрес или тип доставки. В счёт менеджеров эти заказы не идут. Заказы, которые партнёр отменил, не считаются.</div>`;
@@ -966,9 +966,9 @@ function renderFilling(){
         </tr>`).join(''):'<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:30px">За этот период никто ничего не заполнил</td></tr>'}
       </tbody>
       ${rows.length?`<tfoot><tr class="ft-total">
-        <td></td><td>Итого по команде</td><td><b>${team.count}</b></td>
-        <td>${esc(fillFmtSec(teamAvg))}</td><td>${teamNorm===null?'—':teamNorm+'%'}</td>
-        <td><b>${esc(fillFmtDur(team.secs))}</b></td><td>${team.inWork} в работе${team.hold?` · ${team.hold} отложено`:''}</td>
+        <td data-label="" class="ft-total-gap"></td><td data-label="" class="ft-total-ttl">Итого по команде</td><td data-label="Заполнил"><b>${team.count}</b></td>
+        <td data-label="Среднее">${esc(fillFmtSec(teamAvg))}</td><td data-label="В норме">${teamNorm===null?'—':teamNorm+'%'}</td>
+        <td data-label="За день"><b>${esc(fillFmtDur(team.secs))}</b></td><td data-label="Сейчас">${team.inWork} в работе${team.hold?` · ${team.hold} отложено`:''}</td>
       </tr></tfoot>`:''}
       </table></div>
       <div class="ft-legend">

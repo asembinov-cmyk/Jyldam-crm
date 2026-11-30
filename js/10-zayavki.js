@@ -112,16 +112,16 @@ function renderPickups(){
       foot:'<div class="mhero-foot"><div class="mhero-statuses" id="pkStatusBar"></div></div>'})}
     <div class="panel">
       <div class="panel-head pk-head"><h2>Карточки забора</h2><span class="count" id="pickupsCount">${list.length}</span><span class="count pk-orders" id="pickupsOrders">${esc(pickupOrdersLabel(list))}</span></div>
-      <div class="filters">
+      <div class="filters" id="pfFilters">
         <input class="search" id="pfq" placeholder="Поиск: наименование, адрес, номер…" value="${esc(pf.q)}">
         ${isStaff()?`<select id="pfcity"><option value="">Все города</option>${S.cities.filter(c=>/алмат|астан|нур-?султан/i.test(c.name||'')).map(c=>`<option value="${c.id}" ${pf.city===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}
         ${isStaff()?`<select id="pfcourier"><option value="">Все курьеры</option>${S.couriers.map(c=>`<option value="${c.id}" ${pf.courier===c.id?'selected':''}>${esc(c.fio)}</option>`).join('')}</select>`:''}
         <select id="pfstatus"><option value="">Все статусы</option>${isStaff()?`<option value="-nocourier" ${pf.status==='-nocourier'?'selected':''}>— курьер не назначен —</option>`:''}${S.statuses.map(s=>`<option value="${s.id}" ${pf.status===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
-        ${isStaff()?`<label class="date-field"><span>Дата с</span><input type="date" id="pfdatefrom" value="${esc(pf.dateFrom)}"></label>
-        <label class="date-field"><span>Дата по</span><input type="date" id="pfdateto" value="${esc(pf.dateTo)}"></label>
-        <button class="btn sm" id="pftoday" style="align-self:flex-end">Сегодня</button>
-        <button class="btn sm" id="pftomorrow" style="align-self:flex-end">Завтра</button>
-        <button class="btn ghost sm" id="pfdateclear" style="align-self:flex-end">Все даты</button>`:''}
+        ${isStaff()?`<span class="pf-dates"><label class="date-field"><span>Дата с</span><input type="date" id="pfdatefrom" value="${esc(pf.dateFrom)}"></label>
+        <label class="date-field"><span>Дата по</span><input type="date" id="pfdateto" value="${esc(pf.dateTo)}"></label></span>
+        <span class="pf-btns"><button class="btn sm ghost${(pf.dateFrom===today&&pf.dateTo===today)?' active':''}" id="pftoday" style="align-self:flex-end">Сегодня</button>
+        <button class="btn sm ghost${(pf.dateFrom===localDaysAgo(-1)&&pf.dateTo===localDaysAgo(-1))?' active':''}" id="pftomorrow" style="align-self:flex-end">Завтра</button>
+        <button class="btn ghost sm" id="pfdateclear" style="align-self:flex-end">Все даты</button></span>`:''}
       </div>
       <div id="pickupTable"></div>
     </div>`;

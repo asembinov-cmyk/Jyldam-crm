@@ -2886,3 +2886,34 @@ button.st2-code:hover,button.st2-name:hover{color:var(--rust);text-decoration:un
   .top-refresh + .push-btn{margin-left:0}
 }
 @keyframes topRefSpin{to{transform:rotate(360deg)}}
+
+/* ── Фильтры «Заявок на забор» на телефоне (01.12.2026) ───────────────────
+   То же, что у заказов: «Сегодня · Завтра · Все даты» — три равные кнопки в ряд сразу под
+   поиском (были прижаты вправо, разной ширины, а «Все даты» — на всю строку), даты «с» и
+   «по» рядом. Обёртки .pf-dates / .pf-btns на компьютере прозрачны. */
+.pf-dates,.pf-btns{display:contents}
+@media (max-width:760px){
+  /* iPhone: список игнорирует min-height и выходит ниже соседних полей — во всех фильтрах. */
+  .filters select{height:44px}
+  #pfFilters .search{order:-2}
+  #pfFilters .pf-btns{order:-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  #pfFilters .pf-btns .btn{align-self:stretch!important;width:auto;min-height:44px;padding:0 2px;
+    justify-content:center;text-align:center;font-size:13px;white-space:nowrap;border-radius:9px;background:var(--card)}
+  #pfFilters .pf-btns .btn.active{background:var(--rust);color:#fff;border-color:var(--rust)}
+  #pfFilters .pf-dates{display:flex;gap:8px}
+  #pfFilters .pf-dates .date-field{flex:1 1 0;width:auto;min-width:0}
+  #pfFilters .pf-dates input[type=date]{box-sizing:content-box;width:auto;min-width:0;align-self:stretch;
+    height:26px;min-height:26px;padding-top:8px;padding-bottom:8px;line-height:26px}
+}
+/* ── Строка «Итого» в таблицах-карточках на телефоне (01.12.2026) ─────────
+   tfoot не входил в правило «строки → карточки» и оставался узким столбиком без подписей
+   («Заполнение»: «Итого по команде»). Теперь это карточка во всю ширину, у чисел подписи. */
+@media (max-width:760px){
+  .resp-table tfoot{display:block;width:100%}
+  .resp-table tr.ft-total{background:var(--ink);border-color:var(--ink)}
+  .resp-table tr.ft-total td{border-bottom:1px solid rgba(255,255,255,.14);padding-top:10px;padding-bottom:10px}
+  .resp-table tr.ft-total td:last-child{border-bottom:0}
+  .resp-table tr.ft-total td::before{color:rgba(255,255,255,.62)}
+  .resp-table tr.ft-total td.ft-total-gap{display:none}
+  .resp-table tr.ft-total td.ft-total-ttl{justify-content:flex-start;text-align:left;font-size:15px;min-height:0}
+}
