@@ -1737,10 +1737,12 @@ function renderCalcSummary(){
   const payCityRows=Object.values(byPayCity).sort((a,b)=>b.sum-a.sum);
   const payCityTotal=payCityRows.reduce((s,r)=>s+r.sum,0);
   // расчёт с почтой: доставка за заказ и перевес за кг
-  const postPay={count:0,freight:0,kg:0,over:0,overOrders:0,noWeight:0};
-  mainCalcs.forEach(({c})=>{
+  const postPay={count:0,freight:0,kg:0,over:0,overOrders:0,noWeight:0,noType:0};
+  mainCalcs.forEach(({o,c})=>{
     if(c.isCourierType)return;
     postPay.count++;
+    // заказ без типа доставки расчёт относит к почтовым (тип ещё не выбран) — называем их число
+    if(!o.delivery_id)postPay.noType++;
     postPay.freight+=(c.items.find(i=>i.key==='post_freight')||{}).amount||0;
     const ow=c.items.find(i=>i.key==='post_overweight')||{};
     postPay.kg+=ow.kg||0;postPay.over+=ow.amount||0;
@@ -1935,6 +1937,7 @@ function renderCalcSummary(){
       </tbody></table></div>
       ${!postKgRate?'<p class="calc-note" style="color:var(--rust);margin:10px 0 0">Ставка «Перевес — платим почте (за кг)» за этот месяц не задана — перевес почте считается нулём. Впишите её в «Расходах компании».</p>':''}
       ${postPay.noWeight?`<p class="calc-note" style="margin:10px 0 0">Почтовых заказов без веса: ${postPay.noWeight} — перевес по ним не посчитан.</p>`:''}
+      ${postPay.noType?`<p class="calc-note" style="margin:10px 0 0">Из них без типа доставки: ${postPay.noType} — тип ещё не выбран, расчёт считает такие заказы почтовыми. Если часть из них курьерские, почте за них платить не нужно.</p>`:''}
     </div>
     <div class="panel calc-panel" style="margin-bottom:18px">
       <h3 class="calc-h">Оплата курьерам по городам</h3>
