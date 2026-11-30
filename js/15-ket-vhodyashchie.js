@@ -409,7 +409,8 @@ async function renderInboundOrders(){
   // (это и было основной нагрузкой). Более широкий набор подгружается только когда реально нужен —
   // при поиске/фильтре (см. redraw() ниже) или по явному нажатию «Все даты».
   if(!S.inbound_orders){
-    $('main').innerHTML='<div class="page-head"><div><h1>SPA трафик</h1><p>Входящие заказы, полученные от KET и партнёров</p></div></div><div class="panel"><div class="empty"><div class="big">Загрузка…</div></div></div>';
+    $('main').innerHTML=`<div class="page-head">${typeof ordersViewSwitch==='function'?ordersViewSwitch(false):''}<div><h1>CPA трафик</h1><p>Входящие заказы, полученные от KET и партнёров</p></div></div><div class="panel"><div class="empty"><div class="big">Загрузка…</div></div></div>`;
+    document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
     try{
       if(!S.inbound_partners)S.inbound_partners=await dbList('inbound_partners',{order:'partner_name'}).catch(()=>[]);
       await loadInboundCounts();
@@ -899,7 +900,8 @@ function drawInboundOrders(){
   if(inbSelectAll)allRows.forEach(o=>inbSelected.add(o.id));
   const colCount=19+(admin?1:0);
   $('main').innerHTML=`
-    ${moduleHead({title:'SPA трафик',sub:'Входящие заказы, полученные от KET и партнёров',
+    ${moduleHead({title:'CPA трафик',sub:'Входящие заказы, полученные от KET и партнёров',
+      lead:typeof ordersViewSwitch==='function'?ordersViewSwitch(false):'',
       actions:`<button class="btn ghost sm" id="inbUnmatched" title="Показать, каких товаров не хватает">🔍 Непривязанные коды</button>
         <button class="btn btn-excel" id="inbExportXlsx">⬇ Выгрузить Excel</button>
         <button class="btn ghost sm" id="inbPrintWaybills">🖨 Накладные (курьер)</button>
@@ -993,6 +995,7 @@ function drawInboundOrders(){
     try{await loadInbound({full:true});inbPage=1;drawInboundOrders();toast('Загружена вся история');}
     finally{if(btn){btn.disabled=false;btn.textContent='Все даты';}}
   };
+  document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
   if($('inbUnmatched'))$('inbUnmatched').onclick=async()=>{
     const btn=$('inbUnmatched');
     const origText=btn.textContent;

@@ -451,7 +451,7 @@
      остальные справа через разделители. Собирается функцией moduleHead() в js/01-yadro.js. */
   .mhead{background:var(--card);border:1px solid var(--line);border-radius:18px;
     box-shadow:var(--shadow);padding:18px;margin-bottom:22px}
-  /* Переключатель «Заказы / Барахолка» стоит над названием раздела. */
+  /* Переключатель «Заказы / Барахолка / CPA трафик» стоит над названием раздела. */
   .orders-views{display:flex;gap:8px;flex-wrap:wrap;padding:2px 8px 12px}
   .orders-views button{font:inherit;font-size:14px;font-weight:700;cursor:pointer;
     padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink)}

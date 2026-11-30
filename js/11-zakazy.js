@@ -682,20 +682,23 @@ function applyOrdersFiltersToggle(){
   btn.textContent=n?`Фильтры · ${n} ${open?'▴':'▾'}`:`Фильтры ${open?'▴':'▾'}`;
   btn.classList.toggle('has-active',!!n);
 }
-// Кнопки над названием. Видны, когда открыты оба списка: обычные заказы и барахолка.
-// У кого права только на один из них, переключать нечего — кнопки не рисуем.
+// Кнопки над названием: Заказы, Барахолка и CPA трафик. Рисуем только те, на которые
+// есть право, и только когда их больше одной — иначе переключать нечего.
 function ordersViewSwitch(bar){
-  if(!canMod('orders')||!canMod('baraholka'))return '';
-  const mainOn=!bar&&!ordersMode;
-  return `<div class="orders-views">
-    <button type="button" data-ordersview="orders" class="${mainOn?'on':''}">Заказы</button>
-    <button type="button" data-ordersview="baraholka" class="${bar?'on':''}">Барахолка</button>
-  </div>`;
+  const items=[];
+  if(canMod('orders'))items.push(['orders','Заказы']);
+  if(canMod('baraholka'))items.push(['baraholka','Барахолка']);
+  if(canMod('ket_orders'))items.push(['ket_orders','CPA трафик']);
+  if(items.length<2)return '';
+  const on=S.tab==='ket_orders'?'ket_orders':(bar||S.tab==='baraholka')?'baraholka':(!ordersMode&&S.tab!=='ket_orders'?'orders':'');
+  return `<div class="orders-views">${items.map(([k,label])=>
+    `<button type="button" data-ordersview="${k}" class="${on===k?'on':''}">${label}</button>`).join('')}</div>`;
 }
 function openOrdersSection(which){
-  const next=which==='baraholka'?'baraholka':'orders';
+  const next=which==='baraholka'?'baraholka':which==='ket_orders'?'ket_orders':'orders';
   if(S.tab===next)return;
   if(next==='baraholka'&&!canMod('baraholka'))return;
+  if(next==='ket_orders'&&!canMod('ket_orders'))return;
   if(next==='orders'&&!canMod('orders'))return;
   S.tab=next;
   saveNav();
