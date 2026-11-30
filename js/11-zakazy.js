@@ -682,6 +682,27 @@ function applyOrdersFiltersToggle(){
   btn.textContent=n?`Фильтры · ${n} ${open?'▴':'▾'}`:`Фильтры ${open?'▴':'▾'}`;
   btn.classList.toggle('has-active',!!n);
 }
+// Кнопки над названием. Видны, когда открыты оба списка: обычные заказы и барахолка.
+// У кого права только на один из них, переключать нечего — кнопки не рисуем.
+function ordersViewSwitch(bar){
+  if(!canMod('orders')||!canMod('baraholka'))return '';
+  const mainOn=!bar&&!ordersMode;
+  return `<div class="orders-views">
+    <button type="button" data-ordersview="orders" class="${mainOn?'on':''}">Заказы</button>
+    <button type="button" data-ordersview="baraholka" class="${bar?'on':''}">Барахолка</button>
+  </div>`;
+}
+function openOrdersSection(which){
+  const next=which==='baraholka'?'baraholka':'orders';
+  if(S.tab===next)return;
+  if(next==='baraholka'&&!canMod('baraholka'))return;
+  if(next==='orders'&&!canMod('orders'))return;
+  S.tab=next;
+  saveNav();
+  writeTabUrl(S.tab);
+  buildNav();
+  render();
+}
 function renderOrders(mode){
   ordersMode=mode===undefined?ordersModeForTab():(mode||'');
   // Дубли считаются ПО РАЗДЕЛУ, и набор одного раздела в другом показывать нельзя: в гриде
@@ -728,6 +749,7 @@ function renderOrders(mode){
     of.pickFrom='';of.pickTo='';of.delFrom='';of.delTo='';
   }
   const head=isCourier()?'Мои заказы':(titles[ordersMode]||'Заказы');
+  const ordersViewLead=ordersViewSwitch(bar);
   // У Барахолки подписи под заголовком нет вовсе (просьба владельца 02.10.2026): что это
   // за раздел, видно по названию, а про «не попадают в заказы заборов» достаточно один раз
   // прочитать. Склеиваем через filter+join, иначе при пустой подписи остался бы висячий
@@ -749,7 +771,7 @@ function renderOrders(mode){
     .sort((a,b)=>a.localeCompare(b,'ru')):[];
   const barNoCreator=bar&&barScope.some(o=>!(o.created_by_name||'').trim());
   $('main').innerHTML=`
-    ${moduleHead({title:head,sub:subText,
+    ${moduleHead({title:head,sub:subText,lead:ordersViewLead,
       actions:`${canMod('orders')||bar?'<button class="btn btn-excel" id="exportXlsx">⬇ Выгрузить Excel</button>':''}${(bar&&canMod('baraholka'))?'<button class="btn primary" id="importXlsx" title="Создать заказы из реестра Казпочты">⬆ Загрузить из Excel</button>':''}${(!bar&&!ordersMode&&isStaff()&&canOrder('create'))?'<button class="btn ghost" id="importXlsxPick" title="Создать заказы из файла: ФИО, адрес, телефон, индекс, тип доставки, оплачено отправителем">⬆ Загрузить из Excel</button>':''}${(canOrder('create')&&isStaff())?'<button class="btn ghost" id="kazpostAssignSel">📮 Присвоить трек-номер</button>':''}${(canOrder('create')&&isStaff())?'<button class="btn ghost" id="ketSendSel">↑ Отправить в KET</button>':''}${(isStaff()&&ordersMode==='mail')?'<button class="btn ghost" id="printMailLabels">🖨 Печать бланков</button>':''}${(canOrder('create',bar)&&bar)?'<button class="btn primary" id="barNewOrder" title="Отсканировать ШПИ и завести заказ">＋ Создать заказ</button>':''}${(can('orders','create')&&!bar)?'<button class="btn primary" id="newOrder">＋ Создать заказ</button>':''}`,
       hero:{k:'Сумма доставки',v:totalCost.toLocaleString('ru-RU'),unit:'₸'},
       stats:[
@@ -825,6 +847,9 @@ function renderOrders(mode){
       </div>
       <div id="orderTable"></div>
     </div>`;
+  document.querySelectorAll('[data-ordersview]').forEach(b=>{
+    b.onclick=()=>openOrdersSection(b.dataset.ordersview);
+  });
   if($('newOrder'))$('newOrder').onclick=()=>orderModal();
   /* В Барахолке «Создать заказ» ведёт не прямо в карточку, а в окно сканера: заказы здесь
      заводят с бланка, и первым делом читают ШПИ (просьба владельца 21.10.2026). */
