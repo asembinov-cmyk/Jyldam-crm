@@ -1614,11 +1614,11 @@ function buildNav(opts){
     if(main.length)groups.push({title:'Основное',items:main});
 
     const delivery=[];
-    if(canMod('courier'))delivery.push({k:'courier',label:'Курьерская доставка',icon:'courier'});
-    if(canMod('mail'))delivery.push({k:'mail',label:'Почтовая доставка',icon:'mail'});
+    // «Курьерская доставка» и «Почтовая доставка» из меню убраны: это те же заказы,
+    // что в разделе «Заказы», только отфильтрованные по типу. Отдельными пунктами они
+    // больше не нужны.
     // Барахолка — отдельная ветка бизнеса, отдельным правом (по умолчанию только админу).
-    // С 23.11.2026 стоит в «Доставке», сразу под «Почтовой»: она вся почтовая (просьба
-    // владельца). Меняется только место в меню — ключ, права и сам раздел прежние.
+    // Стоит в «Доставке». Меняется только место в меню — ключ, права и сам раздел прежние.
     if(canMod('baraholka'))delivery.push({k:'baraholka',label:'Барахолка',icon:'baraholka'});
     if(canMod('intercity'))delivery.push({k:'intercity',label:'Отправки межгород',icon:'intercity'});
     if(isAdmin()||canMod('ket_orders'))delivery.push({k:'ket_orders',label:'SPA трафик',icon:'traffic'});
@@ -1673,7 +1673,6 @@ function buildNav(opts){
       ['baraholka','Барахолка','baraholka'],['whatsapp','WhatsApp СЗК','whatsapp'],['greenapi','WhatsApp Ассистент приёма заявок','assistant'],['telephony','Телефония','phone'],
       ['intercity','Отправки межгород','intercity'],['sorting','Сортировка','scan'],
       ['cash','Склад','warehouse'],['filling','Заполнение','fill'],
-      ['courier','Курьерская доставка','courier'],['mail','Почтовая доставка','mail'],
       ['dashboard','Статистика','stats'],['calc','Калькуляция','calc'],
       ['finance','Финансы','finance'],['partners','Партнёры','partners'],
       ['ket_orders','SPA трафик','traffic'],['history','История изменений','history'],
