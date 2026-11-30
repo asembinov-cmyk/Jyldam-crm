@@ -344,9 +344,14 @@ function renderDashboard(){
   const ordMonth=orders.filter(o=>inMonth(o.created_at));
   const delCourier=ordMonth.filter(o=>isCourierDelivery(o.delivery_id)).length;
   const delMail=ordMonth.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id)).length;
-  const delTotal=delCourier+delMail;
-  const pctCourier=delTotal?Math.round(delCourier/delTotal*100):0;
-  const pctMail=delTotal?100-pctCourier:0;
+  // Доля части от итога за выбранный период. Один знак после запятой: у заборов
+  // города часто почти поровну, и целое «51 / 49» эту разницу съедает.
+  const shareOf=(part,total)=>{
+    if(!total)return '0%';
+    const p=Math.round(part/total*1000)/10;
+    return (Number.isInteger(p)?String(p):p.toFixed(1).replace('.',','))+'%';
+  };
+  const splitCell=(n,total)=>`${n}<small class="dash-pct">${shareOf(n,total)}</small>`;
   // 5) Финансы — сегодня и за месяц по дате создания (тот же набор заказов, что и
   // счётчик выше). Сумма как выручка калькуляции: «Оплачено отправителем» — тариф
   // партнёра из order_sum_orig, а не ноль из order_sum.
@@ -357,10 +362,10 @@ function renderDashboard(){
   // сжимались до «46.7 млн», и с точной цифрой сводки их было не сверить.
   const fmtMoney=n=>Math.round(n).toLocaleString('ru-RU');
   // SVG-донат курьерская/почтовая
-  const R=34,C=2*Math.PI*R;const courLen=C*pctCourier/100;
+  const R=34,C=2*Math.PI*R;const courLen=ordersMonth?C*delCourier/ordersMonth:0;
   const donut=`<svg viewBox="0 0 90 90" width="78" height="78"><circle cx="45" cy="45" r="${R}" fill="none" stroke="#3d6478" stroke-width="14"/>
     <circle cx="45" cy="45" r="${R}" fill="none" stroke="#c97a3d" stroke-width="14" stroke-dasharray="${courLen} ${C}" transform="rotate(-90 45 45)" stroke-linecap="butt"/>
-    <text x="45" y="49" text-anchor="middle" font-size="17" font-weight="800" font-family="'Fraunces',serif" fill="var(--ink)">${pctCourier}%</text></svg>`;
+    <text x="45" y="49" text-anchor="middle" font-size="13" font-weight="800" font-family="'Fraunces',serif" fill="var(--ink)">${shareOf(delCourier,ordersMonth)}</text></svg>`;
   // ТРЕНДЫ: сравнение с прошлым месяцем
   const prevM=(()=>{let y=dashPeriod.year,m=dashPeriod.month-1;if(m<0){m=11;y--;}return `${y}-${String(m+1).padStart(2,'0')}`;})();
   const inPrev=d=>(d||'').slice(0,7)===prevM;
@@ -407,6 +412,10 @@ function renderDashboard(){
   }));
   // столбцы — только те, кто работал в этом месяце, самые загруженные слева
   const pickerNames=Object.keys(pickerTotals).sort((a,b)=>pickerTotals[b].parcels-pickerTotals[a].parcels);
+  const colSum=k=>statRows.reduce((s,r)=>s+(r[k]||0),0);
+  const totOrd=colSum('ordTotal'), totOrdAlm=colSum('ordAlmaty'), totOrdAst=colSum('ordAstana');
+  const totPk=colSum('pkCollected'), totPkAll=colSum('pkTotal'), totPkAlm=colSum('pkAlmaty'), totPkAst=colSum('pkAstana');
+  const totCour=colSum('courierDel'), totMail=colSum('mailDel');
 
   $('main').innerHTML=`
     ${moduleHead({title:bar?'Статистика · Барахолка':'Добро пожаловать',
@@ -430,12 +439,12 @@ function renderDashboard(){
     <div class="dash-cards">
       <div class="dash-card c-new"><div class="dc-ic">📦</div><div><div class="dc-v">${ordersMonth}</div><div class="dc-k">Общее кол-во заказов</div>${trendHtml(trOrders)}<div class="dc-period">${esc(periodLabel)}</div></div></div>
       ${bar?'':`<div class="dash-card c-pickup"><div class="dc-ic">📥</div><div><div class="dc-v">${pkCollectedMonth}</div><div class="dc-k">Заявки на забор</div>${trendHtml(trPickups)}<div class="dc-extra">собрано за месяц · сегодня ожидается ${pkTodayWaiting}</div><div class="dc-period">${esc(periodLabel)}</div></div></div>
-      <div class="dash-card c-cities"><div class="dc-cities"><div class="dc-cities-h">Собрано заявок по городам</div><div class="dcity"><span class="dcity-n">Астана</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(cityAstana/5)))||'○'}</span><span class="dcity-v">${cityAstana}</span></div><div class="dcity"><span class="dcity-n">Алматы</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(cityAlmaty/5)))||'○'}</span><span class="dcity-v">${cityAlmaty}</span></div><div class="dc-period">${esc(periodLabel)}</div></div></div>`}
+      <div class="dash-card c-cities"><div class="dc-cities"><div class="dc-cities-h">Собрано заявок по городам</div><div class="dcity"><span class="dcity-n">Астана</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(cityAstana/5)))||'○'}</span><span class="dcity-v">${cityAstana}<span class="dcity-pct" title="Доля от собранных заявок за период">${shareOf(cityAstana,pkCollectedMonth)}</span></span></div><div class="dcity"><span class="dcity-n">Алматы</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(cityAlmaty/5)))||'○'}</span><span class="dcity-v">${cityAlmaty}<span class="dcity-pct" title="Доля от собранных заявок за период">${shareOf(cityAlmaty,pkCollectedMonth)}</span></span></div><div class="dc-period">${esc(periodLabel)}</div></div></div>`}
     </div>
     ${bar?'':`<div class="dash-cards dash-cards-2">
-      <div class="dash-card c-donut"><div class="dc-donut-wrap">${donut}<div class="dc-donut-leg"><div><span class="lg-dot" style="background:#c97a3d"></span>Курьерская <b>${pctCourier}%</b></div><div><span class="lg-dot" style="background:#3d6478"></span>Почтовая <b>${pctMail}%</b></div><div class="dc-period">${esc(periodLabel)}</div></div></div></div>
+      <div class="dash-card c-donut"><div class="dc-donut-wrap">${donut}<div class="dc-donut-leg"><div><span class="lg-dot" style="background:#c97a3d"></span>Курьерская <b>${delCourier}</b><span class="dcity-pct" title="Доля от заказов за период">${shareOf(delCourier,ordersMonth)}</span></div><div><span class="lg-dot" style="background:#3d6478"></span>Почтовая <b>${delMail}</b><span class="dcity-pct" title="Доля от заказов за период">${shareOf(delMail,ordersMonth)}</span></div><div class="dc-period">${esc(periodLabel)}</div></div></div></div>
       <div class="dash-card c-fin"><div class="dc-ic">₸</div><div><div class="dc-fin-row"><span>Сегодня</span><b>${fmtMoney(revToday)}</b></div><div class="dc-fin-row"><span>За месяц</span><b>${fmtMoney(revMonth)}</b></div><div class="dc-period">${esc(periodLabel)}</div></div></div>
-      <div class="dash-card c-cities"><div class="dc-cities"><div class="dc-cities-h">Заказы по городам</div><div class="dcity"><span class="dcity-n">Астана</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(ordAstana/30)))||'○'}</span><span class="dcity-v">${ordAstana}</span></div><div class="dcity"><span class="dcity-n">Алматы</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(ordAlmaty/30)))||'○'}</span><span class="dcity-v">${ordAlmaty}</span></div><div class="dc-period">${esc(periodLabel)}</div></div></div>
+      <div class="dash-card c-cities"><div class="dc-cities"><div class="dc-cities-h">Заказы по городам</div><div class="dcity"><span class="dcity-n">Астана</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(ordAstana/30)))||'○'}</span><span class="dcity-v">${ordAstana}<span class="dcity-pct" title="Доля от заказов за период">${shareOf(ordAstana,ordersMonth)}</span></span></div><div class="dcity"><span class="dcity-n">Алматы</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(ordAlmaty/30)))||'○'}</span><span class="dcity-v">${ordAlmaty}<span class="dcity-pct" title="Доля от заказов за период">${shareOf(ordAlmaty,ordersMonth)}</span></span></div><div class="dc-period">${esc(periodLabel)}</div></div></div>
     </div>`}
     <div class="panel dash-fold${dashOpen.days?' open':''}">
       <button type="button" class="panel-head dash-fold-head" data-fold="days">
@@ -462,14 +471,14 @@ function renderDashboard(){
         </tr>`).join(''):`<tr><td colspan="${bar?4:9}" style="text-align:center;color:var(--muted);padding:30px">Пока нет данных</td></tr>`}</tbody>
         ${statRows.length?`<tfoot><tr class="dash-total">
           <td>Итого</td>
-          <td class="num"><b>${statRows.reduce((s,r)=>s+r.ordTotal,0)}</b></td>
-          <td class="num c-alm">${statRows.reduce((s,r)=>s+r.ordAlmaty,0)}</td>
-          ${bar?'':`<td class="num c-ast">${statRows.reduce((s,r)=>s+r.ordAstana,0)}</td>
-          <td class="num"><b>${statRows.reduce((s,r)=>s+r.pkCollected,0)}</b><small style="color:var(--muted)"> / ${statRows.reduce((s,r)=>s+r.pkTotal,0)}</small></td>
-          <td class="num c-alm">${statRows.reduce((s,r)=>s+r.pkAlmaty,0)}</td>
-          <td class="num c-ast">${statRows.reduce((s,r)=>s+r.pkAstana,0)}</td>
-          <td class="num">${statRows.reduce((s,r)=>s+r.courierDel,0)}</td>`}
-          <td class="num">${statRows.reduce((s,r)=>s+r.mailDel,0)}</td>
+          <td class="num"><b>${totOrd}</b></td>
+          <td class="num c-alm">${splitCell(totOrdAlm,totOrd)}</td>
+          ${bar?'':`<td class="num c-ast">${splitCell(totOrdAst,totOrd)}</td>
+          <td class="num"><b>${totPk}</b><small style="color:var(--muted)"> / ${totPkAll}</small></td>
+          <td class="num c-alm">${splitCell(totPkAlm,totPk)}</td>
+          <td class="num c-ast">${splitCell(totPkAst,totPk)}</td>
+          <td class="num">${splitCell(totCour,totOrd)}</td>`}
+          <td class="num">${splitCell(totMail,totOrd)}</td>
         </tr></tfoot>`:''}
       </table></div>
       </div>

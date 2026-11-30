@@ -402,7 +402,9 @@
   .dcity{display:flex;align-items:center;gap:8px;font-size:13px}
   .dcity-n{font-weight:700;color:var(--ink);min-width:54px}
   .dcity-dots{flex:1;color:var(--moss);letter-spacing:1px;font-size:10px;overflow:hidden;white-space:nowrap}
-  .dcity-v{font-family:'Fraunces',serif;font-weight:900;font-size:18px;color:var(--ink)}
+  .dcity-v{font-family:'Fraunces',serif;font-weight:900;font-size:18px;color:var(--ink);white-space:nowrap}
+  .dcity-pct{font-family:'Spline Sans',sans-serif;font-weight:600;font-size:12px;color:var(--muted);margin-left:6px}
+  .dash-stat .dash-pct{font-weight:600;font-size:10px;color:var(--muted);margin-left:4px}
   /* карточка-донат */
   .dash-card.c-donut{background:linear-gradient(135deg,#f7e7e0,var(--card));padding:14px 16px}
   .dc-donut-wrap{display:flex;align-items:center;gap:12px;width:100%}
