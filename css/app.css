@@ -436,6 +436,9 @@
   .dash-stat tfoot .dash-total td{background:var(--paper);border-top:2px solid var(--line);font-weight:700;
     position:sticky;bottom:0}
   .dash-stat tfoot .dash-total td:first-child{font-family:'Fraunces',serif;font-size:14px}
+  /* У заборщиков итог стоит первой строкой, над датами, а не внизу таблицы. */
+  .dash-pickers tbody tr.dash-total td{background:var(--paper);border-bottom:2px solid var(--line);font-weight:700}
+  .dash-pickers tbody tr.dash-total td:first-child{font-family:'Fraunces',serif;font-size:14px}
   @media (max-width:1100px){.dash-cards{grid-template-columns:repeat(2,1fr)}}
   @media (max-width:760px){.dash-cards{grid-template-columns:1fr}.dash-mini{gap:14px}}
   .content{flex:1;min-width:0;padding:24px 26px}

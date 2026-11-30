@@ -496,7 +496,11 @@ function renderDashboard(){
         </tr>
         <tr>${pickerNames.length?pickerNames.map(nm=>`<th>${esc(nm)}</th>`).join(''):'<th>—</th>'}</tr>
         </thead>
-        <tbody>${pickerNames.length?pickerRows.map(r=>{
+        <tbody>${pickerNames.length?`<tr class="dash-total">
+          <td>Итого</td>
+          ${pickerNames.map(nm=>`<td class="num"><b>${pickerTotals[nm].parcels}</b><small style="color:var(--muted)"> (${pickerTotals[nm].pickups})</small></td>`).join('')}
+          <td class="num"><b>${pickerNames.reduce((s2,nm)=>s2+pickerTotals[nm].parcels,0)}</b></td>
+        </tr>`:''}${pickerNames.length?pickerRows.map(r=>{
           const dayTotal=Object.values(r.per).reduce((s2,v)=>s2+v.parcels,0);
           if(!dayTotal&&!Object.keys(r.per).length)return '';
           return `<tr>
@@ -505,11 +509,6 @@ function renderDashboard(){
             return `<td class="num">${v?`<b>${v.parcels}</b><small style="color:var(--muted)"> (${v.pickups})</small>`:'—'}</td>`;}).join('')}
           <td class="num"><b>${dayTotal}</b></td>
         </tr>`;}).join(''):`<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:30px">За этот месяц заборов нет</td></tr>`}</tbody>
-        ${pickerNames.length?`<tfoot><tr class="dash-total">
-          <td>Итого</td>
-          ${pickerNames.map(nm=>`<td class="num"><b>${pickerTotals[nm].parcels}</b><small style="color:var(--muted)"> (${pickerTotals[nm].pickups})</small></td>`).join('')}
-          <td class="num"><b>${pickerNames.reduce((s2,nm)=>s2+pickerTotals[nm].parcels,0)}</b></td>
-        </tr></tfoot>`:''}
       </table></div>
       </div>
     </div>`}`;
