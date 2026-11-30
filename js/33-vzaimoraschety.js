@@ -212,10 +212,20 @@ function stPhone10(raw) {
 function stFizPhoneValue(o) {
   return o && o.invoice_phone ? String(o.invoice_phone) : "";
 }
+function stFizPersonPhone(o) {
+  return stPhone10(stSenderPhone(o)) || stPhone10(o && o.whatsapp);
+}
+/* У физлица общая карточка «Физ лицо …», а плательщики разные. Номер для счёта —
+   телефон этого забора. Номер карточки не подставляется. Отдельно записанный номер
+   заказа остаётся, только если он не равен номеру общей карточки. */
 function stSummaryBillPhone(o) {
   const own = stPhone10(stFizPhoneValue(o));
-  if (own && own !== stPhone10(o && o.client_phone)) return own;
-  return stPhone10(o && o.kaspi_phone);
+  const person = stFizPersonPhone(o);
+  const shared = stPhone10(o && o.kaspi_phone);
+  if (own && own !== shared) return own;
+  if (person) return person;
+  if (own) return own;
+  return shared;
 }
 function stRowBillPhone(tr) {
   if (!tr) return "";
@@ -662,14 +672,21 @@ function stPayLabel(o) {
   if (o.holder_type !== "partner" || !o.holder_id) return "—";
   return o.pay_cadence === "monthly" ? "Раз в месяц" : "Каждый день";
 }
-function stPartnerInput(o, kind) {
+function stPartnerInput(o, kind, cat) {
   const courierKaspi = kind === "kaspi" && o && o.holder_type === "pickup_courier" && o.holder_id;
   if (!courierKaspi && (!o || o.holder_type !== "partner" || !o.holder_id)) return "—";
-  const value = kind === "wa" ? (o.whatsapp || "") : (o.kaspi_phone || "");
+  const fiz = !!(cat && stIsFizlicoRow(o, cat));
+  const value = fiz
+    ? (kind === "wa" ? (stFizPersonPhone(o) || stPhone10(o.whatsapp)) : stSummaryBillPhone(o))
+    : (kind === "wa" ? (o.whatsapp || "") : (o.kaspi_phone || ""));
   if (!stCanIssue()) return stEsc(value || "—");
+  const title = kind === "wa" ? "WhatsApp" : "Номер для счёта";
+  if (fiz) {
+    const mark = kind === "wa" ? "data-stfizwa" : "data-stfizkaspi";
+    return `<input class="st-partner-field" ${mark}="${stEsc(o.order_id)}" data-stsaved="${stEsc(value)}" value="${stEsc(value)}" inputmode="tel" autocomplete="off" placeholder="${title}" title="${title} этого человека" style="width:132px;padding:4px 8px">`;
+  }
   const mark = kind === "wa" ? "data-stwa" : "data-stkaspi";
   const holder = courierKaspi ? ` data-stholder="pickup_courier"` : "";
-  const title = kind === "wa" ? "WhatsApp" : "Номер для счёта";
   return `<input class="st-partner-field" ${mark}="1"${holder} data-stpartner="${stEsc(o.holder_id)}" data-stsaved="${stEsc(value)}" value="${stEsc(value)}" inputmode="tel" autocomplete="off" placeholder="${title}" title="${title}" style="width:132px;padding:4px 8px">`;
 }
 function stObView(rows, cat, m) {
@@ -724,20 +741,25 @@ function stWaChatBtn(phone) {
 function stFizWa(orders) {
   const phones = [];
   (orders || []).forEach((o) => {
-    const phone = stPhoneText(stSenderPhone(o));
+    const phone = stPhoneText(stFizPersonPhone(o) || stSenderPhone(o));
     if (phone && !phones.includes(phone)) phones.push(phone);
   });
   if (!phones.length) return "—";
   return phones.map((p) => stEsc(p) + stWaChatBtn(p)).join("<br>");
 }
 function stWaCell(o, cat, orders) {
-  if (stIsFizlicoRow(o, cat)) return stFizWa(orders || [o]);
-  const field = stPartnerInput(o, "wa");
+  if (stIsFizlicoRow(o, cat) && orders && orders.length > 1) return stFizWa(orders);
+  if (stIsFizlicoRow(o, cat)) {
+    const field = stPartnerInput(o, "wa", cat);
+    const phone = stFizPersonPhone(o);
+    return (field === "—" ? stFizWa([o]) : field) + stWaChatBtn(phone);
+  }
+  const field = stPartnerInput(o, "wa", cat);
   if (field === "—") return "—";
   return field + stWaChatBtn(o && o.whatsapp);
 }
 function stPartnerCells(o, cat) {
-  return `<td data-label="Оплата">${stEsc(stPayLabel(o))}</td><td data-label="Номер для счёта">${stPartnerInput(o, "kaspi")}</td><td data-label="WhatsApp">${stWaCell(o, cat)}</td>`;
+  return `<td data-label="Оплата">${stEsc(stPayLabel(o))}</td><td data-label="Номер для счёта">${stPartnerInput(o, "kaspi", cat)}</td><td data-label="WhatsApp">${stWaCell(o, cat)}</td>`;
 }
 function stObRow(o, n, pick, cat, m, tab) {
   const delivery = tab === "summary" ? `<td data-label="Тип доставки">${stEsc(stDeliveryName(o) || "—")}</td>` : "";
@@ -1074,6 +1096,11 @@ function settlementsBind(root) {
     inp.onclick = (e) => e.stopPropagation();
     inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } };
     inp.onchange = () => settlementsSavePartnerField(inp, inp.hasAttribute("data-stwa") ? "wa" : "kaspi");
+  });
+  root.querySelectorAll("[data-stfizkaspi],[data-stfizwa]").forEach((inp) => {
+    inp.onclick = (e) => e.stopPropagation();
+    inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } };
+    inp.onchange = () => settlementsSaveFizField(inp, inp.hasAttribute("data-stfizwa") ? "wa" : "kaspi");
   });
   root.querySelectorAll("[data-stwachat]").forEach((b) => b.onclick = (e) => {
     e.stopPropagation();
@@ -1425,7 +1452,7 @@ function settlementsExcel() {
   const rows = (settlementsModel && settlementsModel.obligations) || [];
   const cat = stCatalog();
   const lines = ["заказ;заявка;тип доставки;кто держит долг;оплата;номер для счёта;whatsapp;период;сумма;состояние"].concat(rows.map((o) =>
-    [stOrderText(o.order_id, o.order_code, cat), stPickupText(o.pickup_id, o.pickup_name, cat), stDeliveryName(o), stWho(o.holder_type, o.holder_id, o.holder_name, cat), stPayLabel(o), o.holder_type === "partner" ? (o.kaspi_phone || "") : "", stIsFizlicoRow(o, cat) ? stSenderPhone(o) : (o.holder_type === "partner" ? (o.whatsapp || "") : ""), stDay(o.period_date), o.amount, stState(o.state)].join(";")));
+    [stOrderText(o.order_id, o.order_code, cat), stPickupText(o.pickup_id, o.pickup_name, cat), stDeliveryName(o), stWho(o.holder_type, o.holder_id, o.holder_name, cat), stPayLabel(o), stIsFizlicoRow(o, cat) ? stSummaryBillPhone(o) : (o.holder_type === "partner" ? (o.kaspi_phone || "") : ""), stIsFizlicoRow(o, cat) ? (stFizPersonPhone(o) || stSenderPhone(o)) : (o.holder_type === "partner" ? (o.whatsapp || "") : ""), stDay(o.period_date), o.amount, stState(o.state)].join(";")));
   const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1743,6 +1770,59 @@ async function settlementsSavePartnerField(inp, kind) {
 }
 async function settlementsSaveKaspi(holderType, holderId, phone) {
   return await callEdge("settlements", { action: "phone_set", holder_type: holderType, holder_id: holderId, kaspi_phone: phone });
+}
+async function settlementsSaveFizField(inp, kind) {
+  if (!inp) return;
+  if (settlementsModel && settlementsModel.preview) {
+    if (typeof toast === "function") toast("Это просмотр интерфейса, номер не записывается");
+    return;
+  }
+  const raw = String(inp.value || "").trim();
+  const phone = raw ? stPhone10(inp.value) : "";
+  if (raw && !phone) {
+    inp.value = inp.dataset.stsaved || "";
+    if (typeof toast === "function") toast("Нужен номер Казахстана: 7XXXXXXXXX");
+    return;
+  }
+  const prev = inp.dataset.stsaved ? (stPhone10(inp.dataset.stsaved) || inp.dataset.stsaved) : "";
+  if (phone === prev) { inp.value = phone; return; }
+  const orderId = inp.dataset.stfizkaspi || inp.dataset.stfizwa || "";
+  const row = ((settlementsModel && settlementsModel.obligations) || []).find((o) => o.order_id === orderId);
+  if (kind === "wa") {
+    const pickupId = row && row.pickup_id;
+    if (!pickupId || typeof sb === "undefined" || !sb) {
+      inp.value = inp.dataset.stsaved || "";
+      if (typeof toast === "function") toast("У этой строки нет заявки, WhatsApp не записался");
+      return;
+    }
+    let q = null;
+    try { q = await sb.from("pickups").update({ phone }).eq("id", pickupId); } catch (e) { q = { error: e }; }
+    if (!q || q.error) {
+      inp.value = inp.dataset.stsaved || "";
+      if (typeof toast === "function") toast("WhatsApp не записался");
+      return;
+    }
+    if (row) { row.whatsapp = phone; row.sender_phone = phone; }
+    const cached = (typeof S !== "undefined" ? (S.pickups || []) : []).find((x) => x.id === pickupId);
+    if (cached) cached.phone = phone;
+    inp.dataset.stsaved = phone;
+    inp.value = phone;
+    if (typeof toast === "function") toast(phone ? "WhatsApp этого человека записан" : "WhatsApp очищен");
+    return;
+  }
+  const res = await settlementsSaveKaspi("order", orderId, phone);
+  if (!res || res.error || res.success === false) {
+    inp.value = inp.dataset.stsaved || "";
+    if (typeof toast === "function") toast((res && (res.error || res.message)) || "Номер не записался");
+    return;
+  }
+  inp.dataset.stsaved = phone;
+  inp.value = phone;
+  if (row) { row.invoice_phone = phone; row.kaspi_phone = phone; }
+  const tr = inp.closest("tr");
+  const twin = tr && tr.querySelector("[data-stfizphone]");
+  if (twin && twin !== inp) { twin.value = phone; twin.dataset.stsaved = phone; }
+  if (typeof toast === "function") toast(phone ? "Номер для счёта записан" : "Номер для счёта очищен");
 }
 async function settlementsSaveFizPhone(inp) {
   if (!inp) return;
