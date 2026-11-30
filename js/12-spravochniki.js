@@ -483,6 +483,7 @@ function partnerModal(id){
     <div class="field"><label>Район${star(!fizCard)}</label><select id="p_district"><option value="">—</option>${dOpts(p.city_id).map(d=>`<option value="${d.id}" ${p.district_id===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select>${fizCard?fizHint:''}</div>
     <div class="field"><label>Адрес${star(!fizCard)}</label><input id="p_addr" value="${esc(p.address)}">${fizCard?fizHint:''}</div>
     <div class="field"><label>Телефон${star(!fizCard)}</label><input id="p_phone" inputmode="numeric">${fizCard?fizHint:''}</div>
+    ${partnerExtraPhonesReady()&&!fizCard?`<div class="field"><label>Дополнительные номера</label><input id="p_xphones" inputmode="tel" value="${esc(parseExtraPhones(p.extra_phones).list.map(d=>'+7'+d).join(', '))}" placeholder="+77071234567, +77019876543"><span class="hint">Другие номера этого магазина — продавца, второго телефона. Через запятую. По ним ассистент WhatsApp узнаёт магазин и не заводит его второй раз.</span></div>`:''}
     <div class="field"><label>Менеджер по продажам <span style="color:var(--rust)">*</span></label><select id="p_sales"><option value="">—</option>${S.sales.map(s=>`<option value="${s.id}" ${p.sales_id===s.id?'selected':''}>${esc(s.fio)}</option>`).join('')}</select></div>
     <div class="field"><label>Обработчик <span style="color:var(--rust)">*</span></label><select id="p_proc"><option value="">—</option>${S.processors.map(s=>`<option value="${s.id}" ${p.processor_id===s.id?'selected':''}>${esc(s.fio)}</option>`).join('')}</select></div>
     ${partnerCourierReady()&&!fizCard?`<div class="field"><label>Курьер</label><select id="p_courier">${pCourierOpts(p.city_id,p.courier_id)}</select>
@@ -559,6 +560,21 @@ function partnerModal(id){
         if(!ok()){toast(msg);const el=$(fid);if(el){el.focus();el.style.borderColor='var(--rust)';}return false;}
       }
       const name=val('p_name').trim();
+      // Дополнительные номера: каждый — казахстанский, и ни один не занят другим партнёром.
+      // Номер у двух магазинов сразу — и ассистент не поймёт, от кого заявка.
+      let xPhones=null;
+      if($('p_xphones')){
+        const px=parseExtraPhones(val('p_xphones'));
+        const stop=msg=>{toast(msg);const el=$('p_xphones');el.focus();el.style.borderColor='var(--rust)';return false;};
+        if(px.bad.length)return stop('Не похоже на номер: '+px.bad.slice(0,3).join(', ')+'. Нужен номер вида +77071234567');
+        const main=phoneVal('p_phone').replace(/\D/g,'').slice(-10);
+        xPhones=px.list.filter(d=>d!==main);
+        for(const d of [main,...xPhones].filter(Boolean)){
+          const other=(S.partners||[]).find(x=>x.id!==id&&partnerPhones10(x).includes(d));
+          // основной телефон у двух карточек встречался и раньше — за него не останавливаем
+          if(other&&d!==main)return stop('Номер +7'+d+' уже записан у партнёра «'+(other.name||'')+'». Один номер — один магазин.');
+        }
+      }
       const row={name,city_id:val('p_city')||null,district_id:val('p_district')||null,address:val('p_addr').trim(),phone:phoneVal('p_phone'),sales_id:val('p_sales')||null,processor_id:val('p_proc')||null,
         tariff_post:val('p_tpost')!==''?parseFloat(val('p_tpost')):null,tariff_courier:val('p_tcour')!==''?parseFloat(val('p_tcour')):null,
         tariff_post_m:val('p_tpost_m')!==''?parseFloat(val('p_tpost_m')):null,tariff_courier_m:val('p_tcour_m')!==''?parseFloat(val('p_tcour_m')):null,
@@ -570,6 +586,7 @@ function partnerModal(id){
         ...($('p_daily')?{daily_pickup:!!$('p_daily').checked}:{}),
         ...($('p_chat')?{chat_orders:!!$('p_chat').checked}:{}),
         ...($('p_courier')?{courier_id:val('p_courier')||null}:{}),
+        ...(xPhones?{extra_phones:xPhones.join(', ')||null}:{}),
         // поля шлём, только когда колонки в базе есть: иначе PostgREST отклонит ВЕСЬ
         // запрос, и карточка перестанет сохраняться вместе со всеми остальными полями
         ...($('p_smargin')?{sales_margin_fixed:val('p_smargin')!==''?parseFloat(val('p_smargin')):null}:{}),

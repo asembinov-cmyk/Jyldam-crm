@@ -567,6 +567,35 @@ function partnerCourierReady(){
 }
 // «Заказы через чат» в карточке партнёра (db/75): ассистент WhatsApp принимает от такого
 // партнёра заказы сообщением. Поле шлём, только когда колонка есть, — как соседние.
+/* ДОПОЛНИТЕЛЬНЫЕ НОМЕРА ПАРТНЁРА (partners.extra_phones, db/79, 30.11.2026). Магазину пишут
+   и звонят с двух-трёх номеров, а в карточке был один телефон: ассистент WhatsApp не узнавал
+   второй номер и заводил магазин заново — так за пять дней появилось около десяти дублей.
+   В колонке номера лежат по 10 цифр через запятую. Тот же разбор — в functions/green-assistant
+   (partnerPhones): меняете вид записи здесь — поменяйте там. */
+function partnerExtraPhonesReady(){
+  const p=(S.partners||[])[0];
+  return !!p&&Object.prototype.hasOwnProperty.call(p,'extra_phones');
+}
+// Разбор строки с номерами: {list:[10 цифр,…], bad:[то, что номером не является]}
+function parseExtraPhones(text){
+  const list=[],bad=[];
+  String(text||'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean).forEach(part=>{
+    let d=part.replace(/\D/g,'');
+    if(d.length===11&&(d[0]==='7'||d[0]==='8'))d=d.slice(1);
+    if(d.length===10&&d[0]==='7'){if(!list.includes(d))list.push(d);}
+    else bad.push(part);
+  });
+  return {list,bad};
+}
+// Все номера партнёра по 10 цифр: основной и дополнительные
+function partnerPhones10(p){
+  if(!p)return [];
+  const out=[];
+  let m=String(p.phone||'').replace(/\D/g,'');
+  if(m.length>=10)out.push(m.slice(-10));
+  parseExtraPhones(p.extra_phones).list.forEach(d=>{if(!out.includes(d))out.push(d);});
+  return out;
+}
 function chatOrdersReady(){
   const p=(S.partners||[])[0];
   return !!p&&Object.prototype.hasOwnProperty.call(p,'chat_orders');
