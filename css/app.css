@@ -2836,3 +2836,38 @@ button.st2-code:hover,button.st2-name:hover{color:var(--rust);text-decoration:un
   .st2-pad{padding:12px}
   .st2 .table-scroll{padding:10px}
 }
+
+/* ── Фильтры «Заказов» на телефоне (01.12.2026) ───────────────────────────
+   Жалоба владельца: кнопки «Сегодня / Вчера / Все даты / Сброс» лежали как
+   попало — разной ширины, «Все даты» в две строки, «Действие» уже соседей,
+   шесть полей дат столбиком. Теперь:
+   · быстрые кнопки дат — четыре равные в ряд и ПЕРВЫМИ под «Фильтры»
+     (ими пользуются чаще всего, а стояли под одиннадцатью полями);
+   · даты парой «с — по» в одну строку под своей подписью;
+   · «Исключить партнёров» и «Действие» — того же вида и ширины, что списки.
+   Обёртки .fdate-grp / .fdate-pair на компьютере прозрачны (display:contents),
+   там строка фильтров не меняется. Пара дат растягивается через flex, а не
+   width:100%: у input[type=date] на iOS box-sizing всегда content-box. */
+.fdate-grp,.fdate-pair{display:contents}
+@media (max-width:760px){
+  #ofFiltersBody.open>.filters-dates{display:contents}
+  #ofFiltersBody .fdate-btns{order:-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  #ofFiltersBody .fdate-btns .btn{min-height:44px;padding:0 2px;justify-content:center;text-align:center;
+    font-size:13px;white-space:nowrap;border-radius:9px;background:var(--card)}
+  #ofFiltersBody .fdate-btns .btn.active{background:var(--rust);color:#fff;border-color:var(--rust)}
+  #ofFiltersBody .fdate-grp{display:flex;flex-direction:column;gap:5px}
+  #ofFiltersBody .fdate-lbl{padding-left:2px}
+  #ofFiltersBody .fdate-pair{display:flex;gap:8px}
+  /* content-box задан явно: на iOS он такой всегда, и с height:44px поле выходило 62 px.
+     26 + отступы 16 + рамка 2 = те же 44 в обоих движках. */
+  #ofFiltersBody .fdate-pair input[type=date]{flex:1 1 0;width:auto;min-width:0;
+    box-sizing:content-box;height:26px;min-height:26px;padding-top:8px;padding-bottom:8px;line-height:26px}
+  /* Пустое поле даты на iPhone — просто белый прямоугольник, без «дд.мм.гггг». */
+  #ofFiltersBody .fdate-lbl::after{content:' с — по'}
+  #ofFiltersBody .filters-btn{font-size:16px;width:100%;min-width:0;padding:8px 11px}
+  /* На iPhone список (select) игнорирует min-height и выходит 36 px рядом с 44 у полей —
+     замерено в симуляторе. Явная высота выравнивает все поля фильтров. */
+  #ofFiltersBody select,#ofFiltersBody input,#ofFiltersBody .filters-btn{height:44px;min-height:44px}
+  #ofFiltersBody .act-wrap{display:flex}
+  #ofFiltersBody .act-wrap>.filters-btn{flex:1}
+}

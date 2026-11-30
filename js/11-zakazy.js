@@ -818,7 +818,7 @@ function renderOrders(mode){
           <option value="recipient" ${of.payer==='recipient'?'selected':''}>Получатель</option>
         </select>
         ${isStaff()?'<button type="button" class="filters-btn" id="ordersExclPartners" title="Снять галочки с заказов выбранных партнёров">⊘ Исключить партнёров</button>':''}
-        ${(isStaff()||canOrder('delete'))?`<span class="act-wrap"><button type="button" class="filters-btn" id="ordersActBtn" title="Что сделать с отмеченными заказами">⚙ Действие ▾</button>
+        ${(isStaff()||canOrder('delete'))?`<span class="act-wrap"><button type="button" class="filters-btn" id="ordersActBtn" title="Что сделать с отмеченными заказами">⚙︎ Действие ▾</button>
           <span class="act-menu" id="ordersActMenu" style="display:none">
             ${isStaff()&&typeof WA_BUTTONS!=='undefined'?WA_BUTTONS
               .filter(b=>typeof waBtnAllowed!=='function'||waBtnAllowed(b[0],of.status))
@@ -830,15 +830,15 @@ function renderOrders(mode){
             ${canOrder('delete')?'<button type="button" class="act-item act-danger" id="ordersDelSel">🗑 Удалить выделенные</button>':''}
           </span></span>`:''}
         <div class="filters filters-dates" style="padding:0;margin:0">
-          <span class="fdate-lbl">Создан:</span>
+          <span class="fdate-grp"><span class="fdate-lbl">Создан:</span><span class="fdate-pair">
           <input type="date" id="ofcreatefrom" value="${esc(of.createFrom)}" title="Дата создания с">
-          <input type="date" id="ofcreateto" value="${esc(of.createTo)}" title="Дата создания по">
-          ${bar?'':`<span class="fdate-lbl">Забор:</span>
+          <input type="date" id="ofcreateto" value="${esc(of.createTo)}" title="Дата создания по"></span></span>
+          ${bar?'':`<span class="fdate-grp"><span class="fdate-lbl">Забор:</span><span class="fdate-pair">
           <input type="date" id="ofpickfrom" value="${esc(of.pickFrom)}" title="Дата забора с">
-          <input type="date" id="ofpickto" value="${esc(of.pickTo)}" title="Дата забора по">
-          <span class="fdate-lbl">Доставка:</span>
+          <input type="date" id="ofpickto" value="${esc(of.pickTo)}" title="Дата забора по"></span></span>
+          <span class="fdate-grp"><span class="fdate-lbl">Доставка:</span><span class="fdate-pair">
           <input type="date" id="ofdelfrom" value="${esc(of.delFrom)}" title="Дата доставки с">
-          <input type="date" id="ofdelto" value="${esc(of.delTo)}" title="Дата доставки по">`}
+          <input type="date" id="ofdelto" value="${esc(of.delTo)}" title="Дата доставки по"></span></span>`}
           <span class="fdate-btns">
             <button class="btn sm ghost${isToday?' active':''}" id="oftoday">Сегодня</button>
             <button class="btn sm ghost${isYday?' active':''}" id="ofyday">Вчера</button>
