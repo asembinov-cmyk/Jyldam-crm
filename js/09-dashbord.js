@@ -351,8 +351,7 @@ function renderDashboard(){
     const p=Math.round(part/total*1000)/10;
     return (Number.isInteger(p)?String(p):p.toFixed(1).replace('.',','))+'%';
   };
-  // Ноль в дне остаётся прочерком, как раньше. В «Итого» ноль оставляем: это сумма.
-  const splitCell=(n,total,hideZero)=>!n&&hideZero?'—':`${n}<small class="dash-pct">${shareOf(n,total)}</small>`;
+  const splitCell=(n,total)=>`${n}<small class="dash-pct">${shareOf(n,total)}</small>`;
   // 5) Финансы — сегодня и за месяц по дате создания (тот же набор заказов, что и
   // счётчик выше). Сумма как выручка калькуляции: «Оплачено отправителем» — тариф
   // партнёра из order_sum_orig, а не ноль из order_sum.
@@ -466,9 +465,9 @@ function renderDashboard(){
         </tr></thead>
         <tbody>${statRows.length?statRows.map(r=>`<tr>
           <td class="d-date"><b>${esc(fmtDate(r.dt))}</b></td>
-          <td class="num"><b>${r.ordTotal}</b></td><td class="num c-alm">${splitCell(r.ordAlmaty,r.ordTotal,true)}</td>${bar?'':`<td class="num c-ast">${splitCell(r.ordAstana,r.ordTotal,true)}</td>`}
-          ${bar?'':`<td class="num"><b>${r.pkCollected}</b><small style="color:var(--muted)"> / ${r.pkTotal}</small></td><td class="num c-alm">${splitCell(r.pkAlmaty,r.pkCollected,true)}</td><td class="num c-ast">${splitCell(r.pkAstana,r.pkCollected,true)}</td>`}
-          ${bar?'':`<td class="num">${splitCell(r.courierDel,r.ordTotal,true)}</td>`}<td class="num">${splitCell(r.mailDel,r.ordTotal,true)}</td>
+          <td class="num"><b>${r.ordTotal}</b></td><td class="num c-alm">${r.ordAlmaty||'—'}</td>${bar?'':`<td class="num c-ast">${r.ordAstana||'—'}</td>`}
+          ${bar?'':`<td class="num"><b>${r.pkCollected}</b><small style="color:var(--muted)"> / ${r.pkTotal}</small></td><td class="num c-alm">${r.pkAlmaty||'—'}</td><td class="num c-ast">${r.pkAstana||'—'}</td>`}
+          ${bar?'':`<td class="num">${r.courierDel||'—'}</td>`}<td class="num">${r.mailDel||'—'}</td>
         </tr>`).join(''):`<tr><td colspan="${bar?4:9}" style="text-align:center;color:var(--muted);padding:30px">Пока нет данных</td></tr>`}</tbody>
         ${statRows.length?`<tfoot><tr class="dash-total">
           <td>Итого</td>
