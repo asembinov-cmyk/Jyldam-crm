@@ -2478,3 +2478,15 @@ td .chat-tag{margin-left:0}
 
 /* Номер строки в гридах справочников (cfg.rowNum у dirGrid) */
 .dir-num{width:1%;white-space:nowrap;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
+
+/* Fulfillment внутри «Склада» */
+.wms-nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.wms-nav button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.wms-nav button.on{background:var(--rust);color:#fff;border-color:var(--rust)}
+.wms-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}
+.wms-cards button{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;color:var(--ink)}
+.wms-cards b{display:block;font-size:22px;margin-top:2px}
+.wms-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-bottom:10px}
+.wms-lines{width:100%;border-collapse:collapse;font-size:13px}
+.wms-lines th,.wms-lines td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left}
+.wms-scan{font-size:16px}

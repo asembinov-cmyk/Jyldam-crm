@@ -14,6 +14,7 @@ const MODULES=[
   ['mail','Почтовая доставка'],
   ['intercity','Отправки межгород'],
   ['cash','Склад'],
+  ['wms','Склад Fulfillment'],
   ['sorting','Сортировка'],
   ['finance','Финансы'],
   ['settlements','Взаиморасчёты'],
@@ -454,7 +455,7 @@ const PERM_LEVEL_LABEL={none:'нет доступа',view:'только прос
 // Короткие подписи столбцов: в матрице они стоят вертикально, и «Курьерская доставка»
 // растянула бы шапку вдвое. Полное название всё равно видно в подсказке ячейки.
 const MODULE_SHORT={pickups:'Заявки',orders:'Заказы',ket_orders:'CPA трафик',courier:'Курьерская',
-  mail:'Почтовая',intercity:'Межгород',cash:'Склад',notify:'Контроль',history:'История',
+  mail:'Почтовая',intercity:'Межгород',cash:'Склад',wms:'Fulfillment',notify:'Контроль',history:'История',
   directories:'Настройки',greenapi:'Green API'};
 const moduleShort=(m,lbl)=>MODULE_SHORT[m]||lbl;
 // Точный состав прав — в подсказке при наведении: в таблице он занимал бы место,

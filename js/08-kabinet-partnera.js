@@ -49,6 +49,7 @@ function renderPartnerCabinet(partner){
     <button class="pcab-nav-btn" data-ptab="home"><span class="pn-ic">🏠</span><span>Главная</span></button>
     <button class="pcab-nav-btn" data-ptab="orders"><span class="pn-ic">📦</span><span>Заказы</span></button>
     <button class="pcab-nav-btn" data-ptab="pickups"><span class="pn-ic">🚚</span><span>Заборы</span></button>
+    <button class="pcab-nav-btn" data-ptab="stock"><span class="pn-ic">📦</span><span>Склад</span></button>
     <button class="pcab-nav-btn" data-ptab="profile"><span class="pn-ic">👤</span><span>Профиль</span></button>
   </nav>
   <a class="wa-fab" href="https://wa.me/77072109898" target="_blank" rel="noopener" aria-label="Служба поддержки WhatsApp">
@@ -72,6 +73,19 @@ function renderPartnerTab(partner){
   if(tab==='orders')return renderPTabOrders(partner);
   if(tab==='pickups')return renderPTabPickups(partner);
   if(tab==='profile')return renderPTabProfile(partner);
+  if(tab==='stock')return renderPTabStock(partner);
+}
+
+function renderPTabStock(partner){
+  const v=$('pcabView');
+  v.innerHTML=`<div class="pcab-hist"><div class="pcab-hist-h">Мои товары на складе</div><div id="pcabStock" class="pcab-list"><div class="pcab-empty">Загрузка…</div></div></div>`;
+  callPartnerCabinet('wms_stock').then(r=>{
+    const box=$('pcabStock');if(!box)return;
+    const rows=(r&&r.rows)||[];
+    if(r&&r.error){box.innerHTML=`<div class="pcab-empty">${esc(r.error)}</div>`;return;}
+    if(!rows.length){box.innerHTML='<div class="pcab-empty">На складе пока нет ваших товаров</div>';return;}
+    box.innerHTML=rows.map(x=>`<div class="pcab-ord"><div class="pcab-ord-h"><b>${esc(x.name||'—')}</b><span>${esc(x.warehouse||'')}</span></div><div class="pcab-ord-sub">Доступно ${x.available||0} · резерв ${x.reserved||0} · в доставке ${x.in_delivery||0} · ждёт возврата ${x.awaiting_return||0} · брак ${x.defect||0}</div></div>`).join('');
+  }).catch(e=>{const box=$('pcabStock');if(box)box.innerHTML=`<div class="pcab-empty">${esc(e.message||'Не удалось загрузить')}</div>`;});
 }
 
 // ── Вкладка ГЛАВНАЯ ──

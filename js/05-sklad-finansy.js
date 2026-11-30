@@ -66,6 +66,7 @@ const WH_TABS=[ // ключ, иконка, подпись, реализован�
   ['assembly','🚚','Сборка',true],
   ['returns','↩️','Возвраты',true],   // = существующая «Приёмка невыкупа»
   ['moves','📊','Движения',true],
+  ['wms','🏭','Fulfillment',true],
 ];
 function whTabKeyFor(sub){ // внутренний whSub → ключ верхней вкладки (для подсветки активной)
   if(sub==='products')return'products';
@@ -867,6 +868,7 @@ function renderCash(){ // ключ модуля остался 'cash', но эт
   else if(whSub==='assembly_mail')renderWhAssembly('mail');
   else if(whSub==='intake')renderWhIntake();
   else if(whSub==='overview')renderWhOverview();
+  else if(whSub==='wms')renderWms();
   else renderWhSoon(whSub);
 }
 // честная заглушка для разделов, которые ещё не реализованы (Этап 2/3) — не выдумываем данные
