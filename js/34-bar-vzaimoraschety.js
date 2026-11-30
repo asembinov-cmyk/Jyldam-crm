@@ -6,9 +6,10 @@
    отсюда не вызывается. Оплата такого счёта не меняет статус оплаты самого заказа:
    это долг партнёра, а не оплата получателя.
 
-   Две разные суммы, их нельзя сложить:
-   • «Партнёр по счёту» — галочка «Оплачено отправителем». В счёт идёт order_sum_orig.
-   • «Платит получатель» — сумма заказа. Это не долг партнёра и в счёт не входит. */
+   В списке только заказы с галочкой «Оплачено отправителем». Заказы, которые
+   оплачивает получатель, сюда не попадают. Сумма — тариф из карточки партнёра
+   (почта или курьер, размер S/M/L и перевес). Если в заказе уже записана цена
+   больше нуля, она остаётся: это тот же тариф, уже перенесённый в реестр. */
 let barSetFrom = "";
 let barSetTo = "";
 let barSetCache = null;
@@ -81,15 +82,21 @@ function barSetPayLabel(cadence, partnerId) {
   if (!partnerId) return "—";
   return cadence === "monthly" ? "Раз в месяц" : "Каждый день";
 }
-function barSetLine(order) {
-  const partnerPays = !!(order && order.paid_by_sender);
-  const raw = partnerPays ? order.order_sum_orig : order.order_sum;
+function barSetRecorded(order) {
+  const raw = order && order.order_sum_orig;
   const amount = raw == null || raw === "" ? 0 : Number(raw);
-  return {
-    partnerPays,
-    amount: Number.isFinite(amount) ? amount : 0,
-    missing: partnerPays && !(Number(raw) > 0),
-  };
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0;
+}
+function barSetPrice(order, partner) {
+  const kept = barSetRecorded(order);
+  if (kept) return { amount: kept, missing: false, fromCard: false };
+  let tariff = null;
+  if (partner && typeof orderTariffPrice === "function") {
+    const price = orderTariffPrice(partner, Object.assign({ calc_group: "baraholka" }, order || {}));
+    if (price != null && Number.isFinite(+price)) tariff = Math.max(0, Math.round(+price));
+  }
+  if (tariff != null) return { amount: tariff, missing: false, fromCard: tariff > 0 };
+  return { amount: 0, missing: true, fromCard: false };
 }
 function barSetLatest(invoices) {
   const map = new Map();
@@ -107,8 +114,8 @@ function barSetOrderState(inv) {
   return "open";
 }
 function barSetStateLabel(row) {
-  if (!row.partnerPays) return "Платит получатель";
-  if (row.missing) return "Нет суммы";
+  if (row.missing) return "Нет тарифа";
+  if (!(row.amount > 0)) return "Тариф 0";
   if (row.state === "paid") return "Оплачено";
   if (row.state === "invoiced") return "Выставлен счёт";
   return "К выплате";
@@ -117,9 +124,10 @@ function barSetRows(orders, partners, invoices, terms) {
   const cat = barSetCatalog(partners);
   const latest = barSetLatest(invoices);
   const book = terms || {};
-  return (orders || []).map((o) => {
-    const line = barSetLine(o);
+  return (orders || []).filter((o) => o && o.paid_by_sender).map((o) => {
     const who = barSetWho(o, cat);
+    const partner = who.id ? cat.byId.get(who.id) : null;
+    const line = barSetPrice(o, partner);
     const term = (who.id && book[who.id]) || {};
     const inv = latest.get(o.id) || null;
     const state = barSetOrderState(inv);
@@ -135,9 +143,10 @@ function barSetRows(orders, partners, invoices, terms) {
       cadence: term.cadence || "",
       deliveryId: o.delivery_id || "",
       day: barSetDay(o),
-      partnerPays: line.partnerPays,
       amount: line.amount,
+      orig: barSetRecorded(o),
       missing: line.missing,
+      fromCard: line.fromCard,
       state,
       invoice: inv,
     };
@@ -162,14 +171,13 @@ function barSetGroups(rows) {
   });
   return [...map.values()].map((g) => {
     g.days.sort();
-    const debt = g.orders.filter((o) => o.partnerPays);
+    const debt = g.orders;
     const labels = [...new Set(debt.map(barSetStateLabel))];
-    const state = !debt.length ? "Платит получатель" : (labels.length === 1 ? labels[0] : "Разные");
-    const open = debt.filter((o) => o.state === "open" && !o.missing);
+    const state = labels.length === 1 ? labels[0] : "Разные";
+    const open = debt.filter((o) => o.state === "open" && !o.missing && o.amount > 0);
     const pending = debt.filter((o) => o.state === "invoiced");
     const paid = debt.filter((o) => o.state === "paid");
     const amountNum = debt.reduce((s, o) => s + (o.missing ? 0 : o.amount), 0);
-    const recipientSum = g.orders.filter((o) => !o.partnerPays).reduce((s, o) => s + o.amount, 0);
     return {
       raw: g,
       key: g.key,
@@ -181,13 +189,11 @@ function barSetGroups(rows) {
       whatsapp: g.partnerId && barSetWa[g.partnerId] != null ? barSetWa[g.partnerId] : (g.whatsapp || ""),
       codes: g.orders.map((o) => o.code).join(" "),
       count: debt.length,
-      recipient: g.orders.length - debt.length,
       amount: String(amountNum),
       amountNum,
       openSum: open.reduce((s, o) => s + o.amount, 0),
       pendingSum: pending.reduce((s, o) => s + (Number(o.invoice && o.invoice.amount) || o.amount), 0),
       paidSum: paid.reduce((s, o) => s + (Number(o.invoice && o.invoice.amount) || o.amount), 0),
-      recipientSum,
       state,
       day: g.days[0] || "",
       dayLabel: !g.days.length ? "—" : (g.days[0] === g.days[g.days.length - 1] ? barSetDayLabel(g.days[0]) : `${barSetDayLabel(g.days[0])} — ${barSetDayLabel(g.days[g.days.length - 1])}`),
@@ -284,9 +290,9 @@ function barSetOrderTable(orders) {
       : row.state === "invoiced" && typeof stStateMark === "function"
         ? stStateMark("invoiced", row.invoice && row.invoice.created_at)
         : barSetEsc(state);
-    return `<tr><td>${row.id ? `<button class="btn ghost sm" type="button" data-barorder="${barSetEsc(row.id)}">${barSetEsc(row.code || "Заказ")}</button>` : barSetEsc(row.code || "—")}</td><td>${barSetEsc(row.client || "—")}</td><td>${barSetEsc(barSetDayLabel(row.day))}</td><td>${row.partnerPays ? "Партнёр по счёту" : "Получатель"}</td><td>${row.missing ? "нет суммы" : barSetMoney(row.amount)}</td><td>${mark}</td></tr>`;
+    return `<tr><td>${row.id ? `<button class="btn ghost sm" type="button" data-barorder="${barSetEsc(row.id)}">${barSetEsc(row.code || "Заказ")}</button>` : barSetEsc(row.code || "—")}</td><td>${barSetEsc(row.client || "—")}</td><td>${barSetEsc(barSetDayLabel(row.day))}</td><td>Партнёр</td><td>${row.missing ? "нет тарифа" : barSetMoney(row.amount)}</td><td>${mark}</td></tr>`;
   }).join("");
-  return `<table class="resp-table"><thead><tr><th>Заказ</th><th>Клиент</th><th>Период</th><th>Кто платит</th><th>Сумма</th><th>Состояние</th></tr></thead><tbody>${body}</tbody></table>`;
+  return `<table class="resp-table"><thead><tr><th>Заказ</th><th>Клиент</th><th>Период</th><th>Кто платит</th><th>Тариф</th><th>Состояние</th></tr></thead><tbody>${body}</tbody></table>`;
 }
 function barSetKaspiBlock(bills, kassaName) {
   const phone = (v) => (typeof phoneDisplay === "function" ? phoneDisplay(v) : (v ? "+7" + v : "—"));
@@ -331,7 +337,6 @@ function barSetMarkup() {
   const openSum = groups.reduce((s, g) => s + g.openSum, 0);
   const pendingSum = groups.reduce((s, g) => s + g.pendingSum, 0);
   const paidSum = groups.reduce((s, g) => s + g.paidSum, 0);
-  const recipientSum = groups.reduce((s, g) => s + g.recipientSum, 0);
   const find = typeof stFindBar === "function" ? stFindBar("barset", spec, groups) : "";
   const note = typeof stPageNote === "function" ? stPageNote(shown.length, groups.length, true) : "";
   const head = `${typeof stNumHead === "function" ? stNumHead() : "<th>№</th>"}${typeof stTh === "function" ? `${stTh("barset", "who", "Кто оплачивает долг")}${stTh("barset", "pay", "Оплата")}` : "<th>Кто оплачивает долг</th><th>Оплата</th>"}<th>Номер для счёта</th><th>WhatsApp</th>${typeof stTh === "function" ? `${stTh("barset", "delivery", "Тип доставки")}${stTh("barset", "count", "Заказов")}${stTh("barset", "day", "Период")}${stTh("barset", "amountNum", "Сумма")}${stTh("barset", "state", "Состояние")}` : "<th>Тип доставки</th><th>Заказов</th><th>Период</th><th>Сумма</th><th>Состояние</th>"}<th></th>`;
@@ -341,12 +346,12 @@ function barSetMarkup() {
       ? (typeof stMiss === "function" ? stMiss(groups.length, `<div class="empty"><div class="big">За этот период заказов барахолки нет</div>Выберите другие даты.</div>`) : `<div class="empty"><div class="big">Записей нет</div></div>`)
       : `<table class="resp-table st-payers"><thead><tr>${head}</tr></thead><tbody>${shown.map((g, n) => {
           const actions = barSetCancelCell(g);
-          const row = `<tr class="st-grow" data-bargroup="${barSetEsc(g.key)}" title="Показать заказы">${typeof stNumCell === "function" ? stNumCell(n) : `<td>${n + 1}</td>`}<td data-label="Кто оплачивает долг">${barSetWhoCell(g)}</td><td data-label="Оплата">${barSetEsc(g.pay)}</td><td data-label="Номер для счёта">${barSetPartnerField(g.partnerId, "kaspi", g.kaspi)}</td><td data-label="WhatsApp">${barSetWaCell(g)}</td><td data-label="Тип доставки">${barSetEsc(g.delivery)}</td><td data-label="Заказов">${g.count}${g.recipient ? ` + ${g.recipient}` : ""}</td><td data-label="Период">${barSetEsc(g.dayLabel)}</td><td data-label="Сумма">${barSetMoney(g.amountNum)}</td><td data-label="Состояние">${barSetStateCell(g)}</td><td>${actions ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${actions}</div>` : ""}</td></tr>`;
+          const row = `<tr class="st-grow" data-bargroup="${barSetEsc(g.key)}" title="Показать заказы">${typeof stNumCell === "function" ? stNumCell(n) : `<td>${n + 1}</td>`}<td data-label="Кто оплачивает долг">${barSetWhoCell(g)}</td><td data-label="Оплата">${barSetEsc(g.pay)}</td><td data-label="Номер для счёта">${barSetPartnerField(g.partnerId, "kaspi", g.kaspi)}</td><td data-label="WhatsApp">${barSetWaCell(g)}</td><td data-label="Тип доставки">${barSetEsc(g.delivery)}</td><td data-label="Заказов">${g.count}</td><td data-label="Период">${barSetEsc(g.dayLabel)}</td><td data-label="Сумма">${barSetMoney(g.amountNum)}</td><td data-label="Состояние">${barSetStateCell(g)}</td><td>${actions ? `<div style="display:flex;gap:6px;flex-wrap:wrap">${actions}</div>` : ""}</td></tr>`;
           return barSetOpen.has(g.key) ? row + `<tr class="st-gbody"><td colspan="11">${barSetOrderTable(g.raw.orders)}</td></tr>` : row;
         }).join("")}</tbody></table>`;
   const bills = barSetBills(model.invoices, model.kassa);
   return `<div class="page-head"><div><h1>Взаиморасчёты</h1>
-      <p>Барахолка. Эти заказы в обычные взаиморасчёты не входят. «Партнёр по счёту» — цена из реестра, счёт уходит со второй кассы Kaspi. «Платит получатель» в счёт партнёра не входит.</p></div>
+      <p>Барахолка. В списке только заказы, которые оплачивает партнёр. Сумма — тариф из его карточки. Счёт уходит со второй кассы Kaspi.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost sm" id="barSetExcel" type="button">Excel</button><button class="btn sm" id="barSetReload" type="button">Обновить</button></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:0 0 10px">
       <div class="field" style="margin:0"><label>Период с</label><input type="date" data-bar="from" value="${barSetEsc(barSetFrom)}"></div>
@@ -360,7 +365,6 @@ function barSetMarkup() {
       ${barSetCard("К выплате", barSetMoney(openSum))}
       ${barSetCard("Уже в счетах", barSetMoney(pendingSum))}
       ${barSetCard("Оплачено", barSetMoney(paidSum))}
-      ${barSetCard("Платит получатель", barSetMoney(recipientSum))}
     </div>
     ${barSetKaspiBlock(bills, model.kassa)}
     ${find}${note}${body}`;
@@ -369,7 +373,7 @@ function barSetMarkup() {
 async function barSetRead(apply) {
   const rows = [];
   for (let from = 0; ; from += 1000) {
-    let q = sb.from("orders").select("id,code,client,sender,partner_id,pickup_date,created_at,order_sum,order_sum_orig,paid_by_sender,delivery_id").eq("calc_group", "baraholka");
+    let q = sb.from("orders").select("id,code,client,sender,partner_id,pickup_date,created_at,order_sum_orig,paid_by_sender,delivery_id,size,weight").eq("calc_group", "baraholka").eq("paid_by_sender", true);
     const res = await apply(q).range(from, from + 999);
     if (res.error) throw new Error(res.error.message || "Заказы барахолки не прочитались");
     const chunk = res.data || [];
@@ -392,7 +396,7 @@ async function barSetFetch(from, to) {
 async function barSetPartners() {
   if (typeof sb === "undefined" || !sb) return [];
   try {
-    const res = await sb.from("partners").select("id,name,is_baraholka,phone").eq("is_baraholka", true);
+    const res = await sb.from("partners").select("id,name,is_baraholka,phone,is_protected,tariff_post,tariff_courier,tariff_post_m,tariff_courier_m,tariff_post_l,tariff_courier_l").eq("is_baraholka", true);
     if (!res.error && res.data) return res.data;
     const again = await sb.from("partners").select("id,name,is_baraholka").eq("is_baraholka", true);
     if (!again.error && again.data) return again.data;
@@ -542,6 +546,24 @@ async function barSetOpenPartner(id) {
   else if (typeof partnerModal === "function") partnerModal(id);
   else if (typeof toast === "function") toast("Карточка партнёра не найдена");
 }
+async function barSetSaveTariffs(orders) {
+  const due = (orders || []).filter((o) => o && o.fromCard && o.id && o.amount > 0);
+  if (!due.length) return;
+  if (typeof sb === "undefined" || !sb) throw new Error("Нет соединения с базой");
+  const byAmount = new Map();
+  due.forEach((o) => {
+    const key = String(o.amount);
+    if (!byAmount.has(key)) byAmount.set(key, []);
+    byAmount.get(key).push(o.id);
+  });
+  for (const [amount, ids] of byAmount) {
+    for (let i = 0; i < ids.length; i += 80) {
+      const chunk = ids.slice(i, i + 80);
+      const res = await sb.from("orders").update({ order_sum_orig: Number(amount) }).in("id", chunk).eq("paid_by_sender", true).eq("calc_group", "baraholka");
+      if (res.error) throw new Error(res.error.message || "Тариф не записался в заказ");
+    }
+  }
+}
 async function barSetIssue(key) {
   if (barSetBusy) return;
   const model = barSetCache || { orders: [], partners: [], invoices: [] };
@@ -554,12 +576,15 @@ async function barSetIssue(key) {
   if (!confirm(`На номер +7${phone} уйдёт счёт барахолки на ${barSetMoney(sum)} через вторую кассу Kaspi. Продолжить?`)) return;
   barSetBusy = true;
   try {
+    await barSetSaveTariffs(group.open);
     const r = await callEdge("kaspi-pay", { action: "bar_bill", order_ids: group.open.map((o) => o.id), phone });
     const err = (r && (r.error || (r.success === false ? r.error : ""))) || "";
     if (err || !r || !r.ok) { if (typeof toast === "function") toast(err || "Kaspi не выставил счёт"); return; }
     if (typeof toast === "function") toast(`Счёт на ${barSetMoney(r.amount)} выставлен`);
     barSetCache = null;
     renderBarSettlements();
+  } catch (e) {
+    if (typeof toast === "function") toast((e && e.message) || "Тариф не записался в заказ");
   } finally {
     barSetBusy = false;
   }
