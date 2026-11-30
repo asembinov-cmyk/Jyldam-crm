@@ -1339,7 +1339,8 @@ function barSummaryHtml(P){
   const avgSum=rev/list.length;
   // по статьям — чтобы было видно, какая из них съедает больше всего
   const byItem={};
-  calcs.forEach(c=>c.items.forEach(it=>{byItem[it.label]=(byItem[it.label]||0)+(it.amount||0);}));
+  const barLabel=it=>(it.key==='bar_freight'||it.key==='bar_post_overweight')?'Доставка почтой (Казпочта), включая перевес':it.label;
+  calcs.forEach(c=>c.items.forEach(it=>{const l=barLabel(it);byItem[l]=(byItem[l]||0)+(it.amount||0);}));
   const items=Object.entries(byItem).sort((a,b)=>b[1]-a[1]);
   // МЕСЯЧНЫЕ ФОНДЫ — главная причина, по которой итоги в начале месяца выглядят странно:
   // фонд за ВЕСЬ месяц делится на заказы, которые уже есть. 2 октября их полторы сотни,
@@ -1756,8 +1757,8 @@ function renderCalcSummary(){
   const EXPENSE_LABELS={
     courier:'Курьер (доставка)',pack:'Пакеты',post_pack:'Пакеты',gofra:'Гофра',post_gofra:'Гофра',
     blank:'Бланки (печать наклеек)',post_blank:'Бланки (печать наклеек)',sms:'SMS-уведомления',post_sms:'SMS-уведомления',
-    freight:'Межгород / доставка груза',post_freight:'Доставка почтой (Казпочта)',
-    admin_courier:'ЗП администратора курьеров',post_admin:'ЗП администратора почтового',post_overweight:'Перевес — оплата почте',fund_logist:'Фонд ЗП менеджера заказов',
+    freight:'Межгород / доставка груза',post_freight:'Доставка почтой (Казпочта), включая перевес',
+    admin_courier:'ЗП администратора курьеров',post_admin:'ЗП администратора почтового',post_overweight:'Доставка почтой (Казпочта), включая перевес',fund_logist:'Фонд ЗП менеджера заказов',
     fund_pickers:'Фонд ЗП заборщиков',salary_processor:'ЗП обработчиков',sales_manager:'ЗП менеджеров по продажам',
   };
   // БАРАХОЛКА В ЭТУ РАЗБИВКУ НЕ ВХОДИТ (решение владельца 28.09.2026). У неё свой набор
