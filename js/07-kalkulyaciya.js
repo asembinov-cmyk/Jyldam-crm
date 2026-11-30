@@ -2119,11 +2119,13 @@ function bootApp(){
   try{
     const {data}=await sb.auth.getSession();
     if(data&&data.session){
+      // В приложении сначала PIN-код или Face ID (js/36); без PIN возвращается сразу.
+      if(typeof appLockBoot==='function'){try{await appLockBoot(data.session);}catch(e){console.warn('lock',e);}}
       await loadMe(data.session);
       // Карточку могли удалить, пока человек оставался со старой сессией: без этой
       // проверки он просто продолжал бы работать до истечения токена.
       if(S.meMissing){await signOutNoProfile();showLogin();const e2=$('loginErr');if(e2)e2.textContent=NO_PROFILE_MSG;}
-      else await enterApp();
+      else{if(typeof appLockRemember==='function')appLockRemember();await enterApp();if(typeof appLockOffer==='function')appLockOffer();}
     }
     else showLogin();
   }catch(e){console.error('init',e);showLogin();}

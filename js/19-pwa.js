@@ -141,9 +141,10 @@
   // Автоматического показа полосы НЕТ — см. пункт 3. Чтобы вернуть: whenReady(showInstall).
 })();
 
-/* ЭКРАН ВХОДА В ПРИЛОЖЕНИИ ДЛЯ iPhone (25.11.2026, макет владельца).
-   Разметка входа одна на браузер и приложение; здесь меняются только подписи и
-   добавляются «глаз» у пароля и ссылка «Забыли пароль?». Вид — правила .app-ios в CSS. */
+/* ЭКРАН ВХОДА В ПРИЛОЖЕНИИ ДЛЯ iPhone (макет владельца от 01.12.2026; первый — 25.11.2026).
+   Разметка входа одна на браузер и приложение. Здесь добавляется то, чего в ней нет:
+   синяя «шапка» с логотипом и подписью, «глаз» у пароля, кнопка Face ID и ссылка
+   «Забыли пароль?». Вид — правила .app-ios в CSS, PIN-код и Face ID — js/36-app-lock.js. */
 (function appLogin(){
   const inApp = /JyldamApp/i.test(navigator.userAgent || '') || /[?&]app=ios/.test(location.search);
   if(!inApp) return;
@@ -152,8 +153,16 @@
     const card = document.querySelector('.login-card');
     if(!card || card.dataset.app) return;
     card.dataset.app = '1';
-    const h = card.querySelector('h1'); if(h) h.textContent = 'Вход в приложение';
-    const hint = card.querySelector('p.hint'); if(hint) hint.textContent = 'Для курьеров и сотрудников Jyldam';
+    const wrap = card.parentNode;
+    const logo = card.querySelector('.login-logo-img');
+    const hero = document.createElement('div');
+    hero.className = 'al-hero';
+    // Белый логотип — отдельный файл assets/logo-white.png: синий из разметки, перекрашенный
+    // фильтром, давал рваные края букв (в исходной картинке полупрозрачный «мусор» по краям).
+    hero.innerHTML = '<img class="al-hero-logo" src="assets/logo-white.png" alt="Jyldam Logistics">'
+      + '<div class="al-hero-tag">Доставка по всему Казахстану</div>';
+    wrap.insertBefore(hero, card);
+    const h = card.querySelector('h1'); if(h) h.textContent = 'Вход';
     const login = document.getElementById('email'), pass = document.getElementById('password');
     if(login){ login.placeholder = 'Номер телефона'; login.setAttribute('inputmode', 'tel'); }
     if(pass){
@@ -167,11 +176,33 @@
     }
     const btn = document.getElementById('loginBtn');
     if(btn){
+      // Кнопка Face ID видна, только когда за экраном входа ждёт сессия под замком и
+      // Face ID включён — этим управляет alBioPaint в js/36.
+      const face = document.createElement('button');
+      face.type = 'button'; face.className = 'al-face'; face.id = 'alFaceBtn'; face.hidden = true;
+      face.onclick = () => { if(typeof appLockFaceLogin === 'function') appLockFaceLogin(); };
       const f = document.createElement('button');
       f.type = 'button'; f.className = 'login-forgot'; f.textContent = 'Забыли пароль?';
       // Сброса пароля по ссылке в CRM нет: пароль меняет администратор в карточке сотрудника.
       f.onclick = () => alert('Пароль меняет администратор.\n\nНапишите своему руководителю или в поддержку: +7 747 578 58 55');
-      btn.parentNode.insertBefore(f, btn.nextSibling);
+      const err = document.getElementById('loginErr');
+      btn.parentNode.insertBefore(face, btn.nextSibling);
+      btn.parentNode.insertBefore(f, face.nextSibling);
+      // сообщение об ошибке — сразу под «Войти», а не под ссылкой в самом низу
+      if(err) btn.parentNode.insertBefore(err, face);
+    }
+    /* Клавиатура. Карточка прижата к низу экрана, и клавиатура закрывала бы поля. Экран
+       входа закреплён (position:fixed), поэтому подгоняем его под видимую часть окна сами:
+       высота = то, что осталось над клавиатурой. Карточка встаёт вплотную над ней. */
+    const vv = window.visualViewport;
+    if(vv){
+      const fit = () => {
+        const kb = Math.max(0, window.innerHeight - vv.height);
+        wrap.style.setProperty('--al-h', vv.height + 'px');
+        wrap.style.setProperty('--al-top', vv.offsetTop + 'px');
+        wrap.classList.toggle('al-kb', kb > 120);
+      };
+      vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
     }
   };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();

@@ -533,6 +533,8 @@ async function doLogin(){
   }
   // логин последнего вошедшего — подставим на экране входа (пароль не храним никогда)
   try{localStorage.setItem('lastLogin',login);}catch(e){}
+  // в приложении: PIN-код для быстрого входа, если на этом телефоне он ещё не задан (js/36)
+  if(typeof appLockAfterLogin==='function'){try{await appLockAfterLogin();}catch(e){console.warn('pin',e);}}
   await logAction('login','auth',{entity_label:S.me.full_name||S.me.email});
   await enterApp();
 }
