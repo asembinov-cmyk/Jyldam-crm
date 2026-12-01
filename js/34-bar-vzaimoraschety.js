@@ -140,6 +140,7 @@ function barSetRows(orders, partners, invoices, terms) {
     return {
       id: o.id,
       code: o.code || "",
+      track: o.track || "",
       client: o.client || "",
       who: who.name,
       partnerId: who.id || "",
@@ -580,7 +581,7 @@ function barSetMarkup() {
   return `<div class="wh3 st2">
     <div class="wh3-head"><div><h1 class="wh3-title">Взаиморасчёты барахолки</h1>
       <div class="st2-mode"><span class="st2-dot live"></span><span>Только заказы, которые оплачивает партнёр · сумма — тариф из его карточки · счёт уходит со второй кассы Kaspi</span></div></div>
-      <div class="wh3-head-r"><button class="wh3-btn" id="barSetExcel" type="button">Excel</button><button class="wh3-btn" id="barSetReload" type="button">⟳ Обновить</button></div></div>
+      <div class="wh3-head-r"><button class="wh3-btn" id="barSetExcel" type="button" title="Реестр: партнёр и под ним заказы, за которые долг">⬇ Реестр Excel</button><button class="wh3-btn" id="barSetReload" type="button">⟳ Обновить</button></div></div>
     ${flow}${att}
     <div class="wh3-card st2-main" id="barSetMain">
       <div class="wh3-tabs st2-tabs">${tabs}</div>
@@ -593,7 +594,7 @@ function barSetMarkup() {
 // Страницы читаются разом, а не одна за другой: первая приносит общее число строк,
 // остальные идут пачкой. Второй ключ сортировки (id) обязателен: у заказов одного реестра
 // дата одна, и без него на границе страниц строки и теряются, и задваиваются.
-const BAR_SET_ORDER_COLS = "id,code,client,sender,partner_id,pickup_date,created_at,order_sum_orig,paid_by_sender,delivery_id,size,weight";
+const BAR_SET_ORDER_COLS = "id,code,client,sender,partner_id,pickup_date,created_at,order_sum_orig,paid_by_sender,delivery_id,size,weight,track";
 async function barSetRead(apply) {
   const page = (from, counted) => {
     const q = sb.from("orders").select(BAR_SET_ORDER_COLS, counted ? { count: "exact" } : undefined).eq("calc_group", "baraholka").eq("paid_by_sender", true);
@@ -681,16 +682,88 @@ async function barSetCashier() {
   return null;
 }
 
-function barSetCsv() {
+/* РЕЕСТР (01.12.2026, просьба владельца: «пусть качает реестр — партнёр и снизу, за какие
+   заказы»). Раньше кнопка отдавала одну строку на партнёра, и по файлу было не понять, из
+   чего сложилась сумма. Теперь: строка партнёра с итогом, под ней его заказы — номер, трек,
+   получатель, дата, доставка, сумма, состояние, — «Итого по партнёру», и так по каждому.
+   Второй лист — прежний свод по партнёрам.
+   В файл идёт ТО, ЧТО НА ЭКРАНЕ: тот же поиск и та же вкладка. На вкладке «К выставлению»
+   под партнёром только заказы без счёта, на «Счетах» — только выставленные, на «Оплачено» —
+   оплаченные; на «Все» — все заказы периода с пометкой состояния. */
+function barSetShownGroups() {
   const model = barSetCache || { orders: [], partners: [], invoices: [], terms: {} };
   const groups = barSetGroups(barSetRows(model.orders, model.partners, model.invoices, model.terms));
-  const lines = ["кто оплачивает долг;заказов партнёра;сумма;к выплате;в счёте;оплачено;состояние"];
-  groups.forEach((g) => lines.push([g.who, g.count, g.amountNum, g.openSum, g.pendingSum, g.paidSum, g.state].join(";")));
-  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "vzaimoraschety-baraholka.csv";
-  a.click();
+  const found = typeof stSlice === "function" ? stSlice(groups, BAR_FIND, "barset").shown : groups;
+  const inView = found.filter((g) => barSetInView(g, barSetView));
+  return typeof stSortRows === "function" ? stSortRows(inView, "barset") : inView;
+}
+function barSetRegOrders(g) {
+  const list = ((g.raw && g.raw.orders) || []).filter((o) => {
+    if (barSetView === "open") return o.state === "open" && !o.missing && o.amount > 0;
+    if (barSetView === "invoiced") return o.state === "invoiced";
+    if (barSetView === "paid") return o.state === "paid";
+    return true;
+  });
+  return list.slice().sort((x, y) => String(x.day || "").localeCompare(String(y.day || "")) || String(x.code).localeCompare(String(y.code)));
+}
+// сумма по заказу: у выставленного и оплаченного — сумма счёта, у остальных — цена заказа
+function barSetRegAmount(o) {
+  if ((o.state === "invoiced" || o.state === "paid") && o.invoice && Number(o.invoice.amount) > 0) return Number(o.invoice.amount);
+  return o.missing ? 0 : (Number(o.amount) || 0);
+}
+function barSetRegistryRows() {
+  const groups = barSetShownGroups();
+  const viewName = (BAR_VIEWS.find((v) => v[0] === barSetView) || [])[1] || "Все";
+  const aoa = [
+    ["Взаиморасчёты барахолки — реестр"],
+    ["Период", `${barSetDayLabel(barSetFrom)} — ${barSetDayLabel(barSetTo)}`, "", "Вкладка", viewName],
+    [],
+  ];
+  const sum = [["Партнёр", "Номер Kaspi", "Заказов", "Сумма", "К выплате", "В счёте", "Оплачено", "Состояние"]];
+  let total = 0, count = 0, partners = 0;
+  groups.forEach((g) => {
+    const orders = barSetRegOrders(g);
+    if (!orders.length) return;
+    partners += 1;
+    const amount = orders.reduce((a, o) => a + barSetRegAmount(o), 0);
+    total += amount; count += orders.length;
+    aoa.push([`Партнёр: ${g.who}`, "", "", `${orders.length} ${barSetPlural(orders.length, "заказ", "заказа", "заказов")}`, g.pay || "", "", amount]);
+    aoa.push(["№", "Номер заказа", "Трек-код", "Получатель", "Дата", "Доставка", "Сумма, ₸", "Состояние"]);
+    orders.forEach((o, i) => aoa.push([i + 1, o.code || "", o.track || "", o.client || "", barSetDayLabel(o.day), barSetDeliveryName(o.deliveryId) || "", barSetRegAmount(o), barSetStateLabel(o)]));
+    aoa.push(["", "", "", "", "", "Итого по партнёру", amount, ""]);
+    aoa.push([]);
+    sum.push([g.who, g.kaspi ? "+7" + g.kaspi : "", g.count, g.amountNum, g.openSum, g.pendingSum, g.paidSum, g.state]);
+  });
+  aoa.push(["", "", "", "", "", `ИТОГО · партнёров ${partners} · заказов ${count}`, total, ""]);
+  return { aoa, sum, partners, count, total };
+}
+function barSetRegistry() {
+  const model = barSetCache;
+  if (!model || model.error) { if (typeof toast === "function") toast("Список ещё не загрузился"); return; }
+  const data = barSetRegistryRows();
+  if (!data.count) { if (typeof toast === "function") toast("По этим условиям заказов нет — смените вкладку, период или поиск"); return; }
+  const name = `reestr-baraholka_${barSetFrom}_${barSetTo}`;
+  if (typeof XLSX === "undefined") {
+    // библиотека Excel грузится в фоне; пока её нет — тот же реестр текстом с разделителем
+    const csv = data.aoa.map((r) => r.map((v) => String(v == null ? "" : v).replace(/;/g, ",")).join(";")).join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+    a.download = name + ".csv";
+    a.click();
+    return;
+  }
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(data.aoa);
+  const cols = (aoa) => (typeof xlsxAutoCols === "function" ? xlsxAutoCols(aoa.filter((r) => r.length > 2 && !/^Партнёр: /.test(String(r[0]))), 6, 46) : undefined);
+  const w = cols(data.aoa);
+  if (w) ws["!cols"] = w;
+  XLSX.utils.book_append_sheet(wb, ws, "Реестр");
+  const ws2 = XLSX.utils.aoa_to_sheet(data.sum);
+  const w2 = typeof xlsxAutoCols === "function" ? xlsxAutoCols(data.sum, 8, 46) : null;
+  if (w2) ws2["!cols"] = w2;
+  XLSX.utils.book_append_sheet(wb, ws2, "Свод");
+  XLSX.writeFile(wb, name + ".xlsx");
+  if (typeof toast === "function") toast(`Реестр: партнёров ${data.partners}, заказов ${data.count}, на ${barSetMoney(data.total)}`);
 }
 
 function barSetPaint(focus) {
@@ -989,7 +1062,7 @@ function barSetBind(root) {
     else barSetJump("month");
   };
   const excel = root.querySelector("#barSetExcel");
-  if (excel) excel.onclick = () => barSetCsv();
+  if (excel) excel.onclick = () => barSetRegistry();
   const reload = root.querySelector("#barSetReload");
   if (reload) reload.onclick = () => { barSetCache = null; renderBarSettlements(); };
 }
