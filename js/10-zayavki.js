@@ -843,8 +843,13 @@ function orderBigPhotoInner(o,canEdit){
   // «Удалить это фото» убраны по просьбе владельца 02.10.2026 — фотографируют бланк в
   // карточке ЗАБОРА, а здесь эти кнопки лишь повторяли ту же возможность и мешали.
   // Загрузка фото в заявке (`photoBlockHtml`) не тронута — она там основная.
-  const aiBtn=(ph.length&&canEdit&&isStaff())?`<button type="button" class="btn ai-btn" id="oAiRecognize" style="margin-top:10px;width:100%">🤖 Распознать данные с фото</button><div class="ai-recog-note" id="oAiNote"></div>`:'';
-  return `<label>Фотографии заказа</label>${big}${byLine}${rotBtns}${thumbs}${aiBtn}`;
+  // У заказа из чата данные прислал партнёр, а фото курьер добавил при заборе — и мог
+  // ошибиться заказом. Распознавание с такого фото затёрло бы верные данные чужими,
+  // поэтому кнопки здесь нет, а под фото сказано, чему верить.
+  const chat=typeof orderFromChat==='function'&&orderFromChat(o);
+  const aiBtn=(ph.length&&canEdit&&isStaff()&&!chat)?`<button type="button" class="btn ai-btn" id="oAiRecognize" style="margin-top:10px;width:100%">🤖 Распознать данные с фото</button><div class="ai-recog-note" id="oAiNote"></div>`:'';
+  const chatNote=(chat&&ph.length)?`<div class="obig-chatnote">Заказ из чата: получателя и адрес прислал партнёр сообщением — верьте данным в карточке. Фото добавил курьер при заборе; если на нём другой получатель, снимок попал не в тот заказ, а данные заказа верные.</div>`:'';
+  return `<label>Фотографии заказа</label>${big}${byLine}${chatNote}${rotBtns}${thumbs}${aiBtn}`;
 }
 // подпись «загрузил: имя · дата» для фото (только если есть автор)
 function photoByLabel(f){
@@ -863,6 +868,16 @@ function bindPhotoBlock(root,rec,redraw,table){
   root.querySelectorAll('[data-pview-photo]').forEach(im=>im.onclick=e=>{e.stopPropagation();viewPhoto(im.dataset.pviewPhoto);});
   root.querySelectorAll('[data-paddphoto]').forEach(inp=>inp.onchange=async e=>{
     e.stopPropagation();const files=pickedPhotoFiles(inp);if(!files.length){inp.value='';return;}
+    /* ЗАКАЗ ИЗ ЧАТА (01.12.2026). Его данные прислал партнёр сообщением, фото ему не нужно.
+       Курьер при заборе раскладывал снимки посылок по заказам заявки подряд, и фото одной
+       посылки садилось на заказ другого получателя (заказ 2210460: в заказе Юлия, на фото
+       накладная Гульнары). Данные при этом верные — чужое только фото, но по карточке это
+       выглядит как «данные не те». Поэтому перед загрузкой называем получателя и просим
+       сверить с посылкой; отказ ничего не загружает. */
+    if(table==='orders'&&typeof orderFromChat==='function'&&orderFromChat(rec)){
+      const who=[rec.client,rec.phone?phoneDisplay(rec.phone):''].filter(Boolean).join(', ')||'получатель не указан';
+      if(!confirm(`Заказ #${rec.code||''} создан из чата — фото ему не нужно.\n\nПолучатель по заказу: ${who}.\n\nДобавляйте фото, только если на ЭТОЙ посылке именно этот получатель. Иначе снимок попадёт в чужой заказ.\n\nДобавить фото?`)){inp.value='';return;}
+    }
     toast(`Загрузка фото (${files.length})…`);
     const arr=pickupPhotos(rec).slice();let ok=0,fail=0;
     for(const f of files){const r=await uploadPhoto(prefix,f);if(r){arr.push(r);ok++;}else{fail++;}}
