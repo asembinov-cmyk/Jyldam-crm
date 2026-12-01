@@ -1205,6 +1205,10 @@
   .pom-track-empty{background:#fdf3e3;color:#8a6d1f;font-family:inherit}
   .pom-chatnote{font-size:13px;line-height:1.4;background:#eef3ff;color:#1d3aa9;border-radius:8px;padding:8px 10px;margin-bottom:10px}
   .obig-chatnote{font-size:12.5px;line-height:1.45;background:#eef3ff;color:#1d3aa9;border-radius:8px;padding:8px 10px;margin-top:8px}
+  .pom-pick{width:100%;min-height:48px;font-size:15px;margin-bottom:10px;justify-content:center}
+  .pom-picked{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:13.5px;line-height:1.4;
+    background:#e6f4ea;color:#1a7f37;border-radius:8px;padding:10px 12px;margin-bottom:10px}
+  .pom-picked.wait{background:#fdf3e3;color:#8a6d1f}
   .pswap-list{display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow-y:auto;overflow-x:hidden}
   .pswap-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;min-height:44px}
   .pswap-row input{margin-top:3px;width:18px;height:18px;flex:0 0 18px;min-height:0}

@@ -37,6 +37,24 @@ function orderChatTag(o){
     ?'<span class="chat-tag" title="Партнёр прислал данные получателя сообщением в WhatsApp — фото бланка не нужно">из чата</span>'
     :'<span class="chat-tag wait" title="Заказ из чата WhatsApp: партнёр прислал не все данные, ассистент их запросил">из чата · ждёт данных</span>';
 }
+/* ЗАКАЗ ИЗ ЧАТА КУРЬЕР ПРИНИМАЕТ КНОПКОЙ, А НЕ ФОТО (решение владельца 01.12.2026).
+   Данные такого заказа уже есть — партнёр прислал их сообщением, — поэтому снимок накладной
+   ему не нужен, а поле для фото только провоцировало ошибку: курьер раскладывал снимки
+   посылок по заказам подряд, и фото садилось не на тот заказ (2210460, пара 6313192 /
+   7680767). Теперь в списке заказов заявки у заказа из чата фото не добавляется вовсе:
+   там получатель, ID и кнопка «Принял посылку». Отметка — orders.picked_at / picked_by_name.
+   Пока колонок нет в загруженных заказах (вкладка открыта до правки), кнопки нет. */
+function orderPickReady(o){return !!o&&Object.prototype.hasOwnProperty.call(o,'picked_at');}
+function pomChatBlock(o,canEdit){
+  // фото, которые успели добавить раньше, остаются видны — но только на просмотр
+  const old=pickupPhotos(o).length?`<div class="pom-photos" data-pomphotos="${o.id}" data-pomro="1">${photoBlockHtml(o,false)}</div>`:'';
+  const how=`<div class="pom-chatnote">Заказ из чата — фото не нужно. Найдите посылку этого получателя: на пакете должен стоять ID <b>${esc(o.code)}</b>. Нет ID — напишите его на пакете сами.</div>`;
+  if(!orderPickReady(o))return old+how;
+  if(o.picked_at)return old+`<div class="pom-picked"><span>✓ Посылка принята · <b>${esc(o.picked_by_name||'—')}</b> · ${esc(fmtDateTime(o.picked_at))}</span>${canEdit?`<button type="button" class="btn sm ghost" data-pomunpick="${o.id}">Отменить</button>`:''}</div>`;
+  return old+how+(canEdit
+    ?`<button type="button" class="btn primary pom-pick" data-pompick="${o.id}">✓ Принял посылку · ID ${esc(o.code)}</button>`
+    :'<div class="pom-picked wait"><span>Курьер ещё не отметил, что принял посылку</span></div>');
+}
 function genOrderCode(){
   const ex=new Set(S.orders.map(o=>o.code));let c;
   do{c=String(Math.floor(1000000+Math.random()*9000000));}while(ex.has(c));
@@ -306,15 +324,14 @@ async function pickupOrdersModal(pickupId){
         <button type="button" class="btn sm primary" id="pom_save_top">💾 Сохранить</button>
       </div>
     </div>
-    ${fullList.some(orderFromChat)?`<div class="pom-chatnote" style="margin:10px 0 0">В заявке есть заказы <b>из чата</b> (${fullList.filter(orderFromChat).length}). На их пакетах написан ID — такие посылки <b>фотографировать не нужно</b>. Фото делайте только посылкам с бумажной накладной и кладите в заказ <b>без</b> метки «из чата».</div>`:''}
+    ${fullList.some(orderFromChat)?`<div class="pom-chatnote" style="margin:10px 0 0">В заявке есть заказы <b>из чата</b> (${fullList.filter(orderFromChat).length}). На их пакетах написан ID — такие посылки <b>фотографировать не нужно</b>: найдите заказ с этим ID ниже и нажмите <b>«Принял посылку»</b>. Фото делайте только посылкам с бумажной накладной.</div>`:''}
     ${list.some(o=>o.track)?`<div class="pom-scan"><input id="pom_scan_input" placeholder="📷 Отсканируйте штрих-код посылки, чтобы найти её заказ…" autocomplete="off"></div>`:''}`;
     if(!list.length)return head+`<div class="empty"><div class="big">Заказов пока нет</div>Нажмите «Добавить заказы» или «Заказы из фото».</div>`;
     const cards=list.slice(0,shown).map((o,i)=>`<div class="pom-order" data-pomcard="${o.id}" data-pomtrack="${esc((o.track||'').toLowerCase())}" data-pomcode="${esc((o.code||'').toLowerCase())}">
       <div class="pom-head"><b>Заказ #${esc(o.code)}</b>${orderChatTag(o)}<span class="pom-st">${statusBadge(o.status_id)}</span></div>
       ${orderFromChat(o)&&(o.client||o.phone)?`<div class="pom-track">👤 ${esc([o.client,o.phone?phoneDisplay(o.phone):''].filter(Boolean).join(' · '))}</div>`:''}
-      ${orderFromChat(o)?`<div class="pom-chatnote">Заказ из чата: найдите посылку этого получателя и напишите на пакете ID <b>${esc(o.code)}</b>. Фото не нужно.</div>`:''}
       ${o.track?`<div class="pom-track">📦 Штрих-код посылки: <b>${esc(o.track)}</b></div>`:''}
-      <div class="pom-photos" data-pomphotos="${o.id}">${photoBlockHtml(o,canEditPhoto)}</div>
+      ${orderFromChat(o)?pomChatBlock(o,canEditPhoto):`<div class="pom-photos" data-pomphotos="${o.id}">${photoBlockHtml(o,canEditPhoto)}</div>`}
       ${(isStaff()||isCourier())?`
       <div class="pom-sumrow"><span>Размер пакета</span><select class="pom-sum" data-pomsize="${o.id}" style="width:auto">
         <option value="S" ${(!o.size||o.size==='S')?'selected':''}>S (по умолчанию)</option>
@@ -337,6 +354,10 @@ async function pickupOrdersModal(pickupId){
     const list=S.orders.filter(o=>o.pickup_id===pickupId);
     const noPhoto=list.filter(orderNeedsPhoto);
     if(noPhoto.length){toast(`Добавьте фото к заказам (${noPhoto.length} без фото)`);return false;}
+    // Заказы из чата курьер отмечает кнопкой «Принял». Не блокируем: посылку по такому
+    // заказу партнёр мог и не отдать — но молча оставить без отметки тоже нельзя.
+    const notPicked=list.filter(o=>orderFromChat(o)&&orderPickReady(o)&&!o.picked_at);
+    if(notPicked.length&&isCourier()&&!confirm(`Не отмечены как принятые заказы из чата: ${notPicked.map(o=>'#'+o.code).join(', ')}.\n\nЕсли посылки по ним вам не отдали — сохраняйте так. Если отдали — нажмите «Отмена» и отметьте «Принял посылку».\n\nСохранить без отметки?`))return false;
     // размер пакета тоже обязателен — курьер должен указать его на месте, глядя на посылку
     const noSize=list.filter(o=>!o.size);
     if(noSize.length){toast(`Выберите размер пакета у каждого заказа (не указан у ${noSize.length})`);return false;}
@@ -434,8 +455,23 @@ async function pickupOrdersModal(pickupId){
       }
       wrap.querySelectorAll('[data-pomphotos]').forEach(box=>{
         const o=S.orders.find(x=>x.id===box.dataset.pomphotos);if(!o)return;
-        const redraw=()=>{box.innerHTML=photoBlockHtml(o,canEditPhoto);bindPhotoBlock(box,o,redraw,'orders');};
+        const ce=box.dataset.pomro?false:canEditPhoto;
+        const redraw=()=>{box.innerHTML=photoBlockHtml(o,ce);bindPhotoBlock(box,o,redraw,'orders');};
         bindPhotoBlock(box,o,redraw,'orders');
+      });
+      // «Принял посылку» у заказа из чата — вместо фото
+      wrap.querySelectorAll('[data-pompick],[data-pomunpick]').forEach(btn=>btn.onclick=async()=>{
+        const take=!!btn.dataset.pompick;
+        const o=S.orders.find(x=>x.id===(btn.dataset.pompick||btn.dataset.pomunpick));if(!o)return;
+        if(!take&&!confirm(`Снять отметку «принял» у заказа #${o.code}?`))return;
+        btn.disabled=true;
+        const meName=(S.me&&(S.me.full_name||S.me.email))||'';
+        const u=await dbUpdate('orders',o.id,take?{picked_at:new Date(nowMs()).toISOString(),picked_by_name:meName}:{picked_at:null,picked_by_name:null});
+        if(!u){btn.disabled=false;toast('Отметка не сохранилась — проверьте связь и нажмите ещё раз');return;}
+        Object.assign(o,u);
+        toast(take?`Посылка заказа #${o.code} принята`:'Отметка снята');
+        const body=wrap.querySelector('.modal-body');
+        if(body){const y=body.scrollTop;body.innerHTML=renderBody();bind();body.scrollTop=y;}
       });
       // галочка «Оплачено отправителем»
       // галочка «Оплачено отправителем» — обнуляет сумму (исходная запоминается), снятие — возврат
@@ -3052,6 +3088,11 @@ function orderHistoryInner(o){
   else if(o._histFill)rows.push(ohistRow('✎','Заполнен',
     `<b>${esc(o._histFill.user_name||'—')}</b> · ${ohistWhen(o._histFill.created_at)}`,'по журналу правок'));
   else if(o._histLoaded)rows.push(ohistRow('✎','Заполнен','—','отметки нет'));
+  // У заказа из чата вместо фото — отметка курьера «принял посылку»
+  if(orderFromChat(o)&&orderPickReady(o)){
+    if(o.picked_at)rows.push(ohistRow('🤝','Курьер принял посылку',`<b>${esc(o.picked_by_name||'—')}</b> · ${ohistWhen(o.picked_at)}`));
+    else rows.push(ohistRow('🤝','Курьер принял посылку','—','ещё не отмечено'));
+  }
   // 3. Кто принял на складе («Сортировка»)
   if(o.sorted_at)rows.push(ohistRow('📦','Принят на складе',
     `<b>${esc(o.sorted_by_name||'—')}</b> · ${ohistWhen(o.sorted_at)}`));
