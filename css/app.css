@@ -2921,6 +2921,58 @@ button.st2-code:hover,button.st2-name:hover{color:var(--rust);text-decoration:un
   #ofFiltersBody select,#ofFiltersBody input,#ofFiltersBody .filters-btn{height:44px;min-height:44px}
   #ofFiltersBody .act-wrap{display:flex}
   #ofFiltersBody .act-wrap>.filters-btn{flex:1}
+  /* 01.12.2026: поиск, «Фильтры», «Исключить партнёров» и «Действие» — верхняя строка
+     (.of-top), сетка списков (.of-grid) на телефоне прозрачна: поля идут столбиком. */
+  .of-top{display:flex;flex-wrap:wrap;gap:10px}
+  .of-top .search{flex:1 1 100%}
+  .of-top .filters-toggle{flex:1 1 40%;width:auto}
+  .of-top .act-wrap{flex:1 1 40%;display:flex}
+  .of-top .act-wrap>.filters-btn{flex:1}
+  .of-top #ordersExclPartners{flex:1 1 100%;order:5}
+  .of-top .filters-btn{font-size:16px;min-width:0;height:44px;min-height:44px;padding:8px 11px;text-align:center}
+  .of-grid{display:contents}
+  .of-resetall{height:44px;border:1px solid var(--line);border-radius:9px;background:var(--card);
+    color:var(--rust);font:inherit;font-weight:600;font-size:14px;cursor:pointer}
+}
+/* ФИЛЬТРЫ «ЗАКАЗОВ» НА КОМПЬЮТЕРЕ — по макету владельца 01.12.2026: всё одной высоты и
+   по сетке. Верхняя строка: поиск, «Фильтры», «Исключить партнёров», «Действие». Под ней
+   списки в пять равных колонок, последней ячейкой «Сбросить все фильтры»; ряд дат —
+   три равные группы «подпись + с + по»; ряд быстрых кнопок. Правила привязаны к
+   .of-filters: общий .filters в остальных разделах не меняется. */
+@media (min-width:761px){
+  .of-filters{display:block;padding:18px 20px 20px}
+  .of-top{display:flex;gap:10px;align-items:center}
+  .of-top .search{flex:1 1 auto;min-width:200px}
+  .of-filters .search,.of-filters .of-grid select,.of-filters .of-grid input,
+  .of-filters .of-dates input[type=date],.of-top .filters-btn,.of-top .filters-toggle{
+    height:42px;font-size:14px;border-radius:10px;box-sizing:border-box}
+  .of-top .filters-toggle{padding:0 18px;border:1px solid var(--line);background:var(--card);font-weight:600}
+  .of-top .filters-toggle.active{background:var(--rust);border-color:var(--rust);color:#fff}
+  .of-top .filters-btn{min-width:0;padding:0 16px;font-weight:600;display:inline-flex;align-items:center}
+  .of-filters .filters-body.open{display:block}
+  .of-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:14px;align-items:center}
+  .of-filters .of-grid select,.of-filters .of-grid input{width:100%;min-width:0}
+  .of-resetall{justify-self:start;border:0;background:none;padding:0 4px;font:inherit;font-size:14px;
+    font-weight:600;color:var(--rust);cursor:pointer;white-space:nowrap}
+  .of-resetall:hover{text-decoration:underline}
+  .of-filters .of-dates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 22px;
+    margin-top:14px!important;border:0;background:none;align-items:end}
+  .of-filters .of-dates .fdate-grp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 8px;min-width:0}
+  .of-filters .of-dates .fdate-lbl{grid-column:1/-1;letter-spacing:.06em}
+  .of-filters .of-dates input[type=date]{width:100%;min-width:0}
+  .of-filters .fdate-btns{display:flex;gap:10px;margin-top:16px}
+  .of-filters .fdate-btns .btn{height:38px;padding:0 16px;font-size:13.5px;border-radius:10px;background:var(--card)}
+  .of-filters .fdate-btns .btn.active{background:var(--rust);border-color:var(--rust);color:#fff}
+}
+/* на широком экране подпись стоит В СТРОКУ с датами, как на макете */
+@media (min-width:1360px){
+  .of-filters .of-dates{align-items:center}
+  .of-filters .of-dates .fdate-grp{grid-template-columns:78px minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}
+  .of-filters .of-dates .fdate-lbl{grid-column:auto}
+}
+/* узкое окно компьютера: пять колонок не помещаются */
+@media (min-width:761px) and (max-width:1199px){
+  .of-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 
 /* ── Кнопка «Обновить» в шапке на телефоне (01.12.2026) ───────────────────

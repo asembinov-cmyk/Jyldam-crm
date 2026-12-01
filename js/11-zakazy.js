@@ -674,8 +674,8 @@ function activeOrdersFilterCount(){
 function applyOrdersFiltersToggle(){
   const btn=$('ofFiltersToggle'),body=$('ofFiltersBody');
   if(!btn||!body)return;
-  let open=false;
-  try{open=localStorage.getItem('ordersFiltersOpen')==='1';}catch(e){}
+  let open=window.innerWidth>760;      // на компьютере развёрнуты, на телефоне свёрнуты
+  try{const v=localStorage.getItem('ordersFiltersOpen');if(v!=null)open=v==='1';}catch(e){}
   body.classList.toggle('open',open);
   btn.classList.toggle('active',open);
   const n=activeOrdersFilterCount();
@@ -784,10 +784,25 @@ function renderOrders(mode){
       ]})}
     <div class="panel">
       <div class="panel-head"><h2>Список заказов</h2><span class="count" id="ordersCount">${list.length}</span></div>
-      <div class="filters">
+      <div class="filters of-filters">
+        <div class="of-top">
         <input class="search" id="ofq" placeholder="Поиск: ID, трек, клиент…" value="${esc(of.q)}">
         <button type="button" class="btn ghost sm filters-toggle" id="ofFiltersToggle">Фильтры ▾</button>
+        ${isStaff()?'<button type="button" class="filters-btn" id="ordersExclPartners" title="Снять галочки с заказов выбранных партнёров">⊘ Исключить партнёров</button>':''}
+        ${(isStaff()||canOrder('delete'))?`<span class="act-wrap"><button type="button" class="filters-btn" id="ordersActBtn" title="Что сделать с отмеченными заказами">⚙︎ Действие ▾</button>
+          <span class="act-menu" id="ordersActMenu" style="display:none">
+            ${isStaff()&&typeof WA_BUTTONS!=='undefined'?WA_BUTTONS
+              .filter(b=>typeof waBtnAllowed!=='function'||waBtnAllowed(b[0],of.status))
+              .map(b=>`<button type="button" class="act-item" data-wabtn="${esc(b[0])}">${esc(b[1])}</button>`).join(''):''}
+            ${(isStaff()&&typeof waBtnKeysForStatus==='function'&&waBtnKeysForStatus(of.status))
+              ?`<span class="act-note">по фильтру статуса доступна одна рассылка — чтобы не перепутать</span>`:''}
+            ${(typeof robotCanQueue==='function'&&robotCanQueue())?'<button type="button" class="act-item" id="ordersRobot">🤖 Робот-обзвон</button>':''}
+            ${(isStaff()&&(bar||!ordersMode))?'<button type="button" class="act-item" id="ordersTrackDup">🔁 Дубль — повторы трек-кода</button>':''}
+            ${canOrder('delete')?'<button type="button" class="act-item act-danger" id="ordersDelSel">🗑 Удалить выделенные</button>':''}
+          </span></span>`:''}
+        </div>
         <div class="filters-body" id="ofFiltersBody">
+        <div class="of-grid">
         <select id="ofstatus">${orderStatusOptions(of.status,{bar,kind:ordersMode==='courier'?'courier':ordersMode==='mail'?'post':'',empty:'Все статусы'})}</select>
         ${ordersMode?'':`<select id="ofdelivery"><option value="">Все типы доставки</option>${S.delivery.map(dx=>`<option value="${dx.id}" ${of.delivery===dx.id?'selected':''}>${esc(dx.name)}</option>`).join('')}</select>`}
         ${isStaff()?`<input id="ofpartner" list="ofPartnersList" placeholder="Партнёр: поиск…" value="${esc(of.partnerQ||'')}" autocomplete="off"><datalist id="ofPartnersList">${S.partners.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>`:''}
@@ -817,35 +832,25 @@ function renderOrders(mode){
           <option value="pickup_gold" ${of.payer==='pickup_gold'?'selected':''}>Курьер получил на свой Kaspi Gold</option>
           <option value="recipient" ${of.payer==='recipient'?'selected':''}>Получатель</option>
         </select>
-        ${isStaff()?'<button type="button" class="filters-btn" id="ordersExclPartners" title="Снять галочки с заказов выбранных партнёров">⊘ Исключить партнёров</button>':''}
-        ${(isStaff()||canOrder('delete'))?`<span class="act-wrap"><button type="button" class="filters-btn" id="ordersActBtn" title="Что сделать с отмеченными заказами">⚙︎ Действие ▾</button>
-          <span class="act-menu" id="ordersActMenu" style="display:none">
-            ${isStaff()&&typeof WA_BUTTONS!=='undefined'?WA_BUTTONS
-              .filter(b=>typeof waBtnAllowed!=='function'||waBtnAllowed(b[0],of.status))
-              .map(b=>`<button type="button" class="act-item" data-wabtn="${esc(b[0])}">${esc(b[1])}</button>`).join(''):''}
-            ${(isStaff()&&typeof waBtnKeysForStatus==='function'&&waBtnKeysForStatus(of.status))
-              ?`<span class="act-note">по фильтру статуса доступна одна рассылка — чтобы не перепутать</span>`:''}
-            ${(typeof robotCanQueue==='function'&&robotCanQueue())?'<button type="button" class="act-item" id="ordersRobot">🤖 Робот-обзвон</button>':''}
-            ${(isStaff()&&(bar||!ordersMode))?'<button type="button" class="act-item" id="ordersTrackDup">🔁 Дубль — повторы трек-кода</button>':''}
-            ${canOrder('delete')?'<button type="button" class="act-item act-danger" id="ordersDelSel">🗑 Удалить выделенные</button>':''}
-          </span></span>`:''}
-        <div class="filters filters-dates" style="padding:0;margin:0">
-          <span class="fdate-grp"><span class="fdate-lbl">Создан:</span><span class="fdate-pair">
+        <button type="button" class="of-resetall" id="ofresetall" title="Снять все фильтры и показать сегодняшние заказы">✕ Сбросить все фильтры</button>
+        </div>
+        <div class="filters filters-dates of-dates" style="padding:0;margin:0">
+          <span class="fdate-grp"><span class="fdate-lbl">Создан</span><span class="fdate-pair">
           <input type="date" id="ofcreatefrom" value="${esc(of.createFrom)}" title="Дата создания с">
           <input type="date" id="ofcreateto" value="${esc(of.createTo)}" title="Дата создания по"></span></span>
-          ${bar?'':`<span class="fdate-grp"><span class="fdate-lbl">Забор:</span><span class="fdate-pair">
+          ${bar?'':`<span class="fdate-grp"><span class="fdate-lbl">Забор</span><span class="fdate-pair">
           <input type="date" id="ofpickfrom" value="${esc(of.pickFrom)}" title="Дата забора с">
           <input type="date" id="ofpickto" value="${esc(of.pickTo)}" title="Дата забора по"></span></span>
-          <span class="fdate-grp"><span class="fdate-lbl">Доставка:</span><span class="fdate-pair">
+          <span class="fdate-grp"><span class="fdate-lbl">Доставка</span><span class="fdate-pair">
           <input type="date" id="ofdelfrom" value="${esc(of.delFrom)}" title="Дата доставки с">
           <input type="date" id="ofdelto" value="${esc(of.delTo)}" title="Дата доставки по"></span></span>`}
+        </div>
           <span class="fdate-btns">
             <button class="btn sm ghost${isToday?' active':''}" id="oftoday">Сегодня</button>
             <button class="btn sm ghost${isYday?' active':''}" id="ofyday">Вчера</button>
-            <button class="btn sm" id="ofdateclear">Все даты</button>
+            <button class="btn sm ghost${(!of.createFrom&&!of.createTo&&!of.pickFrom&&!of.pickTo&&!of.delFrom&&!of.delTo)?' active':''}" id="ofdateclear">Все даты</button>
             <button class="btn sm ghost" id="ofreset" title="Снять все фильтры и показать сегодняшние заказы">✕ Сброс</button>
           </span>
-        </div>
         </div>
       </div>
       <div id="orderTable"></div>
@@ -1196,13 +1201,14 @@ function renderOrders(mode){
   // «Сброс» — снять ВСЕ фильтры и вернуться к обычному виду: сегодняшние заказы, ничего
   // больше не отобрано. Полезно, когда после десятка правок фильтров непонятно, почему
   // список короткий: одно нажатие вместо обхода всех полей по очереди.
-  if($('ofreset'))$('ofreset').onclick=()=>{
+  // «✕ Сброс» в ряду дат и «✕ Сбросить все фильтры» в сетке — одно и то же действие
+  ['ofreset','ofresetall'].forEach(id=>{if($(id))$(id).onclick=()=>{
     const t=localToday();
     Object.keys(of).forEach(k=>{of[k]='';});
     of.createFrom=t;of.createTo=t;
     ketSelected.clear();ketSelectAll=false;
     renderOrders(ordersMode);
-  };
+  };});
   const impBtn=$('importXlsx');
   if(impBtn)impBtn.onclick=()=>importOrdersFromExcel();
   // Заказы заборов: свой файл и свой разбор (js/17) — не путать с реестром Барахолки выше.
