@@ -1854,15 +1854,20 @@ async function settlementsCancelInvoice(id) {
      и считает Калькуляция), у остальных — в сумму заказа. Без этого первое же сохранение
      карточки или сверка при открытии сводки вернули бы долгу прежнюю сумму. Заказ читается
      из базы заново: без него сумму записать некуда, и окно не открывается;
-   • у заказа с пакетом M или L поля нет: сервер при каждом обновлении сводки сам ставит
-     таким заказам тариф размера, и исправление молча откатилось бы;
+   • ПАКЕТЫ M И L (01.12.2026, просьба владельца): сервер при каждом обновлении сводки сам
+     ставит таким заказам тариф размера. Чтобы ручная сумма удержалась, заказу ставится
+     отметка orders.fee_manual — её читает сервер взаиморасчётов версии .22 и такой заказ не
+     пересчитывает. Умеет ли сервер это, он говорит сам полем manual_fee в каждом ответе:
+     нет поля (выложена прежняя версия) — у M и L поля суммы нет, как раньше, иначе правка
+     молча откатилась бы. Отметка ставится ДО изменения долга и снимается, если долг не
+     изменился; карточка заказа снимает её при смене размера пакета или типа доставки;
    • кто, когда, с какой суммы на какую и почему — в «Истории изменений». */
 async function stFixReadOrders(ids) {
   const map = new Map();
   if (typeof sb === "undefined" || !sb) return null;
   try {
     for (let i = 0; i < ids.length; i += 80) {
-      const q = await sb.from("orders").select("id,code,size,paid_by_sender,order_sum_orig,order_sum,cost").in("id", ids.slice(i, i + 80));
+      const q = await sb.from("orders").select("*").in("id", ids.slice(i, i + 80));
       if (q.error) return null;
       (q.data || []).forEach((row) => map.set(row.id, row));
     }
@@ -1871,6 +1876,19 @@ async function stFixReadOrders(ids) {
 }
 function stFixOrderPatch(order, fee) {
   return order.paid_by_sender ? { order_sum_orig: fee } : { order_sum: fee, cost: fee };
+}
+// Сервер умеет не пересчитывать ручную сумму у пакетов M и L (см. комментарий выше).
+function stManualFeeReady(order) {
+  return !!(settlementsModel && settlementsModel.manual_fee === true && order && Object.prototype.hasOwnProperty.call(order, "fee_manual"));
+}
+async function stFixMark(order, on) {
+  try {
+    const q = await sb.from("orders").update({ fee_manual: on }).eq("id", order.id).select("id");
+    if (q.error || !(q.data || []).length) return false;
+  } catch (e) { console.error("settlements fix mark", e); return false; }
+  const cached = (typeof S !== "undefined" ? (S.orders || []) : []).find((x) => x.id === order.id);
+  if (cached) cached.fee_manual = on;
+  return true;
 }
 async function stFixWriteOrder(order, fee) {
   const patch = stFixOrderPatch(order, fee);
@@ -1901,22 +1919,25 @@ async function settlementsFixAmount(orderIds) {
   const items = obs.map((ob) => {
     const order = orders.get(ob.order_id) || null;
     const size = String((order && order.size) || "S").toUpperCase();
-    return { ob, order, size, sized: size === "M" || size === "L", old: Number(ob.amount) || 0, title: stOrderText(ob.order_id, ob.order_code, cat) };
+    const big = size === "M" || size === "L";
+    // sized — поле закрыто (сервер пересчитает); manual — пакет M/L, но сумму можно задать вручную
+    return { ob, order, size, sized: big && !stManualFeeReady(order), manual: big && stManualFeeReady(order), old: Number(ob.amount) || 0, title: stOrderText(ob.order_id, ob.order_code, cat) };
   });
   const who = stWho(obs[0].holder_type, obs[0].holder_id, obs[0].holder_name, cat);
   const editable = items.filter((x) => x.order && !x.sized);
-  const sizedNote = (x) => `У заказа размер пакета ${stEsc(x.size)}: сумма считается по тарифу размера и при каждом обновлении сводки ставится заново. Поменяйте размер пакета в карточке заказа или цену размера в карточке партнёра.`;
+  const sizedNote = (x) => `У заказа размер пакета ${stEsc(x.size)}: сумма считается по тарифу размера и при каждом обновлении сводки ставится заново. Ручная сумма для таких заказов заработает после обновления сервера взаиморасчётов; пока поменяйте размер пакета в карточке заказа или цену размера в карточке партнёра.`;
+  const manualNote = (x) => `Пакет ${stEsc(x.size)}: сумма станет ручной и по тарифу размера больше не пересчитывается — пока в заказе не поменяют размер пакета или тип доставки.`;
   const lostNote = "Заказ не найден в базе — сумму записать некуда.";
   const one = items.length === 1 ? items[0] : null;
   let body;
   if (one) {
     body = `<div style="font-size:14px;margin-bottom:12px"><b>${stEsc(one.title)}</b> · ${stEsc(who)}<br><span style="color:var(--muted)">Сейчас: ${stMoney(one.old)}</span></div>
     ${!editable.length ? `<div class="hint" style="color:var(--rust);margin-bottom:10px">${one.order ? sizedNote(one) : lostNote}</div>` : `
-    <div class="field"><label>Новая сумма (₸)</label><input data-stfixsum="${stEsc(one.ob.order_id)}" type="number" inputmode="numeric" min="0" step="1" value="${one.old}" autocomplete="off"></div>`}`;
+    <div class="field"><label>Новая сумма (₸)</label><input data-stfixsum="${stEsc(one.ob.order_id)}" type="number" inputmode="numeric" min="0" step="1" value="${one.old}" autocomplete="off">${one.manual ? `<span class="hint">${manualNote(one)}</span>` : ""}</div>`}`;
   } else {
     const total = items.reduce((a, x) => a + x.old, 0);
     body = `<div style="font-size:14px;margin-bottom:12px"><b>${stEsc(who)}</b> · ${items.length} ${stPlural(items.length, "заказ", "заказа", "заказов")}<br><span style="color:var(--muted)">Сейчас всего: ${stMoney(total)}</span></div>
-    <div class="st-fixlist">${items.map((x) => `<div class="st-fixrow"><div class="st-fixwho"><b>${stEsc(x.title)}</b><span>${stEsc(stDay(x.ob.period_date))} · сейчас ${stMoney(x.old)}</span></div>
+    <div class="st-fixlist">${items.map((x) => `<div class="st-fixrow"><div class="st-fixwho"><b>${stEsc(x.title)}</b><span>${stEsc(stDay(x.ob.period_date))} · сейчас ${stMoney(x.old)}${x.manual ? ` · <span title="${manualNote(x)}">пакет ${stEsc(x.size)}, сумма станет ручной</span>` : ""}</span></div>
       ${x.order && !x.sized ? `<input data-stfixsum="${stEsc(x.ob.order_id)}" type="number" inputmode="numeric" min="0" step="1" value="${x.old}" autocomplete="off" aria-label="Новая сумма по заказу ${stEsc(x.title)}">`
         : `<span class="st-fixno" title="${x.order ? sizedNote(x) : lostNote}">${x.order ? `пакет ${stEsc(x.size)} — по тарифу размера` : "заказ не найден"}</span>`}</div>`).join("")}</div>
     ${editable.length ? `<div class="st-fixtotal">Станет всего: <b id="st_fix_total">${stMoney(total)}</b></div>` : ""}`;
@@ -1941,9 +1962,21 @@ async function settlementsFixAmount(orderIds) {
     const zeros = changed.filter((x) => x.fee === 0).length;
     if (zeros && !confirm(one ? "Поставить сумму 0 ₸? Долг останется в списке, но в счёт не попадёт." : `Поставить 0 ₸ у ${zeros} ${stPlural(zeros, "заказа", "заказов", "заказов")}? Такой долг останется в списке, но в счёт не попадёт.`)) return false;
     const why = String(($("st_fix_why") || {}).value || "").trim().slice(0, 200);
+    /* Пакеты M и L: отметка «сумма ручная» ставится ДО изменения долга — иначе обновление
+       сводки, случившееся между двумя записями, успело бы вернуть тариф размера. Не удалось
+       поставить — не меняем ничего. Долг не изменился — отметку возвращаем как была. */
+    const marked = changed.filter((x) => x.manual && x.order.fee_manual !== true);
+    for (const x of marked) {
+      if (await stFixMark(x.order, true)) continue;
+      await Promise.all(marked.filter((y) => y !== x).map((y) => stFixMark(y.order, y.order.fee_manual == null ? null : false)));
+      toast(`${x.title}: не удалось отметить ручную сумму в заказе — ничего не изменено. Проверьте связь и повторите.`);
+      return false;
+    }
+    const unmark = (list) => Promise.all(list.filter((x) => marked.includes(x)).map((x) => stFixMark(x.order, x.order.fee_manual == null ? null : false)));
     const res = await callEdge("settlements", { action: "fees_set", orders: changed.map((x) => ({ order_id: x.ob.order_id, fee: x.fee })) });
-    if (!res || res.error || res.success === false) { toast((res && (res.error || res.message)) || "Сумма не сохранена"); return false; }
+    if (!res || res.error || res.success === false) { await unmark(changed); toast((res && (res.error || res.message)) || "Сумма не сохранена"); return false; }
     if (!res.updated) {
+      await unmark(changed);
       toast(res.locked ? "По заказу уже выставлен счёт — сначала отмените его" : "Долг по этому заказу не найден — нажмите «Обновить»");
       return false;
     }
@@ -1954,6 +1987,7 @@ async function settlementsFixAmount(orderIds) {
       await stRefreshQuiet();
       const now = (settlementsModel && settlementsModel.obligations) || [];
       done = changed.filter((x) => now.some((o) => o.order_id === x.ob.order_id && (o.state === "open" || o.state === "awaiting_admin") && Number(o.amount) === x.fee));
+      await unmark(changed.filter((x) => !done.includes(x)));
     }
     const wrote = await Promise.all(done.map((x) => stFixWriteOrder(x.order, x.fee)));
     const failed = done.filter((x, i) => !wrote[i]);
@@ -1962,7 +1996,7 @@ async function settlementsFixAmount(orderIds) {
         entity_id: x.ob.order_id,
         entity_label: `${x.title} · взаиморасчёты: сумма долга`,
         changes: [{ field: "settlement_amount", label: "Сумма долга", old: stMoney(x.old), new: stMoney(x.fee) }],
-        meta: { source: "settlements", holder: who, reason: why || null, order_field: x.order.paid_by_sender ? "order_sum_orig" : "order_sum", order_saved: !failed.includes(x) },
+        meta: { source: "settlements", holder: who, reason: why || null, order_field: x.order.paid_by_sender ? "order_sum_orig" : "order_sum", order_saved: !failed.includes(x), ...(x.manual ? { package: x.size, fee_manual: true } : {}) },
       }));
     }
     const skipped = changed.length - done.length;

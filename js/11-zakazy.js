@@ -3422,6 +3422,10 @@ function orderModal(id,readonly){
       // галочка «Оплачено отправителем»: сумма→0 (исходная запоминается), снятие — возврат.
       // Смена типа доставки берёт цену нового тарифа. Прежняя запомненная сумма не остаётся.
       const deliveryChanged=!!(o&&String(o.delivery_id||'')!==String(row.delivery_id||''));
+      // Ручная сумма из «Взаиморасчётов» (orders.fee_manual) держится, пока заказ тот же.
+      // Сменили размер пакета или тип доставки — цена снова по тарифу, и отметку снимаем:
+      // иначе сервер взаиморасчётов продолжал бы обходить этот заказ с устаревшей суммой.
+      if(o&&o.fee_manual===true&&(deliveryChanged||String(o.size||'S').toUpperCase()!==String(row.size||'S').toUpperCase()))row.fee_manual=false;
       const nextPrice=deliveryChanged?deliveryTariffPrice(cardPartner(),row.delivery_id,row.size,val('o_weight'),typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(Object.assign({},o||{},{delivery_id:row.delivery_id}))):null;
       if($('o_paidorder')){
         const paidNow=$('o_paidorder').checked;
