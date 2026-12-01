@@ -3289,6 +3289,7 @@ function orderModal(id,readonly){
       <div class="field full"><label>Адрес получателя</label>${cardBar
         ? `<textarea id="o_address" rows="2" style="resize:vertical;min-height:62px" ${dis}>${esc(d.address)}</textarea>`
         : `<input id="o_address" value="${esc(d.address)}" ${dis}>`}<div id="o_addr_info" class="idx-info"></div></div>
+      ${(o&&o.id)?`<div class="field full" id="o_goods_field"><label>Состав</label><div id="o_goods" class="hint">Загрузка состава…</div>${ro?'':'<button type="button" class="btn ghost sm" id="o_goods_edit" style="margin-top:8px">Принять товары</button>'}</div>`:''}
       <div class="field courier-only" style="${isCourierDelivery(d.delivery_id)?'':'display:none'}"><label>Курьер по заказам</label><select id="o_ocourier" ${dis}><option value="">—</option>${S.order_couriers.filter(c=>!d.courier_city_id||c.courier_city_id===d.courier_city_id).map(c=>`<option value="${c.id}" ${d.order_courier_id===c.id?'selected':''}>${esc(c.fio)}</option>`).join('')}</select></div>
       <div class="field"><label>Статус отправки</label><select id="o_status" ${dis}>${orderStatusOptions(d.status_id,{bar:cardBar,kind:orderStatusKindOf(d),empty:'—'})}</select></div>
       <div class="field"><label>Вес (кг)${cardBar?' *':''}</label><input type="text" inputmode="decimal" id="o_weight" value="${esc(fmtWeight(d.weight))}" placeholder="0,000" ${dis}><span class="hint" id="o_weight_hint">Три знака после запятой — как на весах. Недостающие нули система допишет сама: 1,3 → 1,300.</span></div>
@@ -3545,6 +3546,7 @@ function orderModal(id,readonly){
     }
   }
   attachPhone('o_phone',d.phone);
+  if(o&&o.id)acceptNutriloraGoods(o);
   // Подсказка «такой клиент уже есть» (js/26, подключён ниже — зовём по имени с проверкой).
   if(typeof ocsAttach==='function')ocsAttach(o,cardBar,ro);
   if(typeof kaspiAttach==='function')kaspiAttach(o,ro,cardBar);   // счёт Kaspi Pay — js/32
@@ -3981,4 +3983,78 @@ function orderModal(id,readonly){
   // модуле «Заполнение» (js/16), здесь только вызов: человек заполняет заказ именно
   // отсюда, а список в это время не видит. Для чужого и уже заполненного не рисуется.
   if(typeof fillAttachCardTimer==='function')fillAttachCardTimer(d);
+}
+
+/* Комплекс для суставов Нутрилоры — два складских товара в составе заказа.
+   Текст приходит в orders.comment из pull API, количество — «) ×N», если не 1. */
+const NUTRILORA_PARTS = ['Суставит мазь Актив', 'Саше слим'];
+
+function nutriloraPartsFromOrder(o) {
+  const raw = String(o && o.comment || '');
+  const text = raw.toLowerCase().replace(/ё/g, 'е');
+  const joints = text.includes('комплекс') && text.includes('сустав');
+  const named = text.includes('суставит мазь актив') && text.includes('саше слим');
+  if (!joints && !named) return [];
+  let qty = 1;
+  const m = raw.match(/\)\s*[×x](\d+)/i);
+  if (m) qty = Math.max(1, parseInt(m[1], 10) || 1);
+  return NUTRILORA_PARTS.map(name => ({name, qty}));
+}
+
+async function ensureWarehouseProduct(name) {
+  const have = (S.products || []).find(p => String(p.name || '').trim().toLowerCase() === name.toLowerCase());
+  if (have) return have;
+  const {data, error} = await sb.from('products').select('id,name,partner_id,barcode,sku,category,stock,ket_sku').ilike('name', name).limit(1);
+  if (error) throw error;
+  if (data && data[0]) {
+    if (!S.products) S.products = [];
+    S.products.push(data[0]);
+    return data[0];
+  }
+  const saved = await dbInsert('products', {name, stock: {}});
+  if (!saved) throw new Error('не удалось создать товар');
+  if (!S.products) S.products = [];
+  S.products.unshift(saved);
+  return saved;
+}
+
+async function acceptNutriloraGoods(order) {
+  const box = document.getElementById('o_goods');
+  if (!box || !order) return;
+  const code = String(order.code || '');
+  const parts = nutriloraPartsFromOrder(order);
+  try {
+    const {data, error} = await sb.from('wh_order_items').select('id,product_id,qty').eq('order_code', code);
+    if (error) throw error;
+    let rows = data || [];
+    if (parts.length) {
+      for (const part of parts) {
+        const product = await ensureWarehouseProduct(part.name);
+        if (rows.some(r => r.product_id === product.id)) continue;
+        const saved = await dbInsert('wh_order_items', {order_code: code, product_id: product.id, qty: part.qty});
+        if (saved) {
+          rows.push(saved);
+          if (!S.wh_order_items) S.wh_order_items = [];
+          S.wh_order_items.push(saved);
+        }
+      }
+    }
+    const lines = [];
+    for (const row of rows) {
+      let p = (S.products || []).find(x => x.id === row.product_id);
+      if (!p) {
+        const got = await sb.from('products').select('id,name').eq('id', row.product_id).maybeSingle();
+        p = got.data || null;
+        if (p) { if (!S.products) S.products = []; S.products.push(p); }
+      }
+      lines.push((p && p.name || 'товар') + ' ×' + (row.qty || 1));
+    }
+    box.textContent = lines.length ? lines.join(', ') : 'Состав не указан';
+  } catch (e) {
+    box.textContent = 'Не удалось принять товары: ' + String(e && e.message || e);
+  }
+  const btn = document.getElementById('o_goods_edit');
+  if (btn) btn.onclick = () => {
+    if (typeof orderItemsModal === 'function') orderItemsModal(code, order, {stay: true, onSaved: () => acceptNutriloraGoods(order)});
+  };
 }

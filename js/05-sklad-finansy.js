@@ -1825,7 +1825,7 @@ async function finishAssembly(){
 }
 
 // ручной ввод состава заказа (пока нет интеграции с KET)
-function orderItemsModal(code,order){
+function orderItemsModal(code,order,opts){
   const products=[...(S.products||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||''));
   let rows=[{product_id:'',qty:1}];
   const existing=(S.wh_order_items||[]).filter(it=>it.order_code===code);
@@ -1853,6 +1853,11 @@ function orderItemsModal(code,order){
     for(const r of rws){
       const saved=await dbInsert('wh_order_items',{order_code:code,product_id:r.product_id,qty:r.qty});
       if(saved){S.wh_order_items.push(saved);}
+    }
+    if(opts&&opts.stay){
+      toast('Состав сохранён');
+      if(typeof opts.onSaved==='function')opts.onSaved();
+      return true;
     }
     toast('Состав сохранён');startAssembly(code);return true;
   },{wide:true});
