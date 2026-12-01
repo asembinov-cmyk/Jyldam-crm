@@ -51,7 +51,7 @@ const SET_GROUPS=[
   // и отчёт настраивают один раз, а автоответ — про те же диалоги, что и переписка,
   // и стоп-кран к нему должен быть под рукой у того, кто в ней сидит.
   ['Оповещения',[['wa','Рассылка WhatsApp','env'],['robot','Робот-обзвон','user']]],
-  ['Разработка',[['apidocs','Документация API','code']]],
+  ['Разработка',[['apidocs','Документация','code']]],
 ];
 const setAllItems=()=>SET_GROUPS.flatMap(([g,items])=>items.map(it=>[...it,g]));
 function setClosedGet(){try{const v=JSON.parse(localStorage.getItem('setClosed')||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
@@ -170,12 +170,16 @@ async function dirMailLabel(){
 function renderApiDocsSettings(){
   $('dirContent').innerHTML=`
     <div class="panel">
-      <div class="panel-head"><h2>Документация API</h2></div>
+      <div class="panel-head"><h2>Документация</h2></div>
       <div style="display:flex;flex-direction:column;gap:10px;padding:4px 16px 18px">
-        <button class="btn ghost" id="docsKetBtn" style="justify-content:flex-start">📄 Документация API КЕТ</button>
-        <button class="btn ghost" id="docsPartnerBtn" style="justify-content:flex-start">📄 Документация API «Заказы» (партнёрская интеграция)</button>
+        <button class="btn ghost" id="docsStatusBtn" style="justify-content:flex-start">📄 Статусы заказов — три набора, кто и когда их ставит</button>
+        <button class="btn ghost" id="docsKetBtn" style="justify-content:flex-start">📄 Интеграция с KET — приём заказов «CPA трафика» и отправка наших заказов</button>
+        <button class="btn ghost" id="docsPartnerBtn" style="justify-content:flex-start">📄 API «Заказы» — партнёр доставки присылает заказы сам</button>
+        <a class="btn ghost" href="api-docs.html" target="_blank" rel="noopener" style="justify-content:flex-start;text-decoration:none">🔗 Страница для партнёра — протокол приёма заказов (можно отправить ссылкой)</a>
+        <div class="hint">Тексты сверены с кодом функций на сервере. Списки статусов читаются из справочника, поэтому всегда актуальны.</div>
       </div>
     </div>`;
+  if($('docsStatusBtn'))$('docsStatusBtn').onclick=()=>statusDocsModal();
   if($('docsKetBtn'))$('docsKetBtn').onclick=()=>ketDocsModal();
   if($('docsPartnerBtn'))$('docsPartnerBtn').onclick=()=>partnerApiDocsModal();
 }

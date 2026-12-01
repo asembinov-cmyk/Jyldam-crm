@@ -1,5 +1,5 @@
 /* ================= МОДУЛЬ: ЗАКАЗЫ ================= */
-let of={q:'',status:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
+let of={q:'',status:'',statusPost:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
@@ -36,6 +36,69 @@ function orderChatTag(o){
   return o.filled_at
     ?'<span class="chat-tag" title="Партнёр прислал данные получателя сообщением в WhatsApp — фото бланка не нужно">из чата</span>'
     :'<span class="chat-tag wait" title="Заказ из чата WhatsApp: партнёр прислал не все данные, ассистент их запросил">из чата · ждёт данных</span>';
+}
+/* ЗАКАЗ ИЗ ЧАТА КУРЬЕР ПРИНИМАЕТ КНОПКОЙ, А НЕ ФОТО (решение владельца 01.12.2026).
+   Данные такого заказа уже есть — партнёр прислал их сообщением, — поэтому снимок накладной
+   ему не нужен, а поле для фото только провоцировало ошибку: курьер раскладывал снимки
+   посылок по заказам подряд, и фото садилось не на тот заказ (2210460, пара 6313192 /
+   7680767). Теперь в списке заказов заявки у заказа из чата фото не добавляется вовсе:
+   там получатель, ID и кнопка «Принял посылку». Отметка — orders.picked_at / picked_by_name.
+   Пока колонок нет в загруженных заказах (вкладка открыта до правки), кнопки нет. */
+function orderPickReady(o){return !!o&&Object.prototype.hasOwnProperty.call(o,'picked_at');}
+function pomChatBlock(o,canEdit){
+  // фото, которые успели добавить раньше, остаются видны — но только на просмотр
+  const old=pickupPhotos(o).length?`<div class="pom-photos" data-pomphotos="${o.id}" data-pomro="1">${photoBlockHtml(o,false)}</div>`:'';
+  const how=`<div class="pom-chatnote">Заказ из чата — фото не нужно. Найдите посылку этого получателя: на пакете должен стоять ID <b>${esc(o.code)}</b>. Нет ID — напишите его на пакете сами.</div>`;
+  if(!orderPickReady(o))return old+how;
+  if(o.picked_at)return old+`<div class="pom-picked"><span>✓ Посылка принята · <b>${esc(o.picked_by_name||'—')}</b> · ${esc(fmtDateTime(o.picked_at))}</span>${canEdit?`<button type="button" class="btn sm ghost" data-pomunpick="${o.id}">Отменить</button>`:''}</div>`;
+  return old+how+(canEdit
+    ?`<button type="button" class="btn primary pom-pick" data-pompick="${o.id}">✓ Принял посылку · ID ${esc(o.code)}</button>`
+    :'<div class="pom-picked wait"><span>Курьер ещё не отметил, что принял посылку</span></div>');
+}
+/* СТАТУСЫ В ГРИДЕ — ОТДЕЛЬНОЙ КОЛОНКОЙ НА КАЖДЫЙ НАБОР (просьба владельца 01.12.2026:
+   «статусы, которые мы создали, в гриде каждый отдельно сделай»). В общем гриде вместо одной
+   колонки «Статус» со списком из двух групп — «Статус JYLDAM к/с» и «Статус Почта», и два
+   фильтра. Поле в заказе по-прежнему ОДНО (status_id): у курьерского заказа статус стоит в
+   первой колонке, у почтового — во второй, чужая колонка показывает прочерк. У заказа без
+   типа доставки выбрать можно в любой из двух. В «Курьерской», «Почтовой» и Барахолке
+   колонка одна — своего набора. Пока в базе нет наборов (db/85), всё как раньше. */
+const ORDER_STATUS_COL_LABEL={'':'Статус',courier:'Статус JYLDAM к/с',post:'Статус Почта'};
+function ordersStatusCols(){
+  if(!statusKindReady())return [''];
+  if(ordersMode==='courier')return ['courier'];
+  if(ordersMode==='mail'||ordersMode==='baraholka')return ['post'];
+  return ['courier','post'];
+}
+// какие фильтры статуса действуют в этом разделе: of.status — курьерский набор (или общий
+// список, пока наборов нет), of.statusPost — почтовый. Выбраны оба — показываем и те, и те.
+function ordersStatusFilterIds(){
+  const cols=ordersStatusCols(),act=[];
+  if((cols.includes('')||cols.includes('courier'))&&of.status)act.push(of.status);
+  if(cols.includes('post')&&of.statusPost)act.push(of.statusPost);
+  return act;
+}
+// статус, по которому ограничиваются кнопки рассылки WhatsApp (раздел 12)
+function ordersWaStatusId(){
+  const act=ordersStatusFilterIds();
+  if(typeof waBtnKeysForStatus!=='function')return act[0]||'';
+  return act.find(id=>waBtnKeysForStatus(id))||'';
+}
+function orderStatusBadgeStyle(so){return `color:${so.color||'var(--muted)'};background:${so.color?(so.color+'1a'):'transparent'};border-color:${so.color||'var(--line)'}`;}
+function orderStatusCells(o,cols,barGrid){
+  const so=orderStatusObj(o.status_id)||{};
+  const ok=barGrid?'post':orderStatusKindOf(o);
+  // «своя» колонка статуса: по типу доставки заказа, а у заказа без типа — по набору статуса
+  const home=cols.length>1?(ok||statusKind(so)||cols[0]):cols[0];
+  return cols.map(c=>{
+    const label=ORDER_STATUS_COL_LABEL[c]||'Статус';
+    if(cols.length>1&&ok&&c!==ok)return `<td data-label="${label}" class="td-ostatus st-na">—</td>`;
+    const mine=c===home&&!!o.status_id;
+    const st=mine?so:{};
+    return `<td data-label="${label}" class="td-ostatus"><div class="status-cell" onclick="event.stopPropagation()">
+        <span class="status-badge" style="${orderStatusBadgeStyle(st)}">${mine?esc(so.name||'—'):'— нет —'}</span>
+        <select class="status-overlay" data-ostatus="${o.id}">${orderStatusOptions(mine?o.status_id:'',{bar:barGrid,kind:c||orderStatusKindOf(o)})}</select>
+      </div></td>`;
+  }).join('');
 }
 function genOrderCode(){
   const ex=new Set(S.orders.map(o=>o.code));let c;
@@ -306,15 +369,14 @@ async function pickupOrdersModal(pickupId){
         <button type="button" class="btn sm primary" id="pom_save_top">💾 Сохранить</button>
       </div>
     </div>
-    ${fullList.some(orderFromChat)?`<div class="pom-chatnote" style="margin:10px 0 0">В заявке есть заказы <b>из чата</b> (${fullList.filter(orderFromChat).length}). На их пакетах написан ID — такие посылки <b>фотографировать не нужно</b>. Фото делайте только посылкам с бумажной накладной и кладите в заказ <b>без</b> метки «из чата».</div>`:''}
+    ${fullList.some(orderFromChat)?`<div class="pom-chatnote" style="margin:10px 0 0">В заявке есть заказы <b>из чата</b> (${fullList.filter(orderFromChat).length}). На их пакетах написан ID — такие посылки <b>фотографировать не нужно</b>: найдите заказ с этим ID ниже и нажмите <b>«Принял посылку»</b>. Фото делайте только посылкам с бумажной накладной.</div>`:''}
     ${list.some(o=>o.track)?`<div class="pom-scan"><input id="pom_scan_input" placeholder="📷 Отсканируйте штрих-код посылки, чтобы найти её заказ…" autocomplete="off"></div>`:''}`;
     if(!list.length)return head+`<div class="empty"><div class="big">Заказов пока нет</div>Нажмите «Добавить заказы» или «Заказы из фото».</div>`;
     const cards=list.slice(0,shown).map((o,i)=>`<div class="pom-order" data-pomcard="${o.id}" data-pomtrack="${esc((o.track||'').toLowerCase())}" data-pomcode="${esc((o.code||'').toLowerCase())}">
       <div class="pom-head"><b>Заказ #${esc(o.code)}</b>${orderChatTag(o)}<span class="pom-st">${statusBadge(o.status_id)}</span></div>
       ${orderFromChat(o)&&(o.client||o.phone)?`<div class="pom-track">👤 ${esc([o.client,o.phone?phoneDisplay(o.phone):''].filter(Boolean).join(' · '))}</div>`:''}
-      ${orderFromChat(o)?`<div class="pom-chatnote">Заказ из чата: найдите посылку этого получателя и напишите на пакете ID <b>${esc(o.code)}</b>. Фото не нужно.</div>`:''}
       ${o.track?`<div class="pom-track">📦 Штрих-код посылки: <b>${esc(o.track)}</b></div>`:''}
-      <div class="pom-photos" data-pomphotos="${o.id}">${photoBlockHtml(o,canEditPhoto)}</div>
+      ${orderFromChat(o)?pomChatBlock(o,canEditPhoto):`<div class="pom-photos" data-pomphotos="${o.id}">${photoBlockHtml(o,canEditPhoto)}</div>`}
       ${(isStaff()||isCourier())?`
       <div class="pom-sumrow"><span>Размер пакета</span><select class="pom-sum" data-pomsize="${o.id}" style="width:auto">
         <option value="S" ${(!o.size||o.size==='S')?'selected':''}>S (по умолчанию)</option>
@@ -337,6 +399,10 @@ async function pickupOrdersModal(pickupId){
     const list=S.orders.filter(o=>o.pickup_id===pickupId);
     const noPhoto=list.filter(orderNeedsPhoto);
     if(noPhoto.length){toast(`Добавьте фото к заказам (${noPhoto.length} без фото)`);return false;}
+    // Заказы из чата курьер отмечает кнопкой «Принял». Не блокируем: посылку по такому
+    // заказу партнёр мог и не отдать — но молча оставить без отметки тоже нельзя.
+    const notPicked=list.filter(o=>orderFromChat(o)&&orderPickReady(o)&&!o.picked_at);
+    if(notPicked.length&&isCourier()&&!confirm(`Не отмечены как принятые заказы из чата: ${notPicked.map(o=>'#'+o.code).join(', ')}.\n\nЕсли посылки по ним вам не отдали — сохраняйте так. Если отдали — нажмите «Отмена» и отметьте «Принял посылку».\n\nСохранить без отметки?`))return false;
     // размер пакета тоже обязателен — курьер должен указать его на месте, глядя на посылку
     const noSize=list.filter(o=>!o.size);
     if(noSize.length){toast(`Выберите размер пакета у каждого заказа (не указан у ${noSize.length})`);return false;}
@@ -434,8 +500,23 @@ async function pickupOrdersModal(pickupId){
       }
       wrap.querySelectorAll('[data-pomphotos]').forEach(box=>{
         const o=S.orders.find(x=>x.id===box.dataset.pomphotos);if(!o)return;
-        const redraw=()=>{box.innerHTML=photoBlockHtml(o,canEditPhoto);bindPhotoBlock(box,o,redraw,'orders');};
+        const ce=box.dataset.pomro?false:canEditPhoto;
+        const redraw=()=>{box.innerHTML=photoBlockHtml(o,ce);bindPhotoBlock(box,o,redraw,'orders');};
         bindPhotoBlock(box,o,redraw,'orders');
+      });
+      // «Принял посылку» у заказа из чата — вместо фото
+      wrap.querySelectorAll('[data-pompick],[data-pomunpick]').forEach(btn=>btn.onclick=async()=>{
+        const take=!!btn.dataset.pompick;
+        const o=S.orders.find(x=>x.id===(btn.dataset.pompick||btn.dataset.pomunpick));if(!o)return;
+        if(!take&&!confirm(`Снять отметку «принял» у заказа #${o.code}?`))return;
+        btn.disabled=true;
+        const meName=(S.me&&(S.me.full_name||S.me.email))||'';
+        const u=await dbUpdate('orders',o.id,take?{picked_at:new Date(nowMs()).toISOString(),picked_by_name:meName}:{picked_at:null,picked_by_name:null});
+        if(!u){btn.disabled=false;toast('Отметка не сохранилась — проверьте связь и нажмите ещё раз');return;}
+        Object.assign(o,u);
+        toast(take?`Посылка заказа #${o.code} принята`:'Отметка снята');
+        const body=wrap.querySelector('.modal-body');
+        if(body){const y=body.scrollTop;body.innerHTML=renderBody();bind();body.scrollTop=y;}
       });
       // галочка «Оплачено отправителем»
       // галочка «Оплачено отправителем» — обнуляет сумму (исходная запоминается), снятие — возврат
@@ -794,9 +875,9 @@ function renderOrders(mode){
         ${(isStaff()||canOrder('delete'))?`<span class="act-wrap"><button type="button" class="filters-btn" id="ordersActBtn" title="Что сделать с отмеченными заказами">⚙︎ Действие ▾</button>
           <span class="act-menu" id="ordersActMenu" style="display:none">
             ${isStaff()&&typeof WA_BUTTONS!=='undefined'?WA_BUTTONS
-              .filter(b=>typeof waBtnAllowed!=='function'||waBtnAllowed(b[0],of.status))
+              .filter(b=>typeof waBtnAllowed!=='function'||waBtnAllowed(b[0],ordersWaStatusId()))
               .map(b=>`<button type="button" class="act-item" data-wabtn="${esc(b[0])}">${esc(b[1])}</button>`).join(''):''}
-            ${(isStaff()&&typeof waBtnKeysForStatus==='function'&&waBtnKeysForStatus(of.status))
+            ${(isStaff()&&typeof waBtnKeysForStatus==='function'&&waBtnKeysForStatus(ordersWaStatusId()))
               ?`<span class="act-note">по фильтру статуса доступна одна рассылка — чтобы не перепутать</span>`:''}
             ${(typeof robotCanQueue==='function'&&robotCanQueue())?'<button type="button" class="act-item" id="ordersRobot">🤖 Робот-обзвон</button>':''}
             ${(isStaff()&&(bar||!ordersMode))?'<button type="button" class="act-item" id="ordersTrackDup">🔁 Дубль — повторы трек-кода</button>':''}
@@ -805,7 +886,9 @@ function renderOrders(mode){
         </div>
         <div class="filters-body" id="ofFiltersBody">
         <div class="of-grid">
-        <select id="ofstatus">${orderStatusOptions(of.status,{bar,kind:ordersMode==='courier'?'courier':ordersMode==='mail'?'post':'',empty:'Все статусы'})}</select>
+        ${ordersStatusCols().map(c=>c==='post'
+          ?`<select id="ofstatuspost" title="Статус почтовых заказов">${orderStatusOptions(of.statusPost,{bar,kind:'post',empty:'Статус Почта: все'})}</select>`
+          :`<select id="ofstatus" title="${c?'Статус курьерских заказов':'Статус заказа'}">${orderStatusOptions(of.status,{bar,kind:c,empty:c?'Статус JYLDAM к/с: все':'Все статусы'})}</select>`).join('')}
         ${ordersMode?'':`<select id="ofdelivery"><option value="">Все типы доставки</option>${S.delivery.map(dx=>`<option value="${dx.id}" ${of.delivery===dx.id?'selected':''}>${esc(dx.name)}</option>`).join('')}</select>`}
         ${isStaff()?`<input id="ofpartner" list="ofPartnersList" placeholder="Партнёр: поиск…" value="${esc(of.partnerQ||'')}" autocomplete="off"><datalist id="ofPartnersList">${S.partners.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>`:''}
         ${bar?'':`<select id="ofpickupcity" title="Город, откуда забрали заказ"><option value="">Город забора: все</option>${S.cities.filter(c=>/алмат|астан|нур-?султан/i.test(c.name||'')).map(c=>`<option value="${c.id}" ${of.pickupCity===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`}
@@ -1174,7 +1257,8 @@ function renderOrders(mode){
   };
   applyOrdersFiltersToggle();
   // статус перерисовывает панель целиком: от него зависит набор кнопок в «Действии»
-  $('ofstatus').onchange=e=>{of.status=e.target.value;drawOrdersResetFull();};
+  if($('ofstatus'))$('ofstatus').onchange=e=>{of.status=e.target.value;drawOrdersResetFull();};
+  if($('ofstatuspost'))$('ofstatuspost').onchange=e=>{of.statusPost=e.target.value;drawOrdersResetFull();};
   if($('ofdelivery'))$('ofdelivery').onchange=e=>{of.delivery=e.target.value;drawOrdersReset();};
   if($('ofpartner'))$('ofpartner').oninput=e=>{
     // Раньше требовалось точное совпадение с названием целиком: набрал часть — список
@@ -1401,8 +1485,9 @@ function filteredOrders(){
         ||String(a.code||'').localeCompare(String(b.code||''))));
   }
   const q=of.q.toLowerCase().trim();
+  const stAct=ordersStatusFilterIds();
   return ordersDateScopedList().filter(o=>{
-    if(of.status&&o.status_id!==of.status)return false;
+    if(stAct.length&&!stAct.includes(o.status_id))return false;
     if(!ordersMode&&of.delivery&&o.delivery_id!==of.delivery)return false;
     // Партнёр: по части названия, без учёта регистра. Сверяем с тем же названием,
     // что показано в гриде (своё поле заказа, а если пусто — отправитель): у заказов,
@@ -2397,11 +2482,12 @@ function drawOrders(){
      ставится заготовкой, то есть обе колонки показывали бы прочерк во всех строках. */
   const barGrid=ordersMode==='baraholka';
   const pickupCourierCol=!ordersMode;
+  const stCols=ordersStatusCols();
   const sortCls=col=>'fin-th fin-sortable'+(ordersSort.col===col?(ordersSort.dir===1?' fin-sort-asc':' fin-sort-desc'):'');
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
     <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th>ID</th><th>Дата забора</th>${barGrid?'':'<th>Дата доставки</th>'}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th>ФИО клиента</th><th>Телефон</th><th>Вес</th>
     <th>Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?'<th>Город</th>':''}<th>Адрес</th>${staff?'<th>Стоимость</th><th>Кто платит</th>':''}<th>Трек-код</th>
-    <th>Статус</th><th></th></tr></thead>
+    ${stCols.map(c=>`<th>${ORDER_STATUS_COL_LABEL[c]||'Статус'}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
       const ph=pickupPhotos(o);
       const photoCell=ph.length
@@ -2433,10 +2519,7 @@ function drawOrders(){
         (o.ket_last_error&&!(o.ket_id&&String(o.ket_id)!=='0'))
           ? `<small class="cell-time" style="color:var(--rust)" title="${esc(o.ket_last_error)}">KET: ${esc(String(o.ket_last_error).slice(0,60))}</small>`
           : ''}</td>
-      <td data-label="Статус"><div class="status-cell" onclick="event.stopPropagation()">
-        <span class="status-badge" style="color:${(orderStatusObj(o.status_id)||{}).color||'var(--muted)'};background:${(orderStatusObj(o.status_id)||{}).color?(orderStatusObj(o.status_id).color+'1a'):'transparent'};border-color:${(orderStatusObj(o.status_id)||{}).color||'var(--line)'}">${o.status_id?esc((orderStatusObj(o.status_id)||{}).name||'—'):'— нет —'}</span>
-        <select class="status-overlay" data-ostatus="${o.id}">${orderStatusOptions(o.status_id,{bar:barGrid,kind:orderStatusKindOf(o)})}</select>
-      </div></td>
+      ${orderStatusCells(o,stCols,barGrid)}
       <td data-label="" class="cell-actions"><div class="row-actions">
         ${canOrder('delete')?`<button class="btn sm danger" data-odel="${o.id}">Удалить</button>`:''}
       </div></td></tr>`;
@@ -2474,8 +2557,15 @@ function drawOrders(){
     if(u){o.status_id=u.status_id;
       logAction('status','orders',{entity_id:o.id,entity_label:orderLabel(o),changes:[{field:'status_id',label:'Статус',old:logFieldValue('status_id',oldS),new:logFieldValue('status_id',o.status_id)}]});
       const so=orderStatusObj(o.status_id)||{};
-      const badge=sel.parentElement.querySelector('.status-badge');
-      if(badge){badge.textContent=o.status_id?(so.name||'—'):'— нет —';badge.style.color=so.color||'var(--muted)';badge.style.background=so.color?(so.color+'1a'):'transparent';badge.style.borderColor=so.color||'var(--line)';}
+      const paint=(cell,st,on)=>{const b=cell&&cell.querySelector('.status-badge');if(!b)return;
+        b.textContent=on?(st.name||'—'):'— нет —';b.style.color=st.color||'var(--muted)';b.style.background=st.color?(st.color+'1a'):'transparent';b.style.borderColor=st.color||'var(--line)';};
+      const row=sel.closest('tr');
+      if(row)row.querySelectorAll('.status-cell').forEach(cell=>{
+        if(cell===sel.parentElement)return;
+        const other=cell.querySelector('select[data-ostatus]');if(!other)return;
+        other.value='';paint(cell,{},false);
+      });
+      paint(sel.parentElement,so,!!o.status_id);
       toast('Статус обновлён');}});
   // статус обзвона клиента (Недозвон / Прозвонен / Изменен)
   // отдельные чекбоксы строк — обновляют множество выбранных
@@ -2510,7 +2600,94 @@ function drawOrders(){
     el.insertAdjacentHTML('beforeend',`<div class="list-count">Показано ${rows.length} из ${allRows.length}</div>`);
   }else{
     renderOrdersPager(allRows.length,totalPages,startIdx,rows.length);
+    ordersPinHScroll();
   }
+}
+/* Нижняя полоса прокрутки грида закреплена у края экрана. У таблицы она рисуется
+   после последней строки, и на странице из десятков заказов её не видно, пока не
+   долистаешь до конца. Полоса повторяет горизонтальную прокрутку таблицы и стоит
+   на месте, пока сам грид на экране. */
+function ordersClearHScroll(){
+  const bar=$('ordersHScroll');
+  if(bar)bar.remove();
+  if(ordersHScrollRO){ordersHScrollRO.disconnect();ordersHScrollRO=null;}
+  document.body.classList.remove('orders-hscroll-on');
+}
+let ordersHScrollRO=null;
+function ordersSyncHScroll(){
+  const bar=$('ordersHScroll');
+  const sc=document.querySelector('#orderTable .table-scroll');
+  if(!bar||!sc||!sc.isConnected){if(bar)ordersClearHScroll();return;}
+  const sw=sc.scrollWidth,cw=sc.clientWidth;
+  const r=sc.getBoundingClientRect();
+  const onScreen=r.bottom>48&&r.top<window.innerHeight-4;
+  const need=sw>cw+2&&onScreen&&!document.body.classList.contains('modal-open');
+  bar.hidden=!need;
+  document.body.classList.toggle('orders-hscroll-on',need);
+  if(!need)return;
+  bar.style.left=Math.round(r.left)+'px';
+  bar.style.width=Math.round(Math.max(0,r.width))+'px';
+  const thumb=bar.firstElementChild;
+  if(!thumb)return;
+  const track=bar.clientWidth;
+  const tw=Math.max(36,Math.min(track,Math.round(track*cw/sw)));
+  const max=Math.max(0,track-tw);
+  const span=Math.max(1,sw-cw);
+  const x=Math.round(Math.max(0,Math.min(max,sc.scrollLeft/span*max)));
+  thumb.style.width=tw+'px';
+  thumb.style.transform='translateX('+x+'px)';
+}
+function ordersPinHScroll(){
+  ordersClearHScroll();
+  if(typeof isMobileView==='function'&&isMobileView())return;
+  const sc=document.querySelector('#orderTable .table-scroll');
+  if(!sc)return;
+  const bar=document.createElement('div');
+  bar.id='ordersHScroll';
+  bar.className='orders-hscroll';
+  bar.hidden=true;
+  bar.title='Прокрутка грида вбок';
+  const thumb=document.createElement('div');
+  thumb.className='orders-hscroll-thumb';
+  bar.appendChild(thumb);
+  document.body.appendChild(bar);
+  const jump=clientX=>{
+    const track=bar.clientWidth,tw=thumb.offsetWidth;
+    const max=Math.max(1,track-tw);
+    const span=Math.max(1,sc.scrollWidth-sc.clientWidth);
+    const x=clientX-bar.getBoundingClientRect().left-tw/2;
+    sc.scrollLeft=Math.max(0,Math.min(span,x/max*span));
+    ordersSyncHScroll();
+  };
+  thumb.addEventListener('pointerdown',e=>{
+    if(e.button!=null&&e.button!==0)return;
+    e.preventDefault();e.stopPropagation();
+    thumb.setPointerCapture(e.pointerId);
+    const startX=e.clientX,startLeft=sc.scrollLeft;
+    const move=ev=>{
+      const track=bar.clientWidth,tw=thumb.offsetWidth;
+      const max=Math.max(1,track-tw);
+      const span=sc.scrollWidth-sc.clientWidth;
+      sc.scrollLeft=startLeft+(ev.clientX-startX)/max*span;
+      ordersSyncHScroll();
+    };
+    const up=()=>{thumb.removeEventListener('pointermove',move);thumb.removeEventListener('pointerup',up);};
+    thumb.addEventListener('pointermove',move);
+    thumb.addEventListener('pointerup',up);
+  });
+  bar.addEventListener('pointerdown',e=>{if(e.target===thumb)return;jump(e.clientX);});
+  sc.addEventListener('scroll',()=>ordersSyncHScroll(),{passive:true});
+  if(window.ResizeObserver){
+    ordersHScrollRO=new ResizeObserver(()=>ordersSyncHScroll());
+    ordersHScrollRO.observe(sc);
+    if(sc.firstElementChild)ordersHScrollRO.observe(sc.firstElementChild);
+  }
+  if(!ordersPinHScroll.bound){
+    ordersPinHScroll.bound=true;
+    window.addEventListener('scroll',ordersSyncHScroll,{passive:true});
+    window.addEventListener('resize',ordersSyncHScroll);
+  }
+  requestAnimationFrame(ordersSyncHScroll);
 }
 // сброс пагинации на первую страницу (при смене фильтров/поиска)
 // Любая смена фильтра проходит через эту функцию — здесь же обновляем подпись на кнопке
@@ -2589,7 +2766,7 @@ function updateDelSelBtn(n){
    И ПОЭТОМУ ЖЕ здесь больше не нужен `has-pager`: он освобождал место снизу под плавающую
    панель, а статической панели освобождать нечего — остался бы пустой подвал в сотню
    пикселей. */
-function removeOrdersPager(){const ex=$('ordersPager');if(ex)ex.remove();const m=$('main');if(m&&!$('pickupsPager')&&!$('inboundPager')&&!$('whProdPager'))m.classList.remove('has-pager');}
+function removeOrdersPager(){const ex=$('ordersPager');if(ex)ex.remove();const m=$('main');if(m&&!$('pickupsPager')&&!$('inboundPager')&&!$('whProdPager'))m.classList.remove('has-pager');if(typeof ordersClearHScroll==='function')ordersClearHScroll();}
 function renderOrdersPager(total,totalPages,startIdx,shownCount){
   removeOrdersPager();
   if(!total)return;
@@ -3052,6 +3229,11 @@ function orderHistoryInner(o){
   else if(o._histFill)rows.push(ohistRow('✎','Заполнен',
     `<b>${esc(o._histFill.user_name||'—')}</b> · ${ohistWhen(o._histFill.created_at)}`,'по журналу правок'));
   else if(o._histLoaded)rows.push(ohistRow('✎','Заполнен','—','отметки нет'));
+  // У заказа из чата вместо фото — отметка курьера «принял посылку»
+  if(orderFromChat(o)&&orderPickReady(o)){
+    if(o.picked_at)rows.push(ohistRow('🤝','Курьер принял посылку',`<b>${esc(o.picked_by_name||'—')}</b> · ${ohistWhen(o.picked_at)}`));
+    else rows.push(ohistRow('🤝','Курьер принял посылку','—','ещё не отмечено'));
+  }
   // 3. Кто принял на складе («Сортировка»)
   if(o.sorted_at)rows.push(ohistRow('📦','Принят на складе',
     `<b>${esc(o.sorted_by_name||'—')}</b> · ${ohistWhen(o.sorted_at)}`));

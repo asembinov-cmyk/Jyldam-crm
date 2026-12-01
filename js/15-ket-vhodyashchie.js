@@ -168,7 +168,7 @@ let _inboundTodayOnly=true;
 function inboundTodayStartISO(){return new Date(localToday()+'T00:00:00').toISOString();}
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
 // есть ли активный поиск/фильтр — при них нужен полный набор данных, постраничная подгрузка отключается
-function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.dateFrom||inbFilter.dateTo);}
+function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo);}
 // если активен ТОЛЬКО диапазон дат (без остальных фильтров) — можно обойтись быстрым серверным
 // запросом по этому диапазону, не выкачивая всю историю целиком. Остальные фильтры (поиск,
 // партнёр, статусы) требуют полной загрузки для локального сопоставления.
@@ -194,7 +194,7 @@ const INB_SERVER_COL={
 function inboundNeedsFullLoad(){
   if(inbFilter.partner)return true;                    // партнёр — только через состав заказа
   for(const key in inbColFilters){
-    if(key==='jy_status')continue;                     // наш статус заказа — запросом по id (ниже)
+    if(key==='jy_status'||key==='jy_status_post')continue;   // наш статус заказа — запросом по id (ниже)
     if((inbColFilters[key]||'').trim()&&!INB_SERVER_COL[key])return true;
   }
   return false;
@@ -209,12 +209,16 @@ function inboundApplyServerFilters(q){
   if(inbFilter.status)q=q.eq('send_status',inbFilter.status);
   if(inbFilter.callStatus)q=q.eq('call_status',inbFilter.callStatus);
   if(inbFilter.statusKz)q=q.eq('status_kz',inbFilter.statusKz);
-  if(inbFilter.orderStatus)q=q.eq('order_status_id',inbFilter.orderStatus);
+  {const st=[inbFilter.orderStatus,inbFilter.orderStatusPost].filter(Boolean);
+    if(st.length===1)q=q.eq('order_status_id',st[0]);else if(st.length>1)q=q.in('order_status_id',st);}
   // фильтр по колонке «Статус заказа»: набранное ищем среди названий наших статусов и
   // спрашиваем базу по их id — иначе пришлось бы качать всю историю ради одного слова
-  {const sv=(inbColFilters.jy_status||'').toLowerCase().trim();
-    if(sv){const ids=(S.orderStatuses||[]).filter(s=>(s.name||'').toLowerCase().includes(sv)).map(s=>s.id);
-      q=q.in('order_status_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']);}}
+  [['jy_status','cpa'],['jy_status_post','post']].forEach(([key,kind])=>{
+    const sv=(inbColFilters[key]||'').toLowerCase().trim();
+    if(!sv)return;
+    const ids=(S.orderStatuses||[]).filter(s=>statusKind(s)===kind&&(s.name||'').toLowerCase().includes(sv)).map(s=>s.id);
+    q=q.in('order_status_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']);
+  });
   // тип доставки: курьерская — индекса нет, почтовая — индекс заполнен
   if(inbFilter.delivery==='courier')q=q.is('index',null);
   else if(inbFilter.delivery==='mail')q=q.not('index','is',null);
@@ -478,7 +482,7 @@ function inboundOrderShopLabel(o){
 // если указан почтовый индекс, считаем почтовой доставкой, иначе курьерской
 function inboundDeliveryType(o){return o.index?'mail':'courier';}
 function inboundDeliveryLabel(o){return inboundDeliveryType(o)==='mail'?'Почтовая':'Курьерская';}
-let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',dateFrom:'',dateTo:''};
+let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:''};
 let inbPage=1;      // текущая страница пагинации заказов КЕТ
 let inbPerPage=50;  // заказов КЕТ на страницу
 const inbSelected=new Set(); // id выбранных заказов КЕТ (для массовых действий, живёт между страницами)
@@ -492,7 +496,7 @@ function filteredInbound(){
     if(inbFilter.status&&String(o.send_status||'')!==inbFilter.status)return false;
     if(inbFilter.callStatus&&String(o.call_status||'')!==inbFilter.callStatus)return false;
     if(inbFilter.statusKz&&String(o.status_kz||'')!==inbFilter.statusKz)return false;
-    if(inbFilter.orderStatus&&o.order_status_id!==inbFilter.orderStatus)return false;
+    if((inbFilter.orderStatus||inbFilter.orderStatusPost)&&o.order_status_id!==inbFilter.orderStatus&&o.order_status_id!==inbFilter.orderStatusPost)return false;
     const cd=(o.created_at||'').slice(0,10);
     if(inbFilter.dateFrom&&(!cd||cd<inbFilter.dateFrom))return false;
     if(inbFilter.dateTo&&(!cd||cd>inbFilter.dateTo))return false;
@@ -678,84 +682,230 @@ async function inboundUnmatchedModal(){
   if($('unmCopy'))$('unmCopy').onclick=()=>copyText(rows.filter(r=>r.code!=='(пусто)').map(r=>r.code).join('\n'));
   bindHalf();
 }
+/* ДОКУМЕНТАЦИЯ В «НАСТРОЙКАХ» (переписана 01.12.2026 по просьбе владельца: «проверь нашу
+   документацию, актуальная ли она, все статусы, что мы добавили, — добавь что надо»).
+   Прежние тексты были от августа 2026 и описывали состояние «кода функций у нас нет»; с тех
+   пор исходники receive-order и receive-order-direct прочитаны, появились наборы статусов,
+   свои трек-номера, автоотправка Барахолки и складской учёт.
+   СПИСКИ СТАТУСОВ НЕ ВПИСАНЫ ТЕКСТОМ, а читаются из справочника (S.orderStatuses) в момент
+   открытия: добавили или переименовали статус в «Настройках» — документация уже верна.
+   Меняете поведение интеграции — поправьте и текст здесь, и дату DOCS_ASOF. */
+const DOCS_ASOF='1 декабря 2026';
+const docsPre=t=>`<pre style="background:#f5f5f7;padding:10px;border-radius:8px;font-size:12px;overflow-x:auto;white-space:pre-wrap">${esc(t)}</pre>`;
+const docsTable=(head,rows)=>`<div class="table-scroll"><table class="resp-table" style="margin:8px 0"><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td data-label="${esc(head[i]||'')}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+// наши статусы одного набора — из справочника, в порядке поля «Порядок»
+function docsOurStatusTable(kind){
+  const list=orderStatusesSorted(S.orderStatuses||[]).filter(s=>statusKind(s)===kind);
+  if(!list.length)return `<p class="hint">В этом наборе статусов пока нет.</p>`;
+  return docsTable(['№','Статус','Где виден'],list.map((s,i)=>[
+    String(i+1),
+    `<span class="status-badge" style="display:inline-block;color:${esc(s.color||'var(--ink)')};border-color:${esc(s.color||'var(--line)')}">${esc(s.name||'')}</span>`,
+    (typeof statusSection==='function'&&statusSection(s)==='baraholka')?'только в Барахолке':'везде, где есть этот набор']));
+}
+function statusDocsModal(){
+  const ready=statusKindReady();
+  const body=`
+  <div style="max-height:70vh;overflow-y:auto;line-height:1.55">
+    <p class="hint">Актуально на ${DOCS_ASOF}. Списки ниже читаются из справочника в момент открытия — они всегда совпадают с тем, что стоит в «Настройках».</p>
+
+    <h3 class="calc-h">1. Три набора и общие статусы</h3>
+    <p>У заказа <b>один</b> статус, но выбирается он из набора, который зависит от раздела и типа доставки.</p>
+    ${docsTable(['Набор','У каких заказов','Где выбирается'],[
+      ['<b>JYLDAM к/с</b>','курьерские заказы доставки','«Заказы», «Курьерская доставка»'],
+      ['<b>СРА к/с</b>','курьерские заказы «СРА трафика»','«СРА трафик»'],
+      ['<b>Почта</b>','почтовые заказы и вся Барахолка','«Заказы», «Почтовая доставка», Барахолка, «СРА трафик»'],
+      ['<b>Общие</b>','любые заказы доставки','«Заказы» — в обоих списках; в «СРА трафике» их нет']])}
+    <p>Названия в наборах повторяются («Новый», «Отказ», «Доставлен», «На доставку») — это <b>разные</b> статусы, у каждого свой набор.</p>
+    ${ready?'':'<p class="hint" style="color:var(--rust)">В базе ещё нет наборов статусов — показан общий список.</p>'}
+
+    <h3 class="calc-h">2. Статус заказа JYLDAM к/с</h3>
+    ${docsOurStatusTable('courier')}
+
+    <h3 class="calc-h">3. Статус заказа СРА к/с</h3>
+    ${docsOurStatusTable('cpa')}
+
+    <h3 class="calc-h">4. Статус заказа Почта</h3>
+    ${docsOurStatusTable('post')}
+
+    <h3 class="calc-h">5. Общие статусы</h3>
+    ${docsOurStatusTable('')}
+
+    <h3 class="calc-h">6. Где статусы видны и как меняются</h3>
+    <p><b>В гриде</b> у каждого набора своя колонка и свой фильтр: в «Заказах» — «Статус JYLDAM к/с» и «Статус Почта», в «СРА трафике» — «Статус СРА к/с» и «Статус Почта». У курьерского заказа статус стоит в первой колонке, у почтового — во второй, в чужой колонке прочерк. Статус меняется прямо в строке.</p>
+    <p><b>В карточке заказа</b> список статусов подстраивается под тип доставки. Пока тип не выбран, показаны оба набора.</p>
+    <p><b>В «СРА трафике»</b> наш статус стоит рядом со статусами KET и от них не зависит: статусы KET присылает KET, наш ставит сотрудник с правом «CPA трафик → редактирование».</p>
+    <p><b>Новый статус</b> добавляется в «Настройках» → «Статусы и типы» — в свой набор. Место в списке задаёт поле «Порядок».</p>
+
+    <h3 class="calc-h">7. Что ставится автоматически</h3>
+    <p>Руками ставится всё, кроме почтовой цепочки. Её двигает робот Казпочты — он раз в два часа (с 9:00 до 20:00) спрашивает Казпочту по трек-номеру:</p>
+    ${docsTable(['Что ответила Казпочта','Статус в CRM','Что ещё'],[
+      ['трек известен (любое событие)','«Принято почтовое отправление для отправки»','пока только у заказов Барахолки — у статуса стоит пометка «Скрыть в „Заказах"»'],
+      ['«Ожидает вручения»','«Ожидает получателя в пункте выдачи»','клиенту уходит сообщение WhatsApp «Прибыл заказ»'],
+      ['«Выдан»','«Успешно вручено адресату»','заказ больше не опрашивается']])}
+    <p>Робот двигает статус только вперёд. Статус не из почтовой цепочки («Отказ», «Возврат» и подобные) он считает поставленным вручную и такой заказ больше не трогает.</p>
+    <p>Новый заказ получает общий статус «Получено от отправителя». Остальные статусы из таблицы владельца (упаковка 1/2/3, передача складу и прочие) пока ставятся только вручную.</p>
+
+    <h3 class="calc-h">8. От каких статусов зависят рассылки</h3>
+    ${docsTable(['Фильтр статуса в гриде','Какая рассылка доступна в «Действие»'],[
+      ['«Получено от отправителя»','только «WhatsApp оповещение»'],
+      ['«Ожидает получателя в пункте выдачи»','только «Прибыл заказ»'],
+      ['любой другой или не выбран','все рассылки']])}
+    <p>Статус узнаётся по <b>названию</b>. Если эти два статуса переименовать, ограничение рассылок и робот Казпочты перестанут их находить.</p>
+    <p>Робот-обзвон может запускаться по смене статуса — какой статус запускает какой сценарий, задаётся в «Настройках» → «Робот-обзвон».</p>
+
+    <h3 class="calc-h">9. Чего нет</h3>
+    <p>Партнёр по API статус заказа не получает: ни приём заказов «СРА трафика», ни партнёрский API статусы наружу не отдают. Автоматики по упаковке и распределению почтовых заказов между ИП нет.</p>
+  </div>`;
+  showInfo('Документация: статусы заказов',body,{wide:true});
+}
 function partnerApiDocsModal(){
   const body=`
   <div style="max-height:70vh;overflow-y:auto;line-height:1.55">
-    <p class="hint">Приём заказов напрямую от обычного партнёра «Заказов» (не КЕТ) — через Edge Function <code>receive-order-direct</code>.</p>
+    <p class="hint">Актуально на ${DOCS_ASOF}. Сверено с кодом функции на сервере. Приём заказов напрямую от партнёра доставки (не KET) — функция <code>receive-order-direct</code>.</p>
 
     <h3 class="calc-h">1. Общая схема</h3>
-    <p>Партнёр присылает POST-запрос с готовыми данными заказа (ФИО получателя, телефон, адрес, город, размер). Сервер сам находит или создаёт <b>сегодняшнюю заявку на забор</b> этого партнёра и создаёт в ней готовый заказ — вручную ничего создавать не нужно.</p>
-    <p class="hint" style="color:var(--rust)">⚠️ Код самой Edge Function фронтенд CRM не видит и не редактирует — правки только через деплой файла напрямую в Supabase.</p>
+    <p>Партнёр присылает POST-запрос с данными получателя. Сервер находит или создаёт <b>сегодняшнюю заявку на забор</b> этого партнёра и создаёт в ней готовый заказ — вручную ничего заводить не нужно. Заказ всегда <b>курьерский</b>: почтовую доставку этот API не принимает.</p>
+    <p>На ${DOCS_ASOF} этим API не пользуется ни один партнёр: заказов, пришедших через него, в базе нет.</p>
 
-    <h3 class="calc-h">2. Авторизация</h3>
-    <p>Отдельный секретный токен на каждого партнёра — выдаётся в карточке партнёра («Партнёры» → нужный партнёр → блок «Приём заказов по API» → кнопка «Выдать токен»). В базе хранится только хеш токена, сам токен показывается один раз в момент выдачи.</p>
+    <h3 class="calc-h">2. Адрес и авторизация</h3>
+    ${docsPre('POST https://tdexhspesodslwgbxojw.supabase.co/functions/v1/receive-order-direct\nContent-Type: application/json')}
+    <p>У каждого партнёра свой секретный токен. Выдаётся в карточке партнёра: «Партнёры» → партнёр → блок «Приём заказов по API» → «Выдать токен». Токен показывается один раз, в базе хранится только его отпечаток. «Перевыпустить токен» отключает прежний.</p>
+    <p>Токен передаётся в теле запроса полем <code>secret</code> либо заголовком <code>X-Api-Token</code>.</p>
 
-    <h3 class="calc-h">3. Формат запроса (JSON, POST)</h3>
-    <pre style="background:#f5f5f7;padding:10px;border-radius:8px;font-size:12px;overflow-x:auto">{
-  "secret": "токен партнёра",
-  "client": "ФИО получателя",
-  "phone": "телефон получателя",
-  "address": "адрес доставки",
-  "city": "город доставки (должен совпадать с курьерским городом в CRM)",
-  "size": "S | M | L (необязательно, по умолчанию S)",
-  "external_id": "свой ID заказа у партнёра (рекомендуется — защита от задвоения)",
-  "comment": "любой комментарий (необязательно)"
-}</pre>
+    <h3 class="calc-h">3. Поля запроса</h3>
+    ${docsTable(['Поле','Обязательно','Что это'],[
+      ['<code>secret</code>','да','токен партнёра (или заголовок X-Api-Token)'],
+      ['<code>client</code>','да','ФИО получателя'],
+      ['<code>phone</code>','да','телефон получателя, в любом виде'],
+      ['<code>address</code>','да','адрес доставки'],
+      ['<code>city</code>','да','город доставки — название как в справочнике «Курьерские города», регистр не важен'],
+      ['<code>size</code>','нет','размер пакета: S, M или L. Не указан или указан иначе — S'],
+      ['<code>external_id</code>','желательно','номер заказа у партнёра — защита от задвоения'],
+      ['<code>comment</code>','нет','комментарий']])}
+    ${docsPre('{\n  "secret": "ТОКЕН",\n  "client": "Иванова Айгуль",\n  "phone": "87011234567",\n  "address": "ул. Абая 10, кв. 5",\n  "city": "Астана",\n  "size": "M",\n  "external_id": "A-10025"\n}')}
 
-    <h3 class="calc-h">4. Что происходит на сервере</h3>
-    <p>1) Проверка токена. 2) Проверка обязательных полей. 3) Если пришёл повторно тот же <code>external_id</code> от этого же партнёра — заказ не дублируется, возвращается уже существующий. 4) Поиск сегодняшней заявки этого партнёра (по <code>partner_id</code>+<code>pickup_date</code>) — если нет, создаётся новая. 5) Город доставки ищется в справочнике «Курьерские города» по названию. 6) Сумма заказа считается по тарифу партнёра, той же сеткой S/M/L, что и везде в CRM. 7) Заказ помечается <code>via_integration=true</code> — в «Заказах» такие заказы выделены <b>голубым</b> цветом (заявки по QR — жёлтым).</p>
+    <h3 class="calc-h">4. Что делает сервер</h3>
+    <p>1) Проверяет токен. 2) Проверяет обязательные поля. 3) Ищет город в справочнике курьерских городов. 4) Если заказ с таким <code>external_id</code> у этого партнёра уже есть — новый не создаёт, возвращает прежний. 5) Находит заявку партнёра на сегодня или создаёт новую (со статусом «Новый»), число заказов в заявке увеличивает. 6) Создаёт заказ: курьерская доставка, статус «Получено от отправителя», менеджер и обработчик из карточки партнёра.</p>
+    <p><b>Сумма заказа</b> — по курьерскому тарифу партнёра: S — тариф партнёра, M и L — его цены за эти размеры. У партнёра с отметкой «защищённый тариф» все размеры идут по базовому тарифу. Тариф ровно 0 означает «платит по счёту»: заказ создаётся с отметкой «Оплачено отправителем».</p>
+    <p>В «Заказах» такие заказы выделены <b>голубым</b>. Заявка создаётся от имени партнёра и в «Заявках на забор» окрашена так же, как пришедшая из кабинета по QR.</p>
 
     <h3 class="calc-h">5. Ответ</h3>
-    <p><b>Успех:</b> <code>{"success": true, "order_id": "...", "order_code": "...", "pickup_id": "..."}</code></p>
-    <p><b>Ошибка:</b> <code>{"success": false, "error": "текст"}</code></p>
+    ${docsPre('успех:\n{ "success": true, "order_id": "…", "order_code": "1234567", "pickup_id": "…" }\n\nповтор того же external_id:\n{ "success": true, "order_id": "…", "order_code": "1234567", "pickup_id": "…", "duplicate": true }\n\nошибка:\n{ "success": false, "error": "текст" }')}
+    <p><code>order_code</code> — номер заказа в CRM, его партнёр пишет на пакете.</p>
+    ${docsTable(['Текст ошибки','Код ответа','Причина'],[
+      ['<code>Missing secret token</code>','401','токен не передан'],
+      ['<code>Invalid token</code>','401','токен неверный или перевыпущен'],
+      ['<code>client / phone / address / city is required</code>','400','не передано обязательное поле'],
+      ['<code>City "…" not found in courier_cities directory</code>','400','города нет в справочнике курьерских городов'],
+      ['<code>Malformed JSON body</code>','400','тело запроса не JSON']])}
 
-    <h3 class="calc-h">6. Известные ограничения</h3>
-    <p>Город доставки должен буква в букву (без учёта регистра) совпадать с названием в справочнике «Курьерские города» — иначе запрос отклоняется с ошибкой. Нет доступа к коду Edge Function — все выводы о её поведении сделаны по тому, что она должна делать по постановке задачи.</p>
+    <h3 class="calc-h">6. Ограничения</h3>
+    <p>— Только курьерская доставка, индекс и тип доставки не принимаются.<br>
+    — Город должен совпадать с названием в справочнике буква в букву (регистр не важен).<br>
+    — «Сегодня» сервер считает по Гринвичу: заказ, присланный с 00:00 до 05:00 по Астане, попадёт в заявку вчерашнего дня.<br>
+    — Изменить или отменить заказ через API нельзя; статус доставки и трек-номер API не отдаёт.<br>
+    — Телефон и адрес сервер не проверяет — записывает как прислали.</p>
   </div>`;
-  showInfo('Документация: API «Заказы»',body,{wide:true});
+  showInfo('Документация: API «Заказы» (партнёрская интеграция)',body,{wide:true});
 }
 function ketDocsModal(){
   const body=`
   <div style="max-height:70vh;overflow-y:auto;line-height:1.55">
-    <p class="hint">Актуально на: август 2026. Как CRM принимает, хранит и обрабатывает данные, полученные от KET.</p>
+    <p class="hint">Актуально на ${DOCS_ASOF}. Сверено с кодом функций на сервере. Связь с KET идёт в две стороны: KET присылает нам заказы («СРА трафик»), мы отправляем KET свои заказы доставки.</p>
 
-    <h3 class="calc-h">1. Общая схема</h3>
-    <p>Заказы попадают в CRM через серверную часть — <b>Edge Function «receive-order»</b> (Supabase), которая принимает вебхук от KET и пишет данные в две таблицы: <code>inbound_orders</code> (сам заказ) и <code>inbound_order_items</code> (состав заказа).</p>
-    <p class="hint" style="color:var(--rust)">⚠️ Код самой Edge Function фронтенд CRM не видит и не редактирует. Всё, что касается приёма вебхука на бэкенде, нужно сверять отдельно с тем, кто вёл «receive-order».</p>
+    <h3 class="calc-h">А. KET → CRM: приём заказов («СРА трафик»)</h3>
 
-    <h3 class="calc-h">2. Таблица inbound_orders</h3>
-    <p>Ключевые поля: <code>external_id</code> (номер заказа в KET), <code>client</code>, <code>phone</code>, <code>city</code>, <code>index</code> (по нему определяется тип доставки), <code>send_status</code>, <code>status_kz</code>, <code>call_status</code> (новое, см. п.4), <code>match_status</code>, <code>stock_written</code>, <code>raw</code> (сырой JSON от KET).</p>
-    <p><b>Магазин (партнёр)</b>, которому принадлежит заказ, в самом заказе от KET не передаётся — вычисляется через привязанные товары: позиция состава → <code>product_id</code> → у товара есть <code>partner_id</code>. Если ни одна позиция не привязана — «ещё не привязан».</p>
+    <h4 style="margin:14px 0 4px">1. Общая схема</h4>
+    <p>Заказы принимает функция <code>receive-order</code>. Формат запроса и ответа совпадает с форматом самого KET. Заказ ложится в две таблицы: <code>inbound_orders</code> (заказ) и <code>inbound_order_items</code> (состав). За последние 30 дней так приходит около 35 тысяч заказов, все от KET.</p>
+    <p>Страница с описанием протокола для отправителя — кнопка «Страница для партнёра» на этой вкладке (её можно отправить партнёру ссылкой).</p>
 
-    <h3 class="calc-h">3. Поле raw (сырой payload)</h3>
-    <p>Проверено через SQL — в <code>raw</code> есть только: <code>addr, city, name, index, offer, phone, price, secret, country, order_id, total_price</code>. Идентификатора магазина там нет.</p>
+    <h4 style="margin:14px 0 4px">2. Авторизация</h4>
+    <p>Ключ отправителя приходит полем <code>secret</code> или заголовком <code>X-Api-Token</code>. В базе (<code>inbound_partners</code>) лежит только отпечаток ключа; отправитель должен быть активен. Неверный ключ — ответ <code>Incorrect hash</code>.</p>
 
-    <h3 class="calc-h">4. Справочники статусов</h3>
-    <p>У заказа KET <b>три независимых измерения статуса</b> — не связаны друг с другом, обновляются независимо.</p>
+    <h4 style="margin:14px 0 4px">3. Поля запроса</h4>
+    ${docsTable(['Поле','Обязательно','Куда пишется'],[
+      ['<code>phone</code>','да','телефон клиента'],
+      ['<code>offer</code>','да','состав заказа: «тех.название - количество», через запятую'],
+      ['<code>country</code>','да','код страны (kz)'],
+      ['<code>order_id</code>','желательно','номер заказа у отправителя (<code>external_id</code>) — по нему заказ обновляется, а не задваивается'],
+      ['<code>name</code>','нет','ФИО клиента'],
+      ['<code>addr</code>, <code>city</code>, <code>index</code>','нет','адрес, город, почтовый индекс'],
+      ['<code>price</code>, <code>total_price</code>','нет','стоимость; итог не указан — берётся price'],
+      ['<code>status</code>','нет','«звонковый» статус KET (<code>call_status</code>)'],
+      ['<code>send_status</code>, <code>status_kz</code>','нет','статус отправки и статус посылки KET'],
+      ['<code>kz_code</code>','нет','трек-номер'],
+      ['<code>date_delivery</code>','нет','желаемая дата доставки']])}
+    <p>Запрос сохраняется целиком в поле <code>raw</code> — <b>без ключа отправителя</b> (с 24.11.2026).</p>
+    <p>Повторный запрос с тем же <code>order_id</code> заказ <b>обновляет</b>: так KET присылает изменившиеся статусы и трек. Состав при этом пересобирается заново.</p>
 
-    <h4 style="margin:14px 0 4px">4.1 «Звонковый» статус — <code>call_status</code> <span style="color:var(--rust)">(НОВОЕ, с августа 2026)</span></h4>
-    <p class="hint" style="color:var(--rust)">⚠️ Требует действий от бэкенда: 1) выполнить <code>alter table inbound_orders add column if not exists call_status integer;</code> 2) Edge Function должна записывать сюда значение, которое KET присылает под именем <code>status</code> (или другим — сверить с реальным телом вебхука).</p>
+    <h4 style="margin:14px 0 4px">4. Магазин заказа</h4>
+    <p>Магазин (партнёр склада) в заказе KET не передаётся. Он определяется по товарам: позиция состава → товар → партнёр товара. Пока ни одна позиция не привязана к товару — «ещё не привязан».</p>
+
+    <h4 style="margin:14px 0 4px">5. Тип доставки</h4>
+    <p>Отдельного поля нет. Есть почтовый индекс — заказ почтовый, нет — курьерский.</p>
+
+    <h4 style="margin:14px 0 4px">6. Статусы</h4>
+    <p>У заказа «СРА трафика» <b>три статуса KET</b> — они не связаны между собой, их присылает KET — и отдельно <b>наш статус заказа</b>, который ставит сотрудник.</p>
+    <p><b>6.1. «Звонковый» статус KET</b> — <code>call_status</code></p>
     ${ketDocsStatusTable(KET_CALL_STATUS)}
-    <p class="hint">Код 9 в присланном списке отсутствовал — уточнить у KET, не пропущен ли.</p>
-
-    <h4 style="margin:14px 0 4px">4.2 Статус отправки — <code>send_status</code></h4>
+    <p><b>6.2. Статус отправки KET</b> — <code>send_status</code></p>
     ${ketDocsStatusTable(KET_SEND_STATUS)}
-
-    <h4 style="margin:14px 0 4px">4.3 Статус посылки — <code>status_kz</code></h4>
+    <p><b>6.3. Статус посылки KET</b> — <code>status_kz</code></p>
     ${ketDocsStatusTable(KET_STATUS_KZ)}
+    <p><b>6.4. Наш статус заказа</b> — у курьерских набор «СРА к/с», у почтовых — «Почта». В гриде это две колонки и два фильтра; статус меняется прямо в строке (право «CPA трафик → редактирование»). Полные списки — в документе «Статусы заказов». В KET наш статус не передаётся.</p>
+    <p style="margin-top:8px"><b>Статус заказа СРА к/с:</b></p>
+    ${docsOurStatusTable('cpa')}
 
-    <h3 class="calc-h">5. Определение типа доставки</h3>
-    <p>Явного поля от KET нет. Определяется по наличию почтового индекса: если заполнен <code>index</code> → почтовая, иначе — курьерская.</p>
+    <h4 style="margin:14px 0 4px">7. Привязка товаров</h4>
+    <p>KET присылает только техническое название товара. У товара на складе в поле «Тех. название KET» может стоять несколько названий через запятую. Сопоставление идёт без учёта регистра и среди всех названий товара; товар берётся, только если название есть <b>ровно у одного</b> товара. Привязаны все позиции — заказ «привязан», иначе «требует привязки».</p>
+    <p>Привязать недостающее можно тремя способами: «СРА трафик» → «Непривязанные коды» (привязать к товару или создать товар), «Склад» → импорт тех. названий, либо сканером при сборке — сборщик пикает штрих-код товара, и название привязывается к нему.</p>
 
-    <h3 class="calc-h">6. Привязка товаров (ket_sku)</h3>
-    <p>У позиции состава есть <code>ket_sku</code> (тех-название KET) и <code>qty</code>. У товара в справочнике «Товары» поле <code>ket_sku</code> может содержать несколько кодов через запятую (один товар = несколько тех-названий/листингов). Автопривязка запускается при каждой загрузке «Заказов КЕТ» и при сохранении товара с новым кодом. Когда у заказа привязаны все позиции — статус заказа автоматически становится «matched».</p>
+    <h4 style="margin:14px 0 4px">8. Сборка и склад</h4>
+    <p>Заказ KET собирается в «Склад» → «Сборка» по номеру заказа. При завершении сборки товар списывается с остатка склада одним документом; если товара не хватает, сборка не проводится и называет, чего нет. Заказ с непривязанной позицией собрать нельзя, пока её не привяжут.</p>
 
-    <h3 class="calc-h">7. Обновление в реальном времени</h3>
-    <p>С августа 2026 таблица <code>inbound_orders</code> подключена к Supabase Realtime — изменения применяются во всех открытых сессиях CRM мгновенно. Плюс фоновая подстраховка — обновление раз в 30 секунд.</p>
-    <p class="hint" style="color:var(--rust)">⚠️ Это реально работает как «онлайн», только если запись в базе меняется при смене статуса у KET: либо KET шлёт вебхук на каждое изменение и «receive-order» делает UPDATE существующей строки (не только INSERT), либо нужна отдельная фоновая задача на бэкенде, которая сама периодически опрашивает статус.</p>
+    <h4 style="margin:14px 0 4px">9. Обновление на экране</h4>
+    <p>Новые заказы и изменения приходят в открытый раздел сами, без обновления страницы. Список грузится страницами; поиск, даты, статусы и тип доставки считает база. Фильтр по магазину и по складу требует загрузки всей истории и работает дольше.</p>
 
-    <h3 class="calc-h">8. Известные ограничения</h3>
-    <p>Полный жизненный цикл статуса невыкупа для вечерней сверки с курьерами — не реализован, только базовые справочники и отображение. Нет доступа к коду Edge Function «receive-order» — все выводы о её поведении сделаны по тому, какие поля читает и ожидает фронтенд.</p>
+    <h3 class="calc-h">Б. CRM → KET: отправка наших заказов</h3>
+
+    <h4 style="margin:14px 0 4px">10. Как отправляется</h4>
+    <p>Заказ уходит в KET кнопкой в карточке или пачкой: «Действие» → «Отправить в KET». Запрос идёт через нашу функцию <code>ket-proxy</code> (ключи KET лежат только на сервере). У KET <b>нет способа изменить уже созданный заказ</b>: что ушло, то у них и останется. Повторная отправка создаёт второй заказ, а не исправляет первый — поэтому перед отправкой CRM сверяет с базой, какие заказы уже уходили.</p>
+
+    <h4 style="margin:14px 0 4px">11. Под каким аккаунтом KET уходит заказ</h4>
+    ${docsTable(['Заказ','Аккаунт'],[
+      ['Барахолка (любой город)','<code>baraholka</code>'],
+      ['город забора — Алматы','<code>almaty</code>'],
+      ['все остальные','<code>astana</code>']])}
+    <p>В сообщении об отправке CRM пишет, каким аккаунтом заказ реально ушёл.</p>
+
+    <h4 style="margin:14px 0 4px">12. Что передаётся</h4>
+    ${docsTable(['Что','Как'],[
+      ['номер заказа','наш номер — по нему KET узнаёт повтор'],
+      ['телефон','11 цифр, с семёрки; номер с лишними или недостающими цифрами не отправляется'],
+      ['трек-номер','двумя полями сразу — <code>kz_code</code> и <code>barcode</code>; передаётся только в момент создания'],
+      ['вес','<code>actual_weight</code>, килограммы, только если вес указан'],
+      ['цена','сумма из заказа. Ноль уходит нулём'],
+      ['город и индекс','курьерским — код города KET и город забора; почтовым — индекс']])}
+    <p><b>Порядок важен:</b> сначала приёмка на складе и вес, потом трек-номер, потом отправка в KET. Трек, присвоенный после отправки, дослать нечем.</p>
+
+    <h4 style="margin:14px 0 4px">13. Автоотправка Барахолки</h4>
+    <p>Заказы Барахолки уходят в KET сами, раз в 30 минут: только с трек-номером, только с ненулевой ценой, только созданные с 29.10.2026, не больше трёх попыток на заказ. Причина отказа видна в гриде под трек-кодом.</p>
+
+    <h4 style="margin:14px 0 4px">14. Ответ «заказ не создан» (id 0)</h4>
+    <p>KET отвечает «принято», но заказа не создаёт в трёх случаях:</p>
+    ${docsTable(['Причина','Что делать'],[
+      ['цена заказа — 0','KET такой заказ не создаёт; вопрос к менеджеру KET'],
+      ['этот номер заказа KET уже знает','заказ у них уже есть — отметку «отправлен» можно проставить по журналу'],
+      ['заказ удалили и создали заново с тем же треком','у KET лежит прежний заказ со старыми данными; исправляется только через менеджера KET']])}
+    <p>Такие заказы CRM не считает отправленными и повторно не шлёт.</p>
+
+    <h4 style="margin:14px 0 4px">15. Трек-номера</h4>
+    <p>Почтовым заказам доставки трек присваивает CRM из своей серии QE (кнопка «Присвоить трек-номер»), только заказам без трека. Барахолке трек выдаёт Казпочта. KET получает уже готовый трек вместе с заказом.</p>
+
+    <h3 class="calc-h">В. Известные ограничения</h3>
+    <p>— Наш статус заказа и приёмка на складе в KET не передаются, статус доставки от KET приходит только их собственными кодами.<br>
+    — Обновить или отменить заказ в KET из CRM нельзя.<br>
+    — Вечерняя сверка невыкупа с курьерами не автоматизирована.</p>
   </div>`;
   showInfo('Документация: интеграция с KET',body,{wide:true});
 }
@@ -779,7 +929,10 @@ const INB_COLUMNS=[
     cell:o=>`<td data-label="Статус KET"><div style="font-size:12px">${esc(ketSendLabel(o.send_status))}</div><div class="wh-cat">${esc(ketKzLabel(o.status_kz))}</div>${o.call_status!=null?`<div class="wh-cat">☎ ${esc(ketCallLabel(o.call_status))}</div>`:''}</td>`},
   // НАШ статус заказа (01.12.2026): у курьерских — набор «СРА к/с», у почтовых — «Почта».
   // Статусы KET рядом остаются как есть — их присылает KET, этот ставим мы.
-  {key:'jy_status',label:'Статус заказа',text:o=>inbOrderStatusName(o),cell:o=>inbOrderStatusCell(o)},
+  // С 01.12.2026 (вечер) — ДВЕ колонки, по одной на набор: у курьерского заказа статус стоит
+  // в «Статус СРА к/с», у почтового — в «Статус Почта», чужая колонка показывает прочерк.
+  {key:'jy_status',label:'Статус СРА к/с',text:o=>inbStatusKind(o)==='cpa'?inbOrderStatusName(o):'',cell:o=>inbOrderStatusCell(o,'cpa')},
+  {key:'jy_status_post',label:'Статус Почта',text:o=>inbStatusKind(o)==='post'?inbOrderStatusName(o):'',cell:o=>inbOrderStatusCell(o,'post')},
   {key:'return_status',label:'Статус почт. возврата',text:o=>o.return_status!=null?ketReturnLabel(o.return_status):'',
     cell:o=>`<td data-label="Статус почт. возврата">${o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—'}</td>`},
   {key:'calls_total',label:'Всего звонков',text:o=>o.calls_total!=null?String(o.calls_total):'',cell:o=>`<td data-label="Всего звонков">${o.calls_total!=null?esc(o.calls_total):'—'}</td>`},
@@ -804,11 +957,13 @@ function inbStatusReady(){return (S.inbound_orders||[]).some(o=>o&&Object.protot
 function inbStatusCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbOrderStatusName(o){const s=o&&o.order_status_id?orderStatusObj(o.order_status_id):null;return s?(s.name||''):'';}
 function inbStatusBadgeStyle(so){return `color:${so.color||'var(--muted)'};background:${so.color?(so.color+'1a'):'transparent'};border-color:${so.color||'var(--line)'}`;}
-function inbOrderStatusCell(o){
+function inbOrderStatusCell(o,col){
+  const label=col==='post'?'Статус Почта':'Статус СРА к/с';
+  if(inbStatusKind(o)!==col)return `<td data-label="${label}" class="st-na">—</td>`;
   const so=(o.order_status_id&&orderStatusObj(o.order_status_id))||{};
   const badge=`<span class="status-badge" style="${inbStatusBadgeStyle(so)}">${o.order_status_id?esc(so.name||'—'):'— нет —'}</span>`;
-  if(!inbStatusReady()||!inbStatusCanEdit())return `<td data-label="Статус заказа"><div class="status-cell">${badge}</div></td>`;
-  return `<td data-label="Статус заказа"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" data-inbstatus="${o.id}" title="Изменить статус заказа">${orderStatusOptions(o.order_status_id,{spa:true,kind:inbStatusKind(o)})}</select></div></td>`;
+  if(!inbStatusReady()||!inbStatusCanEdit())return `<td data-label="${label}"><div class="status-cell">${badge}</div></td>`;
+  return `<td data-label="${label}"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" data-inbstatus="${o.id}" title="Изменить статус заказа">${orderStatusOptions(o.order_status_id,{spa:true,kind:inbStatusKind(o)})}</select></div></td>`;
 }
 async function inbSetOrderStatus(sel){
   const o=(S.inbound_orders||[]).find(x=>x.id===sel.dataset.inbstatus);if(!o)return;
@@ -833,7 +988,7 @@ function inbColumnsInOrder(){return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
 const INB_COL_DEFAULT_WIDTHS={external_id:160,created_at:130,client:150,phone:150,city:110,index:90,
   weight:90,amount:110,delivery:130,shop:170,ket_status:170,return_status:170,calls_total:110,
-  calls_today:120,logistics_operator:170,sender_ip:150,kz_code:150,stock:110,jy_status:180};
+  calls_today:120,logistics_operator:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
 let inbColWidths=(()=>{try{return JSON.parse(localStorage.getItem('inbColWidths')||'{}')||{};}catch(e){return {};}})();
 function inbColWidth(key){return inbColWidths[key]||INB_COL_DEFAULT_WIDTHS[key]||140;}
 // фильтр по клику на конкретную колонку — {key: текст фильтра}
@@ -968,7 +1123,8 @@ function drawInboundOrders(){
         <select id="inbdelivery"><option value="">Все типы доставки</option>
           <option value="courier" ${inbFilter.delivery==='courier'?'selected':''}>Курьерская</option>
           <option value="mail" ${inbFilter.delivery==='mail'?'selected':''}>Почтовая</option></select>
-        <select id="inborderstatus" title="Наш статус заказа: СРА к/с и Почта">${orderStatusOptions(inbFilter.orderStatus,{spa:true,empty:'Все статусы заказа'})}</select>
+        <select id="inborderstatus" title="Наш статус курьерских заказов">${orderStatusOptions(inbFilter.orderStatus,{spa:true,kind:'cpa',empty:'Статус СРА к/с: все'})}</select>
+        <select id="inborderstatuspost" title="Наш статус почтовых заказов">${orderStatusOptions(inbFilter.orderStatusPost,{spa:true,kind:'post',empty:'Статус Почта: все'})}</select>
         <select id="inbstatus"><option value="">Все статусы KET</option>${Object.entries(KET_SEND_STATUS).map(([code,label])=>`<option value="${code}" ${inbFilter.status===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
         <select id="inbstatuskz"><option value="">Все статусы посылки</option>${Object.entries(KET_STATUS_KZ).map(([code,label])=>`<option value="${code}" ${inbFilter.statusKz===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
         <select id="inbcallstatus"><option value="">Все звонковые</option>${Object.entries(KET_CALL_STATUS).map(([code,label])=>`<option value="${code}" ${inbFilter.callStatus===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
@@ -1073,11 +1229,12 @@ function drawInboundOrders(){
   if($('inbdelivery'))$('inbdelivery').onchange=e=>{inbFilter.delivery=e.target.value;redraw();};
   if($('inbstatus'))$('inbstatus').onchange=e=>{inbFilter.status=e.target.value;redraw();};
   if($('inborderstatus'))$('inborderstatus').onchange=e=>{inbFilter.orderStatus=e.target.value;redraw();};
+  if($('inborderstatuspost'))$('inborderstatuspost').onchange=e=>{inbFilter.orderStatusPost=e.target.value;redraw();};
   if($('inbcallstatus'))$('inbcallstatus').onchange=e=>{inbFilter.callStatus=e.target.value;redraw();};
   if($('inbstatuskz'))$('inbstatuskz').onchange=e=>{inbFilter.statusKz=e.target.value;redraw();};
   if($('inbdatefrom'))$('inbdatefrom').onchange=e=>{inbFilter.dateFrom=e.target.value;_inboundTodayOnly=false;redraw();};
   if($('inbdateto'))$('inbdateto').onchange=e=>{inbFilter.dateTo=e.target.value;_inboundTodayOnly=false;redraw();};
-  if($('inbclear'))$('inbclear').onclick=()=>{inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',dateFrom:'',dateTo:''};inbColFilters={};inbPage=1;inbSelectAll=false;drawInboundOrders();};
+  if($('inbclear'))$('inbclear').onclick=()=>{inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:''};inbColFilters={};inbPage=1;inbSelectAll=false;drawInboundOrders();};
   // перетаскивание заголовков столбцов мышкой — меняет порядок колонок, запоминается в браузере
   let _inbDragKey=null,_inbDidDrag=false;
   $('main').querySelectorAll('.inb-th').forEach(th=>{
