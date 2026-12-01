@@ -777,6 +777,8 @@
     border-radius:8px;background:var(--card);color:var(--ink);cursor:pointer}
   /* в таблице заказов статус — двухстрочная плашка, под ней невидимый select для выбора */
   .resp-table td[data-label="Статус"] .status-cell{position:relative;width:155px}
+  .resp-table td.td-ostatus .status-cell{position:relative;width:155px}
+  td.st-na{color:var(--muted);text-align:center}
   .status-badge{display:block;font-size:11.5px;font-weight:600;line-height:1.25;padding:5px 8px;border:1.5px solid var(--line);
     border-radius:8px;background:var(--card);white-space:normal;word-break:break-word;cursor:pointer;min-height:20px}
   .ketChk,#ketChkAll{width:17px;height:17px;cursor:pointer;accent-color:var(--rust)}
@@ -1442,6 +1444,9 @@
     .resp-collapse tr:not(.open) td[data-label="ФИО клиента"],
     .resp-collapse tr:not(.open) td[data-label="Город"],
     .resp-collapse tr:not(.open) td[data-label="Статус"]{display:flex;border-bottom:1px solid #e4e9f2}
+    .resp-collapse tr:not(.open) td.td-ostatus{display:flex;border-bottom:1px solid #e4e9f2}
+    /* колонка чужого набора статусов в карточке заказа на телефоне не нужна — там прочерк */
+    .resp-collapse tr td.td-ostatus.st-na,.resp-collapse tr:not(.open) td.td-ostatus.st-na{display:none}
     .resp-collapse tr:not(.open) td[data-label="ID"]{border-bottom:1px solid #e4e9f2}
     .resp-collapse tr:not(.open) td.cell-actions{display:flex;border-top:1px solid #e4e9f2}
     /* В «Заказах» в блоке действий лежит ровно одна кнопка — «Удалить». В свёрнутой
