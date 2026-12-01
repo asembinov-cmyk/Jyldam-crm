@@ -911,6 +911,18 @@ async function barSetSaveTariffs(orders) {
     }
   }
 }
+/* В ОДНОМ СЧЁТЕ ВТОРОЙ КАССЫ — НЕ БОЛЬШЕ 80 ЗАКАЗОВ (предел сервера kaspi-pay, действие
+   bar_bill). У партнёра с долгом больше восьмидесяти заказов кнопка отвечала «В одном счёте
+   от 1 до 80 заказов барахолки», и выставить ему счёт было нельзя вовсе (жалоба владельца
+   02.12.2026: 120 заказов). Теперь такой долг CRM делит сама: счета уходят по очереди, по
+   80 заказов, последний — остаток. О числе счетов и суммах сказано в подтверждении ДО
+   отправки. Встал один из счетов — следующие не уходят, а окно говорит, сколько уже ушло. */
+const BAR_BILL_MAX = 80;
+function barSetBillParts(open) {
+  const parts = [];
+  for (let i = 0; i < open.length; i += BAR_BILL_MAX) parts.push(open.slice(i, i + BAR_BILL_MAX));
+  return parts;
+}
 async function barSetIssue(key) {
   if (barSetBusy) return;
   const model = barSetCache || { orders: [], partners: [], invoices: [] };
@@ -920,22 +932,49 @@ async function barSetIssue(key) {
   const phone = barSetPhone10(input ? input.value : group.kaspi);
   if (!phone) { if (typeof toast === "function") toast("Номер для счёта: 10 цифр, начинается с 7"); return; }
   const sum = group.open.reduce((s, o) => s + o.amount, 0);
-  if (!confirm(`На номер +7${phone} уйдёт счёт барахолки на ${barSetMoney(sum)} через вторую кассу Kaspi. Продолжить?`)) return;
+  const parts = barSetBillParts(group.open);
+  const partSum = (list) => list.reduce((s, o) => s + o.amount, 0);
+  const ask = parts.length === 1
+    ? `На номер +7${phone} уйдёт счёт барахолки на ${barSetMoney(sum)} через вторую кассу Kaspi. Продолжить?`
+    : `У партнёра ${group.open.length} заказов, а в одном счёте Kaspi помещается не больше ${BAR_BILL_MAX}.\n\n`
+      + `На номер +7${phone} уйдёт счетов: ${parts.length}, всего на ${barSetMoney(sum)}:\n`
+      + parts.map((list, i) => `  ${i + 1}. ${list.length} зак. — ${barSetMoney(partSum(list))}`).join("\n")
+      + `\n\nПартнёр оплачивает каждый счёт отдельно. Продолжить?`;
+  if (!confirm(ask)) return;
   barSetBusy = true;
+  const done = [];
+  let failed = "";
   try {
     await barSetSaveTariffs(group.open);
-    const r = await callEdge("kaspi-pay", { action: "bar_bill", order_ids: group.open.map((o) => o.id), phone });
-    const err = (r && (r.error || (r.success === false ? r.error : ""))) || "";
-    if (err || !r || !r.ok) { if (typeof toast === "function") toast(err || "Kaspi не выставил счёт"); return; }
-    if (typeof toast === "function") toast(`Счёт на ${barSetMoney(r.amount)} выставлен`);
-    barSetCache = null;
-    renderBarSettlements();
-    barSetNotice(r.kaspi_id, false);
+    for (let i = 0; i < parts.length; i++) {
+      if (parts.length > 1 && typeof toast === "function") toast(`Выставляю счёт ${i + 1} из ${parts.length}…`);
+      let r = null;
+      try { r = await callEdge("kaspi-pay", { action: "bar_bill", order_ids: parts[i].map((o) => o.id), phone }); }
+      catch (e) { r = { error: (e && e.message) || "нет связи с кассой" }; }
+      const err = (r && (r.error || (r.success === false ? r.error : ""))) || "";
+      if (err || !r || !r.ok) { failed = err || "Kaspi не выставил счёт"; break; }
+      done.push(r);
+    }
   } catch (e) {
-    if (typeof toast === "function") toast((e && e.message) || "Тариф не записался в заказ");
+    failed = (e && e.message) || "Тариф не записался в заказ";
   } finally {
     barSetBusy = false;
   }
+  if (done.length) {
+    barSetCache = null;
+    renderBarSettlements();
+    // расшифровки — по одной на счёт и по очереди: сервер пишет их в один чат
+    for (const r of done) await barSetNotice(r.kaspi_id, false);
+  }
+  const doneSum = done.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  if (!failed) {
+    if (typeof toast === "function") toast(done.length > 1 ? `Выставлено счетов: ${done.length}, на ${barSetMoney(doneSum)}` : `Счёт на ${barSetMoney(doneSum)} выставлен`);
+    return;
+  }
+  if (!done.length || typeof showModal !== "function") { if (typeof toast === "function") toast(failed); return; }
+  showModal("Выставлены не все счета", `<div class="hint">Счетов ушло: <b>${done.length} из ${parts.length}</b>, на ${barSetEsc(barSetMoney(doneSum))}. Остальные заказы остались в «К выставлению».</div>
+    <p style="margin:12px 0 0"><b>Причина остановки:</b> ${barSetEsc(failed)}</p>
+    <p style="margin:12px 0 0;color:var(--muted);font-size:13px">Нажмите «Выставить счёт» у партнёра ещё раз — уйдут только оставшиеся заказы.</p>`, null, { readonly: true });
 }
 /* РАСШИФРОВКА СЧЁТА В WHATSAPP (01.12.2026). Жалоба владельца: «добавили номер WhatsApp,
    выставили счёт, а отчёт по заказам на номер не ушёл». Не уходил никому: счёт барахолки
