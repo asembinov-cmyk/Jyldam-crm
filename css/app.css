@@ -2495,6 +2495,14 @@ td .chat-tag{margin-left:0}
 .st-sum{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .st-fix{border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:8px;width:28px;height:28px;line-height:1;font-size:14px;cursor:pointer;padding:0}
 .st-fix:hover{color:var(--rust);border-color:var(--rust)}
+.st2 .st-fix{color:var(--rust);border-color:color-mix(in srgb,var(--rust) 35%,#fff)}
+.st-fixlist{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;overflow-x:hidden;margin-bottom:10px;padding-right:2px}
+.st-fixrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.st-fixwho{display:flex;flex-direction:column;min-width:0}
+.st-fixwho span{color:var(--muted);font-size:12px}
+.st-fixrow input{width:120px;flex:0 0 120px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:16px;text-align:right}
+.st-fixno{color:var(--muted);font-size:12px;text-align:right;max-width:150px}
+.st-fixtotal{font-size:14px;margin-bottom:12px;text-align:right}
 @media (max-width:760px),(pointer:coarse){.st-fix{width:44px;height:44px;font-size:17px}}
 
 /* ===== Звонок из карточки и записи разговоров (28.11.2026) ===== */

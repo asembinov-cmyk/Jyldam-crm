@@ -262,7 +262,7 @@ function stSummaryCard(m, cat) {
     docs = `<details class="st2-docs" id="stDocs" ${stDocsOpen ? "open" : ""}><summary>${dtab === "paid" ? "Оплаченные счета" : "Все счета"} документами: ${list.length} · удалённые счета Kaspi Pay</summary>
       <div class="st2-docs-body">${settlementsKaspiBlock(dtab, m)}${settlementsTable(dtab, list, m)}</div></details>`;
   }
-  const note = pick ? `<div class="st2-note">Сумму долга можно исправить кнопкой ✎, пока счёт не выставлен. Заказы без цены, забытые смены и долги старше 31 дня остаются в учёте и сами в счёт не попадают.</div>` : "";
+  const note = pick ? `<div class="st2-note">Сумму долга можно исправить кнопкой ✎, пока счёт не выставлен: она же запишется в заказ. У плательщика с несколькими заказами кнопка открывает список заказов. Заказы без цены, забытые смены и долги старше 31 дня остаются в учёте и сами в счёт не попадают.</div>` : "";
   return `<div class="wh3-card st2-main" id="stMain">
     <div class="wh3-tabs st2-tabs">${tabs}</div>
     ${bar}${pickBar}
@@ -487,6 +487,15 @@ function stAmountCell(o) {
   const sum = stMoney(o.amount);
   if (!stFixable(o)) return sum;
   return `<span class="st-sum">${sum}<button class="st-fix" type="button" data-stfix="${stEsc(o.order_id)}" title="Исправить сумму" aria-label="Исправить сумму">✎</button></span>`;
+}
+/* У строки плательщика с несколькими заказами сумма — это итог, и править её надо по заказам.
+   Кнопка открывает окно со всеми заказами строки: до 01.12.2026 её здесь не было, и после
+   нового вида раздела исправление «пропало» у всех, у кого заказов больше одного. */
+function stGroupAmountCell(g) {
+  const sum = stMoney(g.amountNum);
+  const ids = (g.orders || []).filter(stFixable).map((o) => o.order_id);
+  if (!ids.length) return sum;
+  return `<span class="st-sum">${sum}<button class="st-fix" type="button" data-stfix="${stEsc(ids.join(","))}" title="Исправить суммы по заказам" aria-label="Исправить суммы по заказам">✎</button></span>`;
 }
 function stCancelCell(o) {
   if (!stCanIssue() || !o || o.state !== "invoiced" || !o.invoice_id) return "";
@@ -1077,7 +1086,7 @@ function stGroupRow(g, pick, cat, m) {
   const open = !one && stSummaryOpen.has(g.key);
   const orderCell = one ? stOrderCell(one, cat)
     : `<div><span class="st2-code"><span class="st-gmark">${open ? "▼" : "▶"}</span>${g.count} ${stPlural(g.count, "заказ", "заказа", "заказов")}</span><div class="st2-sub">${stEsc(g.delivery === "—" ? "показать заказы" : g.delivery)}</div></div>`;
-  const head = `<tr class="${one ? "" : "st-grow"}${open ? " open" : ""}"${one ? "" : ` data-stgroup="${stEsc(g.key)}" title="Показать заказы"`}>${pick ? `<td class="st2-chk" data-label="">${stGroupPickBox(g, m, cat)}</td>` : ""}<td data-label="Заказ">${orderCell}</td><td data-label="Кто держит долг">${stWhoCell(g.raw, cat)}</td><td data-label="Номер Kaspi">${stKaspiCell(g.raw, cat, m, g.orders)}</td><td data-label="Период">${stEsc(g.dayLabel)}</td><td data-label="Сумма" class="st2-money">${one ? stAmountCell(one) : stMoney(g.amountNum)}</td><td data-label="Состояние" data-stcell="state"><div>${stGroupBadge(g, m, cat)}</div></td><td data-label="" class="st2-act">${stGroupIssue(g, m, cat)}${stGroupCancel(g)}</td></tr>`;
+  const head = `<tr class="${one ? "" : "st-grow"}${open ? " open" : ""}"${one ? "" : ` data-stgroup="${stEsc(g.key)}" title="Показать заказы"`}>${pick ? `<td class="st2-chk" data-label="">${stGroupPickBox(g, m, cat)}</td>` : ""}<td data-label="Заказ">${orderCell}</td><td data-label="Кто держит долг">${stWhoCell(g.raw, cat)}</td><td data-label="Номер Kaspi">${stKaspiCell(g.raw, cat, m, g.orders)}</td><td data-label="Период">${stEsc(g.dayLabel)}</td><td data-label="Сумма" class="st2-money">${one ? stAmountCell(one) : stGroupAmountCell(g)}</td><td data-label="Состояние" data-stcell="state"><div>${stGroupBadge(g, m, cat)}</div></td><td data-label="" class="st2-act">${stGroupIssue(g, m, cat)}${stGroupCancel(g)}</td></tr>`;
   if (!open) return head;
   const inner = stSortRows(stObView(g.orders, cat, m), "summary").map((r) => r.raw);
   return head + `<tr class="st-gbody"><td colspan="${pick ? 8 : 7}" data-label="">${stObTable2(inner, m, cat, true)}</td></tr>`;
@@ -1312,7 +1321,7 @@ function settlementsBind(root) {
   root.querySelectorAll("button[data-stissue]").forEach((b) => b.onclick = () => settlementsIssueRow(b));
   root.querySelectorAll("button[data-stfix]").forEach((b) => b.onclick = (e) => {
     e.stopPropagation();
-    settlementsFixAmount(b.dataset.stfix);
+    settlementsFixAmount(String(b.dataset.stfix || "").split(",").filter(Boolean));
   });
   root.querySelectorAll("button[data-stopen]").forEach((b) => b.onclick = () => {
     stSummaryOpen.add(b.dataset.stopen);
@@ -1649,7 +1658,15 @@ async function stAttachDelivery(model) {
    заказе и поправляет расхождения тем же действием fees_set, что и кнопка ✎.
    Не трогаем: пакеты M и L (их сумму сервер считает сам), долги «в счёте» и «оплачено»,
    и заказы с нулевой запомненной ценой — обнулять долг автоматом нельзя, это решает человек. */
+let stSyncBusy = false;
 async function stSyncFees(model) {
+  /* Раздел перерисовывается на каждое событие, и две сверки уходили на сервер разом
+     (в журнале каждая запись стояла дважды) — а он на любое изменение пишет весь учёт. */
+  if (stSyncBusy) return 0;
+  stSyncBusy = true;
+  try { return await stSyncFeesRun(model); } finally { stSyncBusy = false; }
+}
+async function stSyncFeesRun(model) {
   if (!stCanIssue() || typeof sb === "undefined" || !sb) return 0;
   const open = (model.obligations || []).filter((o) => o && o.order_id && !o.unplaced && (o.state === "open" || o.state === "awaiting_admin"));
   if (!open.length) return 0;
@@ -1829,74 +1846,144 @@ async function settlementsCancelInvoice(id) {
   await stRefreshQuiet();
 }
 
-/* Окно исправления суммы. Что оно делает и чего не делает:
-   • меняет сумму открытого долга на сервере (fees_set) — в счёт пойдёт новая;
-   • у заказа «оплачено отправителем» та же сумма лежит в заказе как «реальная стоимость
-     доставки» (order_sum_orig, её же читает Калькуляция) — пишем и туда, иначе первое же
-     сохранение карточки заказа вернуло бы долгу прежнюю сумму;
-   • у заказа с пакетом M или L НЕ даёт сохранить: сервер при каждом обновлении сводки сам
-     ставит таким заказам тариф размера, и исправление молча откатилось бы;
+/* Окно исправления суммы — одного заказа или всех заказов строки плательщика.
+   • меняет сумму открытого долга на сервере (fees_set, одним запросом на все заказы) —
+     в счёт пойдёт новая;
+   • ТА ЖЕ СУММА ПИШЕТСЯ В ЗАКАЗ, всегда (просьба владельца 01.12.2026): у заказа «оплачено
+     отправителем» — в запомненную стоимость доставки (order_sum_orig, её показывает карточка
+     и считает Калькуляция), у остальных — в сумму заказа. Без этого первое же сохранение
+     карточки или сверка при открытии сводки вернули бы долгу прежнюю сумму. Заказ читается
+     из базы заново: без него сумму записать некуда, и окно не открывается;
+   • у заказа с пакетом M или L поля нет: сервер при каждом обновлении сводки сам ставит
+     таким заказам тариф размера, и исправление молча откатилось бы;
    • кто, когда, с какой суммы на какую и почему — в «Истории изменений». */
-async function settlementsFixAmount(orderId) {
+async function stFixReadOrders(ids) {
+  const map = new Map();
+  if (typeof sb === "undefined" || !sb) return null;
+  try {
+    for (let i = 0; i < ids.length; i += 80) {
+      const q = await sb.from("orders").select("id,code,size,paid_by_sender,order_sum_orig,order_sum,cost").in("id", ids.slice(i, i + 80));
+      if (q.error) return null;
+      (q.data || []).forEach((row) => map.set(row.id, row));
+    }
+  } catch (e) { return null; }
+  return map;
+}
+function stFixOrderPatch(order, fee) {
+  return order.paid_by_sender ? { order_sum_orig: fee } : { order_sum: fee, cost: fee };
+}
+async function stFixWriteOrder(order, fee) {
+  const patch = stFixOrderPatch(order, fee);
+  try {
+    const q = await sb.from("orders").update(patch).eq("id", order.id).select("id");
+    if (q.error || !(q.data || []).length) return false;   // пустой ответ — правило доступа не пустило
+  } catch (e) { console.error("settlements fix", e); return false; }
+  const cached = (typeof S !== "undefined" ? (S.orders || []) : []).find((x) => x.id === order.id);
+  if (cached) Object.assign(cached, patch);
+  return true;
+}
+let stFixBusy = false;
+async function settlementsFixAmount(orderIds) {
+  const ids = [...new Set((Array.isArray(orderIds) ? orderIds : [orderIds]).filter(Boolean))];
   const m = settlementsModel || {};
-  const ob = (m.obligations || []).find((o) => o.order_id === orderId && (o.state === "open" || o.state === "awaiting_admin"));
-  if (!ob || !stFixable(ob)) {
+  const obs = ids.map((id) => (m.obligations || []).find((o) => o.order_id === id && (o.state === "open" || o.state === "awaiting_admin"))).filter((o) => o && stFixable(o));
+  if (!obs.length) {
     if (typeof toast === "function") toast("Сумму можно менять только у долга «к выплате». Если счёт уже выставлен — сначала отмените его.");
     return;
   }
   if (m.preview) { if (typeof toast === "function") toast("Это пример: настоящие суммы появятся после загрузки списка"); return; }
+  if (stFixBusy) return;
+  stFixBusy = true;
+  let orders = null;
+  try { orders = await stFixReadOrders(obs.map((o) => o.order_id)); } finally { stFixBusy = false; }
+  if (!orders) { if (typeof toast === "function") toast("Не удалось прочитать заказы — проверьте связь и нажмите ✎ ещё раз"); return; }
   const cat = stCatalog();
-  let order = (typeof S !== "undefined" ? (S.orders || []) : []).find((x) => x.id === orderId) || null;
-  if (!order && typeof sb !== "undefined" && sb) {
-    try {
-      const q = await sb.from("orders").select("id,code,size,paid_by_sender,order_sum_orig").eq("id", orderId).limit(1);
-      order = (q.data || [])[0] || null;
-    } catch (e) { order = null; }
-  }
-  const size = String((order && order.size) || "S").toUpperCase();
-  const sized = size === "M" || size === "L";
-  const old = Number(ob.amount) || 0;
-  const title = stOrderText(ob.order_id, ob.order_code, cat);
-  const who = stWho(ob.holder_type, ob.holder_id, ob.holder_name, cat);
-  const body = `<div style="font-size:14px;margin-bottom:12px"><b>${stEsc(title)}</b> · ${stEsc(who)}<br><span style="color:var(--muted)">Сейчас: ${stMoney(old)}</span></div>
-    ${sized ? `<div class="hint" style="color:var(--rust);margin-bottom:10px">У заказа размер пакета ${stEsc(size)}. Сумма по таким заказам считается по тарифу размера и при каждом обновлении сводки ставится заново — исправление здесь не удержится. Поменяйте размер пакета в карточке заказа или цену размера в карточке партнёра.</div>` : `
-    <div class="field"><label>Новая сумма (₸)</label><input id="st_fix_sum" type="number" inputmode="numeric" min="0" step="1" value="${old}" autocomplete="off"></div>
-    <div class="field"><label>Причина (необязательно)</label><input id="st_fix_why" maxlength="200" autocomplete="off" placeholder="например: договорились о скидке"></div>
-    <div class="hint">Новая сумма пойдёт в счёт.${order && order.paid_by_sender ? " Она же запишется в заказ как реальная стоимость доставки — её считает Калькуляция." : ""} Кто и когда исправил, видно в «Истории изменений».</div>`}`;
-  if (sized) { showInfo("Исправить сумму", body); return; }
-  showModal("Исправить сумму", body, async () => {
-    const raw = String(($("st_fix_sum") || {}).value || "").replace(",", ".").trim();
-    const fee = Math.round(Number(raw));
-    if (raw === "" || !Number.isFinite(fee) || fee < 0) { toast("Введите сумму — число от нуля"); return false; }
-    if (fee === old) { toast("Сумма не изменилась"); return; }
-    if (fee === 0 && !confirm("Поставить сумму 0 ₸? Долг останется в списке, но в счёт не попадёт.")) return false;
-    const why = String(($("st_fix_why") || {}).value || "").trim().slice(0, 200);
-    const res = await callEdge("settlements", { action: "fees_set", orders: [{ order_id: orderId, fee }] });
-    if (!res || res.error || res.success === false) { toast((res && (res.error || res.message)) || "Сумма не сохранена"); return false; }
-    if (res.locked) { toast("По заказу уже выставлен счёт — сначала отмените его"); return false; }
-    if (!res.updated) { toast("Долг по этому заказу не найден — нажмите «Обновить»"); return false; }
-    if (order && order.paid_by_sender) {
-      try {
-        const q = await sb.from("orders").update({ order_sum_orig: fee }).eq("id", orderId);
-        if (q.error) throw q.error;
-        const cached = (S.orders || []).find((x) => x.id === orderId);
-        if (cached) cached.order_sum_orig = fee;
-      } catch (e) {
-        console.error("settlements fix", e);
-        toast("Долг исправлен, но в заказ сумма не записалась — откройте заказ и поправьте «Реальную стоимость доставки»");
-      }
-    }
-    if (typeof logAction === "function") {
-      logAction("update", "orders", {
-        entity_id: orderId,
-        entity_label: `${title} · взаиморасчёты: сумма долга`,
-        changes: [{ field: "settlement_amount", label: "Сумма долга", old: stMoney(old), new: stMoney(fee) }],
-        meta: { source: "settlements", holder: who, reason: why || null },
-      });
-    }
-    toast(`Сумма исправлена: ${stMoney(old)} → ${stMoney(fee)}`);
-    stRefreshQuiet();
+  const items = obs.map((ob) => {
+    const order = orders.get(ob.order_id) || null;
+    const size = String((order && order.size) || "S").toUpperCase();
+    return { ob, order, size, sized: size === "M" || size === "L", old: Number(ob.amount) || 0, title: stOrderText(ob.order_id, ob.order_code, cat) };
   });
+  const who = stWho(obs[0].holder_type, obs[0].holder_id, obs[0].holder_name, cat);
+  const editable = items.filter((x) => x.order && !x.sized);
+  const sizedNote = (x) => `У заказа размер пакета ${stEsc(x.size)}: сумма считается по тарифу размера и при каждом обновлении сводки ставится заново. Поменяйте размер пакета в карточке заказа или цену размера в карточке партнёра.`;
+  const lostNote = "Заказ не найден в базе — сумму записать некуда.";
+  const one = items.length === 1 ? items[0] : null;
+  let body;
+  if (one) {
+    body = `<div style="font-size:14px;margin-bottom:12px"><b>${stEsc(one.title)}</b> · ${stEsc(who)}<br><span style="color:var(--muted)">Сейчас: ${stMoney(one.old)}</span></div>
+    ${!editable.length ? `<div class="hint" style="color:var(--rust);margin-bottom:10px">${one.order ? sizedNote(one) : lostNote}</div>` : `
+    <div class="field"><label>Новая сумма (₸)</label><input data-stfixsum="${stEsc(one.ob.order_id)}" type="number" inputmode="numeric" min="0" step="1" value="${one.old}" autocomplete="off"></div>`}`;
+  } else {
+    const total = items.reduce((a, x) => a + x.old, 0);
+    body = `<div style="font-size:14px;margin-bottom:12px"><b>${stEsc(who)}</b> · ${items.length} ${stPlural(items.length, "заказ", "заказа", "заказов")}<br><span style="color:var(--muted)">Сейчас всего: ${stMoney(total)}</span></div>
+    <div class="st-fixlist">${items.map((x) => `<div class="st-fixrow"><div class="st-fixwho"><b>${stEsc(x.title)}</b><span>${stEsc(stDay(x.ob.period_date))} · сейчас ${stMoney(x.old)}</span></div>
+      ${x.order && !x.sized ? `<input data-stfixsum="${stEsc(x.ob.order_id)}" type="number" inputmode="numeric" min="0" step="1" value="${x.old}" autocomplete="off" aria-label="Новая сумма по заказу ${stEsc(x.title)}">`
+        : `<span class="st-fixno" title="${x.order ? sizedNote(x) : lostNote}">${x.order ? `пакет ${stEsc(x.size)} — по тарифу размера` : "заказ не найден"}</span>`}</div>`).join("")}</div>
+    ${editable.length ? `<div class="st-fixtotal">Станет всего: <b id="st_fix_total">${stMoney(total)}</b></div>` : ""}`;
+  }
+  if (!editable.length) { showInfo(one ? "Исправить сумму" : "Исправить суммы", body); return; }
+  body += `<div class="field"><label>Причина (необязательно)</label><input id="st_fix_why" maxlength="200" autocomplete="off" placeholder="например: договорились о скидке"></div>
+    <div class="hint">Новая сумма пойдёт в счёт и сразу запишется в заказ — её показывает карточка заказа и считает Калькуляция. Кто и когда исправил, видно в «Истории изменений».</div>`;
+  const feeOf = (ov, x) => {
+    const inp = ov.querySelector(`[data-stfixsum="${x.ob.order_id}"]`);
+    const raw = String((inp && inp.value) || "").replace(",", ".").trim();
+    const fee = Math.round(Number(raw));
+    return raw === "" || !Number.isFinite(fee) || fee < 0 ? null : fee;
+  };
+  const ov = showModal(one ? "Исправить сумму" : "Исправить суммы", body, async () => {
+    const changed = [];
+    for (const x of editable) {
+      const fee = feeOf(ov, x);
+      if (fee == null) { toast(`${x.title}: введите сумму — число от нуля`); return false; }
+      if (fee !== x.old) changed.push(Object.assign({ fee }, x));
+    }
+    if (!changed.length) { toast(one ? "Сумма не изменилась" : "Суммы не изменились"); return; }
+    const zeros = changed.filter((x) => x.fee === 0).length;
+    if (zeros && !confirm(one ? "Поставить сумму 0 ₸? Долг останется в списке, но в счёт не попадёт." : `Поставить 0 ₸ у ${zeros} ${stPlural(zeros, "заказа", "заказов", "заказов")}? Такой долг останется в списке, но в счёт не попадёт.`)) return false;
+    const why = String(($("st_fix_why") || {}).value || "").trim().slice(0, 200);
+    const res = await callEdge("settlements", { action: "fees_set", orders: changed.map((x) => ({ order_id: x.ob.order_id, fee: x.fee })) });
+    if (!res || res.error || res.success === false) { toast((res && (res.error || res.message)) || "Сумма не сохранена"); return false; }
+    if (!res.updated) {
+      toast(res.locked ? "По заказу уже выставлен счёт — сначала отмените его" : "Долг по этому заказу не найден — нажмите «Обновить»");
+      return false;
+    }
+    /* Сервер отвечает числом, а не списком. Если исправил не все (по части успели выставить
+       счёт), перечитываем сводку и пишем в заказ только те суммы, что реально встали в долг. */
+    let done = changed;
+    if (res.updated < changed.length) {
+      await stRefreshQuiet();
+      const now = (settlementsModel && settlementsModel.obligations) || [];
+      done = changed.filter((x) => now.some((o) => o.order_id === x.ob.order_id && (o.state === "open" || o.state === "awaiting_admin") && Number(o.amount) === x.fee));
+    }
+    const wrote = await Promise.all(done.map((x) => stFixWriteOrder(x.order, x.fee)));
+    const failed = done.filter((x, i) => !wrote[i]);
+    if (typeof logAction === "function") {
+      done.forEach((x) => logAction("update", "orders", {
+        entity_id: x.ob.order_id,
+        entity_label: `${x.title} · взаиморасчёты: сумма долга`,
+        changes: [{ field: "settlement_amount", label: "Сумма долга", old: stMoney(x.old), new: stMoney(x.fee) }],
+        meta: { source: "settlements", holder: who, reason: why || null, order_field: x.order.paid_by_sender ? "order_sum_orig" : "order_sum", order_saved: !failed.includes(x) },
+      }));
+    }
+    const skipped = changed.length - done.length;
+    if (failed.length || skipped) {
+      const parts = [];
+      if (done.length - failed.length) parts.push(`Исправлено и записано в заказ: ${done.length - failed.length}.`);
+      if (failed.length) parts.push(`<b style="color:var(--rust)">Долг исправлен, но в заказ сумма не записалась: ${failed.map((x) => stEsc(x.title)).join(", ")}.</b> Откройте заказ и поправьте сумму вручную — иначе при следующем открытии сводки долг вернётся к сумме из заказа.`);
+      if (skipped) parts.push(`Не изменено: ${skipped} — по этим заказам уже выставлен счёт. Сначала отмените его.`);
+      showInfo("Исправление сумм", `<div style="font-size:14px;line-height:1.5">${parts.join("<br><br>")}</div>`);
+    } else {
+      toast(done.length === 1 ? `Сумма исправлена и записана в заказ: ${stMoney(done[0].old)} → ${stMoney(done[0].fee)}` : `Суммы исправлены и записаны в заказы: ${done.length}`);
+    }
+    if (res.updated >= changed.length) stRefreshQuiet();
+  });
+  const totalEl = ov && ov.querySelector("#st_fix_total");
+  if (totalEl) {
+    ov.querySelectorAll("[data-stfixsum]").forEach((inp) => inp.addEventListener("input", () => {
+      const sum = items.reduce((a, x) => { const f = x.order && !x.sized ? feeOf(ov, x) : x.old; return a + (f == null ? 0 : f); }, 0);
+      totalEl.textContent = stMoney(sum);
+    }));
+  }
 }
 
 async function settlementsIssueRow(b) {
