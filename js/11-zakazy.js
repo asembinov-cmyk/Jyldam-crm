@@ -2546,7 +2546,94 @@ function drawOrders(){
     el.insertAdjacentHTML('beforeend',`<div class="list-count">Показано ${rows.length} из ${allRows.length}</div>`);
   }else{
     renderOrdersPager(allRows.length,totalPages,startIdx,rows.length);
+    ordersPinHScroll();
   }
+}
+/* Нижняя полоса прокрутки грида закреплена у края экрана. У таблицы она рисуется
+   после последней строки, и на странице из десятков заказов её не видно, пока не
+   долистаешь до конца. Полоса повторяет горизонтальную прокрутку таблицы и стоит
+   на месте, пока сам грид на экране. */
+function ordersClearHScroll(){
+  const bar=$('ordersHScroll');
+  if(bar)bar.remove();
+  if(ordersHScrollRO){ordersHScrollRO.disconnect();ordersHScrollRO=null;}
+  document.body.classList.remove('orders-hscroll-on');
+}
+let ordersHScrollRO=null;
+function ordersSyncHScroll(){
+  const bar=$('ordersHScroll');
+  const sc=document.querySelector('#orderTable .table-scroll');
+  if(!bar||!sc||!sc.isConnected){if(bar)ordersClearHScroll();return;}
+  const sw=sc.scrollWidth,cw=sc.clientWidth;
+  const r=sc.getBoundingClientRect();
+  const onScreen=r.bottom>48&&r.top<window.innerHeight-4;
+  const need=sw>cw+2&&onScreen&&!document.body.classList.contains('modal-open');
+  bar.hidden=!need;
+  document.body.classList.toggle('orders-hscroll-on',need);
+  if(!need)return;
+  bar.style.left=Math.round(r.left)+'px';
+  bar.style.width=Math.round(Math.max(0,r.width))+'px';
+  const thumb=bar.firstElementChild;
+  if(!thumb)return;
+  const track=bar.clientWidth;
+  const tw=Math.max(36,Math.min(track,Math.round(track*cw/sw)));
+  const max=Math.max(0,track-tw);
+  const span=Math.max(1,sw-cw);
+  const x=Math.round(Math.max(0,Math.min(max,sc.scrollLeft/span*max)));
+  thumb.style.width=tw+'px';
+  thumb.style.transform='translateX('+x+'px)';
+}
+function ordersPinHScroll(){
+  ordersClearHScroll();
+  if(typeof isMobileView==='function'&&isMobileView())return;
+  const sc=document.querySelector('#orderTable .table-scroll');
+  if(!sc)return;
+  const bar=document.createElement('div');
+  bar.id='ordersHScroll';
+  bar.className='orders-hscroll';
+  bar.hidden=true;
+  bar.title='Прокрутка грида вбок';
+  const thumb=document.createElement('div');
+  thumb.className='orders-hscroll-thumb';
+  bar.appendChild(thumb);
+  document.body.appendChild(bar);
+  const jump=clientX=>{
+    const track=bar.clientWidth,tw=thumb.offsetWidth;
+    const max=Math.max(1,track-tw);
+    const span=Math.max(1,sc.scrollWidth-sc.clientWidth);
+    const x=clientX-bar.getBoundingClientRect().left-tw/2;
+    sc.scrollLeft=Math.max(0,Math.min(span,x/max*span));
+    ordersSyncHScroll();
+  };
+  thumb.addEventListener('pointerdown',e=>{
+    if(e.button!=null&&e.button!==0)return;
+    e.preventDefault();e.stopPropagation();
+    thumb.setPointerCapture(e.pointerId);
+    const startX=e.clientX,startLeft=sc.scrollLeft;
+    const move=ev=>{
+      const track=bar.clientWidth,tw=thumb.offsetWidth;
+      const max=Math.max(1,track-tw);
+      const span=sc.scrollWidth-sc.clientWidth;
+      sc.scrollLeft=startLeft+(ev.clientX-startX)/max*span;
+      ordersSyncHScroll();
+    };
+    const up=()=>{thumb.removeEventListener('pointermove',move);thumb.removeEventListener('pointerup',up);};
+    thumb.addEventListener('pointermove',move);
+    thumb.addEventListener('pointerup',up);
+  });
+  bar.addEventListener('pointerdown',e=>{if(e.target===thumb)return;jump(e.clientX);});
+  sc.addEventListener('scroll',()=>ordersSyncHScroll(),{passive:true});
+  if(window.ResizeObserver){
+    ordersHScrollRO=new ResizeObserver(()=>ordersSyncHScroll());
+    ordersHScrollRO.observe(sc);
+    if(sc.firstElementChild)ordersHScrollRO.observe(sc.firstElementChild);
+  }
+  if(!ordersPinHScroll.bound){
+    ordersPinHScroll.bound=true;
+    window.addEventListener('scroll',ordersSyncHScroll,{passive:true});
+    window.addEventListener('resize',ordersSyncHScroll);
+  }
+  requestAnimationFrame(ordersSyncHScroll);
 }
 // сброс пагинации на первую страницу (при смене фильтров/поиска)
 // Любая смена фильтра проходит через эту функцию — здесь же обновляем подпись на кнопке
@@ -2625,7 +2712,7 @@ function updateDelSelBtn(n){
    И ПОЭТОМУ ЖЕ здесь больше не нужен `has-pager`: он освобождал место снизу под плавающую
    панель, а статической панели освобождать нечего — остался бы пустой подвал в сотню
    пикселей. */
-function removeOrdersPager(){const ex=$('ordersPager');if(ex)ex.remove();const m=$('main');if(m&&!$('pickupsPager')&&!$('inboundPager')&&!$('whProdPager'))m.classList.remove('has-pager');}
+function removeOrdersPager(){const ex=$('ordersPager');if(ex)ex.remove();const m=$('main');if(m&&!$('pickupsPager')&&!$('inboundPager')&&!$('whProdPager'))m.classList.remove('has-pager');if(typeof ordersClearHScroll==='function')ordersClearHScroll();}
 function renderOrdersPager(total,totalPages,startIdx,shownCount){
   removeOrdersPager();
   if(!total)return;

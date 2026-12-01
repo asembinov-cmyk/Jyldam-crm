@@ -682,6 +682,17 @@
   .panel-head .pk-orders{color:var(--ink);font-weight:600}
 
   .table-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  /* У грида заказов своя полоса у нижнего края экрана (js/11, ordersPinHScroll).
+     Родная полоса таблицы прячется, иначе внизу списка их было бы две. */
+  @media (min-width:761px){
+    #orderTable .table-scroll{scrollbar-width:none}
+    #orderTable .table-scroll::-webkit-scrollbar{height:0;width:0}
+  }
+  .orders-hscroll{position:fixed;bottom:0;z-index:40;height:18px;background:#d7dee9;border-top:1px solid var(--line);cursor:pointer}
+  .orders-hscroll[hidden]{display:none}
+  .orders-hscroll-thumb{position:absolute;top:3px;left:0;height:12px;border-radius:6px;background:#5c677c;min-width:36px;cursor:grab}
+  body.modal-open .orders-hscroll{display:none}
+  body.orders-hscroll-on{padding-bottom:18px}
   table{width:100%;border-collapse:collapse;font-size:13.5px}
   thead th{text-align:left;font-weight:600;font-size:11px;letter-spacing:.06em;text-transform:uppercase;
     color:var(--muted);padding:11px 16px;border-bottom:1px solid var(--line);white-space:nowrap;
