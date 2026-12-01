@@ -325,6 +325,151 @@ function barSetCancelCell(g) {
   if (!barSetCanIssue()) return "";
   return g.pendingIds.map((id) => `<button class="wh3-btn sm" type="button" data-barcancel="${barSetEsc(id)}">Отменить счёт</button>`).join("");
 }
+/* ИСПРАВЛЕНИЕ СУММЫ (01.12.2026, просьба владельца: «то же, что во взаиморасчётах»).
+   У Барахолки сумма долга — это цена, записанная В ЗАКАЗЕ (orders.order_sum_orig): по ней
+   сервер выставляет счёт второй кассы Kaspi (bar_bill) и её же считает Калькуляция. Сервер
+   по размеру пакета здесь ничего не пересчитывает, поэтому ручная сумма держится у любого
+   заказа, в том числе с пакетом M и L, и отдельной отметки не нужно.
+   Править можно, пока по заказу нет счёта (ни неоплаченного, ни оплаченного): у счёта своя
+   сумма, и правка заказа её уже не изменит. Кнопка — у того, кто выставляет счета. */
+const BAR_FIX_MAX = 400;
+function barSetFixable(row) {
+  return !!(barSetCanIssue() && row && row.id && row.state === "open");
+}
+function barSetRowAmountCell(row) {
+  const sum = row.missing ? "—" : barSetMoney(row.amount);
+  if (!barSetFixable(row)) return sum;
+  return `<span class="st-sum">${sum}<button class="st-fix" type="button" data-barfix="${barSetEsc(row.id)}" title="Исправить сумму" aria-label="Исправить сумму">✎</button></span>`;
+}
+function barSetGroupAmountCell(g) {
+  const sum = barSetMoney(g.amountNum);
+  if (!(g.raw.orders || []).some(barSetFixable)) return sum;
+  return `<span class="st-sum">${sum}<button class="st-fix" type="button" data-barfixgroup="${barSetEsc(g.key)}" title="Исправить суммы по заказам" aria-label="Исправить суммы по заказам">✎</button></span>`;
+}
+let barSetFixBusy = false;
+async function barSetFixAmount(opts) {
+  if (barSetFixBusy) return;
+  const model = barSetCache;
+  if (!model) return;
+  const all = barSetRows(model.orders, model.partners, model.invoices, model.terms);
+  let rows = [];
+  if (opts && opts.group != null) rows = all.filter((r) => r.who === opts.group && barSetFixable(r));
+  else if (opts && opts.id) rows = all.filter((r) => r.id === opts.id && barSetFixable(r));
+  if (!rows.length) {
+    if (typeof toast === "function") toast("Сумму можно менять, пока по заказу нет счёта. Если счёт выставлен — сначала отмените его.");
+    return;
+  }
+  rows.sort((a, b) => String(b.day || "").localeCompare(String(a.day || "")) || String(a.code).localeCompare(String(b.code)));
+  const hidden = Math.max(0, rows.length - BAR_FIX_MAX);
+  rows = rows.slice(0, BAR_FIX_MAX);
+  const one = rows.length === 1 && !hidden ? rows[0] : null;
+  const who = rows[0].who || "Партнёр";
+  const shown = (r) => (r.missing ? "" : String(r.amount));
+  const cur = (r) => (r.missing ? "нет тарифа" : `сейчас ${barSetMoney(r.amount)}${r.orig ? "" : " по тарифу партнёра"}`);
+  let body;
+  if (one) {
+    body = `<div style="font-size:14px;margin-bottom:12px"><b>${barSetEsc(one.code || "Заказ")}</b> · ${barSetEsc(who)}<br><span style="color:var(--muted)">${barSetEsc(one.client || "")}${one.client ? " · " : ""}${barSetEsc(cur(one))}</span></div>
+      <div class="field"><label>Новая сумма (₸)</label><input data-barfixsum="${barSetEsc(one.id)}" type="number" inputmode="numeric" min="1" step="1" value="${shown(one)}" autocomplete="off"></div>`;
+  } else {
+    const total = rows.reduce((a, r) => a + (r.missing ? 0 : r.amount), 0);
+    body = `<div style="font-size:14px;margin-bottom:12px"><b>${barSetEsc(who)}</b> · ${rows.length} ${barSetPlural(rows.length, "заказ", "заказа", "заказов")} без счёта<br><span style="color:var(--muted)">Сейчас всего: ${barSetMoney(total)}</span></div>
+      ${hidden ? `<div class="hint" style="color:var(--rust);margin-bottom:10px">Показаны ${BAR_FIX_MAX} самых свежих заказов, ещё ${hidden} не поместились — сузьте период и откройте окно ещё раз.</div>` : ""}
+      <div class="st-fixall"><input id="bar_fix_all" type="number" inputmode="numeric" min="1" step="1" placeholder="Одна сумма всем" autocomplete="off"><button class="wh3-btn sm" type="button" id="bar_fix_all_btn">Поставить всем</button></div>
+      <div class="st-fixlist">${rows.map((r) => `<div class="st-fixrow"><div class="st-fixwho"><b>${barSetEsc(r.code || "Заказ")}</b><span>${barSetEsc(barSetDayLabel(r.day))} · ${barSetEsc(cur(r))}</span></div>
+        <input data-barfixsum="${barSetEsc(r.id)}" type="number" inputmode="numeric" min="1" step="1" value="${shown(r)}" placeholder="сумма" autocomplete="off" aria-label="Новая сумма по заказу ${barSetEsc(r.code || "")}"></div>`).join("")}</div>
+      <div class="st-fixtotal">Станет всего: <b id="bar_fix_total">${barSetMoney(total)}</b></div>`;
+  }
+  body += `<div class="field"><label>Причина (необязательно)</label><input id="bar_fix_why" maxlength="200" autocomplete="off" placeholder="например: договорились о скидке"></div>
+    <div class="hint">Сумма запишется в заказ: по ней уйдёт счёт Kaspi, её показывает карточка заказа и считает Калькуляция. По тарифу партнёра она больше не пересчитывается. Кто и когда исправил, видно в «Истории изменений».</div>`;
+  const ov = showModal(one ? "Исправить сумму" : "Исправить суммы", body, async () => {
+    const changed = [];
+    for (const r of rows) {
+      const inp = ov.querySelector(`[data-barfixsum="${r.id}"]`);
+      const raw = String((inp && inp.value) || "").replace(",", ".").trim();
+      if (raw === shown(r)) continue;                       // это поле не трогали
+      const fee = Math.round(Number(raw));
+      if (raw === "" || !Number.isFinite(fee) || fee <= 0) { toast(`${r.code || "Заказ"}: сумма должна быть числом больше нуля`); return false; }
+      changed.push({ row: r, fee });
+    }
+    if (!changed.length) { toast(one ? "Сумма не изменилась" : "Суммы не изменились"); return; }
+    barSetFixBusy = true;
+    try {
+      // пока окно было открыто, по заказу могли выставить счёт из другой вкладки
+      const ids = changed.map((c) => c.row.id);
+      const taken = new Set();
+      for (let i = 0; i < ids.length; i += 80) {
+        const q = await sb.from("kaspi_invoices").select("order_id").in("order_id", ids.slice(i, i + 80)).in("status", ["pending", "paid"]);
+        if (q.error) { toast("Не удалось проверить счета — проверьте связь и повторите"); return false; }
+        (q.data || []).forEach((x) => taken.add(x.order_id));
+      }
+      const todo = changed.filter((c) => !taken.has(c.row.id));
+      const byFee = new Map();
+      todo.forEach((c) => { const k = String(c.fee); if (!byFee.has(k)) byFee.set(k, []); byFee.get(k).push(c.row.id); });
+      const written = new Set();
+      for (const [fee, list] of byFee) {
+        for (let i = 0; i < list.length; i += 80) {
+          const q = await sb.from("orders").update({ order_sum_orig: Number(fee) }).in("id", list.slice(i, i + 80))
+            .eq("paid_by_sender", true).eq("calc_group", "baraholka").select("id");
+          if (q.error) { console.error("bar fix", q.error); continue; }
+          (q.data || []).forEach((x) => written.add(x.id));
+        }
+      }
+      const done = todo.filter((c) => written.has(c.row.id));
+      done.forEach((c) => {
+        [model.orders, (typeof S !== "undefined" && S.orders) || []].forEach((arr) => {
+          const o = (arr || []).find((x) => x && x.id === c.row.id);
+          if (o) o.order_sum_orig = c.fee;
+        });
+      });
+      const why = String(($("bar_fix_why") || {}).value || "").trim().slice(0, 200);
+      if (done.length && typeof logAction === "function") {
+        if (done.length === 1) {
+          const c = done[0];
+          logAction("update", "orders", {
+            entity_id: c.row.id,
+            entity_label: `${c.row.code || "Заказ"} · взаиморасчёты барахолки: сумма`,
+            changes: [{ field: "order_sum_orig", label: "Сумма долга", old: c.row.missing ? "—" : barSetMoney(c.row.amount), new: barSetMoney(c.fee) }],
+            meta: { source: "bar-settlements", partner: who, reason: why || null },
+          });
+        } else {
+          logAction("update", "orders", {
+            entity_label: `взаиморасчёты барахолки: исправлены суммы — ${done.length} · ${who}`,
+            meta: { source: "bar-settlements", partner: who, reason: why || null, count: done.length,
+              orders: done.slice(0, 100).map((c) => ({ order: c.row.code, old: c.row.missing ? null : c.row.amount, new: c.fee })) },
+          });
+        }
+      }
+      const failed = todo.length - done.length;
+      if (taken.size || failed) {
+        const parts = [];
+        if (done.length) parts.push(`Исправлено и записано в заказ: ${done.length}.`);
+        if (taken.size) parts.push(`Не изменено: ${taken.size} — по этим заказам уже есть счёт. Сначала отмените его.`);
+        if (failed) parts.push(`<b style="color:var(--rust)">Не записалось: ${failed}.</b> Проверьте связь и повторите.`);
+        showInfo("Исправление сумм", `<div style="font-size:14px;line-height:1.5">${parts.join("<br><br>")}</div>`);
+      } else {
+        toast(done.length === 1 ? `Сумма исправлена и записана в заказ: ${barSetMoney(done[0].fee)}` : `Суммы исправлены и записаны в заказы: ${done.length}`);
+      }
+      if (taken.size) { barSetCache = null; renderBarSettlements(); } else barSetPaint();
+    } finally {
+      barSetFixBusy = false;
+    }
+  });
+  const totalEl = ov && ov.querySelector("#bar_fix_total");
+  const recount = () => {
+    if (!totalEl) return;
+    let sum = 0;
+    ov.querySelectorAll("[data-barfixsum]").forEach((inp) => { const n = Math.round(Number(String(inp.value || "").replace(",", "."))); if (Number.isFinite(n) && n > 0) sum += n; });
+    totalEl.textContent = barSetMoney(sum);
+  };
+  if (ov) ov.querySelectorAll("[data-barfixsum]").forEach((inp) => inp.addEventListener("input", recount));
+  const allBtn = ov && ov.querySelector("#bar_fix_all_btn");
+  if (allBtn) allBtn.onclick = () => {
+    const v = Math.round(Number(String((ov.querySelector("#bar_fix_all") || {}).value || "").replace(",", ".")));
+    if (!Number.isFinite(v) || v <= 0) { toast("Введите сумму больше нуля"); return; }
+    ov.querySelectorAll("[data-barfixsum]").forEach((inp) => { inp.value = String(v); });
+    recount();
+  };
+}
 function barSetOrderTable(orders) {
   const body = (orders || []).map((row) => {
     const mark = row.state === "paid" && typeof stStateMark === "function"
@@ -337,7 +482,7 @@ function barSetOrderTable(orders) {
     const code = row.id
       ? `<button class="st2-code" type="button" data-barorder="${barSetEsc(row.id)}" title="Открыть карточку заказа">${barSetEsc(row.code || "Заказ")}</button>`
       : `<span class="st2-code">${barSetEsc(row.code || "—")}</span>`;
-    return `<tr><td data-label="Заказ">${code}</td><td data-label="Клиент">${barSetEsc(row.client || "—")}</td><td data-label="Период">${barSetEsc(barSetDayLabel(row.day))}</td><td data-label="Тариф" class="st2-money">${row.missing ? "—" : barSetMoney(row.amount)}</td><td data-label="Состояние"><div>${mark}</div></td></tr>`;
+    return `<tr><td data-label="Заказ">${code}</td><td data-label="Клиент">${barSetEsc(row.client || "—")}</td><td data-label="Период">${barSetEsc(barSetDayLabel(row.day))}</td><td data-label="Тариф" class="st2-money">${barSetRowAmountCell(row)}</td><td data-label="Состояние"><div>${mark}</div></td></tr>`;
   }).join("");
   return `<table class="resp-table st2-table nested"><thead><tr><th>Заказ</th><th>Клиент</th><th>Период</th><th>Тариф</th><th>Состояние</th></tr></thead><tbody>${body}</tbody></table>`;
 }
@@ -421,7 +566,7 @@ function barSetMarkup() {
   } else {
     table = `<table class="resp-table st2-table"><thead><tr>${th("count", "Заказы")}${th("who", "Кто оплачивает долг")}<th>Номер Kaspi</th>${th("day", "Период")}${th("amountNum", "Сумма")}${th("state", "Состояние")}<th></th></tr></thead><tbody>${shown.map((g) => {
       const open = barSetOpen.has(g.key);
-      const row = `<tr class="st-grow${open ? " open" : ""}" data-bargroup="${barSetEsc(g.key)}" title="Показать заказы"><td data-label="Заказы"><div><span class="st2-code"><span class="st-gmark">${open ? "▼" : "▶"}</span>${g.count} ${barSetPlural(g.count, "заказ", "заказа", "заказов")}</span><div class="st2-sub">${barSetEsc(g.delivery === "—" ? "показать заказы" : g.delivery)}</div></div></td><td data-label="Кто оплачивает долг">${barSetWhoCell(g)}</td><td data-label="Номер Kaspi">${barSetKaspiCell(g)}</td><td data-label="Период">${barSetEsc(g.dayLabel)}</td><td data-label="Сумма" class="st2-money">${barSetMoney(g.amountNum)}</td><td data-label="Состояние"><div>${barSetStateCell(g)}</div></td><td data-label="" class="st2-act">${barSetIssueCell(g)}${barSetCancelCell(g)}</td></tr>`;
+      const row = `<tr class="st-grow${open ? " open" : ""}" data-bargroup="${barSetEsc(g.key)}" title="Показать заказы"><td data-label="Заказы"><div><span class="st2-code"><span class="st-gmark">${open ? "▼" : "▶"}</span>${g.count} ${barSetPlural(g.count, "заказ", "заказа", "заказов")}</span><div class="st2-sub">${barSetEsc(g.delivery === "—" ? "показать заказы" : g.delivery)}</div></div></td><td data-label="Кто оплачивает долг">${barSetWhoCell(g)}</td><td data-label="Номер Kaspi">${barSetKaspiCell(g)}</td><td data-label="Период">${barSetEsc(g.dayLabel)}</td><td data-label="Сумма" class="st2-money">${barSetGroupAmountCell(g)}</td><td data-label="Состояние"><div>${barSetStateCell(g)}</div></td><td data-label="" class="st2-act">${barSetIssueCell(g)}${barSetCancelCell(g)}</td></tr>`;
       return open ? row + `<tr class="st-gbody"><td colspan="7" data-label="">${barSetOrderTable(g.raw.orders)}</td></tr>` : row;
     }).join("")}</tbody></table>`;
   }
@@ -791,6 +936,12 @@ function barSetBind(root) {
   });
   root.querySelectorAll("[data-barcancel]").forEach((btn) => {
     btn.onclick = (e) => { e.stopPropagation(); barSetCancel(btn.dataset.barcancel); };
+  });
+  root.querySelectorAll("[data-barfix]").forEach((btn) => {
+    btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); barSetFixAmount({ id: btn.dataset.barfix }); };
+  });
+  root.querySelectorAll("[data-barfixgroup]").forEach((btn) => {
+    btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); barSetFixAmount({ group: btn.dataset.barfixgroup }); };
   });
   root.querySelectorAll("[data-barorder]").forEach((btn) => {
     btn.onclick = (e) => {

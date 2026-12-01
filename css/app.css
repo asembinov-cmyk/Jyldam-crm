@@ -2504,6 +2504,9 @@ td .chat-tag{margin-left:0}
 .st-fixrow input{width:120px;flex:0 0 120px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:16px;text-align:right}
 .st-fixno{color:var(--muted);font-size:12px;text-align:right;max-width:150px}
 .st-fixtotal{font-size:14px;margin-bottom:12px;text-align:right}
+.st-fixall{display:flex;gap:8px;margin-bottom:10px}
+.st-fixall input{flex:1 1 auto;min-width:0;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:16px}
+.st-fixall .wh3-btn{white-space:nowrap;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 14px;font:inherit;font-weight:600;cursor:pointer}
 @media (max-width:760px),(pointer:coarse){.st-fix{width:44px;height:44px;font-size:17px}}
 
 /* ===== Звонок из карточки и записи разговоров (28.11.2026) ===== */
