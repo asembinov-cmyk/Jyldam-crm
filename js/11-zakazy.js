@@ -306,6 +306,7 @@ async function pickupOrdersModal(pickupId){
         <button type="button" class="btn sm primary" id="pom_save_top">💾 Сохранить</button>
       </div>
     </div>
+    ${fullList.some(orderFromChat)?`<div class="pom-chatnote" style="margin:10px 0 0">В заявке есть заказы <b>из чата</b> (${fullList.filter(orderFromChat).length}). На их пакетах написан ID — такие посылки <b>фотографировать не нужно</b>. Фото делайте только посылкам с бумажной накладной и кладите в заказ <b>без</b> метки «из чата».</div>`:''}
     ${list.some(o=>o.track)?`<div class="pom-scan"><input id="pom_scan_input" placeholder="📷 Отсканируйте штрих-код посылки, чтобы найти её заказ…" autocomplete="off"></div>`:''}`;
     if(!list.length)return head+`<div class="empty"><div class="big">Заказов пока нет</div>Нажмите «Добавить заказы» или «Заказы из фото».</div>`;
     const cards=list.slice(0,shown).map((o,i)=>`<div class="pom-order" data-pomcard="${o.id}" data-pomtrack="${esc((o.track||'').toLowerCase())}" data-pomcode="${esc((o.code||'').toLowerCase())}">
@@ -3772,6 +3773,8 @@ function orderModal(id,readonly){
       // ИИ-распознавание данных получателя с фото
       const aiBtn=pc.querySelector('#oAiRecognize');
       if(aiBtn)aiBtn.onclick=e=>{e.stopPropagation();aiRecognizeFromPhoto(o);};
+      const swBtn=pc.querySelector('#oPhotoSwap');
+      if(swBtn)swBtn.onclick=e=>{e.stopPropagation();orderPhotoSwapModal(o,()=>redrawOPhotos());};
     };
     const redrawOPhotos=()=>{const pc=$('o_photos');if(!pc)return;pc.innerHTML=orderBigPhotoInner(o,!ro);bindBig();};
     bindBig();

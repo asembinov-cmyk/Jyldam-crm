@@ -849,13 +849,69 @@ function orderBigPhotoInner(o,canEdit){
   const chat=typeof orderFromChat==='function'&&orderFromChat(o);
   const aiBtn=(ph.length&&canEdit&&isStaff()&&!chat)?`<button type="button" class="btn ai-btn" id="oAiRecognize" style="margin-top:10px;width:100%">🤖 Распознать данные с фото</button><div class="ai-recog-note" id="oAiNote"></div>`:'';
   const chatNote=(chat&&ph.length)?`<div class="obig-chatnote">Заказ из чата: получателя и адрес прислал партнёр сообщением — верьте данным в карточке. Фото добавил курьер при заборе; если на нём другой получатель, снимок попал не в тот заказ, а данные заказа верные.</div>`:'';
-  return `<label>Фотографии заказа</label>${big}${byLine}${chatNote}${rotBtns}${thumbs}${aiBtn}`;
+  // Курьер положил снимок не в тот заказ — сотрудник меняет фото двух заказов местами.
+  const swapBtn=(canEdit&&isStaff()&&o&&o.id)?`<button type="button" class="btn sm ghost" id="oPhotoSwap" style="margin-top:8px;width:100%" title="Фото от другой посылки: поменять фотографии двух заказов местами">⇄ Фото от другого заказа</button>`:'';
+  return `<label>Фотографии заказа</label>${big}${byLine}${chatNote}${rotBtns}${thumbs}${aiBtn}${swapBtn}`;
 }
 // подпись «загрузил: имя · дата» для фото (только если есть автор)
 function photoByLabel(f){
   if(!f||!f.by)return '<span style="color:var(--muted)">автор не указан</span>';
   const when=f.at?(' · '+fmtDate(f.at)):'';
   return `📷 Загрузил: <b>${esc(f.by)}</b>${esc(when)}`;
+}
+/* «ФОТО ОТ ДРУГОГО ЗАКАЗА» (01.12.2026). Курьер при заборе раскладывает снимки посылок по
+   заказам заявки, и два снимка легко меняются местами: фото бумажной накладной садится на
+   заказ из чата, а фото пакета с надписью «ID 6313192» — на пустой заказ, который потом
+   приходит в «Заполнение», и заполнять его не с чего (жалобы владельца по 2210460 и по
+   паре 6313192 / 7680767). Лечится обменом: фотографии двух заказов меняются местами,
+   данные заказов не трогаются. Заказы той же заявки предлагаются списком — путают почти
+   всегда внутри одной заявки; любой другой заказ можно назвать номером. */
+async function orderPhotoSwapModal(o,after){
+  if(!o||!o.id)return;
+  const cols='id,code,client,phone,photos,ai_created,pickup_id';
+  let sibs=[];
+  if(o.pickup_id){
+    try{const q=await sb.from('orders').select(cols).eq('pickup_id',o.pickup_id).neq('id',o.id).limit(200);
+      if(!q.error)sibs=q.data||[];}catch(e){sibs=[];}
+  }
+  sibs.sort((a,b)=>String(a.code||'').localeCompare(String(b.code||'')));
+  const line=x=>{const n=pickupPhotos(x).length;
+    return `<label class="pswap-row"><input type="radio" name="pswap" value="${esc(x.id)}">
+      <span><b>#${esc(x.code||'')}</b>${x.ai_created?' <span class="chat-tag">из чата</span>':''}
+      <small>${esc([x.client,x.phone?phoneDisplay(x.phone):''].filter(Boolean).join(' · ')||'данных ещё нет')} · ${n?('фото: '+n):'без фото'}</small></span></label>`;};
+  const body=`<div class="hint" style="margin-bottom:12px">Фото в заказе <b>#${esc(o.code||'')}</b> от другой посылки? Выберите заказ, с которым его перепутали: фотографии двух заказов <b>поменяются местами</b>. ФИО, телефон, адрес и суммы не меняются.</div>
+    ${sibs.length?`<div class="field"><label>Заказы той же заявки</label><div class="pswap-list">${sibs.map(line).join('')}</div></div>`:''}
+    <div class="field"><label>${sibs.length?'Или номер другого заказа':'Номер заказа, с которым перепутали'}</label><input id="pswap_code" inputmode="numeric" autocomplete="off" placeholder="например 6313192"></div>`;
+  const ov=showModal('Фото от другого заказа',body,async()=>{
+    const pick=ov.querySelector('input[name="pswap"]:checked');
+    const code=String(val('pswap_code')||'').replace(/\D/g,'');
+    if(!pick&&!code){toast('Выберите заказ или впишите его номер');return false;}
+    let q;
+    try{q=code?await sb.from('orders').select(cols).eq('code',code).limit(2):await sb.from('orders').select(cols).eq('id',pick.value).limit(1);}
+    catch(e){q={error:e};}
+    if(q.error){toast('Не удалось прочитать заказ — проверьте связь');return false;}
+    const other=(q.data||[])[0];
+    if(!other){toast('Заказ с таким номером не найден');return false;}
+    if((q.data||[]).length>1){toast('С таким номером нашлось несколько заказов — выберите из списка');return false;}
+    if(other.id===o.id){toast('Это тот же самый заказ');return false;}
+    let mine;
+    try{const m=await sb.from('orders').select(cols).eq('id',o.id).limit(1);mine=(m.data||[])[0];}catch(e){mine=null;}
+    if(!mine){toast('Не удалось прочитать заказ — проверьте связь');return false;}
+    const a=pickupPhotos(mine),b=pickupPhotos(other);
+    if(!a.length&&!b.length){toast('Фото нет ни в одном из двух заказов — менять нечего');return false;}
+    const put=async(id,photos)=>{try{const r=await sb.from('orders').update({photos}).eq('id',id).select('id');return !r.error&&(r.data||[]).length>0;}catch(e){return false;}};
+    if(!await put(o.id,b)){toast('Фото не поменялись — проверьте связь и повторите');return false;}
+    if(!await put(other.id,a)){
+      await put(o.id,a);      // вторую запись не приняли — возвращаем первую как была
+      toast('Фото не поменялись — проверьте связь и повторите');return false;
+    }
+    o.photos=b;
+    (S.orders||[]).forEach(x=>{if(x.id===o.id)x.photos=b;if(x.id===other.id)x.photos=a;});
+    logAction('update','orders',{entity_id:o.id,entity_label:`#${o.code||''} ⇄ #${other.code||''} · фото заказов поменяны местами`,
+      meta:{source:'photo-swap',orders:[o.code,other.code],photos:[a.length,b.length]}});
+    toast(`Фото заказов #${o.code||''} и #${other.code||''} поменяны местами`);
+    if(typeof after==='function')after();
+  },{saveLabel:'Поменять местами'});
 }
 function orderBigPhotoHtml(o,canEdit){
   if(!o||!o.id)return '';
