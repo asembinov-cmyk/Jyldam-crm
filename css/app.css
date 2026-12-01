@@ -1220,6 +1220,12 @@
   .pom-sub{font-size:13px;color:var(--muted);margin-bottom:10px}
   .pom-track{font-size:13px;font-family:monospace;background:#eef0f4;border-radius:8px;padding:6px 10px;margin-bottom:10px;display:inline-block}
   .pom-track-empty{background:#fdf3e3;color:#8a6d1f;font-family:inherit}
+  /* Состав заказа там, где заказ виден с телефона не таблицей: карточка курьера и список
+     заказов внутри заявки (01.12.2026). В гриде и в карточке заказа он уже был. */
+  .pom-goods,.cc-goods{font-size:13.5px;line-height:1.4;font-weight:600;color:var(--ink);background:#f3f6ee;border-radius:8px;padding:7px 10px}
+  .pom-goods{margin-bottom:10px}
+  .cc-goods{margin-top:6px}
+  .pom-goods span,.cc-goods span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
   .pom-chatnote{font-size:13px;line-height:1.4;background:#eef3ff;color:#1d3aa9;border-radius:8px;padding:8px 10px;margin-bottom:10px}
   .obig-chatnote{font-size:12.5px;line-height:1.45;background:#eef3ff;color:#1d3aa9;border-radius:8px;padding:8px 10px;margin-top:8px}
   .pom-pick{width:100%;min-height:48px;font-size:15px;margin-bottom:10px;justify-content:center}
