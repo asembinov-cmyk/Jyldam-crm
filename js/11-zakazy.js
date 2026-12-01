@@ -3471,7 +3471,7 @@ function orderModal(id,readonly){
       <div class="field full"><label>Адрес получателя</label>${cardBar
         ? `<textarea id="o_address" rows="2" style="resize:vertical;min-height:62px" ${dis}>${esc(d.address)}</textarea>`
         : `<input id="o_address" value="${esc(d.address)}" ${dis}>`}<div id="o_addr_info" class="idx-info"></div></div>
-      ${(o&&o.id)?`<div class="field full" id="o_goods_field"><label>Состав</label><div id="o_goods" class="hint">Загрузка состава…</div>${ro?'':'<button type="button" class="btn ghost sm" id="o_goods_edit" style="margin-top:8px">Принять товары</button>'}</div>`:''}
+      ${(o&&o.id)?`<div class="field full" id="o_goods_field"><label>Состав</label><div id="o_goods">Загрузка состава…</div>${ro?'':'<button type="button" class="btn ghost sm" id="o_goods_edit" style="margin-top:8px">Принять товары</button>'}</div>`:''}
       <div class="field courier-only" style="${isCourierDelivery(d.delivery_id)?'':'display:none'}"><label>Курьер по заказам</label><select id="o_ocourier" ${dis}><option value="">—</option>${S.order_couriers.filter(c=>!d.courier_city_id||c.courier_city_id===d.courier_city_id).map(c=>`<option value="${c.id}" ${d.order_courier_id===c.id?'selected':''}>${esc(c.fio)}</option>`).join('')}</select></div>
       <div class="field"><label>Статус отправки</label><select id="o_status" ${dis}>${orderStatusOptions(d.status_id,{bar:cardBar,kind:orderStatusKindOf(d),empty:'—'})}</select></div>
       <div class="field"><label>Вес (кг)${cardBar?' *':''}</label><input type="text" inputmode="decimal" id="o_weight" value="${esc(fmtWeight(d.weight))}" placeholder="0,000" ${dis}><span class="hint" id="o_weight_hint">Три знака после запятой — как на весах. Недостающие нули система допишет сама: 1,3 → 1,300.</span></div>
@@ -4167,14 +4167,14 @@ function orderModal(id,readonly){
   if(typeof fillAttachCardTimer==='function')fillAttachCardTimer(d);
 }
 
-/* Состав Нутрилоры берётся из orders.comment: фраза после «Нутрилора №N. » до точки.
-   Комплекс для суставов — это два складских товара. Остальные позиции идут через запятую. */
+/* Состав Нутрилоры — фраза после «Нутрилора №N. » до точки. Имена пишем как в комментарии.
+   «Суставит мазь Актив» и «Саше слим» появляются только у комплекса для суставов. */
 const NUTRILORA_PARTS = ['Суставит мазь Актив', 'Саше слим'];
+const nutriloraGoodsLock = {};
 
 function nutriloraPartsFromOrder(o) {
   const raw = String(o && o.comment || '');
   const fold = s => String(s || '').replace(/ё/g, 'е').replace(/Ё/g, 'Е');
-  const key = s => fold(s).replace(/[\u00a0\u202f]/g, ' ').toLowerCase().replace(/\s+/g, ' ').trim();
   const folded = fold(raw);
   const head = folded.match(/нутрилора\s*№\s*\d+\.\s*/i);
   if (!head) return [];
@@ -4182,27 +4182,23 @@ function nutriloraPartsFromOrder(o) {
   const tail = raw.slice(from);
   const tailFold = folded.slice(from);
   const dot = tailFold.indexOf('.');
-  const clause = (dot >= 0 ? tail.slice(0, dot) : tail).trim();
-  let restFold = (dot >= 0 ? tailFold.slice(0, dot) : tailFold).trim();
-  if (!clause) return [];
-  let rest = clause;
+  let rest = (dot >= 0 ? tail.slice(0, dot) : tail).trim();
+  const restFold = (dot >= 0 ? tailFold.slice(0, dot) : tailFold).trim();
+  if (!rest) return [];
   const lines = [];
   const add = (name, qty) => {
     const q = Math.max(1, parseInt(qty, 10) || 1);
-    const k = key(name);
-    const hit = lines.find(x => key(x.name) === k);
+    const hit = lines.find(x => x.name === name);
     if (hit) hit.qty += q;
     else lines.push({name, qty: q});
   };
-  if (key(restFold).includes('комплекс') && key(restFold).includes('сустав')) {
+  const foldedKey = restFold.toLowerCase();
+  if (foldedKey.includes('комплекс') && foldedKey.includes('сустав')) {
     let qty = 1;
     const m = restFold.match(/\)\s*[×x]\s*(\d+)/i) || restFold.match(/комплекс[^,]*?[×x]\s*(\d+)/i);
     if (m) qty = Math.max(1, parseInt(m[1], 10) || 1);
     const cut = restFold.match(/комплекс[^()]*\([^)]*\)(?:\s*[×x]\s*\d+)?|комплекс[^,]*?сустав\S*(?:\s*[×x]\s*\d+)?/i);
-    if (cut) {
-      rest = (rest.slice(0, cut.index) + rest.slice(cut.index + cut[0].length)).trim();
-      restFold = (restFold.slice(0, cut.index) + restFold.slice(cut.index + cut[0].length)).trim();
-    }
+    if (cut) rest = (rest.slice(0, cut.index) + rest.slice(cut.index + cut[0].length)).trim();
     NUTRILORA_PARTS.forEach(name => add(name, qty));
   }
   rest.split(',').forEach(piece => {
@@ -4215,12 +4211,7 @@ function nutriloraPartsFromOrder(o) {
       qty = Math.max(1, parseInt(qm[2], 10) || 1);
     }
     if (!item) return;
-    const k = key(item);
-    let name = item;
-    if (k === 'nutrilora sustavit') name = 'NUTRILORA Sustavit';
-    else if (k === 'nutrilora active мазь' || k === 'суставит мазь актив') name = 'Суставит мазь Актив';
-    else if (k === 'nutrilora slim' || k === 'саше слим') name = 'Саше слим';
-    add(name, qty);
+    add(item, qty);
   });
   return lines;
 }
@@ -4242,55 +4233,108 @@ async function ensureWarehouseProduct(name) {
   return saved;
 }
 
-async function acceptNutriloraGoods(order) {
+function nutriloraLineSig(list) {
+  return list.map(x => String(x.name || '').trim() + '\n' + (parseInt(x.qty, 10) || 1)).sort().join('\n');
+}
+async function nutriloraProductById(id) {
+  let p = (S.products || []).find(x => x.id === id);
+  if (p) return p;
+  const {data, error} = await sb.from('products').select('id,name').eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (data) {
+    if (!S.products) S.products = [];
+    S.products.push(data);
+  }
+  return data;
+}
+function paintNutriloraGoods(box, lines) {
+  box.classList.remove('hint');
+  if (!lines.length) {
+    box.textContent = 'Состав не указан';
+    return;
+  }
+  box.innerHTML = `<ul style="margin:0;padding-left:18px">${lines.map(l => `<li>${esc(l.name)} ×${l.qty || 1}</li>`).join('')}</ul>`;
+}
+function rememberNutriloraItems(code, rows) {
+  if (!S.wh_order_items) S.wh_order_items = [];
+  S.wh_order_items = S.wh_order_items.filter(it => String(it.order_code) !== code);
+  rows.forEach(r => S.wh_order_items.push(r));
+}
+async function dropUnusedNutriloraAliases() {
+  const fold = s => String(s || '').replace(/ё/g, 'е').replace(/Ё/g, 'Е').replace(/[\u00a0\u202f]/g, ' ').toLowerCase().replace(/\s+/g, ' ').trim();
+  for (const name of NUTRILORA_PARTS) {
+    const found = new Map();
+    (S.products || []).forEach(p => { if (fold(p.name) === fold(name) && p.id) found.set(p.id, p); });
+    const {data, error} = await sb.from('products').select('id,name').ilike('name', name);
+    if (error) throw error;
+    (data || []).forEach(p => { if (fold(p.name) === fold(name)) found.set(p.id, p); });
+    for (const product of found.values()) {
+      const left = await sb.from('wh_order_items').select('id').eq('product_id', product.id).limit(1);
+      if (left.error) throw left.error;
+      if (left.data && left.data.length) continue;
+      const ok = await dbDelete('products', product.id);
+      if (ok) S.products = (S.products || []).filter(p => p.id !== product.id);
+    }
+  }
+}
+async function acceptNutriloraGoodsNow(order, opts) {
   const box = document.getElementById('o_goods');
-  if (!box || !order) return;
+  if (!box || !order) return false;
   const code = String(order.code || '');
   const parts = nutriloraPartsFromOrder(order);
+  const keep = !!(opts && opts.keep);
+  let ok = true;
   try {
     const {data, error} = await sb.from('wh_order_items').select('id,product_id,qty').eq('order_code', code);
     if (error) throw error;
     let rows = data || [];
-    if (parts.length) {
+    const named = [];
+    for (const row of rows) {
+      const p = await nutriloraProductById(row.product_id);
+      named.push({name: p && p.name || '', qty: row.qty || 1});
+    }
+    const same = parts.length > 0 && named.length === parts.length && nutriloraLineSig(named) === nutriloraLineSig(parts);
+    if (!keep && parts.length && !same) {
+      for (const row of rows) {
+        const removed = await dbDelete('wh_order_items', row.id);
+        if (!removed) throw new Error('не удалось убрать прежний состав');
+      }
+      rows = [];
       for (const part of parts) {
         const product = await ensureWarehouseProduct(part.name);
-        if (rows.some(r => r.product_id === product.id)) continue;
         const saved = await dbInsert('wh_order_items', {order_code: code, product_id: product.id, qty: part.qty});
-        if (saved) {
-          rows.push(saved);
-          if (!S.wh_order_items) S.wh_order_items = [];
-          S.wh_order_items.push(saved);
-        }
+        if (!saved) throw new Error('не удалось записать состав');
+        rows.push(saved);
       }
     }
+    if (!keep && parts.length) {
+      try { await dropUnusedNutriloraAliases(); }
+      catch (e) { console.error('nutrilora alias', e); }
+    }
+    rememberNutriloraItems(code, rows);
     const lines = [];
     for (const row of rows) {
-      let p = (S.products || []).find(x => x.id === row.product_id);
-      if (!p) {
-        const got = await sb.from('products').select('id,name').eq('id', row.product_id).maybeSingle();
-        p = got.data || null;
-        if (p) { if (!S.products) S.products = []; S.products.push(p); }
-      }
-      lines.push((p && p.name || 'товар') + ' ×' + (row.qty || 1));
+      const p = await nutriloraProductById(row.product_id);
+      lines.push({name: p && p.name || 'товар', qty: row.qty || 1});
     }
-    box.textContent = lines.length ? lines.join(', ') : 'Состав не указан';
+    paintNutriloraGoods(box, lines);
   } catch (e) {
+    ok = false;
+    box.classList.remove('hint');
     box.textContent = 'Не удалось принять товары: ' + String(e && e.message || e);
   }
   const btn = document.getElementById('o_goods_edit');
   if (btn) btn.onclick = async () => {
-    const partsNow = nutriloraPartsFromOrder(order);
-    let hadRows = false;
-    try {
-      const {data, error} = await sb.from('wh_order_items').select('id').eq('order_code', code);
-      if (error) throw error;
-      hadRows = !!(data && data.length);
-    } catch (e) {
-      hadRows = false;
-    }
-    await acceptNutriloraGoods(order);
-    if ((!partsNow.length || hadRows) && typeof orderItemsModal === 'function') {
-      orderItemsModal(code, order, {stay: true, onSaved: () => acceptNutriloraGoods(order)});
-    }
+    const ready = await acceptNutriloraGoods(order);
+    if (!ready || typeof orderItemsModal !== 'function') return;
+    orderItemsModal(code, order, {stay: true, onSaved: () => acceptNutriloraGoods(order, {keep: true})});
   };
+  return ok;
+}
+async function acceptNutriloraGoods(order, opts) {
+  const code = String(order && order.code || '');
+  const prev = nutriloraGoodsLock[code] || Promise.resolve();
+  const job = prev.catch(() => {}).then(() => acceptNutriloraGoodsNow(order, opts));
+  nutriloraGoodsLock[code] = job;
+  return job;
 }
