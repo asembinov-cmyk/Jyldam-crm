@@ -504,6 +504,12 @@
   .ohist{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
   .ohist-row{display:flex;align-items:baseline;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
   .ohist-row:last-child{border-bottom:0}
+  .ocst{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+  .ocst-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13px}
+  .ocst-row:last-child{border-bottom:0}
+  .ocst-k{color:var(--muted)}
+  .ocst-v{text-align:right;min-width:0}
+  .ocst-na{color:var(--muted)}
   .ohist-ic{flex:none;width:20px;text-align:center;opacity:.65}
   .ohist-k{flex:none;width:150px;color:var(--muted)}
   .ohist-v{flex:1;min-width:0}

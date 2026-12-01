@@ -133,6 +133,36 @@ function orderStatusCellList(o,cols,barGrid){
       </div></td>`;
   });
 }
+/* СТАТУСЫ В КАРТОЧКЕ ЗАКАЗА (просьба владельца 01.12.2026: «все эти статусы в гриде выведи в
+   карточке заказа внизу»). Те же три, что колонками в гриде, и по тому же правилу: у
+   курьерского заказа статус стоит в «Статусе заказа JYLDAM», у почтового — в «Статусе почты»,
+   в чужой строке прочерк; «Статус заборщика» — статус заявки на забор. Блок только
+   показывает: статус заказа меняется полем «Статус отправки» выше, статус заборщика — в
+   заявке. В Барахолке заявок нет и набор один — там одна строка. */
+function orderCardStatusesInner(d,statusId,deliveryId,bar){
+  const so=orderStatusObj(statusId)||{};
+  const ok=bar?'post':orderStatusKindOf({delivery_id:deliveryId});
+  const home=ok||statusKind(so)||'courier';
+  const row=(label,html)=>`<div class="ocst-row"><span class="ocst-k">${label}</span><span class="ocst-v">${html}</span></div>`;
+  const own=c=>{
+    if(ok&&c!==ok)return `<span class="ocst-na" title="${c==='post'?'Заказ курьерский — статуса почты у него нет':'Заказ почтовый — его статус стоит в «Статусе почты»'}">—</span>`;
+    if(c!==home||!statusId)return '<span class="ocst-na">— нет —</span>';
+    return orderStatusBadge(statusId);
+  };
+  if(!statusKindReady())return row('Статус',statusId?orderStatusBadge(statusId):'<span class="ocst-na">— нет —</span>');
+  if(bar)return row(ORDER_STATUS_COL_LABEL.post,own('post'));
+  let pk='<span class="ocst-na" title="Заказ создан не из заявки на забор">—</span>';
+  if(d&&d.pickup_id){
+    const p=(S.pickups||[]).find(x=>x.id===d.pickup_id);
+    pk=!p?'<span class="ocst-na" title="Заявка этого заказа не загружена — она старше списка заявок в памяти">—</span>'
+      :(p.status_id?statusBadge(p.status_id):'<span class="ocst-na">— нет —</span>');
+  }
+  return row(ORDER_STATUS_COL_LABEL.courier,own('courier'))+row(ORDER_STATUS_COL_LABEL.pickup,pk)+row(ORDER_STATUS_COL_LABEL.post,own('post'));
+}
+function orderCardStatusesHtml(d,bar){
+  if(!d||!d.id)return '';
+  return `<div class="field full" id="o_statuses_field"><label>Статусы</label><div class="ocst" id="o_statuses">${orderCardStatusesInner(d,d.status_id,d.delivery_id,bar)}</div></div>`;
+}
 function genOrderCode(){
   const ex=new Set(S.orders.map(o=>o.code));let c;
   do{c=String(Math.floor(1000000+Math.random()*9000000));}while(ex.has(c));
@@ -3533,6 +3563,7 @@ function orderModal(id,readonly){
       <div class="field"${barHide}><label>Дата оплаты</label><input type="date" id="o_pay" value="${esc(d.pay_date||'')}" ${dis}></div>
       <div class="field courier-only" style="${isCourierDelivery(d.delivery_id)?'':'display:none'}"><label>Дата доставки</label><input type="date" id="o_deliver" min="${localToday()}" value="${esc(d.deliver_date||'')}" ${dis}></div>
       <div class="field full mail-only" style="${(cardBar||isCourierDelivery(d.delivery_id))?'display:none':''}"><label>ИП для Почты</label><select id="o_ip" ${dis}><option value="">—</option>${S.post_ips.map(s=>`<option value="${s.id}" ${d.post_ip_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
+      ${orderCardStatusesHtml(o,cardBar)}
       ${orderHistoryHtml(o)}
     </div>
       </div>
@@ -4180,6 +4211,9 @@ function orderModal(id,readonly){
       }
       if(sumEl){sumEl.value=price;sumTouched=false;sumEl.title='';}
     };
+    // блок «Статусы» внизу карточки показывает то, что выбрано сейчас, а не только сохранённое
+    const cardStatusesRedraw=()=>{const b=$('o_statuses');if(b)b.innerHTML=orderCardStatusesInner(o,val('o_status'),val('o_delivery'),cardBar);};
+    if($('o_status'))$('o_status').addEventListener('change',cardStatusesRedraw);
     const ds=$('o_delivery');ds.onchange=()=>{
       const f=$('cityField');
       if(isCourierDelivery(ds.value))f.style.display='';else{f.style.display='none';if($('o_city')){$('o_city').value='';fillCouriers('');}}
@@ -4188,6 +4222,7 @@ function orderModal(id,readonly){
       // уже выбранный статус не теряется: чужой для нового типа остаётся отдельным пунктом
       const stSel=$('o_status');
       if(stSel)stSel.innerHTML=orderStatusOptions(stSel.value,{bar:cardBar,kind:orderStatusKindOf({delivery_id:ds.value}),empty:'—'});
+      cardStatusesRedraw();
     };
     const cityEl=$('o_city');if(cityEl)cityEl.onchange=()=>fillCouriers(cityEl.value);
     // при изменении отправителя — подтянуть данные партнёра
