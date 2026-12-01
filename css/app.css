@@ -142,6 +142,8 @@
   /* «Сортировка»: в столбце статуса теперь три строки — отметка, кто принял и когда.
      Без запаса по ширине столбец сжимался и резал имя кладовщика. */
   .sorting-tbl td[data-label="Кто принял"]{min-width:170px;white-space:nowrap}
+  .sort-dest{display:inline-block;font-size:14.5px;font-weight:800;color:#12338f;background:#e8eeff;border-radius:8px;padding:3px 10px;white-space:nowrap}
+  .sort-dest.none{font-weight:700;color:#b3261e;background:#fdecea}
   .filters-toggle{display:inline-flex;white-space:nowrap}
   .filters-toggle.has-active{border-color:var(--rust);color:var(--rust);font-weight:700}
   .filters-body{display:none}

@@ -77,11 +77,28 @@ function sortingListFiltered(processed){
     rows=rows.filter(o=>
       (o.client||'').toLowerCase().includes(q)
       ||(o.code||'').toLowerCase().includes(q)
+      ||sortingDestText(o).toLowerCase().includes(q)   // по городу назначения тоже
       ||(qDigits&&(o.phone||'').includes(qDigits)) // цифры сравниваем только если в запросе реально есть цифры
     );
   }
   rows.sort((a,b)=>(a.client||'').localeCompare(b.client||''));
   return rows;
+}
+/* КУДА ОТПРАВИТЬ — В САМОМ СПИСКЕ (жалоба владельца 01.12.2026: «кладовщики не видят город,
+   куда отправить»). Город назначения показывался только в окне после фото или ввода ID;
+   в списке заказов его не было вовсе — а заказы из чата принимают именно по списку.
+   Курьерский заказ — город из «Курьерских городов», почтовый — индекс (посылку ведёт он)
+   и город, если указан. Пусто — так и пишем красным: класть такую посылку некуда. */
+function sortingDestText(o){
+  if(isCourierDelivery(o.delivery_id)){const n=o.courier_city_id?courierCityName(o.courier_city_id):'';return n&&n!=='—'?n:'';}
+  let city=o.city_id?(cityName(o.city_id)||''):'';if(city==='—')city='';
+  const idx=String(o.index||'').trim();
+  return [city,idx?('индекс '+idx):''].filter(Boolean).join(' · ');
+}
+function sortingDestHtml(o){
+  const t=sortingDestText(o);
+  if(t)return `<b class="sort-dest">${esc(t)}</b>`;
+  return `<span class="sort-dest none">${isCourierDelivery(o.delivery_id)?'город не указан':'индекс не указан'}</span>`;
 }
 function sortingListRowHtml(o){
   const isS=!!o.sorted_at;
@@ -90,6 +107,7 @@ function sortingListRowHtml(o){
     <td data-label="ФИО">${esc(o.client||'—')}</td>
     <td data-label="Телефон">${o.phone?phoneLink(o.phone):'—'}</td>
     <td data-label="Тип доставки">${courier?'🚚 Курьер':'📮 Почта'}</td>
+    <td data-label="Куда">${sortingDestHtml(o)}</td>
     <td data-label="Адрес">${esc(o.address||'—')}</td>
     <td data-label="№ заказа" style="font-family:monospace">${esc(o.code||'')}</td>
     <td data-label="Курьер привёз">${(()=>{const cid=sortingPickupCourierId(o);
@@ -119,7 +137,7 @@ function renderSortListOnly(){
     const startIdx=(sortListPage-1)*sortListPerPage;
     rows=filtered.slice(startIdx,startIdx+sortListPerPage);
   }
-  tbody.innerHTML=rows.length?rows.map(sortingListRowHtml).join(''):'<tr><td colspan="7"><div class="empty" style="padding:20px">Заказов нет</div></td></tr>';
+  tbody.innerHTML=rows.length?rows.map(sortingListRowHtml).join(''):'<tr><td colspan="8"><div class="empty" style="padding:20px">Заказов нет</div></td></tr>';
   bindSortRowClicks();
   renderSortListFooter(filtered,mobile);
 }
@@ -295,10 +313,10 @@ function renderSorting(){
             ${co.named.map(c=>`<option value="${c.id}" ${sortingListCourier===c.id?'selected':''}>${esc(c.fio)} — ${c.n}</option>`).join('')}
             ${co.hasEmpty?`<option value="-" ${sortingListCourier==='-'?'selected':''}>— курьер не назначен — ${co.noneCount}</option>`:''}
           </select>`;})()}
-        <input id="sortListSearch" placeholder="Поиск по ФИО или номеру…" value="${esc(sortingListSearch)}" style="flex:2 1 260px;min-width:260px;padding:10px 14px;font-size:15px;border-radius:10px;border:1px solid var(--line)">
+        <input id="sortListSearch" placeholder="Поиск: ФИО, номер или город…" value="${esc(sortingListSearch)}" style="flex:2 1 260px;min-width:260px;padding:10px 14px;font-size:15px;border-radius:10px;border:1px solid var(--line)">
       </div>
       <div class="table-scroll"><table class="resp-table sorting-tbl"><thead><tr>
-        <th>ФИО</th><th>Телефон</th><th>Тип доставки</th><th>Адрес</th><th>№ заказа</th><th>Курьер привёз</th><th>Кто принял</th>
+        <th>ФИО</th><th>Телефон</th><th>Тип доставки</th><th>Куда</th><th>Адрес</th><th>№ заказа</th><th>Курьер привёз</th><th>Кто принял</th>
       </tr></thead><tbody id="sortListTbody"></tbody></table></div>
     </div>`;
   const inp=$('sortPhotoInput');
