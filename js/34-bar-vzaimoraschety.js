@@ -501,6 +501,7 @@ function barSetKaspiBlock(bills, kassaName) {
     issued: String(i.created_at || "").slice(0, 10),
     paid: String(i.paid_at || "").slice(0, 10),
   }));
+  const canSend = barSetCanIssue();
   const scope = "barset-kaspi";
   const spec = typeof ST_KASPI_FIND !== "undefined" ? ST_KASPI_FIND : { labels: ["Заказ"], text: ["order"], picks: [], dates: [] };
   const rows = typeof stSortRows === "function" ? stSortRows(typeof stSlice === "function" ? stSlice(view, spec, scope).shown : view, scope) : view;
@@ -512,7 +513,7 @@ function barSetKaspiBlock(bills, kassaName) {
     ? `${stTh(scope, "order", "Заказ")}${stTh(scope, "phone", "Телефон")}${stTh(scope, "amountNum", "Сумма")}${stTh(scope, "status", "Статус")}${stTh(scope, "issued", "Выставлен")}${stTh(scope, "paid", "Оплачен")}`
     : "<th>Заказ</th><th>Телефон</th><th>Сумма</th><th>Статус</th><th>Выставлен</th><th>Оплачен</th>";
   const body = rows.length
-    ? `<table class="resp-table"><thead><tr>${head}${th}</tr></thead><tbody>${rows.map((i, n) => `<tr>${typeof stNumCell === "function" ? stNumCell(n) : `<td>${n + 1}</td>`}<td>${barSetEsc(i.order || "—")}</td><td>${barSetEsc(i.phone)}</td><td>${barSetMoney(i.raw.amount)}</td><td>${barSetEsc(i.status)}</td><td>${barSetEsc(when(i.raw.created_at))}</td><td>${barSetEsc(i.raw.paid_at ? when(i.raw.paid_at) : "—")}</td></tr>`).join("")}</tbody></table>`
+    ? `<table class="resp-table"><thead><tr>${head}${th}${canSend ? "<th>WhatsApp</th>" : ""}</tr></thead><tbody>${rows.map((i, n) => `<tr>${typeof stNumCell === "function" ? stNumCell(n) : `<td>${n + 1}</td>`}<td>${barSetEsc(i.order || "—")}</td><td>${barSetEsc(i.phone)}</td><td>${barSetMoney(i.raw.amount)}</td><td>${barSetEsc(i.status)}</td><td>${barSetEsc(when(i.raw.created_at))}</td><td>${barSetEsc(i.raw.paid_at ? when(i.raw.paid_at) : "—")}</td>${canSend ? `<td>${i.raw.kaspi_id ? `<button class="wh3-btn sm" type="button" data-barnotice="${barSetEsc(i.raw.kaspi_id)}" title="Отправить партнёру в WhatsApp список заказов этого счёта">📨 Расшифровка</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table>`
     : (typeof stMiss === "function" ? stMiss(view.length, `<div class="empty"><div class="big">Счетов ещё нет</div></div>`) : `<div class="empty"><div class="big">Счетов ещё нет</div></div>`);
   const name = (view[0] && view[0].kassa) || kassaName || "Второй кассир";
   return `<div class="panel" style="padding:14px;margin-bottom:14px"><h3 style="margin:0 0 8px">${barSetEsc("Касса " + name)}</h3>
@@ -929,11 +930,39 @@ async function barSetIssue(key) {
     if (typeof toast === "function") toast(`Счёт на ${barSetMoney(r.amount)} выставлен`);
     barSetCache = null;
     renderBarSettlements();
+    barSetNotice(r.kaspi_id, false);
   } catch (e) {
     if (typeof toast === "function") toast((e && e.message) || "Тариф не записался в заказ");
   } finally {
     barSetBusy = false;
   }
+}
+/* РАСШИФРОВКА СЧЁТА В WHATSAPP (01.12.2026). Жалоба владельца: «добавили номер WhatsApp,
+   выставили счёт, а отчёт по заказам на номер не ушёл». Не уходил никому: счёт барахолки
+   выставляет вторая касса Kaspi (kaspi-pay), а расшифровку по обычным счетам шлёт сервер
+   взаиморасчётов — у барахолки этого шага не было вовсе. Теперь после счёта CRM зовёт
+   действие bar_notice сервера settlements: тот читает счёт и шлёт партнёру период, сумму
+   и список заказов. Номер берёт сервер — WhatsApp из условий партнёра, а если его нет,
+   номер, на который ушёл счёт; из браузера номер не передаётся.
+   Сервер шлёт одну расшифровку на счёт; повтор — только кнопкой в списке счетов (force).
+   Отказ счёт не трогает: он уже выставлен, и об этом сказано в сообщении. */
+async function barSetNotice(kaspiId, force) {
+  if (!kaspiId || typeof callEdge !== "function") return;
+  const say = (t) => { if (typeof toast === "function") toast(t); };
+  let r = null;
+  try { r = await callEdge("settlements", { action: "bar_notice", kaspi_id: String(kaspiId), force: force === true }); }
+  catch (e) { r = { error: (e && e.message) || "нет связи" }; }
+  if (r && r.ok && r.sent) {
+    say(`Расшифровка счёта ушла в WhatsApp +7${r.phone}${r.from_terms ? "" : " — номер WhatsApp у партнёра не записан, взят номер счёта"}`);
+    return;
+  }
+  if (r && r.ok && r.skipped) { say("Расшифровка не отправлена: " + r.skipped); return; }
+  const why = (r && r.error) || "сервер не ответил";
+  if (typeof showModal === "function") {
+    showModal("Расшифровка в WhatsApp не ушла", `<div class="hint">Счёт в Kaspi <b>выставлен</b>, но список заказов партнёру в WhatsApp не отправлен.</div>
+      <p style="margin:12px 0 0"><b>Причина:</b> ${barSetEsc(why)}</p>
+      <p style="margin:12px 0 0;color:var(--muted);font-size:13px">Отправить ещё раз можно кнопкой «📨 Расшифровка» в списке «Удалённые счета Kaspi Pay» внизу раздела.</p>`, null, { readonly: true });
+  } else say("Расшифровка в WhatsApp не ушла: " + why);
 }
 async function barSetCancel(kaspiId) {
   if (barSetBusy || !kaspiId) return;
@@ -1006,6 +1035,14 @@ function barSetBind(root) {
   });
   root.querySelectorAll("[data-barissue]").forEach((btn) => {
     btn.onclick = (e) => { e.stopPropagation(); barSetIssue(btn.dataset.barissue); };
+  });
+  root.querySelectorAll("[data-barnotice]").forEach((btn) => {
+    btn.onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm("Отправить партнёру в WhatsApp расшифровку этого счёта — список заказов с суммами?\n\nЕсли она уже уходила, партнёр получит её второй раз.")) return;
+      btn.disabled = true;
+      try { await barSetNotice(btn.dataset.barnotice, true); } finally { btn.disabled = false; }
+    };
   });
   root.querySelectorAll("[data-barcancel]").forEach((btn) => {
     btn.onclick = (e) => { e.stopPropagation(); barSetCancel(btn.dataset.barcancel); };
