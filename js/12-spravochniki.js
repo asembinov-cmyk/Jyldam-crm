@@ -36,8 +36,8 @@ const SET_GROUPS=[
            ['sales','Менеджеры продаж','users'],['processors','Менеджеры-обработчики','users']]],
   // Отдельного пункта «Статусы Барахолки» больше нет: с 22.10.2026 в Барахолке видны ВСЕ
   // статусы (просьба владельца), и такой список слово в слово повторял бы общий.
-  ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses_courier','Статус заказа JYLDAM к/с','check'],['order_statuses_cpa','Статус заказа СРА к/с','check'],
-                     ['order_statuses_post','Статус заказа Почта','check'],['order_statuses','Статус заказа — общие','check'],
+  ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses_courier','Статус заказа JYLDAM','check'],['order_statuses_cpa','Статус заказа СРА к/с','check'],
+                     ['order_statuses','Статус заказа — общие','check'],
                      ['delivery','Тип доставки','bag']]],
   ['Партнёры и склады',[['post_ips','ИП для Почты','box'],['warehouses','Склады отправки','house']]],
   // Категории расходов и приходов и партнёры финансов с 30.11.2026 живут в самом модуле
@@ -59,6 +59,8 @@ function renderSettings(){
   dirRight='directories';          // в «Настройках» права как были — по справочникам
   // пункт «Статусы Барахолки» убран 22.10.2026 — в адресе мог остаться он
   if(S.dir==='order_statuses_bar')S.dir='order_statuses';
+  // пункт «Статус заказа Почта» убран 01.12.2026: почтовые статусы стоят в списках JYLDAM и СРА
+  if(S.dir==='order_statuses_post')S.dir='order_statuses_courier';
   const all=setAllItems();
   if(!all.some(it=>it[0]===S.dir))S.dir='cities'; // в адресе мог остаться справочник, которого уже нет
   const groups=SET_GROUPS;
@@ -874,18 +876,31 @@ const statusSectionLabel=st=>statusSection(st)==='baraholka'?'не видно в
    «СРА к/с», «Почта» и «общие». Набор — колонка kind, место в списке — sort. Новый статус
    создаётся в том наборе, из списка которого нажали «Добавить». */
 let dirStatusKind='';
+/* С ВЕЧЕРА 01.12.2026 ПОЧТОВЫЕ СТАТУСЫ СТОЯТ В СПИСКАХ JYLDAM И СРА (просьба владельца: «в
+   справочнике тоже объедини статусы почты в JYLDAM и СРА»). Отдельного списка «Почта» нет:
+   список JYLDAM показывает статусы курьерских заказов «Заказов» и почтовые, список СРА —
+   статусы курьерских заказов «CPA трафика» и те же почтовые. Почтовый статус — одна и та
+   же строка в обоих списках. Колонка kind в базе осталась: по ней статус предлагается
+   заказу своего типа доставки, на неё опираются робот Казпочты и автомат «Новый». */
+const dirStatusFor=s=>statusKind(s)==='post'?'почтовые':(statusKind(s)?'курьерские':'любые');
 function dirOrderStatuses(kind){
   const ready=statusKindReady();
-  const k=dirStatusKind=ready?(kind||''):'';
-  const secCol=statusSectionReady()&&k!=='courier'&&k!=='cpa';
+  const k=dirStatusKind=ready?(kind==='post'?'courier':(kind||'')):'';
+  const merged=k==='courier'||k==='cpa';                 // в списке два набора: свой и «Почта»
+  const secCol=statusSectionReady()&&k!=='cpa';          // пометка «скрыть в Заказах» к СРА не относится
   const count=s=>k==='cpa'?(S.inbound_orders||[]).filter(o=>o.order_status_id===s.id).length:S.orders.filter(o=>o.status_id===s.id).length;
-  dirGrid({title:!ready?'Статусы заказа':('Статусы заказа · '+(k?statusKindLabel(k):'общие')),arrKey:'orderStatuses',table:'order_statuses',
+  const title=!ready?'Статусы заказа':('Статусы заказа · '+(k==='courier'?'JYLDAM':k==='cpa'?'СРА к/с':'общие'));
+  dirGrid({title,arrKey:'orderStatuses',table:'order_statuses',
     filterKey:'orderStatuses:'+k,
-    filterRows:rows=>ready?orderStatusesSorted(rows.filter(s=>statusKind(s)===k)):rows,
+    // сначала статусы курьерских заказов по порядку, потом почтовых
+    filterRows:rows=>!ready?rows:orderStatusesSorted(rows.filter(s=>statusKind(s)===k||(merged&&statusKind(s)==='post')))
+      .map((s,i)=>({s,i})).sort((x,y)=>(statusKind(x.s)==='post'?1:0)-(statusKind(y.s)==='post'?1:0)||x.i-y.i).map(x=>x.s),
     modalFn:id=>orderStatusModal(id),
-    emptyText:k?('В наборе «'+statusKindLabel(k)+'» статусов пока нет'):'Общих статусов нет',
+    emptyText:k?'Статусов пока нет':'Общих статусов нет',
     cols:[
       {key:'name',label:'Статус',filter:'text',text:s=>s.name||'',cell:s=>orderStatusBadge(s.id)},
+      ...(merged?[{key:'for',label:'Для заказов',filter:'select',text:s=>dirStatusFor(s),
+        cell:s=>`<span class="pill ${statusKind(s)==='post'?'moss':''}">${esc(dirStatusFor(s))}</span>`}]:[]),
       ...(ready?[{key:'sort',label:'Порядок',filter:'none',text:s=>s.sort==null?'':String(s.sort)}]:[]),
       ...(secCol?[{key:'sec',label:'Раздел',filter:'select',text:s=>statusSectionLabel(s),
         cell:s=>`<span class="pill ${statusSection(s)==='baraholka'?'moss':''}">${esc(statusSectionLabel(s))}</span>`}]:[]),
@@ -904,9 +919,9 @@ function orderStatusModal(id){
   const nextSort=()=>{const xs=(S.orderStatuses||[]).filter(x=>statusKind(x)===curKind&&x.sort!=null).map(x=>+x.sort||0);return xs.length?Math.max(...xs)+10:10;};
   showModal(id?'Статус заказа':'Новый статус заказа',`
     <div class="field"><label>Название статуса</label><input id="os_name" value="${esc(s.name)}"></div>
-    ${ready?`<div class="field"><label>Набор</label><select id="os_kind"><option value="" ${curKind?'':'selected'}>Общие — в «Заказах» у курьерских и почтовых</option>${ORDER_STATUS_KINDS.map(([v,t])=>
+    ${ready?`<div class="field"><label>Для каких заказов</label><select id="os_kind">${[['courier','Курьерские — в «Заказах» (JYLDAM)'],['cpa','Курьерские — в «CPA трафике» (СРА)'],['post','Почтовые — в «Заказах», Барахолке и «CPA трафике»'],['','Любые — у курьерских и почтовых в «Заказах»']].map(([v,t])=>
       `<option value="${v}" ${curKind===v?'selected':''}>${esc(t)}</option>`).join('')}</select>
-      <span class="hint">JYLDAM к/с — курьерские заказы в «Заказах». СРА к/с — курьерские заказы в «СРА трафике». Почта — почтовые заказы в обоих разделах и Барахолка.</span></div>
+      <span class="hint">Статус предлагается заказу своего типа доставки. Почтовый статус один на «Заказы» и «CPA трафик» — он виден в обоих списках справочника.</span></div>
     <div class="field"><label>Порядок в списке</label><input id="os_sort" type="number" inputmode="numeric" step="1" value="${s.sort!=null?esc(s.sort):(id?'':nextSort())}">
       <span class="hint">Меньше число — выше в списке. Удобно идти через десять: 10, 20, 30 — тогда новый статус можно вставить между.</span></div>`:''}
     <div class="field"><label>Цвет метки</label><input type="color" id="os_color" value="${esc(s.color||'#3a7d44')}" style="height:44px;padding:4px;cursor:pointer"></div>
