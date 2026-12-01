@@ -433,7 +433,7 @@ async function pickupOrdersModal(pickupId){
     const cards=list.slice(0,shown).map((o,i)=>`<div class="pom-order" data-pomcard="${o.id}" data-pomtrack="${esc((o.track||'').toLowerCase())}" data-pomcode="${esc((o.code||'').toLowerCase())}">
       <div class="pom-head"><b>Заказ #${esc(o.code)}</b>${orderChatTag(o)}<span class="pom-st">${statusBadge(o.status_id)}</span></div>
       ${orderFromChat(o)&&(o.client||o.phone)?`<div class="pom-track">👤 ${esc([o.client,o.phone?phoneDisplay(o.phone):''].filter(Boolean).join(' · '))}</div>`:''}
-      ${orderGoodsText(o)?`<div class="pom-goods"><span>Состав</span>${esc(orderGoodsText(o))}</div>`:''}
+      ${orderGoodsText(o)?`<div class="pom-goods"><span>Состав</span>${orderGoodsHtml(o)}</div>`:''}
       ${o.track?`<div class="pom-track">📦 Штрих-код посылки: <b>${esc(o.track)}</b></div>`:''}
       ${orderFromChat(o)?pomChatBlock(o,canEditPhoto):`<div class="pom-photos" data-pomphotos="${o.id}">${photoBlockHtml(o,canEditPhoto)}</div>`}
       ${(isStaff()||isCourier())?`
@@ -2917,7 +2917,7 @@ function drawCourierOrderCards(el,rows){
         <div class="cc-main">
           <div class="cc-top"><span class="cc-id">${esc(o.code)}</span></div>
           <div class="cc-client">${esc(o.client)||'Без имени'}</div>
-          <div class="cc-addr">${city?`<strong>${esc(city)}</strong> · `:''}${esc(o.address)||'адрес не указан'}</div>${orderGoodsText(o)?`<div class="cc-goods"><span>Состав</span>${esc(orderGoodsText(o))}</div>`:''}
+          <div class="cc-addr">${city?`<strong>${esc(city)}</strong> · `:''}${esc(o.address)||'адрес не указан'}</div>${orderGoodsText(o)?`<div class="cc-goods"><span>Состав</span>${orderGoodsHtml(o)}</div>`:''}
           ${ph?`<div class="cc-phone">${phoneLink(o.phone)}${typeof cbBtn==='function'?cbBtn('order',o.id):''}</div>`:''}
         </div>
         <div class="cc-right">
@@ -2934,7 +2934,7 @@ function drawCourierOrderCards(el,rows){
         ${o.paid_by_sender?`<div class="cc-row"><span class="lbl">Кто платит</span><span class="vl">${senderPayCell(o)}</span></div>`:''}
         <div class="cc-row"><span class="lbl">Тип доставки</span><span class="vl">${o.delivery_id?esc(deliveryName(o.delivery_id)):'—'}</span></div>
         <div class="cc-row"><span class="lbl">Вес</span><span class="vl">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</span></div>
-        <div class="cc-row"><span class="lbl">Кол-во товаров</span><span class="vl">${esc(o.qty||0)}</span></div>
+        <div class="cc-row"><span class="lbl">Кол-во товаров</span><span class="vl">${esc(orderGoodsQty(o)||o.qty||0)}</span></div>
         <div class="cc-row"><span class="lbl">Индекс</span><span class="vl">${esc(o.index)||'—'}</span></div>
         <div class="cc-row"><span class="lbl">Трек-код</span><span class="vl">${esc(o.track)||'—'}</span></div>
         <div class="cc-actions">
@@ -4294,8 +4294,23 @@ function orderGoodsLines(o){
   if(stored.length)return stored;
   return nutriloraPartsFromOrder(o);
 }
+/* КОЛИЧЕСТВО ВИДНО ВСЕГДА (жалоба владельца 02.12.2026: «в приложении в составе заказа не
+   видно количество товара»). Раньше «×N» дописывалось только при количестве больше одного,
+   и одна штука читалась как «количество не указано». В блоках, где состав стоит отдельной
+   плашкой (карточка курьера, список заказов заявки, окно «Сортировки»), позиции идут
+   строками с количеством справа и итогом — orderGoodsHtml. */
 function orderGoodsText(o){
-  return orderGoodsLines(o).map(it=>it.name+(it.qty>1?' ×'+it.qty:'')).join(', ');
+  return orderGoodsLines(o).map(it=>it.name+' ×'+(parseInt(it.qty,10)||1)).join(', ');
+}
+function orderGoodsQty(o){
+  return orderGoodsLines(o).reduce((s,it)=>s+(parseInt(it.qty,10)||1),0);
+}
+function orderGoodsHtml(o){
+  const lines=orderGoodsLines(o);
+  if(!lines.length)return '';
+  const total=lines.reduce((s,it)=>s+(parseInt(it.qty,10)||1),0);
+  return lines.map(it=>`<div class="og-line"><span>${esc(it.name)}</span><b>× ${parseInt(it.qty,10)||1}</b></div>`).join('')
+    +`<div class="og-total"><span>Всего товаров</span><b>${total} шт.</b></div>`;
 }
 
 async function ensureWarehouseProduct(name) {

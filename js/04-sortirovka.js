@@ -828,7 +828,7 @@ function openSortOrderModal(o,opts){
       <div style="font-size:14px;color:var(--muted)">${esc(o.address||'—')}</div>
       ${phone?`<div style="font-size:16px;font-weight:600;margin-top:6px;letter-spacing:.5px">${esc(phone)}</div>`:''}
       <div style="font-size:12px;color:var(--muted);margin-top:4px">Заказ № ${esc(o.code||'')}</div>
-      ${sortingGoodsText(o)?`<div class="sort-goods-box"><span>Состав</span>${esc(sortingGoodsText(o))}</div>`:''}
+      ${sortingGoodsText(o)?`<div class="sort-goods-box"><span>Состав</span>${typeof orderGoodsHtml==='function'?orderGoodsHtml(o):esc(sortingGoodsText(o))}</div>`:''}
       ${o.sorted_at?`<div style="font-size:12px;color:var(--muted);margin-top:6px">Принял: <b>${esc(o.sorted_by_name||'не записано')}</b> · ${esc(fmtDateTime(o.sorted_at))}</div>`:''}
     </div>${fields}${othersHtml}`;
   const unmark=!fromScan&&!!o.sorted_at;           // из списка открыли уже принятый заказ

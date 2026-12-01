@@ -147,7 +147,7 @@
   .sorting-tbl:not(.has-goods) .sort-goods-col{display:none}
   .sorting-tbl td.sort-goods-col .order-goods{text-align:left;min-width:170px}
   .sort-goods-box{margin:10px auto 0;max-width:420px;text-align:left;font-size:14.5px;line-height:1.4;font-weight:600;color:var(--ink);background:#f3f6ee;border-radius:10px;padding:9px 12px}
-  .sort-goods-box span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+  .sort-goods-box>span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
   .filters-toggle{display:inline-flex;white-space:nowrap}
   .filters-toggle.has-active{border-color:var(--rust);color:var(--rust);font-weight:700}
   .filters-body{display:none}
@@ -1235,7 +1235,13 @@
   .pom-goods,.cc-goods{font-size:13.5px;line-height:1.4;font-weight:600;color:var(--ink);background:#f3f6ee;border-radius:8px;padding:7px 10px}
   .pom-goods{margin-bottom:10px}
   .cc-goods{margin-top:6px}
-  .pom-goods span,.cc-goods span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+  .pom-goods>span,.cc-goods>span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+  /* позиции состава строками: название слева, количество справа, внизу итог */
+  .og-line,.og-total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:3px 0}
+  .og-line span{font-weight:600;min-width:0;word-break:break-word}
+  .og-line b,.og-total b{flex:none;font-weight:800;white-space:nowrap}
+  .og-total{margin-top:4px;padding-top:6px;border-top:1px solid rgba(0,0,0,.1);font-size:12.5px;color:var(--muted)}
+  .og-total b{color:var(--ink)}
   .pom-chatnote{font-size:13px;line-height:1.4;background:#eef3ff;color:#1d3aa9;border-radius:8px;padding:8px 10px;margin-bottom:10px}
   .obig-chatnote{font-size:12.5px;line-height:1.45;background:#eef3ff;color:#1d3aa9;border-radius:8px;padding:8px 10px;margin-top:8px}
   .pom-pick{width:100%;min-height:48px;font-size:15px;margin-bottom:10px;justify-content:center}
