@@ -3519,7 +3519,6 @@ function orderModal(id,readonly){
       <div class="field"><label>ID заказа ${copyBtn(code)}</label><input value="${esc(code)}" readonly style="font-family:'Fraunces',serif;font-weight:900;letter-spacing:1px"></div>
       <div class="field"><label>Дата забора</label><input type="date" id="o_pickup" value="${esc(d.pickup_date||'')}" ${dis}></div>
       <div class="field"><label>Отправитель</label><input id="o_sender" list="partnersList" autocomplete="off" value="${esc(d.sender)}" ${dis}><datalist id="partnersList">${S.partners.map(p=>`<option value="${esc(p.name)}"></option>`).join('')}</datalist></div>
-      ${(o&&o.id)?`<div class="field full" id="o_goods_field"><label>Состав</label><div id="o_goods">${orderGoodsText(o)?`<span class="order-goods">${esc(orderGoodsText(o))}</span>`:'Загрузка состава…'}</div>${ro?'':'<button type="button" class="btn ghost sm" id="o_goods_edit" style="margin-top:8px">Принять товары</button>'}</div>`:''}
       <div class="field"${barHide}><label>Город забора <span style="color:var(--muted);font-weight:400;font-size:11px">(откуда забрали)</span></label><select id="o_pickupcity" ${dis}><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${d.pickup_city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div class="field full" id="fizlicoPickupAddrField" style="${(_initPartner&&isFizlicoPartner(_initPartner))?'':'display:none'}"><label>Адрес откуда забрали (физ. лицо)</label><input id="o_fizlico_pickup_addr" value="${esc(d.fizlico_pickup_address||'')}" placeholder="реальный адрес, где забрали посылку у этого клиента" ${dis}></div>
       <div class="field"><label>ФИО клиента${cardBar?' *':''}</label><input id="o_client" value="${esc(d.client)}" ${dis}></div>
@@ -3565,6 +3564,7 @@ function orderModal(id,readonly){
       <div class="field full mail-only" style="${(cardBar||isCourierDelivery(d.delivery_id))?'display:none':''}"><label>ИП для Почты</label><select id="o_ip" ${dis}><option value="">—</option>${S.post_ips.map(s=>`<option value="${s.id}" ${d.post_ip_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
       ${orderCardStatusesHtml(o,cardBar)}
       ${orderHistoryHtml(o)}
+      ${(o&&o.id)?`<div class="field full" id="o_goods_field"><label>Состав</label><div id="o_goods">${orderGoodsText(o)?`<span class="order-goods">${esc(orderGoodsText(o))}</span>`:'Загрузка состава…'}</div>${ro?'':'<button type="button" class="btn ghost sm" id="o_goods_edit" style="margin-top:8px">Принять товары</button>'}</div>`:''}
     </div>
       </div>
     </div>`,
@@ -3812,6 +3812,9 @@ function orderModal(id,readonly){
   // Подсказка «такой клиент уже есть» (js/26, подключён ниже — зовём по имени с проверкой).
   if(typeof ocsAttach==='function')ocsAttach(o,cardBar,ro);
   if(typeof kaspiAttach==='function')kaspiAttach(o,ro,cardBar);   // счёт Kaspi Pay — js/32
+  // «Состав» стоит сразу под «Историей» (просьба владельца 01.12.2026). Блок Kaspi встаёт
+  // после истории сам (js/32) и оказался бы между ними — возвращаем состав на место.
+  {const gf=$('o_goods_field'),hf=$('o_hist')&&$('o_hist').closest('.field');if(gf&&hf)hf.insertAdjacentElement('afterend',gf);}
   // Пока менеджер правит карточку, захват заказа в «Заполнении» продлевается: иначе
   // через десять минут работы заказ возвращается в общую очередь и достаётся соседу.
   // Слушаем сам модальный блок — он же и умрёт вместе с карточкой, снимать нечего.
