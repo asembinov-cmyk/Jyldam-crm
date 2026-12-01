@@ -1,5 +1,5 @@
 /* ================= МОДУЛЬ: ЗАКАЗЫ ================= */
-let of={q:'',status:'',statusPost:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
+let of={q:'',status:'',statusPost:'',pickStatus:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
@@ -62,7 +62,36 @@ function pomChatBlock(o,canEdit){
    первой колонке, у почтового — во второй, чужая колонка показывает прочерк. У заказа без
    типа доставки выбрать можно в любой из двух. В «Курьерской», «Почтовой» и Барахолке
    колонка одна — своего набора. Пока в базе нет наборов (db/85), всё как раньше. */
-const ORDER_STATUS_COL_LABEL={'':'Статус',courier:'Статус JYLDAM к/с',post:'Статус Почта'};
+/* ТРИ КОЛОНКИ (просьба владельца, вечер 01.12.2026: «статус заказа, статус заборщика, статус
+   почты в гриде раздели на разные столбцы»):
+     «Статус заказа»     — набор JYLDAM к/с, статус самого заказа (status_id);
+     «Статус заборщика»  — статус ЗАЯВКИ НА ЗАБОР этого заказа (pickups.status_id, справочник
+                           «Статус забора»: новый, в пути, забрал посылки, отмена). Это не поле
+                           заказа, поэтому здесь он только показывается — меняет его заборщик
+                           в своей заявке, и относится он ко всем заказам заявки сразу;
+     «Статус почты»      — набор «Почта» (тот же status_id у почтового заказа).
+   В Барахолке заявок на забор нет — там колонки заборщика нет. */
+const ORDER_STATUS_COL_LABEL={'':'Статус',courier:'Статус заказа',pickup:'Статус заборщика',post:'Статус почты'};
+// все колонки статусов раздела по порядку, вместе с колонкой заборщика
+function ordersStatusColsAll(){
+  const cols=ordersStatusCols();
+  if(ordersMode==='baraholka')return cols;
+  const i=cols.indexOf('post');
+  return i<0?cols.concat(['pickup']):cols.slice(0,i).concat(['pickup'],cols.slice(i));
+}
+function orderPickupStatusId(o,pkMap){
+  if(!o||!o.pickup_id)return '';
+  const p=pkMap?pkMap.get(o.pickup_id):(S.pickups||[]).find(x=>x.id===o.pickup_id);
+  return p?(p.status_id||''):'';
+}
+function orderPickupStatusCell(o,pkMap){
+  const label=ORDER_STATUS_COL_LABEL.pickup;
+  if(!o.pickup_id)return `<td data-label="${label}" class="td-pstatus st-na" title="Заказ создан не из заявки на забор">—</td>`;
+  const p=pkMap?pkMap.get(o.pickup_id):(S.pickups||[]).find(x=>x.id===o.pickup_id);
+  if(!p)return `<td data-label="${label}" class="td-pstatus st-na" title="Заявка этого заказа не загружена — она старше списка заявок в памяти">—</td>`;
+  const st=(p.status_id&&statusObj(p.status_id))||{};
+  return `<td data-label="${label}" class="td-pstatus"><span class="status-badge ro" style="${orderStatusBadgeStyle(st)}" title="Статус заявки на забор. Меняется в заявке">${p.status_id?esc(st.name||'—'):'— нет —'}</span></td>`;
+}
 function ordersStatusCols(){
   if(!statusKindReady())return [''];
   if(ordersMode==='courier')return ['courier'];
@@ -84,7 +113,11 @@ function ordersWaStatusId(){
   return act.find(id=>waBtnKeysForStatus(id))||'';
 }
 function orderStatusBadgeStyle(so){return `color:${so.color||'var(--muted)'};background:${so.color?(so.color+'1a'):'transparent'};border-color:${so.color||'var(--line)'}`;}
-function orderStatusCells(o,cols,barGrid){
+function orderStatusCells(o,cols,barGrid,pkMap){
+  const own=orderStatusCellList(o,cols,barGrid);
+  return ordersStatusColsAll().map(c=>c==='pickup'?orderPickupStatusCell(o,pkMap):(own[cols.indexOf(c)]||'')).join('');
+}
+function orderStatusCellList(o,cols,barGrid){
   const so=orderStatusObj(o.status_id)||{};
   const ok=barGrid?'post':orderStatusKindOf(o);
   // «своя» колонка статуса: по типу доставки заказа, а у заказа без типа — по набору статуса
@@ -98,7 +131,7 @@ function orderStatusCells(o,cols,barGrid){
         <span class="status-badge" style="${orderStatusBadgeStyle(st)}">${mine?esc(so.name||'—'):'— нет —'}</span>
         <select class="status-overlay" data-ostatus="${o.id}">${orderStatusOptions(mine?o.status_id:'',{bar:barGrid,kind:c||orderStatusKindOf(o)})}</select>
       </div></td>`;
-  }).join('');
+  });
 }
 function genOrderCode(){
   const ex=new Set(S.orders.map(o=>o.code));let c;
@@ -886,9 +919,11 @@ function renderOrders(mode){
         </div>
         <div class="filters-body" id="ofFiltersBody">
         <div class="of-grid">
-        ${ordersStatusCols().map(c=>c==='post'
-          ?`<select id="ofstatuspost" title="Статус почтовых заказов">${orderStatusOptions(of.statusPost,{bar,kind:'post',empty:'Статус Почта: все'})}</select>`
-          :`<select id="ofstatus" title="${c?'Статус курьерских заказов':'Статус заказа'}">${orderStatusOptions(of.status,{bar,kind:c,empty:c?'Статус JYLDAM к/с: все':'Все статусы'})}</select>`).join('')}
+        ${ordersStatusColsAll().map(c=>c==='pickup'
+          ?`<select id="ofpickstatus" title="Статус заявки на забор, из которой заказ"><option value="">Статус заборщика: все</option>${(S.statuses||[]).map(s=>`<option value="${s.id}" ${of.pickStatus===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`
+          :c==='post'
+          ?`<select id="ofstatuspost" title="Статус почтовых заказов (набор «Почта»)">${orderStatusOptions(of.statusPost,{bar,kind:'post',empty:'Статус почты: все'})}</select>`
+          :`<select id="ofstatus" title="${c?'Статус курьерских заказов (набор «JYLDAM к/с»)':'Статус заказа'}">${orderStatusOptions(of.status,{bar,kind:c,empty:c?'Статус заказа: все':'Все статусы'})}</select>`).join('')}
         ${ordersMode?'':`<select id="ofdelivery"><option value="">Все типы доставки</option>${S.delivery.map(dx=>`<option value="${dx.id}" ${of.delivery===dx.id?'selected':''}>${esc(dx.name)}</option>`).join('')}</select>`}
         ${isStaff()?`<input id="ofpartner" list="ofPartnersList" placeholder="Партнёр: поиск…" value="${esc(of.partnerQ||'')}" autocomplete="off"><datalist id="ofPartnersList">${S.partners.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>`:''}
         ${bar?'':`<select id="ofpickupcity" title="Город, откуда забрали заказ"><option value="">Город забора: все</option>${S.cities.filter(c=>/алмат|астан|нур-?султан/i.test(c.name||'')).map(c=>`<option value="${c.id}" ${of.pickupCity===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`}
@@ -1259,6 +1294,7 @@ function renderOrders(mode){
   // статус перерисовывает панель целиком: от него зависит набор кнопок в «Действии»
   if($('ofstatus'))$('ofstatus').onchange=e=>{of.status=e.target.value;drawOrdersResetFull();};
   if($('ofstatuspost'))$('ofstatuspost').onchange=e=>{of.statusPost=e.target.value;drawOrdersResetFull();};
+  if($('ofpickstatus'))$('ofpickstatus').onchange=e=>{of.pickStatus=e.target.value;drawOrdersReset();};
   if($('ofdelivery'))$('ofdelivery').onchange=e=>{of.delivery=e.target.value;drawOrdersReset();};
   if($('ofpartner'))$('ofpartner').oninput=e=>{
     // Раньше требовалось точное совпадение с названием целиком: набрал часть — список
@@ -1486,8 +1522,11 @@ function filteredOrders(){
   }
   const q=of.q.toLowerCase().trim();
   const stAct=ordersStatusFilterIds();
+  const pickSt=ordersMode==='baraholka'?'':of.pickStatus;
+  const pkMapF=pickSt?new Map((S.pickups||[]).map(p=>[p.id,p])):null;
   return ordersDateScopedList().filter(o=>{
     if(stAct.length&&!stAct.includes(o.status_id))return false;
+    if(pickSt&&orderPickupStatusId(o,pkMapF)!==pickSt)return false;
     if(!ordersMode&&of.delivery&&o.delivery_id!==of.delivery)return false;
     // Партнёр: по части названия, без учёта регистра. Сверяем с тем же названием,
     // что показано в гриде (своё поле заказа, а если пусто — отправитель): у заказов,
@@ -2483,11 +2522,12 @@ function drawOrders(){
   const barGrid=ordersMode==='baraholka';
   const pickupCourierCol=!ordersMode;
   const stCols=ordersStatusCols();
+  const pkMap=new Map((S.pickups||[]).map(p=>[p.id,p]));
   const sortCls=col=>'fin-th fin-sortable'+(ordersSort.col===col?(ordersSort.dir===1?' fin-sort-asc':' fin-sort-desc'):'');
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
     <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th>ID</th><th>Дата забора</th>${barGrid?'':'<th>Дата доставки</th>'}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th>ФИО клиента</th><th>Телефон</th><th>Вес</th>
     <th>Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?'<th>Город</th>':''}<th>Адрес</th>${staff?'<th>Стоимость</th><th>Кто платит</th>':''}<th>Трек-код</th>
-    ${stCols.map(c=>`<th>${ORDER_STATUS_COL_LABEL[c]||'Статус'}</th>`).join('')}<th></th></tr></thead>
+    ${ordersStatusColsAll().map(c=>`<th>${ORDER_STATUS_COL_LABEL[c]||'Статус'}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
       const ph=pickupPhotos(o);
       const photoCell=ph.length
@@ -2519,7 +2559,7 @@ function drawOrders(){
         (o.ket_last_error&&!(o.ket_id&&String(o.ket_id)!=='0'))
           ? `<small class="cell-time" style="color:var(--rust)" title="${esc(o.ket_last_error)}">KET: ${esc(String(o.ket_last_error).slice(0,60))}</small>`
           : ''}</td>
-      ${orderStatusCells(o,stCols,barGrid)}
+      ${orderStatusCells(o,stCols,barGrid,pkMap)}
       <td data-label="" class="cell-actions"><div class="row-actions">
         ${canOrder('delete')?`<button class="btn sm danger" data-odel="${o.id}">Удалить</button>`:''}
       </div></td></tr>`;
