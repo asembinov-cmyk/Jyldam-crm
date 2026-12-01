@@ -78,6 +78,7 @@ function sortingListFiltered(processed){
       (o.client||'').toLowerCase().includes(q)
       ||(o.code||'').toLowerCase().includes(q)
       ||sortingDestText(o).toLowerCase().includes(q)   // по городу назначения тоже
+      ||sortingGoodsText(o).toLowerCase().includes(q)  // и по товару из состава
       ||(qDigits&&(o.phone||'').includes(qDigits)) // цифры сравниваем только если в запросе реально есть цифры
     );
   }
@@ -89,6 +90,13 @@ function sortingListFiltered(processed){
    в списке заказов его не было вовсе — а заказы из чата принимают именно по списку.
    Курьерский заказ — город из «Курьерских городов», почтовый — индекс (посылку ведёт он)
    и город, если указан. Пусто — так и пишем красным: класть такую посылку некуда. */
+// Состав заказа (просьба владельца 01.12.2026: «в сортировке тоже добавь состав»). Считает
+// его карточка заказа (js/11): позиции из wh_order_items, а если их нет — из комментария.
+// Колонка видна, только когда хоть у одного заказа дня состав есть (класс has-goods на
+// таблице): у обычных заказов заборов его не бывает, и столбец стоял бы пустым.
+function sortingGoodsText(o){
+  try{return typeof orderGoodsText==='function'?(orderGoodsText(o)||''):'';}catch(e){return '';}
+}
 function sortingDestText(o){
   if(isCourierDelivery(o.delivery_id)){const n=o.courier_city_id?courierCityName(o.courier_city_id):'';return n&&n!=='—'?n:'';}
   let city=o.city_id?(cityName(o.city_id)||''):'';if(city==='—')city='';
@@ -109,6 +117,7 @@ function sortingListRowHtml(o){
     <td data-label="Тип доставки">${courier?'🚚 Курьер':'📮 Почта'}</td>
     <td data-label="Куда">${sortingDestHtml(o)}</td>
     <td data-label="Адрес">${esc(o.address||'—')}</td>
+    <td data-label="Состав" class="sort-goods-col${sortingGoodsText(o)?'':' none'}">${sortingGoodsText(o)?`<span class="order-goods">${esc(sortingGoodsText(o))}</span>`:'—'}</td>
     <td data-label="№ заказа" style="font-family:monospace">${esc(o.code||'')}</td>
     <td data-label="Курьер привёз">${(()=>{const cid=sortingPickupCourierId(o);
       return cid?`<span class="pill moss">${esc(courierName(cid))}</span>`
@@ -137,7 +146,8 @@ function renderSortListOnly(){
     const startIdx=(sortListPage-1)*sortListPerPage;
     rows=filtered.slice(startIdx,startIdx+sortListPerPage);
   }
-  tbody.innerHTML=rows.length?rows.map(sortingListRowHtml).join(''):'<tr><td colspan="8"><div class="empty" style="padding:20px">Заказов нет</div></td></tr>';
+  tbody.innerHTML=rows.length?rows.map(sortingListRowHtml).join(''):'<tr><td colspan="9"><div class="empty" style="padding:20px">Заказов нет</div></td></tr>';
+  const goodsTbl=tbody.closest('table');if(goodsTbl)goodsTbl.classList.toggle('has-goods',processed.some(o=>sortingGoodsText(o)));
   bindSortRowClicks();
   renderSortListFooter(filtered,mobile);
 }
@@ -316,7 +326,7 @@ function renderSorting(){
         <input id="sortListSearch" placeholder="Поиск: ФИО, номер или город…" value="${esc(sortingListSearch)}" style="flex:2 1 260px;min-width:260px;padding:10px 14px;font-size:15px;border-radius:10px;border:1px solid var(--line)">
       </div>
       <div class="table-scroll"><table class="resp-table sorting-tbl"><thead><tr>
-        <th>ФИО</th><th>Телефон</th><th>Тип доставки</th><th>Куда</th><th>Адрес</th><th>№ заказа</th><th>Курьер привёз</th><th>Кто принял</th>
+        <th>ФИО</th><th>Телефон</th><th>Тип доставки</th><th>Куда</th><th>Адрес</th><th class="sort-goods-col">Состав</th><th>№ заказа</th><th>Курьер привёз</th><th>Кто принял</th>
       </tr></thead><tbody id="sortListTbody"></tbody></table></div>
     </div>`;
   const inp=$('sortPhotoInput');
@@ -818,6 +828,7 @@ function openSortOrderModal(o,opts){
       <div style="font-size:14px;color:var(--muted)">${esc(o.address||'—')}</div>
       ${phone?`<div style="font-size:16px;font-weight:600;margin-top:6px;letter-spacing:.5px">${esc(phone)}</div>`:''}
       <div style="font-size:12px;color:var(--muted);margin-top:4px">Заказ № ${esc(o.code||'')}</div>
+      ${sortingGoodsText(o)?`<div class="sort-goods-box"><span>Состав</span>${esc(sortingGoodsText(o))}</div>`:''}
       ${o.sorted_at?`<div style="font-size:12px;color:var(--muted);margin-top:6px">Принял: <b>${esc(o.sorted_by_name||'не записано')}</b> · ${esc(fmtDateTime(o.sorted_at))}</div>`:''}
     </div>${fields}${othersHtml}`;
   const unmark=!fromScan&&!!o.sorted_at;           // из списка открыли уже принятый заказ

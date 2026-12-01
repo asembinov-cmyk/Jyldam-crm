@@ -71,7 +71,7 @@ function pomChatBlock(o,canEdit){
                            в своей заявке, и относится он ко всем заказам заявки сразу;
      «Статус почты»      — набор «Почта» (тот же status_id у почтового заказа).
    В Барахолке заявок на забор нет — там колонки заборщика нет. */
-const ORDER_STATUS_COL_LABEL={'':'Статус',courier:'Статус заказа',pickup:'Статус заборщика',post:'Статус почты'};
+const ORDER_STATUS_COL_LABEL={'':'Статус',courier:'Статус заказа JYLDAM',pickup:'Статус заборщика',post:'Статус почты'};
 // все колонки статусов раздела по порядку, вместе с колонкой заборщика
 function ordersStatusColsAll(){
   const cols=ordersStatusCols();
@@ -924,7 +924,7 @@ function renderOrders(mode){
           ?`<select id="ofpickstatus" title="Статус заявки на забор, из которой заказ"><option value="">Статус заборщика: все</option>${(S.statuses||[]).map(s=>`<option value="${s.id}" ${of.pickStatus===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`
           :c==='post'
           ?`<select id="ofstatuspost" title="Статус почтовых заказов (набор «Почта»)">${orderStatusOptions(of.statusPost,{bar,kind:'post',empty:'Статус почты: все'})}</select>`
-          :`<select id="ofstatus" title="${c?'Статус курьерских заказов (набор «JYLDAM к/с»)':'Статус заказа'}">${orderStatusOptions(of.status,{bar,kind:c,empty:c?'Статус заказа: все':'Все статусы'})}</select>`).join('')}
+          :`<select id="ofstatus" title="${c?'Статус курьерских заказов (набор «JYLDAM к/с»)':'Статус заказа'}">${orderStatusOptions(of.status,{bar,kind:c,empty:c?'Статус заказа JYLDAM: все':'Все статусы'})}</select>`).join('')}
         ${ordersMode?'':`<select id="ofdelivery"><option value="">Все типы доставки</option>${S.delivery.map(dx=>`<option value="${dx.id}" ${of.delivery===dx.id?'selected':''}>${esc(dx.name)}</option>`).join('')}</select>`}
         ${isStaff()?`<input id="ofpartner" list="ofPartnersList" placeholder="Партнёр: поиск…" value="${esc(of.partnerQ||'')}" autocomplete="off"><datalist id="ofPartnersList">${S.partners.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>`:''}
         ${bar?'':`<select id="ofpickupcity" title="Город, откуда забрали заказ"><option value="">Город забора: все</option>${S.cities.filter(c=>/алмат|астан|нур-?султан/i.test(c.name||'')).map(c=>`<option value="${c.id}" ${of.pickupCity===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`}
@@ -1401,7 +1401,10 @@ function ordersExcludePartnersModal(){
    Их перенос в середину только ломал бы строку. */
 const ORDERS_COL_ORDER_KEY='jyldam-orders-col-order';
 function ordersColOrderLoad(){
-  try{const v=JSON.parse(localStorage.getItem(ORDERS_COL_ORDER_KEY)||'[]');return Array.isArray(v)?v:[];}
+  // Колонку статуса дважды переименовывали (01.12.2026). Порядок столбцов хранится по
+  // заголовкам, и у тех, кто двигал столбцы, она под новым именем уехала бы в конец.
+  const ren={'Статус JYLDAM к/с':'Статус заказа JYLDAM','Статус заказа':'Статус заказа JYLDAM','Статус Почта':'Статус почты'};
+  try{const v=JSON.parse(localStorage.getItem(ORDERS_COL_ORDER_KEY)||'[]');return Array.isArray(v)?v.map(k=>ren[k]||k):[];}
   catch(e){return [];}
 }
 function ordersColOrderSave(arr){

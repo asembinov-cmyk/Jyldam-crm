@@ -144,6 +144,10 @@
   .sorting-tbl td[data-label="Кто принял"]{min-width:170px;white-space:nowrap}
   .sort-dest{display:inline-block;font-size:14.5px;font-weight:800;color:#12338f;background:#e8eeff;border-radius:8px;padding:3px 10px;white-space:nowrap}
   .sort-dest.none{font-weight:700;color:#b3261e;background:#fdecea}
+  .sorting-tbl:not(.has-goods) .sort-goods-col{display:none}
+  .sorting-tbl td.sort-goods-col .order-goods{text-align:left;min-width:170px}
+  .sort-goods-box{margin:10px auto 0;max-width:420px;text-align:left;font-size:14.5px;line-height:1.4;font-weight:600;color:var(--ink);background:#f3f6ee;border-radius:10px;padding:9px 12px}
+  .sort-goods-box span{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
   .filters-toggle{display:inline-flex;white-space:nowrap}
   .filters-toggle.has-active{border-color:var(--rust);color:var(--rust);font-weight:700}
   .filters-body{display:none}
@@ -1408,6 +1412,9 @@
        компьютере, с выравниванием по правому краю. */
     .sorting-tbl td[data-label="Кто принял"]{flex-wrap:wrap;align-items:flex-start}
     .sorting-tbl td[data-label="Кто принял"] .cell-time{flex:0 0 100%;text-align:right;margin-top:3px}
+    .sorting-tbl td.sort-goods-col{align-items:flex-start}
+    .sorting-tbl td.sort-goods-col.none{display:none}
+    .sorting-tbl td.sort-goods-col .order-goods{text-align:right;min-width:0}
     .resp-table td::before{
       content:attr(data-label);font-size:11px;font-weight:700;text-transform:uppercase;
       letter-spacing:.04em;color:var(--muted);text-align:left;flex:0 0 42%;
