@@ -770,6 +770,7 @@
     border-radius:8px;background:var(--card);white-space:normal;word-break:break-word;cursor:pointer;min-height:20px}
   .ketChk,#ketChkAll{width:17px;height:17px;cursor:pointer;accent-color:var(--rust)}
   .status-overlay{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+  .inb-table .status-cell{position:relative}
   .status-time{font-size:10.5px;color:var(--muted);margin-top:3px;white-space:nowrap}
   .empty{padding:50px 20px;text-align:center;color:var(--muted)}
   .empty .big{font-family:'Fraunces',serif;font-size:20px;color:var(--ink);margin-bottom:6px}

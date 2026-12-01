@@ -36,11 +36,16 @@ function robotPhone10(v){
   if(d.length===11&&(d[0]==='7'||d[0]==='8'))return d.slice(1);
   return '';                                   // длиннее — номер с добавочным, не набираем
 }
-const robotStatusName=id=>{const s=(S.order_statuses||[]).find(x=>x.id===id);return s?s.name:'';};
+// Было S.order_statuses — такого массива нет (статусы лежат в S.orderStatuses), и списки
+// статусов в настройках робота стояли пустыми. Робот звонит по заказам доставки, поэтому
+// набора «СРА к/с» здесь нет; одноимённые статусы подписаны набором.
+const robotStatusList=()=>(S.orderStatuses||[]).filter(s=>statusKind(s)!=='cpa');
+const robotStatusLabel=s=>(s.name||'')+(statusKind(s)?' · '+statusKindLabel(statusKind(s)):'');
+const robotStatusName=id=>{const s=(S.orderStatuses||[]).find(x=>x.id===id);return s?robotStatusLabel(s):'';};
 function robotStatusOpts(sel,emptyLabel){
-  return `<option value="">${esc(emptyLabel)}</option>`+(S.order_statuses||[]).slice()
-    .sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'))
-    .map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('');
+  return `<option value="">${esc(emptyLabel)}</option>`+orderStatusesSorted(robotStatusList())
+    .sort((a,b)=>statusKind(a).localeCompare(statusKind(b)))
+    .map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(robotStatusLabel(s))}</option>`).join('');
 }
 
 async function robotLoad(){

@@ -168,7 +168,7 @@ let _inboundTodayOnly=true;
 function inboundTodayStartISO(){return new Date(localToday()+'T00:00:00').toISOString();}
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
 // есть ли активный поиск/фильтр — при них нужен полный набор данных, постраничная подгрузка отключается
-function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.dateFrom||inbFilter.dateTo);}
+function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.dateFrom||inbFilter.dateTo);}
 // если активен ТОЛЬКО диапазон дат (без остальных фильтров) — можно обойтись быстрым серверным
 // запросом по этому диапазону, не выкачивая всю историю целиком. Остальные фильтры (поиск,
 // партнёр, статусы) требуют полной загрузки для локального сопоставления.
@@ -194,6 +194,7 @@ const INB_SERVER_COL={
 function inboundNeedsFullLoad(){
   if(inbFilter.partner)return true;                    // партнёр — только через состав заказа
   for(const key in inbColFilters){
+    if(key==='jy_status')continue;                     // наш статус заказа — запросом по id (ниже)
     if((inbColFilters[key]||'').trim()&&!INB_SERVER_COL[key])return true;
   }
   return false;
@@ -208,6 +209,12 @@ function inboundApplyServerFilters(q){
   if(inbFilter.status)q=q.eq('send_status',inbFilter.status);
   if(inbFilter.callStatus)q=q.eq('call_status',inbFilter.callStatus);
   if(inbFilter.statusKz)q=q.eq('status_kz',inbFilter.statusKz);
+  if(inbFilter.orderStatus)q=q.eq('order_status_id',inbFilter.orderStatus);
+  // фильтр по колонке «Статус заказа»: набранное ищем среди названий наших статусов и
+  // спрашиваем базу по их id — иначе пришлось бы качать всю историю ради одного слова
+  {const sv=(inbColFilters.jy_status||'').toLowerCase().trim();
+    if(sv){const ids=(S.orderStatuses||[]).filter(s=>(s.name||'').toLowerCase().includes(sv)).map(s=>s.id);
+      q=q.in('order_status_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']);}}
   // тип доставки: курьерская — индекса нет, почтовая — индекс заполнен
   if(inbFilter.delivery==='courier')q=q.is('index',null);
   else if(inbFilter.delivery==='mail')q=q.not('index','is',null);
@@ -471,7 +478,7 @@ function inboundOrderShopLabel(o){
 // если указан почтовый индекс, считаем почтовой доставкой, иначе курьерской
 function inboundDeliveryType(o){return o.index?'mail':'courier';}
 function inboundDeliveryLabel(o){return inboundDeliveryType(o)==='mail'?'Почтовая':'Курьерская';}
-let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',dateFrom:'',dateTo:''};
+let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',dateFrom:'',dateTo:''};
 let inbPage=1;      // текущая страница пагинации заказов КЕТ
 let inbPerPage=50;  // заказов КЕТ на страницу
 const inbSelected=new Set(); // id выбранных заказов КЕТ (для массовых действий, живёт между страницами)
@@ -485,6 +492,7 @@ function filteredInbound(){
     if(inbFilter.status&&String(o.send_status||'')!==inbFilter.status)return false;
     if(inbFilter.callStatus&&String(o.call_status||'')!==inbFilter.callStatus)return false;
     if(inbFilter.statusKz&&String(o.status_kz||'')!==inbFilter.statusKz)return false;
+    if(inbFilter.orderStatus&&o.order_status_id!==inbFilter.orderStatus)return false;
     const cd=(o.created_at||'').slice(0,10);
     if(inbFilter.dateFrom&&(!cd||cd<inbFilter.dateFrom))return false;
     if(inbFilter.dateTo&&(!cd||cd>inbFilter.dateTo))return false;
@@ -769,6 +777,9 @@ const INB_COLUMNS=[
   {key:'shop',label:'Партнёр',text:o=>inboundOrderShopLabel(o),cell:o=>`<td data-label="Партнёр">${esc(inboundOrderShopLabel(o))}</td>`},
   {key:'ket_status',label:'Статус KET',text:o=>[ketSendLabel(o.send_status),ketKzLabel(o.status_kz),o.call_status!=null?ketCallLabel(o.call_status):''].join(' '),
     cell:o=>`<td data-label="Статус KET"><div style="font-size:12px">${esc(ketSendLabel(o.send_status))}</div><div class="wh-cat">${esc(ketKzLabel(o.status_kz))}</div>${o.call_status!=null?`<div class="wh-cat">☎ ${esc(ketCallLabel(o.call_status))}</div>`:''}</td>`},
+  // НАШ статус заказа (01.12.2026): у курьерских — набор «СРА к/с», у почтовых — «Почта».
+  // Статусы KET рядом остаются как есть — их присылает KET, этот ставим мы.
+  {key:'jy_status',label:'Статус заказа',text:o=>inbOrderStatusName(o),cell:o=>inbOrderStatusCell(o)},
   {key:'return_status',label:'Статус почт. возврата',text:o=>o.return_status!=null?ketReturnLabel(o.return_status):'',
     cell:o=>`<td data-label="Статус почт. возврата">${o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—'}</td>`},
   {key:'calls_total',label:'Всего звонков',text:o=>o.calls_total!=null?String(o.calls_total):'',cell:o=>`<td data-label="Всего звонков">${o.calls_total!=null?esc(o.calls_total):'—'}</td>`},
@@ -781,13 +792,48 @@ const INB_COLUMNS=[
 ];
 // порядок колонок — можно перетаскивать мышкой, запоминаем в браузере
 let inbColOrder=(()=>{try{const saved=JSON.parse(localStorage.getItem('inbColOrder_v2')||'null');
-  if(Array.isArray(saved)&&saved.length===INB_COLUMNS.length&&saved.every(k=>INB_COLUMNS.some(c=>c.key===k)))return saved;}catch(e){}
+  if(Array.isArray(saved)&&saved.length&&saved.every(k=>INB_COLUMNS.some(c=>c.key===k))){
+    // появилась новая колонка — ставим её после её соседа слева, а свой порядок человеку оставляем
+    INB_COLUMNS.forEach((c,i)=>{if(saved.includes(c.key))return;
+      const prev=i?saved.indexOf(INB_COLUMNS[i-1].key):-1;saved.splice(prev+1,0,c.key);});
+    return saved;}}catch(e){}
   return INB_COLUMNS.map(c=>c.key);})();
+/* Наш статус заказа в «СРА трафике» — колонка inbound_orders.order_status_id (db/85). */
+function inbStatusKind(o){return inboundDeliveryType(o)==='mail'?'post':'cpa';}
+function inbStatusReady(){return (S.inbound_orders||[]).some(o=>o&&Object.prototype.hasOwnProperty.call(o,'order_status_id'));}
+function inbStatusCanEdit(){return isAdmin()||can('ket_orders','edit');}
+function inbOrderStatusName(o){const s=o&&o.order_status_id?orderStatusObj(o.order_status_id):null;return s?(s.name||''):'';}
+function inbStatusBadgeStyle(so){return `color:${so.color||'var(--muted)'};background:${so.color?(so.color+'1a'):'transparent'};border-color:${so.color||'var(--line)'}`;}
+function inbOrderStatusCell(o){
+  const so=(o.order_status_id&&orderStatusObj(o.order_status_id))||{};
+  const badge=`<span class="status-badge" style="${inbStatusBadgeStyle(so)}">${o.order_status_id?esc(so.name||'—'):'— нет —'}</span>`;
+  if(!inbStatusReady()||!inbStatusCanEdit())return `<td data-label="Статус заказа"><div class="status-cell">${badge}</div></td>`;
+  return `<td data-label="Статус заказа"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" data-inbstatus="${o.id}" title="Изменить статус заказа">${orderStatusOptions(o.order_status_id,{spa:true,kind:inbStatusKind(o)})}</select></div></td>`;
+}
+async function inbSetOrderStatus(sel){
+  const o=(S.inbound_orders||[]).find(x=>x.id===sel.dataset.inbstatus);if(!o)return;
+  const old=o.order_status_id||null,next=sel.value||null;
+  if(old===next)return;
+  sel.disabled=true;
+  let ok=false;
+  // .select('id') — чтобы отличить запись от молчаливого отказа правила доступа (пустой ответ)
+  try{const r=await sb.from('inbound_orders').update({order_status_id:next}).eq('id',o.id).select('id');
+    ok=!r.error&&(r.data||[]).length>0;if(r.error)console.error('inb status',r.error);}catch(e){console.error('inb status',e);}
+  sel.disabled=false;
+  if(!ok){sel.value=old||'';toast('Статус не сохранён — проверьте связь и попробуйте ещё раз');return;}
+  o.order_status_id=next;
+  const so=(next&&orderStatusObj(next))||{};
+  logAction('status','inbound_orders',{entity_id:o.id,entity_label:'Заказ СРА '+(o.external_id||''),
+    changes:[{field:'order_status_id',label:'Статус заказа',old:(orderStatusObj(old)||{}).name||'—',new:so.name||'—'}]});
+  const badge=sel.parentElement.querySelector('.status-badge');
+  if(badge){badge.textContent=next?(so.name||'—'):'— нет —';badge.style.cssText=inbStatusBadgeStyle(so);}
+  toast('Статус обновлён');
+}
 function inbColumnsInOrder(){return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
 const INB_COL_DEFAULT_WIDTHS={external_id:160,created_at:130,client:150,phone:150,city:110,index:90,
   weight:90,amount:110,delivery:130,shop:170,ket_status:170,return_status:170,calls_total:110,
-  calls_today:120,logistics_operator:170,sender_ip:150,kz_code:150,stock:110};
+  calls_today:120,logistics_operator:170,sender_ip:150,kz_code:150,stock:110,jy_status:180};
 let inbColWidths=(()=>{try{return JSON.parse(localStorage.getItem('inbColWidths')||'{}')||{};}catch(e){return {};}})();
 function inbColWidth(key){return inbColWidths[key]||INB_COL_DEFAULT_WIDTHS[key]||140;}
 // фильтр по клику на конкретную колонку — {key: текст фильтра}
@@ -922,7 +968,8 @@ function drawInboundOrders(){
         <select id="inbdelivery"><option value="">Все типы доставки</option>
           <option value="courier" ${inbFilter.delivery==='courier'?'selected':''}>Курьерская</option>
           <option value="mail" ${inbFilter.delivery==='mail'?'selected':''}>Почтовая</option></select>
-        <select id="inbstatus"><option value="">Все статусы</option>${Object.entries(KET_SEND_STATUS).map(([code,label])=>`<option value="${code}" ${inbFilter.status===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
+        <select id="inborderstatus" title="Наш статус заказа: СРА к/с и Почта">${orderStatusOptions(inbFilter.orderStatus,{spa:true,empty:'Все статусы заказа'})}</select>
+        <select id="inbstatus"><option value="">Все статусы KET</option>${Object.entries(KET_SEND_STATUS).map(([code,label])=>`<option value="${code}" ${inbFilter.status===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
         <select id="inbstatuskz"><option value="">Все статусы посылки</option>${Object.entries(KET_STATUS_KZ).map(([code,label])=>`<option value="${code}" ${inbFilter.statusKz===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
         <select id="inbcallstatus"><option value="">Все звонковые</option>${Object.entries(KET_CALL_STATUS).map(([code,label])=>`<option value="${code}" ${inbFilter.callStatus===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
       </div>
@@ -953,6 +1000,7 @@ function drawInboundOrders(){
     </div>`;
   $('main').querySelectorAll('[data-inbdel]').forEach(b=>b.onclick=()=>delInboundOrder(b.dataset.inbdel));
   // двойной клик по строке — открыть карточку заказа (одиночный клик по кнопкам/чекбоксу не мешает)
+  $('main').querySelectorAll('[data-inbstatus]').forEach(sel=>sel.onchange=()=>inbSetOrderStatus(sel));
   $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{
     if(e.target.closest('button,input,select,a'))return;
     inboundOrderModal(tr.dataset.inbrow);
@@ -1024,11 +1072,12 @@ function drawInboundOrders(){
   if($('inbpartner'))$('inbpartner').onchange=e=>{inbFilter.partner=e.target.value;redraw();};
   if($('inbdelivery'))$('inbdelivery').onchange=e=>{inbFilter.delivery=e.target.value;redraw();};
   if($('inbstatus'))$('inbstatus').onchange=e=>{inbFilter.status=e.target.value;redraw();};
+  if($('inborderstatus'))$('inborderstatus').onchange=e=>{inbFilter.orderStatus=e.target.value;redraw();};
   if($('inbcallstatus'))$('inbcallstatus').onchange=e=>{inbFilter.callStatus=e.target.value;redraw();};
   if($('inbstatuskz'))$('inbstatuskz').onchange=e=>{inbFilter.statusKz=e.target.value;redraw();};
   if($('inbdatefrom'))$('inbdatefrom').onchange=e=>{inbFilter.dateFrom=e.target.value;_inboundTodayOnly=false;redraw();};
   if($('inbdateto'))$('inbdateto').onchange=e=>{inbFilter.dateTo=e.target.value;_inboundTodayOnly=false;redraw();};
-  if($('inbclear'))$('inbclear').onclick=()=>{inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',dateFrom:'',dateTo:''};inbColFilters={};inbPage=1;inbSelectAll=false;drawInboundOrders();};
+  if($('inbclear'))$('inbclear').onclick=()=>{inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',dateFrom:'',dateTo:''};inbColFilters={};inbPage=1;inbSelectAll=false;drawInboundOrders();};
   // перетаскивание заголовков столбцов мышкой — меняет порядок колонок, запоминается в браузере
   let _inbDragKey=null,_inbDidDrag=false;
   $('main').querySelectorAll('.inb-th').forEach(th=>{
@@ -1209,6 +1258,7 @@ function inboundOrderModal(id){
     <div><b>Вес:</b> ${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</div>
     <div><b>Сумма:</b> ${o.price!=null?esc(o.price):'—'} ${o.total_price!=null&&o.total_price!==o.price?('(итого '+esc(o.total_price)+')'):''}</div>
     <div><b>Статус доставки:</b> ${esc(ketSendLabel(o.send_status))} · <b>Посылка:</b> ${esc(ketKzLabel(o.status_kz))}${o.call_status!=null?` · <b>Звонок:</b> ${esc(ketCallLabel(o.call_status))}`:''}</div>
+    <div><b>Статус заказа:</b> ${esc(inbOrderStatusName(o)||'— нет —')} <span class="wh-cat">· набор «${esc(statusKindLabel(inbStatusKind(o)))}», меняется в списке заказов</span></div>
     <div><b>Статус почтового возврата:</b> ${o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—'}</div>
     <div><b>Звонков клиенту:</b> всего ${o.calls_total!=null?esc(o.calls_total):'—'} · сегодня ${o.calls_today!=null?esc(o.calls_today):'—'}</div>
     <div><b>Оператор логистики:</b> ${esc(o.logistics_operator||'—')}</div>

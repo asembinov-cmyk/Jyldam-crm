@@ -36,7 +36,8 @@ const SET_GROUPS=[
            ['sales','Менеджеры продаж','users'],['processors','Менеджеры-обработчики','users']]],
   // Отдельного пункта «Статусы Барахолки» больше нет: с 22.10.2026 в Барахолке видны ВСЕ
   // статусы (просьба владельца), и такой список слово в слово повторял бы общий.
-  ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses','Статус заказа','check'],
+  ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses_courier','Статус заказа JYLDAM к/с','check'],['order_statuses_cpa','Статус заказа СРА к/с','check'],
+                     ['order_statuses_post','Статус заказа Почта','check'],['order_statuses','Статус заказа — общие','check'],
                      ['delivery','Тип доставки','bag']]],
   ['Партнёры и склады',[['post_ips','ИП для Почты','box'],['warehouses','Склады отправки','house']]],
   // Категории расходов и приходов и партнёры финансов с 30.11.2026 живут в самом модуле
@@ -94,7 +95,8 @@ function renderSettings(){
   });
   if($('setPick'))$('setPick').onchange=e=>{S.dir=e.target.value;saveNav();renderSettings();};
   const map={partners:dirPartners,cities:dirCities,districts:dirDistricts,couriers:dirCouriers,
-    order_couriers:dirOrderCouriers,sales:dirSales,processors:dirProcessors,statuses:dirStatuses,order_statuses:dirOrderStatuses,
+    order_couriers:dirOrderCouriers,sales:dirSales,processors:dirProcessors,statuses:dirStatuses,order_statuses:()=>dirOrderStatuses(''),
+    order_statuses_courier:()=>dirOrderStatuses('courier'),order_statuses_cpa:()=>dirOrderStatuses('cpa'),order_statuses_post:()=>dirOrderStatuses('post'),
     delivery:dirDelivery,courier_cities:dirCourierCities,post_ips:dirPostIp,warehouses:dirWarehouses,
     fin_kassa:dirFinanceKassa,fin_categories:dirFinanceCategories,fin_income_categories:dirFinanceIncomeCategories,fin_partners:dirFinancePartners,
     maillabel:dirMailLabel,blanks:renderBlanks,apidocs:renderApiDocsSettings,pay:renderPayReminders,kaspi:renderKaspiSettings,robot:renderRobotSettings,
@@ -231,8 +233,11 @@ function dirGrid(cfg){
   // вкладках (обычные партнёры и Барахолка), и значения выпадающих фильтров должны
   // считаться уже по своей половине, иначе в списке городов будут чужие города.
   const arr=cfg.filterRows?cfg.filterRows(S[cfg.arrKey]||[]):(S[cfg.arrKey]||[]);
-  if(!dirFilters[cfg.arrKey])dirFilters[cfg.arrKey]={};
-  const f=dirFilters[cfg.arrKey];
+  // filterKey — свой набор фильтров, когда одна таблица показана несколькими списками
+  // (наборы статусов заказа): иначе набранное в одном списке осталось бы в соседнем.
+  const fkey=cfg.filterKey||cfg.arrKey;
+  if(!dirFilters[fkey])dirFilters[fkey]={};
+  const f=dirFilters[fkey];
   // если выбранное значение select-фильтра больше не доступно с учётом других фильтров — сбрасываем
   cfg.cols.forEach(c=>{
     if(c.filter!=='select'||!f[c.key])return;
@@ -861,32 +866,55 @@ function statusModal(id){const s=id?S.statuses.find(x=>x.id===id):{name:'',color
    а не три; прежнее значение 'main' равнозначно пустому. */
 const STATUS_SECTIONS=[['','Виден везде'],['baraholka','Скрыть в «Заказах»']];
 const statusSectionLabel=st=>statusSection(st)==='baraholka'?'не видно в «Заказах»':'везде';
-function dirOrderStatuses(){
-  dirGrid({title:'Статусы заказа',arrKey:'orderStatuses',table:'order_statuses',
+/* НАБОРЫ СТАТУСОВ (01.12.2026): один справочник показан четырьмя списками — «JYLDAM к/с»,
+   «СРА к/с», «Почта» и «общие». Набор — колонка kind, место в списке — sort. Новый статус
+   создаётся в том наборе, из списка которого нажали «Добавить». */
+let dirStatusKind='';
+function dirOrderStatuses(kind){
+  const ready=statusKindReady();
+  const k=dirStatusKind=ready?(kind||''):'';
+  const secCol=statusSectionReady()&&k!=='courier'&&k!=='cpa';
+  const count=s=>k==='cpa'?(S.inbound_orders||[]).filter(o=>o.order_status_id===s.id).length:S.orders.filter(o=>o.status_id===s.id).length;
+  dirGrid({title:!ready?'Статусы заказа':('Статусы заказа · '+(k?statusKindLabel(k):'общие')),arrKey:'orderStatuses',table:'order_statuses',
+    filterKey:'orderStatuses:'+k,
+    filterRows:rows=>ready?orderStatusesSorted(rows.filter(s=>statusKind(s)===k)):rows,
     modalFn:id=>orderStatusModal(id),
-    emptyText:'Нет статусов заказа',
+    emptyText:k?('В наборе «'+statusKindLabel(k)+'» статусов пока нет'):'Общих статусов нет',
     cols:[
       {key:'name',label:'Статус',filter:'text',text:s=>s.name||'',cell:s=>orderStatusBadge(s.id)},
-      ...(statusSectionReady()?[{key:'sec',label:'Раздел',filter:'select',text:s=>statusSectionLabel(s),
+      ...(ready?[{key:'sort',label:'Порядок',filter:'none',text:s=>s.sort==null?'':String(s.sort)}]:[]),
+      ...(secCol?[{key:'sec',label:'Раздел',filter:'select',text:s=>statusSectionLabel(s),
         cell:s=>`<span class="pill ${statusSection(s)==='baraholka'?'moss':''}">${esc(statusSectionLabel(s))}</span>`}]:[]),
-      {key:'or',label:'Заказов',filter:'none',text:s=>String(S.orders.filter(o=>o.status_id===s.id).length)},
-      ...(statusSectionReady()?[{key:'orbar',label:'из них Барахолки',filter:'none',
+      {key:'or',label:k==='cpa'?'Заказов СРА (в загруженных)':'Заказов',filter:'none',text:s=>String(count(s))},
+      ...(secCol?[{key:'orbar',label:'из них Барахолки',filter:'none',
         text:s=>String(S.orders.filter(o=>o.status_id===s.id&&isBaraholkaOrder(o)).length)}]:[]),
     ]});
 }
-function orderStatusModal(id){const s=id?S.orderStatuses.find(x=>x.id===id):{name:'',color:'#3a7d44',section:''};
+function orderStatusModal(id){
+  const ready=statusKindReady();
+  const s=id?S.orderStatuses.find(x=>x.id===id):{name:'',color:'#3a7d44',section:'',kind:dirStatusKind||''};
   // 'main' из прежнего замысла равнозначно «виден везде» — показываем его пустым пунктом
   const curSec=statusSection(s)==='baraholka'?'baraholka':'';
+  const curKind=statusKind(s);
+  // новому статусу — место в конце своего набора
+  const nextSort=()=>{const xs=(S.orderStatuses||[]).filter(x=>statusKind(x)===curKind&&x.sort!=null).map(x=>+x.sort||0);return xs.length?Math.max(...xs)+10:10;};
   showModal(id?'Статус заказа':'Новый статус заказа',`
     <div class="field"><label>Название статуса</label><input id="os_name" value="${esc(s.name)}"></div>
+    ${ready?`<div class="field"><label>Набор</label><select id="os_kind"><option value="" ${curKind?'':'selected'}>Общие — в «Заказах» у курьерских и почтовых</option>${ORDER_STATUS_KINDS.map(([v,t])=>
+      `<option value="${v}" ${curKind===v?'selected':''}>${esc(t)}</option>`).join('')}</select>
+      <span class="hint">JYLDAM к/с — курьерские заказы в «Заказах». СРА к/с — курьерские заказы в «СРА трафике». Почта — почтовые заказы в обоих разделах и Барахолка.</span></div>
+    <div class="field"><label>Порядок в списке</label><input id="os_sort" type="number" inputmode="numeric" step="1" value="${s.sort!=null?esc(s.sort):(id?'':nextSort())}">
+      <span class="hint">Меньше число — выше в списке. Удобно идти через десять: 10, 20, 30 — тогда новый статус можно вставить между.</span></div>`:''}
     <div class="field"><label>Цвет метки</label><input type="color" id="os_color" value="${esc(s.color||'#3a7d44')}" style="height:44px;padding:4px;cursor:pointer"></div>
     ${statusSectionReady()?`<div class="field"><label>Где предлагать</label><select id="os_section">${STATUS_SECTIONS.map(([v,t])=>
       `<option value="${v}" ${curSec===v?'selected':''}>${esc(t)}</option>`).join('')}</select>
-      <span class="hint">В Барахолке видны все статусы. Пометка прячет статус только в «Заказах» — например «Ожидает получателя в пункте выдачи» курьерским заказам ни к чему.</span></div>`:''}`,
+      <span class="hint">Действует на наборы «Почта» и «общие»: в Барахолке они видны всегда, а пометка прячет статус в «Заказах». Робот Казпочты ставит статус по тому же правилу.</span></div>`:''}`,
     async()=>{const name=val('os_name').trim();if(!name){toast('Укажите название');return false;}
-      // поле шлём, только когда колонка есть: иначе PostgREST отклонит весь запрос
+      // поля шлём, только когда колонки есть: иначе PostgREST отклонит весь запрос
+      const sortRaw=$('os_sort')?String(val('os_sort')).trim():'';
       const row={name,color:val('os_color')||'#3a7d44',
-        ...(statusSectionReady()&&$('os_section')?{section:val('os_section')||null}:{})};
+        ...(statusSectionReady()&&$('os_section')?{section:val('os_section')||null}:{}),
+        ...(ready&&$('os_kind')?{kind:val('os_kind')||null,sort:sortRaw===''||isNaN(parseInt(sortRaw,10))?null:parseInt(sortRaw,10)}:{})};
       if(id){const u=await dbUpdate('order_statuses',id,row);if(!u)return false;Object.assign(S.orderStatuses.find(x=>x.id===id),u);}
       else{const u=await dbInsert('order_statuses',row);if(!u)return false;S.orderStatuses.push(u);}
       toast('Сохранено');renderSettings();return true;});}

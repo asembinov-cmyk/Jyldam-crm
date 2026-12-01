@@ -254,11 +254,76 @@ function statusSectionReady(){
   return !!s&&Object.prototype.hasOwnProperty.call(s,'section');
 }
 function statusSection(st){return String((st&&st.section)||'').trim();}
-// статусы, которые можно выбрать у ЭТОГО заказа (или в этом разделе грида)
-function orderStatusesFor(bar){
-  const list=S.orderStatuses||[];
-  if(bar||!statusSectionReady())return list;      // в Барахолке — все
-  return list.filter(st=>statusSection(st)!=='baraholka');
+/* ТРИ НАБОРА СТАТУСОВ ЗАКАЗА (01.12.2026, таблица владельца «Статусы Заказов», db/85).
+   Набор — колонка order_statuses.kind:
+     courier — «JYLDAM к/с»: курьерские заказы в «Заказах»;
+     cpa     — «СРА к/с»:    курьерские заказы в «СРА трафике»;
+     post    — «Почта»:      почтовые заказы и там, и там (и вся Барахолка);
+     пусто   — общий прежний статус («Получено от отправителя»): в «Заказах» виден у обоих типов.
+   Названия в наборах ПОВТОРЯЮТСЯ («Новый», «Отказ», «Доставлен») — это разные строки с
+   разными id, поэтому искать статус по одному названию без набора больше нельзя.
+   Пока колонки kind нет, набор один и всё работает как раньше. */
+const ORDER_STATUS_KINDS=[['courier','JYLDAM к/с'],['cpa','СРА к/с'],['post','Почта']];
+function statusKindReady(){
+  const s=(S.orderStatuses||[])[0];
+  return !!s&&Object.prototype.hasOwnProperty.call(s,'kind');
+}
+function statusKind(st){const k=String((st&&st.kind)||'').trim();return ORDER_STATUS_KINDS.some(x=>x[0]===k)?k:'';}
+function statusKindLabel(k){const f=ORDER_STATUS_KINDS.find(x=>x[0]===k);return f?f[1]:'Общие';}
+// порядок в списке — поле «Порядок» (sort), при равенстве — по дате создания
+function orderStatusesSorted(list){
+  return (list||[]).slice().sort((a,b)=>{
+    const x=a.sort==null||a.sort===''?1e9:+a.sort, y=b.sort==null||b.sort===''?1e9:+b.sort;
+    if(x!==y)return x-y;
+    return String(a.created_at||'').localeCompare(String(b.created_at||''));
+  });
+}
+// набор по заказу: курьерская → 'courier', почтовая → 'post', тип ещё не выбран → '' (оба)
+function orderStatusKindOf(o){
+  if(!o||!o.delivery_id)return '';
+  const d=(S.delivery||[]).find(x=>x.id===o.delivery_id);
+  if(!d)return '';
+  if(/курьер/i.test(d.name||''))return 'courier';
+  if(/почт/i.test(d.name||''))return 'post';
+  return '';
+}
+// статусы, которые можно выбрать у ЭТОГО заказа (или в этом разделе грида).
+// opts.spa — «СРА трафик»: общих статусов там нет, раздел (Барахолка) не учитывается.
+function orderStatusesFor(bar,kind,opts){
+  opts=opts||{};
+  let list=orderStatusesSorted(S.orderStatuses||[]);
+  if(!bar&&!opts.spa&&statusSectionReady())list=list.filter(st=>statusSection(st)!=='baraholka');
+  if(!statusKindReady())return list;
+  if(bar)kind='post';                              // Барахолка вся почтовая
+  return list.filter(st=>{
+    const k=statusKind(st);
+    if(!k)return !opts.spa;
+    if(kind)return k===kind;
+    return opts.spa?(k==='cpa'||k==='post'):k!=='cpa';   // тип доставки не выбран — оба набора раздела
+  });
+}
+/* <option>-ы для списка статусов. Когда в одном списке оказались два набора (тип доставки
+   не выбран, общий фильтр грида), они подписаны группами — иначе два «Новых» не различить.
+   Статус, которого в списке нет (заказу сменили тип доставки, статус поставил робот),
+   добавляется отдельным пунктом: без него сохранение карточки молча стёрло бы статус. */
+function orderStatusOptions(selId,o){
+  o=o||{};
+  const list=orderStatusesFor(o.bar,o.kind,o);
+  const opt=s=>`<option value="${s.id}" ${selId===s.id?'selected':''}>${esc(s.name)}</option>`;
+  let html=`<option value="">${esc(o.empty||'— нет —')}</option>`;
+  const named=[...new Set(list.map(statusKind).filter(Boolean))];
+  if(statusKindReady()&&named.length>1){
+    [''].concat(ORDER_STATUS_KINDS.map(x=>x[0])).forEach(k=>{
+      const part=list.filter(s=>statusKind(s)===k);
+      if(part.length)html+=`<optgroup label="${esc(statusKindLabel(k))}">${part.map(opt).join('')}</optgroup>`;
+    });
+  }else html+=list.map(opt).join('');
+  if(selId&&!list.some(s=>s.id===selId)){
+    const cur=(S.orderStatuses||[]).find(s=>s.id===selId);
+    const name=cur?(cur.name+(statusKind(cur)?' · '+statusKindLabel(statusKind(cur)):'')):'статус из другого набора';
+    html+=`<option value="${esc(selId)}" selected>${esc(name)}</option>`;
+  }
+  return html;
 }
 const mainOrders=list=>(list||S.orders||[]).filter(o=>!isBaraholkaOrder(o));
 // Только Барахолка — для своего модуля, своей вкладки в Статистике и своей строки в отчёте.
