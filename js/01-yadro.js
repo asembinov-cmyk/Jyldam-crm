@@ -325,6 +325,33 @@ function orderStatusOptions(selId,o){
   }
   return html;
 }
+/* ФИЛЬТР СТАТУСА — ОДИН НА ВСЕ НАБОРЫ (просьба владельца 01.12.2026: «статус почты соедини
+   со статусом заказа JYLDAM и СРА, чтобы двигались под одним»). В гриде теперь одна колонка
+   статуса: у курьерского заказа в ней статусы своего набора, у почтового — набора «Почта».
+   В фильтре наборы слиты в один список, и одноимённые статусы («Новый», «Отказ») стоят в нём
+   ОДИН раз: выбранное название отбирает заказы с этим статусом из любого набора. */
+function statusNameKey(s){return String((s&&s.name)||'').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ');}
+function orderStatusFilterList(bar,kind,opts){
+  const rank={'':0,courier:1,cpa:1,post:2};
+  const list=orderStatusesFor(bar,kind,opts).map((s,i)=>({s,i})).sort((a,b)=>(rank[statusKind(a.s)]||0)-(rank[statusKind(b.s)]||0)||a.i-b.i).map(x=>x.s);
+  const seen=new Set();
+  return list.filter(s=>{const k=statusNameKey(s);if(seen.has(k))return false;seen.add(k);return true;});
+}
+// все id статусов с тем же названием, что выбрано в фильтре (в пределах наборов раздела)
+function orderStatusFilterIds(selId,bar,kind,opts){
+  if(!selId)return [];
+  const cur=(S.orderStatuses||[]).find(s=>s.id===selId);
+  if(!cur)return [selId];
+  const k=statusNameKey(cur);
+  const ids=orderStatusesFor(bar,kind,opts).filter(s=>statusNameKey(s)===k).map(s=>s.id);
+  return ids.length?ids:[selId];
+}
+function orderStatusFilterOptions(selId,bar,kind,opts,empty){
+  const cur=selId?(S.orderStatuses||[]).find(s=>s.id===selId):null;
+  const ck=cur?statusNameKey(cur):'';
+  return `<option value="">${esc(empty||'Все статусы')}</option>`+orderStatusFilterList(bar,kind,opts)
+    .map(s=>`<option value="${s.id}" ${ck&&statusNameKey(s)===ck?'selected':''}>${esc(s.name)}</option>`).join('');
+}
 const mainOrders=list=>(list||S.orders||[]).filter(o=>!isBaraholkaOrder(o));
 // Только Барахолка — для своего модуля, своей вкладки в Статистике и своей строки в отчёте.
 const barOnlyOrders=list=>(list||S.orders||[]).filter(isBaraholkaOrder);

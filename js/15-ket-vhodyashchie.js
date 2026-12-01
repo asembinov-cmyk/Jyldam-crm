@@ -209,14 +209,14 @@ function inboundApplyServerFilters(q){
   if(inbFilter.status)q=q.eq('send_status',inbFilter.status);
   if(inbFilter.callStatus)q=q.eq('call_status',inbFilter.callStatus);
   if(inbFilter.statusKz)q=q.eq('status_kz',inbFilter.statusKz);
-  {const st=[inbFilter.orderStatus,inbFilter.orderStatusPost].filter(Boolean);
+  {const st=orderStatusFilterIds(inbFilter.orderStatus,false,'',{spa:true});
     if(st.length===1)q=q.eq('order_status_id',st[0]);else if(st.length>1)q=q.in('order_status_id',st);}
   // фильтр по колонке «Статус заказа»: набранное ищем среди названий наших статусов и
   // спрашиваем базу по их id — иначе пришлось бы качать всю историю ради одного слова
-  [['jy_status','cpa'],['jy_status_post','post']].forEach(([key,kind])=>{
+  [['jy_status','']].forEach(([key])=>{
     const sv=(inbColFilters[key]||'').toLowerCase().trim();
     if(!sv)return;
-    const ids=(S.orderStatuses||[]).filter(s=>statusKind(s)===kind&&(s.name||'').toLowerCase().includes(sv)).map(s=>s.id);
+    const ids=(S.orderStatuses||[]).filter(s=>(statusKind(s)==='cpa'||statusKind(s)==='post')&&(s.name||'').toLowerCase().includes(sv)).map(s=>s.id);
     q=q.in('order_status_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']);
   });
   // тип доставки: курьерская — индекса нет, почтовая — индекс заполнен
@@ -496,7 +496,7 @@ function filteredInbound(){
     if(inbFilter.status&&String(o.send_status||'')!==inbFilter.status)return false;
     if(inbFilter.callStatus&&String(o.call_status||'')!==inbFilter.callStatus)return false;
     if(inbFilter.statusKz&&String(o.status_kz||'')!==inbFilter.statusKz)return false;
-    if((inbFilter.orderStatus||inbFilter.orderStatusPost)&&o.order_status_id!==inbFilter.orderStatus&&o.order_status_id!==inbFilter.orderStatusPost)return false;
+    if(inbFilter.orderStatus&&!orderStatusFilterIds(inbFilter.orderStatus,false,'',{spa:true}).includes(o.order_status_id))return false;
     const cd=(o.created_at||'').slice(0,10);
     if(inbFilter.dateFrom&&(!cd||cd<inbFilter.dateFrom))return false;
     if(inbFilter.dateTo&&(!cd||cd>inbFilter.dateTo))return false;
@@ -731,9 +731,9 @@ function statusDocsModal(){
     ${docsOurStatusTable('')}
 
     <h3 class="calc-h">6. Где статусы видны и как меняются</h3>
-    <p><b>В гриде «Заказов»</b> три колонки и три фильтра: «Статус заказа JYLDAM» (набор JYLDAM к/с), «Статус заборщика» и «Статус почты» (набор «Почта»). У курьерского заказа статус стоит в первой колонке, у почтового — в третьей, в чужой колонке прочерк. Статус заказа и статус почты меняются прямо в строке.</p>
-    <p><b>«Статус заборщика»</b> — это статус заявки на забор, из которой заказ (справочник «Статус забора»: новый, в пути, забрал посылки, отмена). Его ставит заборщик в своей заявке, он один на все заказы заявки, поэтому в гриде заказов он только показывается. У заказа, созданного не из заявки, и у заказов Барахолки его нет.</p>
-    <p><b>В «CPA трафике»</b> колонки «Статус СРА к/с» и «Статус Почта» — по тому же правилу.</p>
+    <p><b>В гриде «Заказов»</b> статус заказа стоит в ОДНОЙ колонке — «Статус заказа JYLDAM»: у курьерского заказа в ней статусы набора JYLDAM к/с, у почтового — набора «Почта». Отдельной колонки «Статус почты» нет. Статус меняется прямо в строке. В фильтре над таблицей наборы слиты в один список, одноимённые статусы («Новый», «Отказ») стоят в нём один раз и отбирают и курьерские, и почтовые заказы.</p>
+    <p><b>«Статус заборщика»</b> — соседняя колонка: это статус заявки на забор, из которой заказ (справочник «Статус забора»: новая, в пути, забрал посылки, отменена). Его ставит заборщик в своей заявке, он один на все заказы заявки, поэтому в гриде заказов он только показывается. У заказа, созданного не из заявки, и у заказов Барахолки его нет.</p>
+    <p><b>В «CPA трафике»</b> так же: одна колонка «Статус заказа СРА к/с» — у курьерского заказа статусы набора СРА к/с, у почтового — набора «Почта».</p>
     <p><b>В карточке заказа</b> список статусов подстраивается под тип доставки. Пока тип не выбран, показаны оба набора.</p>
     <p><b>В «СРА трафике»</b> наш статус стоит рядом со статусами KET и от них не зависит: статусы KET присылает KET, наш ставит сотрудник с правом «CPA трафик → редактирование».</p>
     <p><b>Новый статус</b> добавляется в «Настройках» → «Статусы и типы» — в свой набор. Место в списке задаёт поле «Порядок».</p>
@@ -934,8 +934,9 @@ const INB_COLUMNS=[
   // Статусы KET рядом остаются как есть — их присылает KET, этот ставим мы.
   // С 01.12.2026 (вечер) — ДВЕ колонки, по одной на набор: у курьерского заказа статус стоит
   // в «Статус СРА к/с», у почтового — в «Статус Почта», чужая колонка показывает прочерк.
-  {key:'jy_status',label:'Статус СРА к/с',text:o=>inbStatusKind(o)==='cpa'?inbOrderStatusName(o):'',cell:o=>inbOrderStatusCell(o,'cpa')},
-  {key:'jy_status_post',label:'Статус Почта',text:o=>inbStatusKind(o)==='post'?inbOrderStatusName(o):'',cell:o=>inbOrderStatusCell(o,'post')},
+  // С вечера 01.12.2026 колонка ОДНА: у курьерского заказа в ней статусы набора «СРА к/с»,
+  // у почтового — набора «Почта». Отдельной колонки «Статус Почта» больше нет.
+  {key:'jy_status',label:'Статус заказа СРА к/с',text:o=>inbOrderStatusName(o),cell:o=>inbOrderStatusCell(o)},
   {key:'return_status',label:'Статус почт. возврата',text:o=>o.return_status!=null?ketReturnLabel(o.return_status):'',
     cell:o=>`<td data-label="Статус почт. возврата">${o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—'}</td>`},
   {key:'calls_total',label:'Всего звонков',text:o=>o.calls_total!=null?String(o.calls_total):'',cell:o=>`<td data-label="Всего звонков">${o.calls_total!=null?esc(o.calls_total):'—'}</td>`},
@@ -961,8 +962,7 @@ function inbStatusCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbOrderStatusName(o){const s=o&&o.order_status_id?orderStatusObj(o.order_status_id):null;return s?(s.name||''):'';}
 function inbStatusBadgeStyle(so){return `color:${so.color||'var(--muted)'};background:${so.color?(so.color+'1a'):'transparent'};border-color:${so.color||'var(--line)'}`;}
 function inbOrderStatusCell(o,col){
-  const label=col==='post'?'Статус Почта':'Статус СРА к/с';
-  if(inbStatusKind(o)!==col)return `<td data-label="${label}" class="st-na">—</td>`;
+  const label='Статус заказа СРА к/с';
   const so=(o.order_status_id&&orderStatusObj(o.order_status_id))||{};
   const badge=`<span class="status-badge" style="${inbStatusBadgeStyle(so)}">${o.order_status_id?esc(so.name||'—'):'— нет —'}</span>`;
   if(!inbStatusReady()||!inbStatusCanEdit())return `<td data-label="${label}"><div class="status-cell">${badge}</div></td>`;
@@ -1126,8 +1126,7 @@ function drawInboundOrders(){
         <select id="inbdelivery"><option value="">Все типы доставки</option>
           <option value="courier" ${inbFilter.delivery==='courier'?'selected':''}>Курьерская</option>
           <option value="mail" ${inbFilter.delivery==='mail'?'selected':''}>Почтовая</option></select>
-        <select id="inborderstatus" title="Наш статус курьерских заказов">${orderStatusOptions(inbFilter.orderStatus,{spa:true,kind:'cpa',empty:'Статус СРА к/с: все'})}</select>
-        <select id="inborderstatuspost" title="Наш статус почтовых заказов">${orderStatusOptions(inbFilter.orderStatusPost,{spa:true,kind:'post',empty:'Статус Почта: все'})}</select>
+        <select id="inborderstatus" title="Наш статус заказа: курьерские и почтовые вместе">${orderStatusFilterOptions(inbFilter.orderStatus,false,'',{spa:true},'Статус заказа СРА к/с: все')}</select>
         <select id="inbstatus"><option value="">Все статусы KET</option>${Object.entries(KET_SEND_STATUS).map(([code,label])=>`<option value="${code}" ${inbFilter.status===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
         <select id="inbstatuskz"><option value="">Все статусы посылки</option>${Object.entries(KET_STATUS_KZ).map(([code,label])=>`<option value="${code}" ${inbFilter.statusKz===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
         <select id="inbcallstatus"><option value="">Все звонковые</option>${Object.entries(KET_CALL_STATUS).map(([code,label])=>`<option value="${code}" ${inbFilter.callStatus===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
