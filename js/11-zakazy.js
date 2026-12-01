@@ -1425,6 +1425,10 @@ function ordersApplyColOrder(table){
   const {from,to,ths}=ordersMovableRange(table);
   const keys=ths.slice(from,to+1).map(th=>th.textContent.trim());
   const order=saved.slice();
+  if(keys.includes('Состав')&&!order.includes('Состав')){
+    const at=order.indexOf('Отправитель');
+    if(at>=0)order.splice(at+1,0,'Состав');
+  }
   if(keys.includes('Курьер заборщик')&&!order.includes('Курьер заборщик')){
     const at=order.indexOf('Отправитель');
     if(at>=0)order.splice(at+1,0,'Курьер заборщик');
@@ -2403,6 +2407,7 @@ async function exportOrdersToExcel(){
       'Дата забора':o.pickup_date?fmtDate(o.pickup_date):'',
       'Дата доставки':o.deliver_date?fmtDate(o.deliver_date):'',
       'Отправитель':o.sender||'',
+      'Состав':orderGoodsText(o),
       ...(!ordersMode?{'Курьер заборщик':orderPickupCourierName(o)||''}:{}),
       'ФИО клиента':o.client||'',
       'Телефон':o.phone?phoneDisplay(o.phone):'',
@@ -2525,7 +2530,7 @@ function drawOrders(){
   const pkMap=new Map((S.pickups||[]).map(p=>[p.id,p]));
   const sortCls=col=>'fin-th fin-sortable'+(ordersSort.col===col?(ordersSort.dir===1?' fin-sort-asc':' fin-sort-desc'):'');
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
-    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th>ID</th><th>Дата забора</th>${barGrid?'':'<th>Дата доставки</th>'}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th>ФИО клиента</th><th>Телефон</th><th>Вес</th>
+    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th>ID</th><th>Дата забора</th>${barGrid?'':'<th>Дата доставки</th>'}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th><th>Состав</th>${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th>ФИО клиента</th><th>Телефон</th><th>Вес</th>
     <th>Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?'<th>Город</th>':''}<th>Адрес</th>${staff?'<th>Стоимость</th><th>Кто платит</th>':''}<th>Трек-код</th>
     ${ordersStatusColsAll().map(c=>`<th>${ORDER_STATUS_COL_LABEL[c]||'Статус'}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
@@ -2548,7 +2553,7 @@ function drawOrders(){
         return `<small class="cell-time">создан ${esc(same?t.slice(-5):t)}</small>`;
       })():''}</td>
       ${barGrid?'':`<td data-label="Дата доставки">${o.deliver_date?esc(fmtDate(o.deliver_date)):'—'}</td>`}
-      <td data-label="Отправитель">${esc(o.sender)||'—'}</td>${pickupCourierCol?`<td data-label="Курьер заборщик">${esc(orderPickupCourierName(o)||'—')}</td>`:''}<td data-label="ФИО клиента">${esc(o.client)||'—'}</td>
+      <td data-label="Отправитель">${esc(o.sender)||'—'}</td><td data-label="Состав" class="${orderGoodsText(o)?'has-goods':''}">${orderGoodsText(o)?`<span class="order-goods">${esc(orderGoodsText(o))}</span>`:'—'}</td>${pickupCourierCol?`<td data-label="Курьер заборщик">${esc(orderPickupCourierName(o)||'—')}</td>`:''}<td data-label="ФИО клиента">${esc(o.client)||'—'}</td>
       <td data-label="Телефон">${o.phone?phoneLink(o.phone):'—'}</td>
       <td data-label="Вес">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</td>
       <td data-label="Тип доставки">${o.delivery_id?esc(deliveryName(o.delivery_id)):'—'}</td>
@@ -3480,6 +3485,7 @@ function orderModal(id,readonly){
       <div class="field"><label>ID заказа ${copyBtn(code)}</label><input value="${esc(code)}" readonly style="font-family:'Fraunces',serif;font-weight:900;letter-spacing:1px"></div>
       <div class="field"><label>Дата забора</label><input type="date" id="o_pickup" value="${esc(d.pickup_date||'')}" ${dis}></div>
       <div class="field"><label>Отправитель</label><input id="o_sender" list="partnersList" autocomplete="off" value="${esc(d.sender)}" ${dis}><datalist id="partnersList">${S.partners.map(p=>`<option value="${esc(p.name)}"></option>`).join('')}</datalist></div>
+      ${(o&&o.id)?`<div class="field full" id="o_goods_field"><label>Состав</label><div id="o_goods">${orderGoodsText(o)?`<span class="order-goods">${esc(orderGoodsText(o))}</span>`:'Загрузка состава…'}</div>${ro?'':'<button type="button" class="btn ghost sm" id="o_goods_edit" style="margin-top:8px">Принять товары</button>'}</div>`:''}
       <div class="field"${barHide}><label>Город забора <span style="color:var(--muted);font-weight:400;font-size:11px">(откуда забрали)</span></label><select id="o_pickupcity" ${dis}><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${d.pickup_city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div class="field full" id="fizlicoPickupAddrField" style="${(_initPartner&&isFizlicoPartner(_initPartner))?'':'display:none'}"><label>Адрес откуда забрали (физ. лицо)</label><input id="o_fizlico_pickup_addr" value="${esc(d.fizlico_pickup_address||'')}" placeholder="реальный адрес, где забрали посылку у этого клиента" ${dis}></div>
       <div class="field"><label>ФИО клиента${cardBar?' *':''}</label><input id="o_client" value="${esc(d.client)}" ${dis}></div>
@@ -3511,7 +3517,6 @@ function orderModal(id,readonly){
       <div class="field full"><label>Адрес получателя</label>${cardBar
         ? `<textarea id="o_address" rows="2" style="resize:vertical;min-height:62px" ${dis}>${esc(d.address)}</textarea>`
         : `<input id="o_address" value="${esc(d.address)}" ${dis}>`}<div id="o_addr_info" class="idx-info"></div></div>
-      ${(o&&o.id)?`<div class="field full" id="o_goods_field"><label>Состав</label><div id="o_goods">Загрузка состава…</div>${ro?'':'<button type="button" class="btn ghost sm" id="o_goods_edit" style="margin-top:8px">Принять товары</button>'}</div>`:''}
       <div class="field courier-only" style="${isCourierDelivery(d.delivery_id)?'':'display:none'}"><label>Курьер по заказам</label><select id="o_ocourier" ${dis}><option value="">—</option>${S.order_couriers.filter(c=>!d.courier_city_id||c.courier_city_id===d.courier_city_id).map(c=>`<option value="${c.id}" ${d.order_courier_id===c.id?'selected':''}>${esc(c.fio)}</option>`).join('')}</select></div>
       <div class="field"><label>Статус отправки</label><select id="o_status" ${dis}>${orderStatusOptions(d.status_id,{bar:cardBar,kind:orderStatusKindOf(d),empty:'—'})}</select></div>
       <div class="field"><label>Вес (кг)${cardBar?' *':''}</label><input type="text" inputmode="decimal" id="o_weight" value="${esc(fmtWeight(d.weight))}" placeholder="0,000" ${dis}><span class="hint" id="o_weight_hint">Три знака после запятой — как на весах. Недостающие нули система допишет сама: 1,3 → 1,300.</span></div>
@@ -4207,23 +4212,20 @@ function orderModal(id,readonly){
   if(typeof fillAttachCardTimer==='function')fillAttachCardTimer(d);
 }
 
-/* Состав Нутрилоры — фраза после «Нутрилора №N. » до точки. Имена пишем как в комментарии.
-   «Суставит мазь Актив» и «Саше слим» появляются только у комплекса для суставов. */
-const NUTRILORA_PARTS = ['Суставит мазь Актив', 'Саше слим'];
+/* Состав Nutrilora — фраза после «Nutrilora №N. » до точки. Старые комментарии с «Нутрилора» тоже читаются. Имена остаются как в заявке. */
 const nutriloraGoodsLock = {};
 
 function nutriloraPartsFromOrder(o) {
   const raw = String(o && o.comment || '');
   const fold = s => String(s || '').replace(/ё/g, 'е').replace(/Ё/g, 'Е');
   const folded = fold(raw);
-  const head = folded.match(/нутрилора\s*№\s*\d+\.\s*/i);
+  const head = folded.match(/(?:нутрилора|nutrilora)\s*№\s*\d+\.\s*/i);
   if (!head) return [];
   const from = head.index + head[0].length;
   const tail = raw.slice(from);
   const tailFold = folded.slice(from);
   const dot = tailFold.indexOf('.');
-  let rest = (dot >= 0 ? tail.slice(0, dot) : tail).trim();
-  const restFold = (dot >= 0 ? tailFold.slice(0, dot) : tailFold).trim();
+  const rest = (dot >= 0 ? tail.slice(0, dot) : tail).trim();
   if (!rest) return [];
   const lines = [];
   const add = (name, qty) => {
@@ -4232,15 +4234,6 @@ function nutriloraPartsFromOrder(o) {
     if (hit) hit.qty += q;
     else lines.push({name, qty: q});
   };
-  const foldedKey = restFold.toLowerCase();
-  if (foldedKey.includes('комплекс') && foldedKey.includes('сустав')) {
-    let qty = 1;
-    const m = restFold.match(/\)\s*[×x]\s*(\d+)/i) || restFold.match(/комплекс[^,]*?[×x]\s*(\d+)/i);
-    if (m) qty = Math.max(1, parseInt(m[1], 10) || 1);
-    const cut = restFold.match(/комплекс[^()]*\([^)]*\)(?:\s*[×x]\s*\d+)?|комплекс[^,]*?сустав\S*(?:\s*[×x]\s*\d+)?/i);
-    if (cut) rest = (rest.slice(0, cut.index) + rest.slice(cut.index + cut[0].length)).trim();
-    NUTRILORA_PARTS.forEach(name => add(name, qty));
-  }
   rest.split(',').forEach(piece => {
     let item = piece.replace(/[\u00a0\u202f]/g, ' ').trim();
     if (!item) return;
@@ -4254,6 +4247,20 @@ function nutriloraPartsFromOrder(o) {
     add(item, qty);
   });
   return lines;
+}
+function orderGoodsLines(o){
+  if(!o)return [];
+  const code=String(o.code||'');
+  const stored=code?(S.wh_order_items||[]).filter(it=>String(it.order_code)===code).map(it=>{
+    const p=(S.products||[]).find(x=>x.id===it.product_id);
+    const name=p&&String(p.name||'').trim();
+    return name?{name,qty:parseInt(it.qty,10)||1}:null;
+  }).filter(Boolean):[];
+  if(stored.length)return stored;
+  return nutriloraPartsFromOrder(o);
+}
+function orderGoodsText(o){
+  return orderGoodsLines(o).map(it=>it.name+(it.qty>1?' ×'+it.qty:'')).join(', ');
 }
 
 async function ensureWarehouseProduct(name) {
@@ -4300,68 +4307,53 @@ function rememberNutriloraItems(code, rows) {
   S.wh_order_items = S.wh_order_items.filter(it => String(it.order_code) !== code);
   rows.forEach(r => S.wh_order_items.push(r));
 }
-async function dropUnusedNutriloraAliases() {
-  const fold = s => String(s || '').replace(/ё/g, 'е').replace(/Ё/g, 'Е').replace(/[\u00a0\u202f]/g, ' ').toLowerCase().replace(/\s+/g, ' ').trim();
-  for (const name of NUTRILORA_PARTS) {
-    const found = new Map();
-    (S.products || []).forEach(p => { if (fold(p.name) === fold(name) && p.id) found.set(p.id, p); });
-    const {data, error} = await sb.from('products').select('id,name').ilike('name', name);
-    if (error) throw error;
-    (data || []).forEach(p => { if (fold(p.name) === fold(name)) found.set(p.id, p); });
-    for (const product of found.values()) {
-      const left = await sb.from('wh_order_items').select('id').eq('product_id', product.id).limit(1);
-      if (left.error) throw left.error;
-      if (left.data && left.data.length) continue;
-      const ok = await dbDelete('products', product.id);
-      if (ok) S.products = (S.products || []).filter(p => p.id !== product.id);
-    }
-  }
-}
 async function acceptNutriloraGoodsNow(order, opts) {
   const box = document.getElementById('o_goods');
   if (!box || !order) return false;
   const code = String(order.code || '');
   const parts = nutriloraPartsFromOrder(order);
   const keep = !!(opts && opts.keep);
+  const mayWrite = typeof canOrder === 'function' && canOrder('edit', typeof isBaraholkaOrder === 'function' && isBaraholkaOrder(order));
+  paintNutriloraGoods(box, parts.length ? parts : orderGoodsLines(order));
   let ok = true;
   try {
     const {data, error} = await sb.from('wh_order_items').select('id,product_id,qty').eq('order_code', code);
     if (error) throw error;
     let rows = data || [];
-    const named = [];
-    for (const row of rows) {
-      const p = await nutriloraProductById(row.product_id);
-      named.push({name: p && p.name || '', qty: row.qty || 1});
-    }
-    const same = parts.length > 0 && named.length === parts.length && nutriloraLineSig(named) === nutriloraLineSig(parts);
-    if (!keep && parts.length && !same) {
+    if (mayWrite && !keep && parts.length) {
+      const named = [];
       for (const row of rows) {
-        const removed = await dbDelete('wh_order_items', row.id);
-        if (!removed) throw new Error('не удалось убрать прежний состав');
+        const p = await nutriloraProductById(row.product_id);
+        named.push({name: p && p.name || '', qty: row.qty || 1});
       }
-      rows = [];
-      for (const part of parts) {
-        const product = await ensureWarehouseProduct(part.name);
-        const saved = await dbInsert('wh_order_items', {order_code: code, product_id: product.id, qty: part.qty});
-        if (!saved) throw new Error('не удалось записать состав');
-        rows.push(saved);
+      const same = named.length === parts.length && nutriloraLineSig(named) === nutriloraLineSig(parts);
+      if (!same) {
+        for (const row of rows) {
+          const removed = await dbDelete('wh_order_items', row.id);
+          if (!removed) throw new Error('не удалось убрать прежний состав');
+        }
+        rows = [];
+        for (const part of parts) {
+          const product = await ensureWarehouseProduct(part.name);
+          const saved = await dbInsert('wh_order_items', {order_code: code, product_id: product.id, qty: part.qty});
+          if (!saved) throw new Error('не удалось записать состав');
+          rows.push(saved);
+        }
       }
-    }
-    if (!keep && parts.length) {
-      try { await dropUnusedNutriloraAliases(); }
-      catch (e) { console.error('nutrilora alias', e); }
     }
     rememberNutriloraItems(code, rows);
     const lines = [];
     for (const row of rows) {
       const p = await nutriloraProductById(row.product_id);
-      lines.push({name: p && p.name || 'товар', qty: row.qty || 1});
+      if (p && p.name) lines.push({name: p.name, qty: row.qty || 1});
     }
-    paintNutriloraGoods(box, lines);
+    paintNutriloraGoods(box, lines.length ? lines : parts);
   } catch (e) {
-    ok = false;
-    box.classList.remove('hint');
-    box.textContent = 'Не удалось принять товары: ' + String(e && e.message || e);
+    ok = parts.length > 0;
+    if (!parts.length) {
+      box.classList.remove('hint');
+      box.textContent = 'Не удалось принять товары: ' + String(e && e.message || e);
+    } else console.error('nutrilora goods', e);
   }
   const btn = document.getElementById('o_goods_edit');
   if (btn) btn.onclick = async () => {
