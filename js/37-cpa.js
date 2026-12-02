@@ -10,8 +10,8 @@
    смене статуса, и раньше перезаписывал строку целиком. Поэтому карточка пишет, ЧТО ИМЕННО
    правили руками, в inbound_orders.edited_fields, а functions/receive-order эти поля при
    обновлении не трогает. Меняете список полей здесь — поменяйте KEEP_EDITED в функции. */
-const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery'];
-const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at';
+const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery','comment'];
+const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,sent_to_city_at';
 function inbCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbCanDelete(){return isAdmin()||can('ket_orders','delete');}
 // галочки нужны и тому, кто рассылает или присваивает ИП, а не только тому, кто удаляет
@@ -58,6 +58,7 @@ function inbActHtml(){
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActAdmin">👤 Назначить админа логистики</button>':''}
+        ${inbCanEdit()?'<button type="button" class="act-item" id="inbActPay">💰 Проставить дату оплаты</button>':''}
         ${inbCanDelete()?'<button type="button" class="act-item act-danger" id="inbActDel">🗑 Удалить выделенные</button>':''}
       </span></span>`;
 }
@@ -96,6 +97,7 @@ function inbBindActions(){
   if($('inbActTrack'))$('inbActTrack').onclick=()=>{inbActClose();inbTrackSelected();};
   if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
   if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
+  if($('inbActPay'))$('inbActPay').onclick=()=>{inbActClose();inbPayDateModal();};
   if($('inbActDel'))$('inbActDel').onclick=()=>{inbActClose();
     if(!inbSelected.size){toast('Сначала отметьте заказы галочками');return;}
     delInboundOrdersBulk();};
@@ -243,7 +245,7 @@ async function inbTrackSelected(){
 }
 
 /* ---------- карточка заказа CPA ---------- */
-const INB_FIELD_RU={logist_admin:'Админ логистики',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
+const INB_FIELD_RU={logist_admin:'Админ логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
   total_price:'Сумма (итого)',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
 function inbCardModal(id){
   const o=(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return;
@@ -270,6 +272,7 @@ function inbCardModal(id){
       <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
       <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis}></div>
       <div class="field"><label>Дата доставки</label><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
+      <div class="field"><label>Дата оплаты</label><input type="date" id="ic_pay" value="${esc(String(o.pay_date||'').slice(0,10))}" ${dis}></div>
       <div class="field"><label>Трек-номер</label><input id="ic_track" value="${esc(o.kz_code||'')}" ${dis}>
         ${!ro&&!String(o.kz_code||'').trim()?'<button type="button" class="btn sm" id="ic_trackbtn" style="margin-top:6px;align-self:flex-start">📮 Присвоить трек-номер</button>':''}
         ${(o.raw&&o.raw.kz_code&&String(o.raw.kz_code).trim()&&String(o.raw.kz_code).trim()!==String(o.kz_code||'').trim())?`<div class="hint" style="margin:4px 0 0">отправитель прислал другой трек: ${esc(String(o.raw.kz_code).trim())}</div>`:''}</div>
@@ -278,6 +281,7 @@ function inbCardModal(id){
         ${!o.post_ip_id&&o.sender_ip?`<div class="hint" style="margin:4px 0 0">от отправителя: ${esc(o.sender_ip)}</div>`:''}</div>
       <div class="field"><label>Админ логистики</label><input id="ic_admin" list="inbAdminList" value="${esc(o.logist_admin||'')}" ${dis}>
         <datalist id="inbAdminList">${inbAdminNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
+      <div class="field full" style="grid-column:1/-1"><label>Комментарий</label><textarea id="ic_comment" rows="2" ${dis}>${esc(o.comment||'')}</textarea></div>
     </div>
     ${kept.length?`<div class="inbc-kept">✎ Исправлено вручную: <b>${esc(kept.map(f=>INB_FIELD_RU[f]||f).join(', '))}</b>${o.edited_by_name?' · '+esc(o.edited_by_name):''}${o.edited_at?' · '+esc(fmtDateTime(o.edited_at)):''}.
       Эти поля отправитель больше не перезаписывает.${ro?'':' <a href="#" id="ic_reset">Вернуть данные отправителя</a>'}</div>`:''}
@@ -286,6 +290,7 @@ function inbCardModal(id){
       <div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
         ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:inbStatusKind(o)})}</select>`
         :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>
+      ${stRow('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—')}
       ${stRow('Статус KET · отправка',esc(ketSendLabel(o.send_status)))}
       ${stRow('Статус KET · посылка',esc(ketKzLabel(o.status_kz)))}
       ${stRow('Статус KET · звонок',o.call_status!=null?esc(ketCallLabel(o.call_status)):'—')}
@@ -343,7 +348,7 @@ async function inbCardSave(o){
   const dday=g('ic_ddate');
   const sumOld=o.price!=null?+o.price:(o.total_price!=null?+o.total_price:null);
   const next={client:client||null,phone,city:city||null,address:address||null,index:index||null,
-    kz_code:track||null,date_delivery:dday?dday+' 00:00:00':null};
+    kz_code:track||null,date_delivery:dday?dday+' 00:00:00':null,comment:g('ic_comment')||null};
   const patch={},changes=[];
   const show=v=>v==null||v===''?'—':String(v);
   Object.keys(next).forEach(k=>{
@@ -363,6 +368,11 @@ async function inbCardSave(o){
     patch.post_ip_id=ip?ip.id:null;patch.sender_ip=ip?(ip.name||null):null;
     changes.push({field:'post_ip_id',label:'ИП',old:show(inbIpName(o)),new:show(ip&&ip.name)});
   }
+  const pay=g('ic_pay')||null;
+  if($('ic_pay')&&pay!==(String(o.pay_date||'').slice(0,10)||null)){
+    patch.pay_date=pay;
+    changes.push({field:'pay_date',label:'Дата оплаты',old:show(o.pay_date&&fmtDate(o.pay_date)),new:show(pay&&fmtDate(pay))});
+  }
   const adm=g('ic_admin');
   if($('ic_admin')&&adm!==String(o.logist_admin||'').trim()){
     patch.logist_admin=adm||null;
@@ -377,9 +387,11 @@ async function inbCardSave(o){
   if(edited){patch.edited_fields=[...keep];patch.edited_at=new Date(nowMs()).toISOString();patch.edited_by_name=(S.me&&S.me.full_name)||'';}
   // .select — чтобы отличить запись от молчаливого отказа правила доступа (пустой ответ)
   let res;
-  try{res=await sb.from('inbound_orders').update(patch).eq('id',o.id).select('id');}
+  try{res=await sb.from('inbound_orders').update(patch).eq('id',o.id).select('id,sent_to_city_at');}
   catch(e){toast('Не сохранено: '+dbErrText(e));return false;}
   if(res.error||!(res.data||[]).length){toast('Не сохранено: '+(res.error?dbErrText(res.error):'нет прав или заказ удалён'));return false;}
+  // время «отправлен в нас. пункт получателя» ставит база при смене статуса — берём её значение
+  if(res.data[0].sent_to_city_at!==undefined)patch.sent_to_city_at=res.data[0].sent_to_city_at;
   Object.assign(o,patch);
   logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||''),changes});
   toast('Заказ сохранён');
@@ -565,4 +577,34 @@ function inbHScrollSetup(){
     window.addEventListener('resize',inbHScrollUpdate);
   }
   inbHScrollUpdate();
+}
+
+/* ---------- дата оплаты пачкой ---------- */
+/* Дата оплаты — наша колонка (inbound_orders.pay_date, db/92): отправитель её не присылает.
+   Ставится в карточке или сразу отмеченным заказам; пустая дата снимает отметку. */
+function inbPayDateModal(){
+  const ids=[...inbSelected];
+  if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
+  showModal('Проставить дату оплаты',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
+    <div class="field"><label>Дата оплаты</label><input type="date" id="inbPayDate" value="${esc(localToday())}"></div>
+    <div class="hint">Очистите дату, чтобы снять отметку об оплате у отмеченных заказов.</div>`,
+    async()=>{
+      const d=String($('inbPayDate').value||'').trim();
+      if(!d&&!confirm('Снять дату оплаты у отмеченных заказов?'))return false;
+      let done=0,fail='';
+      const changed=new Set();
+      for(let i=0;i<ids.length;i+=200){
+        const {data,error}=await sb.from('inbound_orders').update({pay_date:d||null}).in('id',ids.slice(i,i+200)).select('id');
+        if(error){fail=dbErrText(error);break;}
+        (data||[]).forEach(r=>changed.add(r.id));
+        done+=(data||[]).length;
+      }
+      (S.inbound_orders||[]).forEach(o=>{if(changed.has(o.id))o.pay_date=d||null;});
+      if(done)logAction('update','inbound_orders',{entity_label:`CPA: дата оплаты ${d?fmtDate(d):'снята'} — заказов ${done}`,meta:{count:done,pay_date:d||null}});
+      drawInboundOrders();
+      if(fail){showInfo('Проставлено не всем',`<div class="hint">Проставлено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+      toast(done?`Дата оплаты ${d?'проставлена':'снята'}: ${done}`:'Ни один заказ не изменён');
+      return true;
+    },{mid:true});
 }
