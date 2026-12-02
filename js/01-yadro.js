@@ -840,6 +840,14 @@ function chatOrdersReady(){
   const p=(S.partners||[])[0];
   return !!p&&Object.prototype.hasOwnProperty.call(p,'chat_orders');
 }
+/* «ОПЛАЧЕНО ОТПРАВИТЕЛЕМ» В КАРТОЧКЕ ПАРТНЁРА БАРАХОЛКИ (partners.sender_pays, db/103; просьба
+   владельца 02.12.2026). Галочка стоит — заказы Барахолки, созданные под этим партнёром (реестром
+   из Excel или сканером), сразу получают отметку «Оплачено отправителем»: в заказе 0, цена
+   доставки уходит в order_sum_orig — ровно как при ручной галочке в заказе и как у тарифа 0. */
+function senderPaysReady(){
+  const p=(S.partners||[])[0];
+  return !!p&&Object.prototype.hasOwnProperty.call(p,'sender_pays');
+}
 function dailyPickupReady(){
   const p=(S.partners||[])[0];
   return !!p&&Object.prototype.hasOwnProperty.call(p,'daily_pickup');

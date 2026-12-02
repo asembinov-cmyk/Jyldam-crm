@@ -162,15 +162,21 @@ function impReadSheet(wb){
 // платит за доставку отдельно, по счёту раз в месяц (раздел 5b), и в заказе должен стоять
 // ноль, что бы ни стояло в файле. Во всех остальных случаях сумма файла — это и есть цена
 // заказа, трогать её нельзя.
+/* «ПЛАТИТ ОТПРАВИТЕЛЬ» — ДВА ПРИЗНАКА, ОДНО ПОВЕДЕНИЕ. Тариф ровно 0 (как раньше) или галочка
+   «Оплачено отправителем» в карточке партнёра Барахолки (partners.sender_pays, 02.12.2026). В обоих
+   случаях в заказе 0 и отметка, а цена доставки уходит в условную выручку (order_sum_orig). */
+function impZeroTariff(pt){ return !!pt && typeof isExplicitZero === 'function' && isExplicitZero(pt.tariff_post); }
+function impSenderPays(pt){ return impZeroTariff(pt) || !!(pt && pt.sender_pays); }
+// тариф партнёра числом, когда он задан и больше нуля — запасная цена, если в файле суммы нет
+function impTariffPrice(pt){ const t = pt && pt.tariff_post != null && pt.tariff_post !== '' ? +pt.tariff_post : 0; return t > 0 ? t : null; }
 function impOrderSum(r, pt){
-  if(pt && typeof isExplicitZero === 'function' && isExplicitZero(pt.tariff_post)) return 0;
+  if(impSenderPays(pt)) return 0;
   return r.sum || 0;
 }
 // Что сделаем с суммой — для подписи в предпросмотре. Обнуление цены в чужом реестре
 // человек должен увидеть ДО создания заказов, а не искать потом по карточкам.
 function impSumSource(pt){
-  return (pt && typeof isExplicitZero === 'function' && isExplicitZero(pt.tariff_post))
-    ? 'zero' : 'file';
+  return impSenderPays(pt) ? 'zero' : 'file';
 }
 // УСЛОВНАЯ ВЫРУЧКА при нулевом тарифе — то, что Калькуляция посчитает вместо нуля
 // (`order_sum_orig`, правило «оплачено отправителем» в `calcOrder`). Вопрос владельца
@@ -183,8 +189,11 @@ function impSumSource(pt){
 // — грубее: оно одно на все заказы и перевес не знает. Оно и остаётся запасным
 // вариантом, когда в файле суммы нет вовсе.
 function impNotional(r, pt){
-  if(!pt || typeof isExplicitZero !== 'function' || !isExplicitZero(pt.tariff_post)) return null;
+  if(!impSenderPays(pt)) return null;
   if(r.sum) return r.sum;
+  // суммы в файле нет: у партнёра с галочкой — его тариф, дальше «условная сумма» из карточки
+  const t = impTariffPrice(pt);
+  if(t != null) return t;
   return pt.direct_pay_amount != null && pt.direct_pay_amount !== '' ? +pt.direct_pay_amount : null;
 }
 
@@ -399,12 +408,15 @@ function impPreviewModal(fileName, rows, dbTracks){
         const noSum = ok.length - withSum;
         const total = ok.reduce((a, r) => a + (impNotional(r, pt) || 0), 0);
         return `<div class="hint" style="color:var(--rust);margin:-4px 0 10px">
-        ⚠️ Тариф у партнёра «${esc(pt.name)}» — <b>0</b>: доставку он оплачивает отдельно, по счёту.
+        ⚠️ ${impZeroTariff(pt) ? `Тариф у партнёра «${esc(pt.name)}» — <b>0</b>: доставку он оплачивает отдельно, по счёту.`
+          : `У партнёра «${esc(pt.name)}» в карточке стоит <b>«Оплачено отправителем»</b>: доставку оплачивает он сам.`}
         Поэтому в самих заказах будет <b>0 ₸</b> и отметка «Оплачено отправителем», а в Калькуляцию
         уйдёт условная выручка — сумма из файла по каждому заказу, всего
         <b>${total.toLocaleString('ru-RU')} ₸</b>.
         ${noSum ? `У ${noSum} ${noSum === 1 ? 'строки' : 'строк'} суммы в файле нет — ${
-          pt.direct_pay_amount != null && pt.direct_pay_amount !== ''
+          impTariffPrice(pt) != null
+            ? `для них возьму тариф партнёра <b>${impTariffPrice(pt).toLocaleString('ru-RU')} ₸</b>.`
+          : pt.direct_pay_amount != null && pt.direct_pay_amount !== ''
             ? `для них возьму условную сумму <b>${(+pt.direct_pay_amount).toLocaleString('ru-RU')} ₸</b> из карточки.`
             : `а условная сумма в карточке не задана, и в Калькуляции они будут чистым убытком.`}` : ''}</div>`;
       })() : ''}
@@ -490,7 +502,7 @@ function impPreviewModal(fileName, rows, dbTracks){
     // Тариф 0 — партнёр платит за доставку сам, по счёту: ставим «Оплачено отправителем»
     // и условную выручку из карточки. Ровно то же делают создание заказов по заявке
     // (js/11) и кабинет партнёра (js/08) — правило в системе должно быть одно.
-    const zeroTariff = typeof isExplicitZero === 'function' && isExplicitZero(pt.tariff_post);
+    const zeroTariff = impSenderPays(pt);      // тариф 0 или галочка «Оплачено отправителем» у партнёра
     const built = fresh.map(r => {
       const pool = poolByTrack.get(impTrackKey(r.track));
       const sum = impOrderSum(r, pt);
@@ -692,9 +704,12 @@ async function barCreateOrderModal(){
          отправителем», а в Калькуляцию идёт условная выручка. Файла здесь нет, поэтому
          условную берём из карточки партнёра (`direct_pay_amount`) — другого источника у
          ручного заказа и нет. */
-      const zero = typeof isExplicitZero === 'function' && isExplicitZero(pt.tariff_post);
+      // «платит отправитель»: тариф 0 или галочка в карточке партнёра (partners.sender_pays)
+      const zero = impSenderPays(pt);
       const tariff = (pt.tariff_post != null && pt.tariff_post !== '') ? +pt.tariff_post : '';
-      const notional = (pt.direct_pay_amount != null && pt.direct_pay_amount !== '') ? +pt.direct_pay_amount : null;
+      // цена доставки для взаиморасчётов и Калькуляции: тариф партнёра, а при нулевом — «условная сумма»
+      const notional = impTariffPrice(pt) != null ? impTariffPrice(pt)
+        : ((pt.direct_pay_amount != null && pt.direct_pay_amount !== '') ? +pt.direct_pay_amount : null);
       const sum = zero ? 0 : tariff;
       orderPrefill = {
         track,
