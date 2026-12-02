@@ -3252,3 +3252,20 @@ body.modal-open #inbHScroll{display:none!important}
 .inb-ch .inbc-h{margin:14px 0 6px}
 .inb-ch .inbc-h:first-child{margin-top:0}
 .inb-ch .status-badge{display:inline-block;width:auto}
+
+/* «Зарплата курьера» в настройках: сетка «город × статус курьера» */
+.cpay-note{margin:12px 16px 0;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:13px}
+.cpay-wrap{overflow:auto;max-height:72vh;margin-top:12px;border-top:1px solid var(--line)}
+.cpay-table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%}
+.cpay-table th,.cpay-table td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.cpay-table thead th{position:sticky;top:0;z-index:2;background:var(--card,#fff);font-size:12px}
+.cpay-table .cpay-city{position:sticky;left:0;z-index:1;background:var(--card,#fff);font-weight:600;min-width:150px;border-right:1px solid var(--line)}
+.cpay-table thead .cpay-city{z-index:3}
+.cpay-table input{width:104px;box-sizing:border-box;padding:7px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px;text-align:right;background:#fff;color:var(--ink);font-variant-numeric:tabular-nums}
+.cpay-table input.changed{border-color:var(--rust);background:#fff7f3}
+.cpay-table input:disabled{background:transparent;border-color:transparent}
+.cpay-all td{background:#f4f6fa}
+.cpay-all .cpay-city{background:#f4f6fa;color:var(--muted);font-weight:500}
+@media(max-width:760px),(pointer:coarse){.cpay-table input{font-size:16px;min-height:40px}.cpay-table .cpay-city{min-width:118px}}
+/* содержимое настроек — ячейка сетки: без этого широкая таблица раздвигала страницу, а не прокручивалась внутри */
+.set-wrap>#dirContent{min-width:0}

@@ -44,7 +44,9 @@ const SET_GROUPS=[
   // «Финансы» → «Справочник категорий и партнёров» (js/05). Кассы остались здесь.
   ['Финансы',[['fin_kassa','Кассы','card'],
               // напоминания об оплатах в Телеграм — js/27-platezhi.js, только администратору
-              ['pay','Платежи и подписки','card'],['kaspi','Kaspi Pay','card']]],
+              ['pay','Платежи и подписки','card'],['kaspi','Kaspi Pay','card'],
+              // ставки курьеру за статус по городам — js/38-zarplata-kurera.js
+              ['courier_pay','Зарплата курьера','card']]],
   ['Казпочта',[['maillabel','Бланк Казпочты','env'],['blanks','Бланки заранее','label']]],
   // РАССЫЛКА ЖИВЁТ ЗДЕСЬ, А АВТООТВЕТ — В МОДУЛЕ «WhatsApp» (решение владельца
   // 05.11.2026). Делит их не прихоть, а то, как ими пользуются: шаблоны кнопок, очередь
@@ -102,7 +104,7 @@ function renderSettings(){
     xst_courier:()=>dirExtraStatuses('courier'),xst_check:()=>dirExtraStatuses('check'),xst_control:()=>dirExtraStatuses('control'),
     delivery:dirDelivery,courier_cities:dirCourierCities,post_ips:dirPostIp,warehouses:dirWarehouses,
     fin_kassa:dirFinanceKassa,fin_categories:dirFinanceCategories,fin_income_categories:dirFinanceIncomeCategories,fin_partners:dirFinancePartners,
-    maillabel:dirMailLabel,blanks:renderBlanks,apidocs:renderApiDocsSettings,pay:renderPayReminders,kaspi:renderKaspiSettings,robot:renderRobotSettings,
+    maillabel:dirMailLabel,blanks:renderBlanks,apidocs:renderApiDocsSettings,pay:renderPayReminders,kaspi:renderKaspiSettings,robot:renderRobotSettings,courier_pay:()=>renderCourierPay(),
     // ТОЛЬКО часть 'rest': автоответ рисует модуль «WhatsApp», и показывать его в двух
     // местах нельзя — два стоп-крана у одной машины это способ нажать не тот.
     wa:()=>renderWaSettings('dirContent','rest')};
