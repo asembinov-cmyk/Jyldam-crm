@@ -1271,8 +1271,7 @@ function drawInboundOrders(){
   $('main').innerHTML=`
     ${moduleHead({title:'CPA трафик',
       lead:typeof ordersViewSwitch==='function'?ordersViewSwitch(false):'',
-      actions:`${(typeof inbCanEdit==='function'&&inbCanEdit())?'<button class="btn ghost sm" id="inbTrackTop" title="Свой трек-номер отмеченным почтовым заказам без трека">📮 Присвоить трек-номер</button>':''}
-        <button class="btn btn-excel" id="inbExportXlsx">⬇ Выгрузить Excel</button>
+      actions:`<button class="btn btn-excel" id="inbExportXlsx">⬇ Выгрузить Excel</button>
         <button class="btn ghost sm" id="inbPrintWaybills">🖨 Накладные (курьер)</button>
         <button class="btn ghost sm" id="inbPrintLabels">🖨 Печать бланков (почта)</button>`,
       // Главное число — сегодняшние заказы: раздел смотрят по ходу дня. «Всего в системе»
@@ -1463,7 +1462,6 @@ function drawInboundOrders(){
     try{await loadInboundCounts();const pg=await loadInboundPage(1);S.inbound_orders=pg.orders;S.inbound_items=pg.items;}catch(e){}
     drawInboundOrders();
   };
-  if($('inbTrackTop'))$('inbTrackTop').onclick=()=>{if(typeof inbTrackSelected==='function')inbTrackSelected();};
   // перетаскивание заголовков столбцов мышкой — меняет порядок колонок, запоминается в браузере
   let _inbDragKey=null,_inbDidDrag=false;
   $('main').querySelectorAll('.inb-th').forEach(th=>{

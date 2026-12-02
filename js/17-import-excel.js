@@ -615,8 +615,25 @@ function impPreviewModal(fileName, rows, dbTracks){
    (`orderPrefill` в js/11-zakazy.js), остальное менеджер заполняет руками.
    ============================================================ */
 
-// Похоже ли на ШПИ Казпочты: две буквы, девять цифр, две буквы (QS013822592KZ).
-const BAR_SPI_RE = /^[A-Z]{2}\d{9}[A-Z]{2}$/;
+// ШПИ Казпочты: две латинские буквы, девять цифр и KZ на конце (QS013822592KZ).
+const BAR_SPI_RE = /^[A-Z]{2}\d{9}KZ$/;
+/* ТРЕК ПРИ СОЗДАНИИ ЗАКАЗА БАРАХОЛКИ — СТРОГО ПО ВИДУ (просьба владельца 02.12.2026: «первые две
+   буквы, потом 9 цифр и последний KZ; чего-то не хватает или что-то некорректно — заказ не даёт
+   создаться»). До этого окно только предупреждало. Возвращает пусто, когда номер годен, иначе —
+   что именно не так: сканер, прочитавший код не целиком, и русская раскладка лечатся по-разному.
+   На вход — номер без пробелов и в верхнем регистре (impTrackKey). */
+function barTrackProblem(track){
+  const t = String(track || '');
+  if(!t) return 'трек-номер не введён';
+  if(BAR_SPI_RE.test(t)) return '';
+  if(/[А-ЯЁӘҒҚҢӨҰҮҺІ]/i.test(t)) return 'в номере русские буквы — переключите раскладку на английскую и отсканируйте заново';
+  if(/[^A-Z0-9]/.test(t)) return 'в номере лишние знаки — должны быть только латинские буквы и цифры';
+  if(t.length !== 13) return `в номере ${t.length} ${t.length % 10 === 1 && t.length !== 11 ? 'знак' : (t.length % 10 >= 2 && t.length % 10 <= 4 && (t.length < 12 || t.length > 14) ? 'знака' : 'знаков')}, а должно быть 13 — проверьте, что сканер прочитал код целиком`;
+  if(!/^[A-Z]{2}/.test(t)) return 'номер должен начинаться с двух латинских букв';
+  if(!/KZ$/.test(t)) return 'номер должен заканчиваться на KZ';
+  return 'между буквами должно быть ровно 9 цифр';
+}
+const BAR_TRACK_HINT = 'Трек-номер: 2 латинские буквы, 9 цифр и KZ на конце — например QS013822592KZ';
 /* БЛАНК ПОСЛЕ СОХРАНЕНИЯ КАРТОЧКИ СО СКАНЕРА — ВЫКЛЮЧЕН (просьба владельца 11.11.2026:
    «убери, чтобы бланк выходил автоматом, пока не нужна эта функция»). Печать не вырезана:
    вернуть её — поставить здесь true. Отметка выданного бланка в пуле от этого флага
@@ -661,6 +678,14 @@ async function barCreateOrderModal(){
       const el = $('bscTrack'), info = $('bscInfo');
       const track = impTrackKey(el ? el.value : '');
       if(!track){ toast('Отсканируйте или введите трек-номер'); if(el) el.focus(); return false; }
+      // вид номера строгий: с неверным треком заказ не создаётся вовсе
+      const bad = barTrackProblem(track);
+      if(bad){
+        if(info) info.innerHTML = `<span class="idx-type" style="color:var(--rust)">Заказ не создан: ${esc(bad)}.<br>${esc(BAR_TRACK_HINT)}</span>`;
+        toast('Трек-номер неверный: ' + bad, 6000);
+        if(el){ el.focus(); el.select && el.select(); }
+        return false;
+      }
       const partnerId = ($('bscPartner') || {}).value || '';
       if(!partnerId){ toast('Выберите партнёра'); const ps = $('bscPartner'); if(ps) ps.focus(); return false; }
       const pt = (S.partners || []).find(p => p.id === partnerId);
@@ -809,11 +834,13 @@ async function barCreateOrderModal(){
     e.preventDefault();
     const val = impTrackKey(tr.value);
     const info = ov.querySelector('#bscInfo');
-    // Не похоже на ШПИ — говорим, но НЕ запрещаем: формат у Казпочты может смениться,
-    // а бланк уже напечатан и посылка сдана.
-    if(info) info.innerHTML = (val && !BAR_SPI_RE.test(val))
-      ? '<span class="idx-type">не похоже на ШПИ Казпочты (QS013822592KZ) — проверьте, что сканер прочитал код целиком</span>'
+    // Номер не по виду — дальше не идём (с 02.12.2026 это запрет, а не предупреждение):
+    // сканер остаётся в поле трека, следующее сканирование заменит неверный номер.
+    const bad = val ? barTrackProblem(val) : '';
+    if(info) info.innerHTML = bad
+      ? `<span class="idx-type" style="color:var(--rust)">${esc(bad)}.<br>${esc(BAR_TRACK_HINT)}</span>`
       : '';
+    if(bad){ tr.select && tr.select(); return; }
     const ps = ov.querySelector('#bscPartner');
     if(ps && !ps.value){ ps.focus(); return; }     // сначала партнёр — как и просили
     // Кнопку берём В СВОЁМ окне, а не первую на странице: модалок бывает несколько
