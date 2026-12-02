@@ -1178,6 +1178,12 @@ function drawInboundOrders(){
   // штатное закрытие попапа) — сначала аккуратно закрываем его, чтобы не остался висеть обработчик
   // на document, который иначе будет мешать следующему открытию/закрытию
   if(_inbColFilterClose){const c=_inbColFilterClose;_inbColFilterClose=null;try{c(false);}catch(e){}}
+  /* ПЕРЕРИСОВКА НЕ СБРАСЫВАЕТ ПРОКРУТКУ (жалоба владельца 02.12.2026: «ищешь по столбцу или
+     меняешь его ширину — кидает в начало»). Грид рисуется заново целиком, и таблица
+     возвращалась к первому столбцу, а страница — наверх. Запоминаем оба положения до
+     отрисовки и возвращаем после; если раздел только открыли, запоминать нечего. */
+  const _keepBox=$('inboundTable');
+  const _keepX=_keepBox?_keepBox.scrollLeft:0,_keepY=_keepBox?window.scrollY:-1;
   refreshInboundLookups();
   const anyFilter=inboundHasActiveFilters()||inboundColFiltersActive();
   // если единственный активный фильтр — диапазон дат (без остальных полей, без фильтров по
@@ -1343,6 +1349,8 @@ function drawInboundOrders(){
   }
   renderInboundPager(totalCount,totalPages,startIdx,rows.length);
   // полоса прокрутки вбок у нижнего края окна — js/37-cpa.js
+  {const tb=$('inboundTable');if(tb&&_keepX)tb.scrollLeft=_keepX;
+    if(_keepY>=0&&Math.abs(window.scrollY-_keepY)>1)window.scrollTo(0,_keepY);}
   if(typeof inbHScrollSetup==='function')inbHScrollSetup();
   const redraw=async()=>{
     const active=document.activeElement;const fid=active&&active.id;const pos=active&&active.selectionStart;

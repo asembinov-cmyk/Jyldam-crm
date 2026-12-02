@@ -3188,3 +3188,5 @@ body.modal-open #inbHScroll{display:none!important}
 .inb-table .id-copy .copy-btn:hover{border-color:var(--rust);background:rgba(37,70,201,.06)}
 /* ячейка, где список появляется при наведении (inbLazyMake) */
 .inb-lz{cursor:pointer}
+/* карточка заказа CPA: блок «История заказа и звонки» */
+.inbc-hist{margin-top:16px}

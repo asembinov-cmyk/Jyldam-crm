@@ -11,7 +11,7 @@
    правили руками, в inbound_orders.edited_fields, а functions/receive-order эти поля при
    обновлении не трогает. Меняете список полей здесь — поменяйте KEEP_EDITED в функции. */
 const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery','comment'];
-const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no';
+const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no';
 function inbCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbCanDelete(){return isAdmin()||can('ket_orders','delete');}
 // галочки нужны и тому, кто рассылает или присваивает ИП, а не только тому, кто удаляет
@@ -249,7 +249,7 @@ async function inbTrackSelected(){
 }
 
 /* ---------- карточка заказа CPA ---------- */
-const INB_FIELD_RU={district_id:'Район города',courier_no:'Номер курьера',logist_admin:'Админ логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
+const INB_FIELD_RU={district_id:'Район города',courier_no:'Номер курьера',logist_admin:'Админ логистики',logistics_operator:'Оператор логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
   total_price:'Сумма (итого)',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
 function inbCardModal(id){
   const o=(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return;
@@ -288,6 +288,7 @@ function inbCardModal(id){
         ${!o.post_ip_id&&o.sender_ip?`<div class="hint" style="margin:4px 0 0">от отправителя: ${esc(o.sender_ip)}</div>`:''}</div>
       <div class="field"><label>Админ логистики</label><input id="ic_admin" list="inbAdminList" value="${esc(o.logist_admin||'')}" ${dis}>
         <datalist id="inbAdminList">${inbAdminNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
+      <div class="field"><label>Оператор логистики</label><input id="ic_oper" list="inbAdminList" value="${esc(o.logistics_operator||'')}" ${dis}></div>
       <div class="field full" style="grid-column:1/-1"><label>Комментарий</label><textarea id="ic_comment" rows="2" ${dis}>${esc(o.comment||'')}</textarea></div>
     </div>
     ${kept.length?`<div class="inbc-kept">✎ Исправлено вручную: <b>${esc(kept.map(f=>INB_FIELD_RU[f]||f).join(', '))}</b>${o.edited_by_name?' · '+esc(o.edited_by_name):''}${o.edited_at?' · '+esc(fmtDateTime(o.edited_at)):''}.
@@ -306,7 +307,6 @@ function inbCardModal(id){
       ${stRow('Статус KET · звонок',o.call_status!=null?esc(ketCallLabel(o.call_status)):'—')}
       ${stRow('Статус почтового возврата',o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—')}
       ${stRow('Звонков клиенту','всего '+(o.calls_total!=null?esc(o.calls_total):'—')+' · сегодня '+(o.calls_today!=null?esc(o.calls_today):'—'))}
-      ${stRow('Оператор логистики',esc(o.logistics_operator||'—'))}
       ${stRow('Склад',o.stock_written?('списан '+esc(fmtDate(o.stock_written_at))):'не списан')}
     </div>
     <h4 class="inbc-h">Товары <span class="inbc-match">${o.match_status==='matched'
@@ -317,7 +317,10 @@ function inbCardModal(id){
         ${it.matched?'':'<em>товар не найден на складе</em>'}</div><span>× ${esc(it.qty)}</span></div>`).join('')
         :'<div class="wh-cat">Состав не разобран</div>'}
       ${items.length>1?`<div class="inbc-item inbc-total"><div>Всего товаров</div><span>${items.reduce((s,it)=>s+(+it.qty||0),0)} шт.</span></div>`:''}
-    </div>`;
+    </div>
+    <div class="ohist-wrap inbc-hist">
+      <button type="button" class="ohist-toggle" id="ic_hist_toggle" aria-expanded="false"><span>История заказа и звонки</span><span class="ohist-chev">▸</span></button>
+      <div class="ohist" id="ic_hist" hidden></div></div>`;
   const title='Заказ CPA '+(o.code||o.external_id||'');
   const ov=ro?showInfo(title,body,{wide:true}):showModal(title,body,()=>inbCardSave(o),{wide:true});
   // тип доставки у заказа CPA — по индексу: есть индекс — почтовая
@@ -337,6 +340,13 @@ function inbCardModal(id){
       tb.remove();toast('Трек-номер присвоен: '+x.barcode);
       drawInboundOrders();
     }else{tb.disabled=false;toast('Трек не присвоен: '+((x&&x.error)||r.error||'нет ответа'));}
+  };
+  // история и звонки — по нажатию: два запроса к базе, при открытии карточки они не нужны
+  const ht=ov.querySelector('#ic_hist_toggle'),hb=ov.querySelector('#ic_hist');
+  if(ht&&hb)ht.onclick=()=>{
+    const open=hb.hidden;
+    hb.hidden=!open;ht.setAttribute('aria-expanded',open?'true':'false');ht.classList.toggle('open',open);
+    if(open)inbHistoryLoad(o,hb);
   };
   const mb=ov.querySelector('#ic_match');
   if(mb)mb.onclick=()=>{ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();inboundMatchModal(id);};
@@ -405,6 +415,11 @@ async function inbCardSave(o){
     patch[fld]=el.value||null;
     changes.push({field:fld,label:EXTRA_STATUS_KINDS[k],old:show(extraStatusName(o[fld])),new:show(extraStatusName(el.value))});
   });
+  const oper=g('ic_oper');
+  if($('ic_oper')&&oper!==String(o.logistics_operator||'').trim()){
+    patch.logistics_operator=oper||null;
+    changes.push({field:'logistics_operator',label:'Оператор логистики',old:show(o.logistics_operator),new:show(oper)});
+  }
   const st=$('ic_status');
   if(st&&(st.value||null)!==(o.order_status_id||null)){
     patch.order_status_id=st.value||null;
@@ -926,4 +941,62 @@ async function inbBulkStatusApply(ids){
   if(skipped>0&&!fail){showInfo('Статус изменён',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Пропущено: <b>${skipped}</b> — у этих заказов другой тип доставки, и статуса «${esc(name)}» в их наборе нет (либо заказ удалён).</div>`);return true;}
   toast(done?`${label} изменён: ${done}`:'Ни один заказ не изменён');
   return true;
+}
+
+/* ---------- история заказа и звонки в карточке ---------- */
+/* Просьба владельца 02.12.2026: «внутри анкеты добавь всю историю заказа — кто что делал,
+   разговор послушать». ИСТОРИЮ ПИШЕТ БАЗА (триггер на inbound_orders, db/94), а не браузер:
+   в неё попадают правка в ячейке, карточка, массовые действия и обновления от отправителя.
+   Записывается с 02.12.2026 — у более старых изменений следа нет. Читается функцией
+   inb_order_history. Звонки — по номеру клиента (tel_calls_for_inbound): заказ CPA не заказ
+   доставки, станция звонок к нему не привязывает; запись слушается тем же плеером, что в
+   «Заказах» (telRecBtn). */
+const INB_HIST_RU={order_status_id:'Статус заказа',courier_status_id:'Статус курьера',check_status_id:'Статус проверки',
+  control_status_id:'Статус контроля',send_status:'Статус KET · отправка',status_kz:'Статус KET · посылка',
+  call_status:'Статус KET · звонок',return_status:'Статус почт. возврата'};
+const INB_HIST_ICO={order_status_id:'🔁',courier_status_id:'🚚',check_status_id:'✔',control_status_id:'👁',courier_no:'🚚',
+  district_id:'📍',kz_code:'📮',pay_date:'💰',post_ip_id:'🏷',send_status:'↗',status_kz:'↗',call_status:'↗',return_status:'↩'};
+function inbHistVal(field,v){
+  if(v==null||v==='')return '—';
+  try{
+    if(field==='send_status')return ketSendLabel(v);
+    if(field==='status_kz')return ketKzLabel(v);
+    if(field==='call_status')return ketCallLabel(v);
+    if(field==='return_status')return ketReturnLabel(v);
+    if(field==='pay_date'||field==='date_delivery')return fmtDate(v);
+    if(field==='price'){const n=Number(v);return Number.isFinite(n)?Math.round(n).toLocaleString('ru-RU')+' ₸':String(v);}
+  }catch(e){}
+  return String(v);
+}
+function inbHistoryHtml(o,events,calls){
+  const rows=[];
+  // звонки — тем же видом, что в карточке заказа доставки
+  rows.push(calls===null?ohistRow('📞','Звонки','—','журнал звонков недоступен')
+    :(typeof orderCallsRows==='function'?orderCallsRows({_calls:calls,_callsAsked:true}):''));
+  if(events===null)rows.push(ohistRow('🕓','Изменения','—','история недоступна'));
+  else{
+    let created=false;
+    events.forEach(e=>{
+      const who=`<b>${esc(e.actor||'—')}</b> · ${esc(fmtDateTime(e.at))}`;
+      if(e.field==='created'){created=true;rows.push(ohistRow('＋','Заказ добавлен',who));return;}
+      const label=INB_HIST_RU[e.field]||INB_FIELD_RU[e.field]||e.field;
+      rows.push(ohistRow(INB_HIST_ICO[e.field]||'✎',esc(label),
+        `${esc(inbHistVal(e.field,e.old_val))} → <b>${esc(inbHistVal(e.field,e.new_val))}</b>`,who));
+    });
+    if(!created)rows.push(ohistRow('＋','Заказ добавлен',`${o.created_at?esc(fmtDateTime(o.created_at)):'—'}${o.source?' · '+esc(o.source):''}`,
+      'кто и что менял, записывается со 2 декабря 2026 — более ранних изменений в истории нет'));
+  }
+  return rows.join('');
+}
+async function inbHistoryLoad(o,box){
+  if(!o||!box)return;
+  box.innerHTML=ohistRow('🕓','История','загружаем…');
+  let events=null,calls=null;
+  try{
+    const [h,c]=await Promise.all([sb.rpc('inb_order_history',{p_id:o.id}),sb.rpc('tel_calls_for_inbound',{p_id:o.id})]);
+    events=h.error?null:(h.data||[]);
+    calls=c.error?null:(c.data||[]);
+  }catch(e){}
+  if(!box.isConnected)return;     // карточку успели закрыть
+  box.innerHTML=inbHistoryHtml(o,events,calls);
 }
