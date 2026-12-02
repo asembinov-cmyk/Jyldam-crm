@@ -1469,8 +1469,24 @@ function inbCallHistHtml(o,calls,events){
 }
 async function inbCallHistModal(o){
   const phones=[o.phone,o.phone2].filter(Boolean).map(p=>typeof phoneDisplay==='function'?phoneDisplay(p):String(p)).join(' · ');
-  showInfo('История звонков',`<div class="inb-ch-top"><b>${esc(o.client||'—')}</b><span>${esc(phones||'номера нет')}</span><span>заказ ${esc(o.code||o.external_id||'')}</span></div>
-    <div class="ohist inb-ch" id="inbCH">${ohistRow('📞','Звонки','загружаем…')}</div>`,{mid:true});
+  // СПРАВА — БОКОВАЯ КАРТОЧКА ЗАКАЗА (просьба владельца 02.12.2026): ID, ФИО, адрес, цена, город —
+  // чтобы, слушая звонок, не открывать заказ отдельно. На телефоне она встаёт над звонками.
+  const price=o.price!=null&&o.price!==''&&isFinite(+o.price)?Math.round(+o.price).toLocaleString('ru-RU')+' ₸':'—';
+  const idv=o.code||o.external_id||'';
+  const sideRow=(k,v)=>`<div class="inb-chs-row"><span>${k}</span><b>${v}</b></div>`;
+  showInfo('История звонков',`<div class="inb-ch-grid">
+    <div class="inb-ch-main">
+      <div class="inb-ch-top"><span>${esc(phones||'номера нет')}</span></div>
+      <div class="ohist inb-ch" id="inbCH">${ohistRow('📞','Звонки','загружаем…')}</div>
+    </div>
+    <aside class="inb-ch-side">
+      <h4>Заказ</h4>
+      ${sideRow('ID заказа',idv?`<span class="id-copy"><span class="idc-t">${esc(idv)}</span>${typeof copyBtn==='function'?copyBtn(idv,'Скопировать ID заказа'):''}</span>`:'—')}
+      ${sideRow('ФИО',esc(o.client||'—'))}
+      ${sideRow('Адрес',esc(o.address||'—'))}
+      ${sideRow('Цена',esc(price))}
+      ${sideRow('Город',esc(o.city||'—'))}
+    </aside></div>`,{mid:true});
   const box=$('inbCH');
   let calls=null,events=null;
   try{

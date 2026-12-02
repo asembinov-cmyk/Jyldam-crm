@@ -3269,3 +3269,16 @@ body.modal-open #inbHScroll{display:none!important}
 @media(max-width:760px),(pointer:coarse){.cpay-table input{font-size:16px;min-height:40px}.cpay-table .cpay-city{min-width:118px}}
 /* содержимое настроек — ячейка сетки: без этого широкая таблица раздвигала страницу, а не прокручивалась внутри */
 .set-wrap>#dirContent{min-width:0}
+
+/* окно «История звонков»: слева звонки, справа боковая карточка заказа */
+.inb-ch-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+.inb-ch-main{min-width:0}
+.inb-ch-side{border:1px solid var(--line);border-radius:12px;background:#f7f9fc;padding:14px 16px;position:sticky;top:0}
+.inb-ch-side h4{margin:0 0 10px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.inb-chs-row{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line)}
+.inb-chs-row:first-of-type{border-top:0;padding-top:0}
+.inb-chs-row>span{font-size:12px;color:var(--muted)}
+.inb-chs-row>b{font-weight:600;color:var(--ink);word-break:break-word}
+@media(max-width:760px){.inb-ch-grid{grid-template-columns:minmax(0,1fr)}.inb-ch-side{order:-1;position:static}}
+.modal:has(.inb-ch-grid){max-width:1000px;width:min(1000px,96vw)}
+@media(max-width:760px){.modal:has(.inb-ch-grid){max-width:560px;width:min(560px,96vw)}}
