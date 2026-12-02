@@ -571,7 +571,14 @@ function inbCityFilterPop(th){
    у нижнего края окна висит вторая полоса, связанная с таблицей в обе стороны. Сделана
    отдельным закреплённым элементом: панель обрезает содержимое (overflow:hidden), и
    «прилипающая» полоса внутри неё не работает. На телефоне таблица — карточки, полосы нет. */
-let _inbHsBound=false,_inbHsLock=false;
+/* КТО ВЕДЁТ ПРОКРУТКУ. Таблица и полоса повторяют друг друга, и событие прокрутки приходит
+   ПОЗЖЕ записи scrollLeft. Первая версия ставила флаг на время самой записи — он снимался
+   раньше события, полоса принимала чужое движение за своё и возвращала таблицу на прежнее
+   место: при прокрутке вбок экран дёргался (жалоба владельца 02.12.2026; замер — 20 откатов
+   назад за 40 кадров). Теперь помним, кто двигался последним: пока едет таблица, полоса
+   только следует за ней, и наоборот. */
+const INB_HS_GAP=160;
+let _inbHsBound=false,_inbHsTblAt=0,_inbHsBarAt=0;
 function inbHScrollUpdate(){
   const bar=$('inbHScroll');
   const sc=$('inboundTable');
@@ -585,21 +592,40 @@ function inbHScrollUpdate(){
   if(!b){
     b=document.createElement('div');b.id='inbHScroll';b.innerHTML='<div></div>';
     document.body.appendChild(b);
-    b.addEventListener('scroll',()=>{if(_inbHsLock)return;const t=$('inboundTable');if(t)t.scrollLeft=b.scrollLeft;});
+    // полоса двигает таблицу, только когда тянут её саму: событие, пришедшее вслед за
+    // прокруткой таблицы, пропускаем — иначе полоса отбрасывала таблицу назад (см. выше)
+    b.addEventListener('scroll',()=>{
+      if(performance.now()-_inbHsTblAt<INB_HS_GAP)return;
+      const t=$('inboundTable');if(!t)return;
+      _inbHsBarAt=performance.now();
+      if(Math.abs(t.scrollLeft-b.scrollLeft)>=1)t.scrollLeft=b.scrollLeft;
+    },{passive:true});
   }
   b.style.display='block';
   b.style.left=r.left+'px';b.style.width=r.width+'px';
   b.style.top=(floor-16)+'px';
   b.firstChild.style.width=sc.scrollWidth+'px';
-  _inbHsLock=true;b.scrollLeft=sc.scrollLeft;_inbHsLock=false;
+  if(performance.now()-_inbHsBarAt>=INB_HS_GAP&&Math.abs(b.scrollLeft-sc.scrollLeft)>=1){_inbHsTblAt=performance.now();b.scrollLeft=sc.scrollLeft;}
+}
+// пересчёт места полосы — не чаще раза за кадр: он меряет раскладку, а событий прокрутки сотни
+let _inbHsRaf=0;
+function inbHScrollUpdateSoon(){
+  if(_inbHsRaf)return;
+  _inbHsRaf=requestAnimationFrame(()=>{_inbHsRaf=0;inbHScrollUpdate();});
 }
 function inbHScrollSetup(){
   const sc=$('inboundTable');
-  if(sc)sc.addEventListener('scroll',()=>{const b=$('inbHScroll');if(b&&b.style.display!=='none'){_inbHsLock=true;b.scrollLeft=sc.scrollLeft;_inbHsLock=false;}},{passive:true});
+  if(sc)sc.addEventListener('scroll',()=>{
+    // таблицу сейчас ведёт полоса — обратно в полосу не пишем
+    if(performance.now()-_inbHsBarAt<INB_HS_GAP)return;
+    const b=$('inbHScroll');if(!b||b.style.display==='none')return;
+    _inbHsTblAt=performance.now();
+    if(Math.abs(b.scrollLeft-sc.scrollLeft)>=1)b.scrollLeft=sc.scrollLeft;
+  },{passive:true});
   if(!_inbHsBound){
     _inbHsBound=true;
-    window.addEventListener('scroll',inbHScrollUpdate,{passive:true});
-    window.addEventListener('resize',inbHScrollUpdate);
+    window.addEventListener('scroll',inbHScrollUpdateSoon,{passive:true});
+    window.addEventListener('resize',inbHScrollUpdateSoon);
   }
   inbHScrollUpdate();
 }

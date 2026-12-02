@@ -3124,6 +3124,8 @@ button.st2-code:hover,button.st2-name:hover{color:var(--rust);text-decoration:un
 #inbHScroll{position:fixed;z-index:70;height:16px;overflow-x:auto;overflow-y:hidden;background:rgba(255,255,255,.92);
   border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(20,30,60,.08)}
 #inbHScroll>div{height:1px}
+/* прокрутка вбок не должна уходить дальше таблицы: на тачпаде в конце списка браузер начинал жест «назад» */
+#inboundTable,#inbHScroll{overscroll-behavior-x:contain}
 body.modal-open #inbHScroll{display:none!important}
 
 /* CPA трафик: кнопка звонка в строке грида — только значок */
