@@ -135,7 +135,7 @@ function renderStaff(){
         return `<tr data-srow="${u.id}" class="st-row ${grp==='admin'?'st-admin':''} ${bad||none?'st-bad':''}">
         <td data-label="Сотрудник"><div class="st-who">
           <span class="ft-ava" style="background:${bad||none?STAFF_AVA.bad:STAFF_AVA[grp]}">${esc(fillInitials(nm))}</span>
-          <b>${esc(nm)}</b>${isOnline(u.id)?'<i class="ft-dot" title="Сейчас в системе"></i>':''}
+          <b>${esc(nm)}</b>${u.courier_no?`<span class="st-cno" title="Личный номер курьера по заказам">№ ${esc(u.courier_no)}</span>`:''}${isOnline(u.id)?'<i class="ft-dot" title="Сейчас в системе"></i>':''}
         </div></td>
         <td data-label="Логин">${u.phone?phoneLink(u.phone):(loginOf(u)?esc(loginOf(u)):'—')}</td>
         <td data-label="Город">${u.city_id?`<span class="st-city">${esc(cityName(u.city_id))}</span>`:'<span class="st-dim">—</span>'}</td>
@@ -247,6 +247,14 @@ function staffTakenMessage(phone){
 const COURIER_PICKUP_RE=/заборщ/i;
 const courierKindByRole=r=>COURIER_PICKUP_RE.test((r&&r.name)||'')?'pickup':'order';
 
+/* ЛИЧНЫЙ НОМЕР КУРЬЕРА ПО ЗАКАЗАМ (02.12.2026, db/96) — profiles.courier_no. Присваивает его
+   база (триггер): следующий свободный, когда сотрудник становится курьером по заказам. Здесь
+   номер только показан и его можно поменять; занятый номер база не примет. Этот номер
+   вписывают заказу в «CPA трафике». */
+function staffNextCourierNo(){return (S.profiles||[]).reduce((m,p)=>Math.max(m,+p.courier_no||0),0)+1;}
+// '' — номер не задан (база поставит сама); число; null — введено не число
+function staffCourierNoVal(id){const el=$(id);const v=el?String(el.value||'').trim():'';if(!v)return '';const n=parseInt(v,10);return /^\d{1,6}$/.test(v)&&n>0?n:null;}
+function staffCourierNoBusy(no,selfId){return (S.profiles||[]).find(p=>p.id!==selfId&&+p.courier_no===+no)||null;}
 function createStaffModal(){
   // Не-админ с правом «Сотрудники» заводит только ЗАБОРЩИКОВ: остальные роли ему не видны,
   // и тип курьера он не выбирает вовсе — нечего выбирать, нечего и перепутать.
@@ -264,6 +272,8 @@ function createStaffModal(){
         <option value="pickup">Курьер заборщик</option>
         <option value="order">Курьер по заказам</option></select>
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
+      <div class="field" id="n_cno_field" style="display:none"><label>Номер курьера</label><input id="n_cno" inputmode="numeric" maxlength="6" value="${staffNextCourierNo()}">
+        <span class="hint">Личный номер курьера по заказам. Подставлен следующий свободный — можно изменить.</span></div>
       <div class="field full"><span class="hint">Сотрудник входит по номеру телефона и паролю. Пароль задаёте вы и передаёте ему.</span></div>
     </div>`,
     async()=>{
@@ -281,6 +291,10 @@ function createStaffModal(){
       const roleRow=S.roles.find(r=>r.id===roleId)||null;
       // У не-админа поля выбора нет — тип берём из названия роли, оно там всегда «заборщик».
       const courier_kind=baseType==='courier'?(isAdmin()?val('n_kind'):courierKindByRole(roleRow)):null;
+      // номер курьера по заказам: проверяем ДО создания — после него запись входа уже заведена
+      const wantNo=courier_kind==='order'&&isAdmin()?staffCourierNoVal('n_cno'):'';
+      if(wantNo===null){toast('Номер курьера — целое число');return false;}
+      if(wantNo){const hb=staffCourierNoBusy(wantNo,'');if(hb){toast('Номер '+wantNo+' уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
       toast('Создаём сотрудника…');
       const out=await callCreateUser({phone,password:pass,full_name:name,
         position:val('n_pos').trim(),role_id:roleId||null,role:legacy,courier_kind});
@@ -301,7 +315,17 @@ function createStaffModal(){
           if(fixed)Object.assign(made,fixed);
         }
       }
-      toast('Сотрудник создан');renderUsers();return true;
+      // номер курьеру по заказам ставит база; если в форме выбрали другой — записываем его
+      let madeNo='';
+      if(courier_kind==='order'){
+        const made=S.profiles.find(x=>staffDigits10(x.phone)===phone||staffDigits10(x.email)===phone);
+        if(made&&wantNo&&+made.courier_no!==+wantNo){
+          const fixed=await dbUpdate('profiles',made.id,{courier_no:wantNo});
+          if(fixed)Object.assign(made,fixed);
+        }
+        madeNo=made&&made.courier_no?(' · номер курьера '+made.courier_no):'';
+      }
+      toast('Сотрудник создан'+madeNo);renderUsers();return true;
     });
   attachPhone('n_phone','');
   // показываем «Тип курьера» только когда выбрана роль с базовым типом «Курьер»
@@ -309,7 +333,12 @@ function createStaffModal(){
     const r=S.roles.find(x=>x.id===nr.value)||{};
     $('n_kind_field').style.display=(r.base_type==='courier'&&isAdmin())?'':'none';
     if(r.base_type==='courier'&&$('n_kind'))$('n_kind').value=courierKindByRole(r);
+    toggleCno();
   };
+  // номер нужен только курьеру по заказам
+  const toggleCno=()=>{const r=S.roles.find(x=>x.id===nr.value)||{};
+    if($('n_cno_field'))$('n_cno_field').style.display=(r.base_type==='courier'&&isAdmin()&&$('n_kind')&&$('n_kind').value==='order')?'':'none';};
+  if($('n_kind'))$('n_kind').onchange=toggleCno;
   nr.onchange=toggleKind;toggleKind();
 }
 // модалка смены пароля сотрудника
@@ -394,6 +423,8 @@ async function staffModal(id){
         <option value="order" ${k==='order'?'selected':''}>Курьер по заказам</option>`;
         })()}</select>
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
+      <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${isAdmin()?'':'disabled'}>
+        <span class="hint">Личный номер курьера по заказам — его вписывают заказу в «CPA трафике». Пусто — база поставит следующий свободный.</span></div>
     </div>`,
     async()=>{
       const roleId=val('u_role');
@@ -422,6 +453,13 @@ async function staffModal(id){
       }
       const row={full_name:val('u_name').trim(),phone:newPhone,city_id:val('u_city')||null,
         position:val('u_pos').trim(),role_id:roleId||null,role:legacy,courier_kind};
+      // номер курьера по заказам меняет администратор; у остальных ролей поле не трогаем
+      if(courier_kind==='order'&&isAdmin()&&$('u_cno')){
+        const no=staffCourierNoVal('u_cno');
+        if(no===null){toast('Номер курьера — целое число');return false;}
+        if(no){const hb=staffCourierNoBusy(no,id);if(hb){toast('Номер '+no+' уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
+        if((no||null)!==(u.courier_no||null))row.courier_no=no||null;
+      }
       const u2=await dbUpdate('profiles',id,row);if(!u2)return false;Object.assign(u,u2);
       const kaspiPhone=phoneVal('u_kaspi');
       if(kaspiPhone&&typeof settlementsSaveKaspi==='function'){
@@ -436,7 +474,9 @@ async function staffModal(id){
   attachPhone('u_phone',u.phone);
   attachPhone('u_kaspi',kaspi);
   const ur=$('u_role');const toggleUKind=()=>{const bt=(S.roles.find(r=>r.id===ur.value)||{}).base_type;
-    $('u_kind_field').style.display=bt==='courier'?'':'none';};
+    $('u_kind_field').style.display=bt==='courier'?'':'none';
+    if($('u_cno_field'))$('u_cno_field').style.display=(bt==='courier'&&$('u_kind')&&$('u_kind').value==='order')?'':'none';};
+  if($('u_kind'))$('u_kind').onchange=toggleUKind;
   ur.onchange=toggleUKind;toggleUKind();
 }
 

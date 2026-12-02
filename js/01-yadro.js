@@ -652,6 +652,7 @@ const DB_UNIQUE_MSG={
     +'номер подставится новый.',
   orders_partner_ext_uniq:'Заказ с таким внешним номером от этого партнёра уже создан — '
     +'повторно он не заводится.',
+  profiles_courier_no_uniq:'Такой номер курьера уже занят другим сотрудником — выберите другой.',
 };
 function dbErrText(error){
   const m=String((error&&error.message)||'');

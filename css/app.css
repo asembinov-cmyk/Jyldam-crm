@@ -3218,3 +3218,5 @@ body.modal-open #inbHScroll{display:none!important}
   .inbc-additem input{height:44px;font-size:16px}
   .inbc-item{flex-wrap:wrap}
 }
+/* «Сотрудники»: личный номер курьера по заказам рядом с именем */
+.st-cno{display:inline-block;padding:2px 8px;border-radius:8px;background:rgba(37,70,201,.09);color:var(--rust);font-size:12px;font-weight:700;white-space:nowrap}
