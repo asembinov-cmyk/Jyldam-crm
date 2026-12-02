@@ -1217,7 +1217,11 @@ function applyRealtime(table,payload){
       }
     }else if(payload.eventType==='UPDATE'){
       const i=arr.findIndex(x=>x.id===row.id);
-      if(i>=0)Object.assign(arr[i],row); else arr.unshift(row);
+      // В «CPA трафике» в памяти лежит одна страница. Правка заказа, которого на ней нет,
+      // раньше докладывала его в память — и он появлялся в списке не на своём месте. С ночным
+      // сбросом статусов (db/100) так в открытую вкладку съезжались бы тысячи заказов.
+      if(i>=0)Object.assign(arr[i],row);
+      else if(key!=='inbound_orders'||S.inbound_full_loaded)arr.unshift(row);
     }else if(payload.eventType==='DELETE'){
       const i=arr.findIndex(x=>x.id===row.id);
       if(i>=0)arr.splice(i,1);

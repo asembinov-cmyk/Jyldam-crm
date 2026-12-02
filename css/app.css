@@ -3244,3 +3244,11 @@ body.modal-open #inbHScroll{display:none!important}
 .vw-calc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
 .vw-calc input{min-width:0}
 .vw-res{font-size:20px;font-weight:700;color:#c0392b;padding:8px 0;font-variant-numeric:tabular-nums}
+
+/* «История звонка» в гриде CPA: кнопка в строке и окно */
+.inb-chbtn{white-space:nowrap}
+.inb-ch-top{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin-bottom:10px;color:var(--muted);font-size:13px}
+.inb-ch-top b{color:var(--ink);font-size:15px}
+.inb-ch .inbc-h{margin:14px 0 6px}
+.inb-ch .inbc-h:first-child{margin-top:0}
+.inb-ch .status-badge{display:inline-block;width:auto}

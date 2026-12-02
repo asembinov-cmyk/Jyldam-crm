@@ -319,8 +319,8 @@ function inbCardModal(id){
         ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`
         :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>
       ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${ro
-        ?`<b>${esc(extraStatusName(o[EXTRA_STATUS_FIELD[k]])||'— нет —')}</b>`
-        :`<select id="ic_x${k}">${extraStatusOptions(k,o[EXTRA_STATUS_FIELD[k]]||'')}</select>`}</div>`).join('')}
+        ?`<b>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
+        :`<select id="ic_x${k}">${extraStatusOptions(k,extraStatusEff(k,o)||'')}</select>`}</div>`).join('')}
       ${stRow('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—')}
       ${stRow('Статус KET · отправка',esc(ketSendLabel(o.send_status)))}
       ${stRow('Статус KET · посылка',esc(ketKzLabel(o.status_kz)))}
@@ -496,9 +496,11 @@ async function inbCardSave(o){
   }
   Object.keys(EXTRA_STATUS_KINDS).forEach(k=>{
     const el=$('ic_x'+k),fld=EXTRA_STATUS_FIELD[k];
-    if(!el||(el.value||null)===(o[fld]||null))return;
-    patch[fld]=el.value||null;
-    changes.push({field:fld,label:EXTRA_STATUS_KINDS[k],old:show(extraStatusName(o[fld])),new:show(extraStatusName(el.value))});
+    if(!el)return;
+    const nv=extraStatusNorm(k,el.value||null);        // «В работе» у проверки и контроля хранится пустым
+    if(nv===(o[fld]||null))return;
+    patch[fld]=nv;
+    changes.push({field:fld,label:EXTRA_STATUS_KINDS[k],old:show(extraStatusName(extraStatusEff(k,o))),new:show(extraStatusName(nv||extraStatusDefaultId(k)))});
   });
   const oper=g('ic_oper');
   if($('ic_oper')&&oper!==String(o.logistics_operator||'').trim()){
@@ -805,7 +807,7 @@ function inbDistrictCell(o){
 }
 // статус курьера / проверки / контроля
 function inbXCell(kind,o){
-  const label=EXTRA_STATUS_KINDS[kind],id=o[EXTRA_STATUS_FIELD[kind]]||'';
+  const label=EXTRA_STATUS_KINDS[kind],id=extraStatusEff(kind,o)||'';   // пустые «проверка» и «контроль» — «В работе»
   const st=extraStatusObj(id)||{};
   const badge=`<span class="status-badge" style="${extraStatusStyle(st)}">${id?esc(st.name||'—'):'— нет —'}</span>`;
   if(!inbCanEdit())return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div></td>`;
@@ -832,7 +834,7 @@ function inbLazyMake(cell){
   }else if(lz.indexOf('x:')===0){
     const kind=lz.slice(2);
     sel.dataset.xkind=kind;sel.title=EXTRA_STATUS_KINDS[kind]+': изменить';
-    sel.innerHTML=extraStatusOptions(kind,o[EXTRA_STATUS_FIELD[kind]]||'');
+    sel.innerHTML=extraStatusOptions(kind,extraStatusEff(kind,o)||'');
     sel.onchange=()=>extraStatusSet(sel,'inbound_orders',o,'Заказ CPA '+(o.code||o.external_id||''));
   }else return null;
   cell.appendChild(sel);
@@ -910,6 +912,8 @@ function inbBindCells(){
   box.addEventListener('click',e=>{
     const pick=e.target.closest&&e.target.closest('[data-inbcallpick]');
     if(pick){e.stopPropagation();const po=row(pick.dataset.inbcallpick);if(po)inbCallPick(po);return;}
+    const ch=e.target.closest&&e.target.closest('[data-inbcallhist]');
+    if(ch){e.stopPropagation();const co=row(ch.dataset.inbcallhist);if(co)inbCallHistModal(co);return;}
     const c=e.target.closest&&e.target.closest('.inb-lz');
     if(!c||e.target.tagName==='SELECT'||e.target.tagName==='OPTION')return;
     const sel=inbLazyMake(c);if(!sel)return;
@@ -1029,7 +1033,7 @@ async function inbBulkStatusApply(ids){
     }
   }else{
     const field=EXTRA_STATUS_FIELD[what];
-    jobs=[{patch:{[field]:clear?null:v},type:''}];
+    jobs=[{patch:{[field]:clear?null:extraStatusNorm(what,v)},type:''}];
     name=clear?'снят':extraStatusName(v);
   }
   const label=what==='order'?'Статус заказа':EXTRA_STATUS_KINDS[what];
@@ -1087,6 +1091,8 @@ const INB_HIST_RU={item_add:'Товар добавлен',item_del:'Товар �
 const INB_HIST_ICO={order_status_id:'🔁',courier_status_id:'🚚',check_status_id:'✔',control_status_id:'👁',courier_no:'🚚',
   district_id:'📍',kz_code:'📮',pay_date:'💰',post_ip_id:'🏷',send_status:'↗',status_kz:'↗',call_status:'↗',return_status:'↩'};
 function inbHistVal(field,v){
+  // пустые «проверка» и «контроль» — это «В работе» (в 04:00 их очищает ночной сброс)
+  if((v==null||v==='')&&(field==='check_status_id'||field==='control_status_id'))return 'В работе';
   if(v==null||v==='')return '—';
   try{
     if(field==='send_status')return ketSendLabel(v);
@@ -1425,4 +1431,53 @@ async function inbEnsureItems(rows){
     }
     return true;
   }catch(e){console.warn('inbEnsureItems',e);return false;}
+}
+
+/* «ИСТОРИЯ ЗВОНКА» — кнопка «Просмотр» в строке грида (просьба владельца 02.12.2026). В окне:
+   ВСЕ звонки клиенту по журналу нашей станции (оба номера, без ограничения по дате заказа —
+   tel_calls_for_inbound_all, db/100) с записями разговоров, а под ними статус курьера ЗА СЕГОДНЯ:
+   кто и когда его менял с 04:00 по Астане (история заказа, inb_order_history). Сутки начинаются
+   в 04:00 — в это же время ночной сброс возвращает статусы проверки и контроля в «В работе». */
+function inbWorkDayStartMs(){
+  const now=typeof nowMs==='function'?nowMs():Date.now();
+  const a=new Date(now+5*3600000);                       // «стенные» часы Астаны в UTC-полях
+  let start=Date.UTC(a.getUTCFullYear(),a.getUTCMonth(),a.getUTCDate(),4)-5*3600000;
+  if(now<start)start-=86400000;
+  return start;
+}
+function inbCallHistHtml(o,calls,events){
+  const rows=[];
+  rows.push(`<h4 class="inbc-h">Звонки клиенту${calls&&calls.length?' · '+calls.length:''}</h4>`);
+  rows.push(calls===null?ohistRow('📞','Звонки','—','журнал звонков недоступен')
+    :(calls.length?orderCallsRows({_calls:calls,_callsAsked:true}):ohistRow('📞','Звонки','—','этому клиенту через станцию не звонили')));
+  rows.push('<h4 class="inbc-h">Статус курьера за сегодня</h4>');
+  const cur=extraStatusObj(o.courier_status_id);
+  const curBadge=cur?`<span class="status-badge ro" style="${extraStatusStyle(cur)}">${esc(cur.name||'—')}</span>`:'— нет —';
+  if(events===null)rows.push(ohistRow('🚚','Сейчас',curBadge,'история изменений недоступна'));
+  else{
+    const from=inbWorkDayStartMs();
+    const today=events.filter(e=>e.field==='courier_status_id'&&new Date(e.at).getTime()>=from)
+      .sort((a,b)=>new Date(b.at)-new Date(a.at));
+    if(!today.length)rows.push(ohistRow('🚚','Сейчас',curBadge,cur?'сегодня статус курьера не меняли — он поставлен раньше':'сегодня статус курьера не ставили'));
+    else{
+      rows.push(ohistRow('🚚','Сейчас',curBadge));
+      today.forEach(e=>rows.push(ohistRow('🔁',esc(fmtDateTime(e.at)),
+        `${esc(inbHistVal(e.field,e.old_val))} → <b>${esc(inbHistVal(e.field,e.new_val))}</b>`,`<b>${esc(e.actor||'—')}</b>`)));
+    }
+  }
+  return rows.join('');
+}
+async function inbCallHistModal(o){
+  const phones=[o.phone,o.phone2].filter(Boolean).map(p=>typeof phoneDisplay==='function'?phoneDisplay(p):String(p)).join(' · ');
+  showInfo('История звонков',`<div class="inb-ch-top"><b>${esc(o.client||'—')}</b><span>${esc(phones||'номера нет')}</span><span>заказ ${esc(o.code||o.external_id||'')}</span></div>
+    <div class="ohist inb-ch" id="inbCH">${ohistRow('📞','Звонки','загружаем…')}</div>`,{mid:true});
+  const box=$('inbCH');
+  let calls=null,events=null;
+  try{
+    const [c,h]=await Promise.all([sb.rpc('tel_calls_for_inbound_all',{p_id:o.id}),sb.rpc('inb_order_history',{p_id:o.id})]);
+    calls=c.error?null:(c.data||[]);
+    events=h.error?null:(h.data||[]);
+  }catch(e){}
+  if(!box||!box.isConnected)return;      // окно успели закрыть
+  box.innerHTML=inbCallHistHtml(o,calls,events);
 }

@@ -253,7 +253,11 @@ function inboundApplyServerFilters(q){
     if(!sv)return;
     const [col,list]=INB_ID_COLS[key];
     const ids=list().filter(s=>(s.name||'').toLowerCase().includes(sv)).map(s=>s.id);
-    q=q.in(col,ids.length?ids:['00000000-0000-0000-0000-000000000000']);
+    // у статусов проверки и контроля пустое поле — это «В работе» (extraStatusDefaultId)
+    const xk=key==='check_status'?'check':key==='control_status'?'control':'';
+    const def=xk&&typeof extraStatusDefaultId==='function'?extraStatusDefaultId(xk):null;
+    if(def&&ids.includes(def))q=q.or(`${col}.is.null,${col}.in.(${ids.join(',')})`);
+    else q=q.in(col,ids.length?ids:['00000000-0000-0000-0000-000000000000']);
   });
   // статус курьера и номер курьера — фильтры над таблицей (db/93)
   if(inbFilter.courierStatus==='-none')q=q.is('courier_status_id',null);
@@ -1050,8 +1054,8 @@ const INB_COLUMNS=[
   {key:'courier_status',label:'Статус курьера',text:o=>extraStatusName(o.courier_status_id),cell:o=>typeof inbXCell==='function'?inbXCell('courier',o):extraStatusCell('courier',o,'data-inbx',false)},
   {key:'courier_no',label:'Номер курьера',text:o=>o.courier_no||'',
     cell:o=>typeof inbCourierNoCell==='function'?inbCourierNoCell(o):`<td data-label="Номер курьера">${esc(o.courier_no||'—')}</td>`},
-  {key:'check_status',label:'Статус проверки',text:o=>extraStatusName(o.check_status_id),cell:o=>typeof inbXCell==='function'?inbXCell('check',o):extraStatusCell('check',o,'data-inbx',false)},
-  {key:'control_status',label:'Статус контроля',text:o=>extraStatusName(o.control_status_id),cell:o=>typeof inbXCell==='function'?inbXCell('control',o):extraStatusCell('control',o,'data-inbx',false)},
+  {key:'check_status',label:'Статус проверки',text:o=>extraStatusName(extraStatusEff('check',o)),cell:o=>typeof inbXCell==='function'?inbXCell('check',o):extraStatusCell('check',o,'data-inbx',false)},
+  {key:'control_status',label:'Статус контроля',text:o=>extraStatusName(extraStatusEff('control',o)),cell:o=>typeof inbXCell==='function'?inbXCell('control',o):extraStatusCell('control',o,'data-inbx',false)},
   // когда заказу поставили статус «Отправлен в нас пункт получателя» — время пишет база (db/92)
   {key:'sent_city',label:'Отправлен в нас. пункт получателя',text:o=>o.sent_to_city_at?fmtDateTime(o.sent_to_city_at):'',
     cell:o=>`<td data-label="Отправлен в нас. пункт получателя">${o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—'}</td>`},
@@ -1060,6 +1064,9 @@ const INB_COLUMNS=[
     cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'total'):'<td data-label="Всего звонков">—</td>'},
   {key:'calls_today',label:'Звонков сегодня',text:o=>typeof inbCallsText==='function'?inbCallsText(o,'today'):'',
     cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'today'):'<td data-label="Звонков сегодня">—</td>'},
+  // все звонки клиенту и статус курьера за сегодня — окно по кнопке (inbCallHistModal в js/37-cpa.js)
+  {key:'call_hist',label:'История звонка',text:()=>'',
+    cell:o=>`<td data-label="История звонка"><button type="button" class="btn sm ghost inb-chbtn" data-inbcallhist="${o.id}">Просмотр</button></td>`},
   {key:'logistics_operator',label:'Оператор логистики',text:o=>o.logistics_operator||'',cell:o=>`<td data-label="Оператор логистики">${esc(o.logistics_operator||'—')}</td>`},
   {key:'sender_ip',label:'Отправитель ИП',text:o=>typeof inbIpName==='function'?inbIpName(o):(o.sender_ip||''),cell:o=>`<td data-label="Отправитель ИП">${esc((typeof inbIpName==='function'?inbIpName(o):o.sender_ip)||'—')}</td>`},
   {key:'kz_code',label:'Трек номер',text:o=>o.kz_code||'',
@@ -1116,7 +1123,7 @@ async function inbSetOrderStatus(sel){
 }
 function inbColumnsInOrder(){return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
-const INB_COL_DEFAULT_WIDTHS={district:150,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:120,call:80,comment:200,sent_city:190,code:130,external_id:160,created_at:140,date_delivery:120,client:150,phone:150,city:110,index:90,
+const INB_COL_DEFAULT_WIDTHS={call_hist:130,district:150,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:120,call:80,comment:200,sent_city:190,code:130,external_id:160,created_at:140,date_delivery:120,client:150,phone:150,city:110,index:90,
   weight:90,amount:110,delivery:130,shop:170,ket_status:170,return_status:170,calls_total:110,
   calls_today:120,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
 let inbColWidths=(()=>{try{return JSON.parse(localStorage.getItem('inbColWidths')||'{}')||{};}catch(e){return {};}})();
@@ -1464,7 +1471,7 @@ function drawInboundOrders(){
     th.onclick=()=>{
       if(_inbDidDrag){_inbDidDrag=false;return;}
       // у этих колонок поиска по столбцу нет: даты отбираются фильтром над таблицей
-      if(['call','pay_date','sent_city'].includes(th.dataset.colkey))return;
+      if(['call','call_hist','pay_date','sent_city'].includes(th.dataset.colkey))return;
       openInboundColFilter(th,th.dataset.colkey);
     };
     // ручка изменения ширины — тянем мышкой вправо/влево, как в Excel

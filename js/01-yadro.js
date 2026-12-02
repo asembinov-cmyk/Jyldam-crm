@@ -634,6 +634,22 @@ function extraStatusList(kind){
 }
 function extraStatusObj(id){return id?((S.extraStatuses||[]).find(s=>s.id===id)||null):null;}
 function extraStatusName(id){const s=extraStatusObj(id);return s?(s.name||''):'';}
+/* «В РАБОТЕ» ПО УМОЛЧАНИЮ у статусов проверки и контроля (просьба владельца 02.12.2026).
+   ПУСТОЕ ПОЛЕ В БАЗЕ ОЗНАЧАЕТ «В работе»: так заказ в этом статусе с момента прихода, и все
+   прежние заказы тоже — без правки ста тысяч строк (она разошлась бы по Realtime во все
+   открытые вкладки). Каждую ночь в 04:00 по Астане база очищает оба поля (inb_daily_status_reset,
+   db/100) — то есть статус снова «В работе». Статус узнаётся по названию; переименуют —
+   умолчания не станет, пустое поле снова покажет «— нет —». */
+const EXTRA_STATUS_DEF_RE=/^в\s*работе$/i;
+function extraStatusDefaultId(kind){
+  if(kind!=='check'&&kind!=='control')return null;
+  const s=extraStatusList(kind).find(x=>EXTRA_STATUS_DEF_RE.test(String(x.name||'').trim()));
+  return s?s.id:null;
+}
+// что показывать: записанный статус, а при пустом — статус по умолчанию
+function extraStatusEff(kind,row){return (row&&row[EXTRA_STATUS_FIELD[kind]])||extraStatusDefaultId(kind)||null;}
+// что писать в базу: статус по умолчанию хранится пустым
+function extraStatusNorm(kind,id){return (id&&id===extraStatusDefaultId(kind))?null:(id||null);}
 function extraStatusStyle(s){s=s||{};return `color:${s.color||'var(--muted)'};background:${s.color?(s.color+'1a'):'transparent'};border-color:${s.color||'var(--line)'}`;}
 function extraStatusOptions(kind,selId,empty){
   const list=extraStatusList(kind);
@@ -656,7 +672,7 @@ function extraStatusCell(kind,row,attr,canEdit){
 async function extraStatusSet(sel,table,row,entityLabel){
   const kind=sel.dataset.xkind,field=EXTRA_STATUS_FIELD[kind];
   if(!row||!field)return;
-  const old=row[field]||null,next=sel.value||null;
+  const old=row[field]||null,next=extraStatusNorm(kind,sel.value||null);
   if(old===next)return;
   sel.disabled=true;
   let ok=false,err='';
@@ -666,11 +682,13 @@ async function extraStatusSet(sel,table,row,entityLabel){
   sel.disabled=false;
   if(!ok){sel.value=old||'';toast(EXTRA_STATUS_KINDS[kind]+' не сохранён'+(err?': '+err:' — нет прав или запись удалена'));return;}
   row[field]=next;
-  const s=extraStatusObj(next)||{};
+  const shown=next||extraStatusDefaultId(kind),shownOld=old||extraStatusDefaultId(kind);
+  const s=extraStatusObj(shown)||{};
   const badge=sel.parentElement.querySelector('.status-badge');
-  if(badge){badge.textContent=next?(s.name||'—'):'— нет —';badge.style.cssText=extraStatusStyle(s);}
+  if(badge){badge.textContent=shown?(s.name||'—'):'— нет —';badge.style.cssText=extraStatusStyle(s);}
+  sel.value=shown||'';
   logAction('status',table,{entity_id:row.id,entity_label:entityLabel,
-    changes:[{field,label:EXTRA_STATUS_KINDS[kind],old:extraStatusName(old)||'—',new:extraStatusName(next)||'—'}]});
+    changes:[{field,label:EXTRA_STATUS_KINDS[kind],old:extraStatusName(shownOld)||'—',new:extraStatusName(shown)||'—'}]});
   toast(EXTRA_STATUS_KINDS[kind]+' обновлён');
 }
 const AUTO_LOG_TABLES=new Set(['partners','cities','districts','couriers','order_couriers','sales_managers','processors','statuses','order_statuses','delivery_types','courier_cities','post_ips','extra_statuses','profiles','roles','warehouses']);
