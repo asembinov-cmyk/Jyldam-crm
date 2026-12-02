@@ -974,7 +974,7 @@ const INB_COLUMNS=[
   {key:'code',label:'Внутренний ID',text:o=>o.code||'',
     cell:o=>`<td data-label="Внутренний ID"><strong>${esc(o.code||'—')}</strong>${o.code&&typeof copyBtn==='function'?copyBtn(o.code,'Скопировать внутренний ID'):''}</td>`},
   {key:'external_id',label:'Внешний ID',text:o=>(o.external_id||'')+' '+(o.source||''),
-    cell:o=>`<td data-label="Внешний ID"><strong>${esc(o.external_id||'—')}</strong><div class="wh-cat">${esc(o.source||'')}</div></td>`},
+    cell:o=>`<td data-label="Внешний ID"><strong>${esc(o.external_id||'—')}</strong>${o.external_id&&typeof copyBtn==='function'?copyBtn(o.external_id,'Скопировать внешний ID'):''}<div class="wh-cat">${esc(o.source||'')}</div></td>`},
   {key:'created_at',label:'Дата добавления',text:o=>fmtDate(o.created_at),
     cell:o=>`<td data-label="Дата добавления">${esc(fmtDate(o.created_at))}${o.created_at?`<small class="cell-time">${esc((fmtLogTime(o.created_at)||{}).time||'')}</small>`:''}</td>`},
   {key:'date_delivery',label:'Дата доставки',text:o=>{const d=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):'';return d?fmtDate(d):'';},
@@ -1194,9 +1194,9 @@ function drawInboundOrders(){
   if(inbSelectAll)allRows.forEach(o=>inbSelected.add(o.id));
   const colCount=inbColumnsInOrder().length+1+(selOn?1:0);
   $('main').innerHTML=`
-    ${moduleHead({title:'CPA трафик',sub:'Входящие заказы, полученные от KET и партнёров',
+    ${moduleHead({title:'CPA трафик',
       lead:typeof ordersViewSwitch==='function'?ordersViewSwitch(false):'',
-      actions:`<button class="btn ghost sm" id="inbUnmatched" title="Показать, каких товаров не хватает">🔍 Непривязанные коды</button>
+      actions:`${(typeof inbCanEdit==='function'&&inbCanEdit())?'<button class="btn ghost sm" id="inbTrackTop" title="Свой трек-номер отмеченным почтовым заказам без трека">📮 Присвоить трек-номер</button>':''}
         <button class="btn btn-excel" id="inbExportXlsx">⬇ Выгрузить Excel</button>
         <button class="btn ghost sm" id="inbPrintWaybills">🖨 Накладные (курьер)</button>
         <button class="btn ghost sm" id="inbPrintLabels">🖨 Печать бланков (почта)</button>`,
@@ -1207,9 +1207,10 @@ function drawInboundOrders(){
         {v:(mailCount||0).toLocaleString('ru-RU'),k:'почтовых'},
         {v:_inboundAllTimeTotal!=null?_inboundAllTimeTotal.toLocaleString('ru-RU'):'…',k:'всего в системе'}]})}
     <div class="panel">
-      <div class="panel-head"><h2>Список заказов КЕТ</h2><span class="count">${anyFilter?(allRows.length+' / '+totalCount):totalCount}</span>
+      <div class="panel-head"><h2>Список заказов</h2><span class="count">${anyFilter?(allRows.length+' / '+totalCount):totalCount}</span>
         </div>
-        ${lazy?`<div class="hint" style="margin:0 20px 8px;color:var(--muted)">${(inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo)&&!inbFilter.dateFrom&&!inbFilter.dateTo?'Показаны заказы с выбранной датой доставки или оплаты — дата добавления любая':(inbCourierNoAllDates()&&!inbFilter.dateFrom&&!inbFilter.dateTo)?'Показаны все заказы курьера с этим номером — дата добавления любая':dateOnlyFilter?'Показаны заказы за выбранный период':(_inboundTodayOnly?'Показаны заказы только за сегодня':'Показаны последние '+INBOUND_DEFAULT_DAYS+' дней')} — страницы подгружаются по одной с сервера</div>`:''}
+        ${(lazy&&!inbFilter.dateFrom&&!inbFilter.dateTo&&(inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo))?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Показаны заказы с выбранной датой доставки или оплаты — дата добавления любая</div>'
+          :(lazy&&!inbFilter.dateFrom&&!inbFilter.dateTo&&inbCourierNoAllDates())?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Показаны все заказы курьера с этим номером — дата добавления любая</div>':''}
       <div class="filters">
         <input class="search" id="inbq" placeholder="Поиск: внутренний или внешний ID, ФИО, телефон… (можно несколько через пробел)" value="${esc(inbFilter.q)}">
         ${typeof inbActHtml==='function'?inbActHtml():''}
@@ -1221,19 +1222,28 @@ function drawInboundOrders(){
         <select id="inbcourierstatus" title="Статус курьера (справочник в «Настройках»)">${extraStatusOptions('courier',inbFilter.courierStatus==='-none'?'':inbFilter.courierStatus,'Статус курьера: все')}<option value="-none" ${inbFilter.courierStatus==='-none'?'selected':''}>— без статуса курьера —</option></select>
         <input id="inbcourierno" placeholder="Номер курьера" title="Номер курьера: покажет все его заказы за любые даты. «—» — заказы, которым курьер не назначен" value="${esc(inbFilter.courierNo||'')}" class="inb-fno" autocomplete="off">
       </div>
-      <div class="filters filters-dates">
-        <span class="fdate-lbl">Дата добавления заказа:</span>
-        <input type="date" id="inbdatefrom" value="${esc(inbFilter.dateFrom)}" title="С даты">
-        <input type="date" id="inbdateto" value="${esc(inbFilter.dateTo)}" title="По дату">
-        <button class="btn ghost sm ${_inboundTodayOnly&&!inbFilter.dateFrom&&!inbFilter.dateTo?'active':''}" id="inbToday">Сегодня</button>
-        <button class="btn ghost sm ${!_inboundTodayOnly&&S.inbound_full_loaded?'active':''}" id="inbAllDates">Все даты</button>
-        <span class="fdate-lbl">Дата доставки:</span>
-        <input type="date" id="inbdelfrom" value="${esc(inbFilter.delFrom)}" title="Доставка с даты">
-        <input type="date" id="inbdelto" value="${esc(inbFilter.delTo)}" title="Доставка по дату">
-        <span class="fdate-lbl">Дата оплаты:</span>
-        <input type="date" id="inbpayfrom" value="${esc(inbFilter.payFrom)}" title="Оплата с даты">
-        <input type="date" id="inbpayto" value="${esc(inbFilter.payTo)}" title="Оплата по дату">
-        ${anyFilter?`<button class="btn ghost sm" id="inbclear" style="align-self:flex-end">Сбросить фильтры</button>`:''}
+      <div class="filters inb-dates">
+        <span class="fdate-grp"><span class="fdate-lbl">Добавлен</span><span class="fdate-pair">
+          <input type="date" id="inbdatefrom" value="${esc(inbFilter.dateFrom)}" title="Дата добавления с">
+          <input type="date" id="inbdateto" value="${esc(inbFilter.dateTo)}" title="Дата добавления по"></span></span>
+        <span class="fdate-grp"><span class="fdate-lbl">Доставка</span><span class="fdate-pair">
+          <input type="date" id="inbdelfrom" value="${esc(inbFilter.delFrom)}" title="Дата доставки с">
+          <input type="date" id="inbdelto" value="${esc(inbFilter.delTo)}" title="Дата доставки по"></span></span>
+        <span class="fdate-grp"><span class="fdate-lbl">Оплата</span><span class="fdate-pair">
+          <input type="date" id="inbpayfrom" value="${esc(inbFilter.payFrom)}" title="Дата оплаты с">
+          <input type="date" id="inbpayto" value="${esc(inbFilter.payTo)}" title="Дата оплаты по"></span></span>
+      </div>
+      <div class="inb-datebtns">${(()=>{
+        // быстрые кнопки: первые три — по дате ДОБАВЛЕНИЯ, две следующие — по дате ДОСТАВКИ
+        const td=localToday(),yd=localDaysAgo(1),tm=localDaysAgo(-1);
+        const one=(a,b,d)=>a===d&&b===d;
+        const noAdd=!inbFilter.dateFrom&&!inbFilter.dateTo;
+        return `<button class="btn ghost sm ${_inboundTodayOnly&&noAdd?'active':''}" id="inbToday" title="Добавлены сегодня">Сегодня</button>
+        <button class="btn ghost sm ${one(inbFilter.dateFrom,inbFilter.dateTo,yd)?'active':''}" id="inbYday" title="Добавлены вчера">Вчера</button>
+        <button class="btn ghost sm ${!_inboundTodayOnly&&S.inbound_full_loaded&&noAdd?'active':''}" id="inbAllDates" title="Все заказы за всё время">Все даты</button>
+        <button class="btn ghost sm ${one(inbFilter.delFrom,inbFilter.delTo,td)?'active':''}" id="inbDelToday" data-inbdelday="${td}" title="Дата доставки — сегодня">Доставка сегодня</button>
+        <button class="btn ghost sm ${one(inbFilter.delFrom,inbFilter.delTo,tm)?'active':''}" id="inbDelTomorrow" data-inbdelday="${tm}" title="Дата доставки — завтра">Доставка завтра</button>
+        <button class="btn ghost sm" id="inbclear" title="Снять все фильтры и показать сегодняшние заказы">✕ Сброс</button>`;})()}
       </div>
       <div class="table-scroll" id="inboundTable"><table class="resp-table inb-table"><colgroup>${selOn?'<col style="width:34px">':''}${inbColumnsInOrder().map(c=>`<col style="width:${inbColWidth(c.key)}px">`).join('')}<col style="width:160px"></colgroup><thead><tr>
         ${selOn?'<th style="width:34px"><input type="checkbox" id="inbChkAll" title="Выбрать все"></th>':''}
@@ -1344,7 +1354,22 @@ function drawInboundOrders(){
   if($('inbdelto'))$('inbdelto').onchange=e=>{inbFilter.delTo=e.target.value;redraw();};
   if($('inbpayfrom'))$('inbpayfrom').onchange=e=>{inbFilter.payFrom=e.target.value;redraw();};
   if($('inbpayto'))$('inbpayto').onchange=e=>{inbFilter.payTo=e.target.value;redraw();};
-  if($('inbclear'))$('inbclear').onclick=()=>{inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',cities:[]};inbColFilters={};inbPage=1;inbSelectAll=false;drawInboundOrders();};
+  // «Вчера» — заказы, добавленные вчера
+  if($('inbYday'))$('inbYday').onclick=()=>{const d=localDaysAgo(1);inbFilter.dateFrom=d;inbFilter.dateTo=d;_inboundTodayOnly=false;redraw();};
+  // «Доставка сегодня / завтра» — по дате доставки; повторное нажатие снимает
+  $('main').querySelectorAll('[data-inbdelday]').forEach(b=>b.onclick=()=>{
+    const d=b.dataset.inbdelday,on=inbFilter.delFrom===d&&inbFilter.delTo===d;
+    inbFilter.delFrom=on?'':d;inbFilter.delTo=on?'':d;redraw();});
+  // «Сброс» — снять всё и вернуться к сегодняшним заказам (как «✕ Сброс» в «Заказах»).
+  // Данные перечитываются: в быстром режиме в памяти лежит страница, отобранная прежними фильтрами.
+  if($('inbclear'))$('inbclear').onclick=async()=>{
+    inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',cities:[]};
+    inbColFilters={};inbPage=1;inbSelectAll=false;
+    _inboundTodayOnly=true;S.inbound_full_loaded=false;_inboundPageCache.clear();
+    try{await loadInboundCounts();const pg=await loadInboundPage(1);S.inbound_orders=pg.orders;S.inbound_items=pg.items;}catch(e){}
+    drawInboundOrders();
+  };
+  if($('inbTrackTop'))$('inbTrackTop').onclick=()=>{if(typeof inbTrackSelected==='function')inbTrackSelected();};
   // перетаскивание заголовков столбцов мышкой — меняет порядок колонок, запоминается в браузере
   let _inbDragKey=null,_inbDidDrag=false;
   $('main').querySelectorAll('.inb-th').forEach(th=>{
@@ -1437,7 +1462,13 @@ function renderInboundPager(total,totalPages,startIdx,shownCount){
       <button class="op-btn" data-inbpage="next" ${inbPage>=totalPages?'disabled':''}>Вперёд ›</button>
       <button class="op-btn" data-inbpage="last" ${inbPage>=totalPages?'disabled':''} title="В конец">»</button>
     </div>`;
-  pagerMount(bar,$('inboundTable'));   // на телефоне — под таблицей, см. pagerMount в js/05
+  /* НА КОМПЬЮТЕРЕ ПАНЕЛЬ СТОИТ НАД ТАБЛИЦЕЙ (жалоба владельца 02.12.2026: «пагинация закрывает,
+     не вижу, что написано»). Плавающая у низа экрана, она висела поверх строк и уведомлений —
+     как было в «Заказах» (там её тоже перенесли наверх, класс op-top). Внутрь #inboundTable
+     ставить нельзя: он прокручивается вбок, и панель уезжала бы вместе с колонками. */
+  const tblBox=$('inboundTable');
+  if(tblBox&&!(typeof isMobileView==='function'&&isMobileView())){bar.classList.add('op-top','inb-pager-top');tblBox.before(bar);}
+  else pagerMount(bar,tblBox);   // на телефоне — под таблицей, см. pagerMount в js/05
   const inbFloatRefreshBtn=bar.querySelector('#inbFloatRefreshBtn');
   if(inbFloatRefreshBtn)inbFloatRefreshBtn.onclick=async()=>{
     inbFloatRefreshBtn.disabled=true;inbFloatRefreshBtn.textContent='…';

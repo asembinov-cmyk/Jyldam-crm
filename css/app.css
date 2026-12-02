@@ -3146,3 +3146,35 @@ body.modal-open #inbHScroll{display:none!important}
 /* фильтр «Номер курьера» над таблицей: узкое поле в строке, на телефоне — во всю ширину */
 .filters .inb-fno{flex:0 0 150px;width:150px}
 @media (max-width:760px){.filters .inb-fno{flex:0 0 auto;width:100%}}
+
+/* CPA ТРАФИК: ФИЛЬТРЫ ДАТ ПО СЕТКЕ И ПАНЕЛЬ СТРАНИЦ НАД ТАБЛИЦЕЙ (02.12.2026).
+   Три равные группы «подпись + с + по» в один ряд и ряд быстрых кнопок под ними — тот же
+   вид, что у фильтров «Заказов» (.of-dates). Правила привязаны к .inb-dates / .inb-datebtns. */
+.filters.inb-dates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 22px;align-items:end;
+  padding:4px 20px 0;border:0;background:none}
+.inb-dates .fdate-grp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 8px;min-width:0}
+.inb-dates .fdate-lbl{grid-column:1/-1;letter-spacing:.06em}
+.inb-dates input[type=date]{width:100%;min-width:0;height:42px;font-size:14px;border-radius:10px;box-sizing:border-box}
+.inb-datebtns{display:flex;flex-wrap:wrap;gap:10px;padding:14px 20px 16px}
+.inb-datebtns .btn{height:38px;padding:0 16px;font-size:13.5px;border-radius:10px;background:var(--card)}
+.inb-datebtns .btn.active{background:var(--rust);border-color:var(--rust);color:#fff}
+.inb-datebtns #inbclear{margin-left:auto;color:var(--rust)}
+@media (min-width:1360px){
+  .filters.inb-dates{align-items:center}
+  .inb-dates .fdate-grp{grid-template-columns:86px minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}
+  .inb-dates .fdate-lbl{grid-column:auto}
+}
+@media (max-width:760px){
+  .filters.inb-dates{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:4px 14px 0}
+  .inb-dates .fdate-grp{display:flex;flex-direction:column;gap:5px}
+  .inb-dates .fdate-pair{display:flex;gap:8px}
+  /* у input[type=date] на iOS box-sizing всегда content-box: высота задана содержимым, 26 + 16 + 2 = 44 */
+  .inb-dates .fdate-pair input[type=date]{flex:1 1 0;width:auto;min-width:0;box-sizing:content-box;
+    height:26px;min-height:26px;padding-top:8px;padding-bottom:8px;line-height:26px;font-size:16px}
+  .inb-dates .fdate-lbl::after{content:' с — по'}
+  .inb-datebtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:12px 14px 14px}
+  .inb-datebtns .btn{min-height:44px;height:auto;padding:0 4px;justify-content:center;text-align:center;font-size:13px;white-space:normal;line-height:1.15}
+  .inb-datebtns #inbclear{margin-left:0}
+}
+/* панель страниц CPA над таблицей (на компьютере) — в поле панели, а не поверх строк */
+.orders-pager.inb-pager-top{margin:0 20px 10px}
