@@ -214,6 +214,13 @@ function inboundNeedsFullLoad(){
 function inbEsc(v){return String(v).replace(/[(),*]/g,' ').trim();}
 // накладываем на запрос всё, что можно посчитать в базе
 function inboundApplyServerFilters(q){
+  // статусы, открытые сотруднику: остальных заказов для него в разделе нет (viewPrefs, js/01-yadro.js)
+  {const vp=viewPrefs('cpa');
+    if(vp.st){
+      const ids=[...vp.st].filter(x=>x!=='none');
+      if(vp.st.has('none'))q=ids.length?q.or('order_status_id.is.null,order_status_id.in.('+ids.join(',')+')'):q.is('order_status_id',null);
+      else q=q.in('order_status_id',ids);
+    }}
   const b=inboundQueryDateBounds();
   if(b.gte)q=q.gte('created_at',b.gte);
   if(b.lt)q=q.lt('created_at',b.lt);
@@ -554,7 +561,9 @@ let inbSelectAll=false;      // отмечены ли «все на всех с�
 function filteredInbound(){
   refreshInboundLookups();
   const q=inbFilter.q.toLowerCase().trim();
+  const vpSt=viewPrefs('cpa').st;      // статусы, открытые сотруднику (карточка сотрудника)
   return (S.inbound_orders||[]).filter(o=>{
+    if(vpSt&&!vpSt.has(o.order_status_id||'none'))return false;
     if(inbFilter.partner&&!inboundOrderShopIds(o).includes(inbFilter.partner))return false;
     if(inbFilter.delivery&&inboundDeliveryType(o)!==inbFilter.delivery)return false;
     if(inbFilter.status&&String(o.send_status||'')!==inbFilter.status)return false;
@@ -1046,8 +1055,6 @@ const INB_COLUMNS=[
   // когда заказу поставили статус «Отправлен в нас пункт получателя» — время пишет база (db/92)
   {key:'sent_city',label:'Отправлен в нас. пункт получателя',text:o=>o.sent_to_city_at?fmtDateTime(o.sent_to_city_at):'',
     cell:o=>`<td data-label="Отправлен в нас. пункт получателя">${o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—'}</td>`},
-  {key:'return_status',label:'Статус почт. возврата',text:o=>o.return_status!=null?ketReturnLabel(o.return_status):'',
-    cell:o=>`<td data-label="Статус почт. возврата">${o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—'}</td>`},
   // сколько раз МЫ звонили этому клиенту — по журналу станции (tel_call_counts, db/95), а не из данных отправителя
   {key:'calls_total',label:'Всего звонков',text:o=>typeof inbCallsText==='function'?inbCallsText(o,'total'):'',
     cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'total'):'<td data-label="Всего звонков">—</td>'},
@@ -1055,7 +1062,8 @@ const INB_COLUMNS=[
     cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'today'):'<td data-label="Звонков сегодня">—</td>'},
   {key:'logistics_operator',label:'Оператор логистики',text:o=>o.logistics_operator||'',cell:o=>`<td data-label="Оператор логистики">${esc(o.logistics_operator||'—')}</td>`},
   {key:'sender_ip',label:'Отправитель ИП',text:o=>typeof inbIpName==='function'?inbIpName(o):(o.sender_ip||''),cell:o=>`<td data-label="Отправитель ИП">${esc((typeof inbIpName==='function'?inbIpName(o):o.sender_ip)||'—')}</td>`},
-  {key:'kz_code',label:'Трек номер',text:o=>o.kz_code||'',cell:o=>`<td data-label="Трек номер">${esc(o.kz_code||'—')}</td>`},
+  {key:'kz_code',label:'Трек номер',text:o=>o.kz_code||'',
+    cell:o=>`<td data-label="Трек номер">${o.kz_code?`<span class="id-copy"><span class="idc-t">${esc(o.kz_code)}</span>${typeof copyBtn==='function'?copyBtn(o.kz_code,'Скопировать трек-номер'):''}</span>`:'—'}</td>`},
 ];
 // порядок колонок — можно перетаскивать мышкой, запоминаем в браузере
 let inbColOrder=(()=>{try{const saved=JSON.parse(localStorage.getItem('inbColOrder_v2')||'null');
@@ -1207,6 +1215,7 @@ function drawInboundOrders(){
      отрисовки и возвращаем после; если раздел только открыли, запоминать нечего. */
   const _keepBox=$('inboundTable');
   const _keepX=_keepBox?_keepBox.scrollLeft:0,_keepY=_keepBox?window.scrollY:-1;
+  if(typeof inbHiddenClear==='function')inbHiddenClear();      // фильтры, скрытые сотруднику, заодно сбрасываются
   refreshInboundLookups();
   const anyFilter=inboundHasActiveFilters()||inboundColFiltersActive();
   // если единственный активный фильтр — диапазон дат (без остальных полей, без фильтров по
@@ -1307,6 +1316,7 @@ function drawInboundOrders(){
   $('main').querySelectorAll('[data-inbstatus]').forEach(sel=>sel.onchange=()=>inbSetOrderStatus(sel));
   // район, статусы курьера / проверки / контроля, номер курьера — js/37-cpa.js
   if(typeof inbBindCells==='function')inbBindCells();
+  if(typeof inbHiddenDom==='function')inbHiddenDom();
   if(typeof inbCallsLoad==='function')inbCallsLoad();
   $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{
     if(e.target.closest('button,input,select,a,.inb-lz'))return;

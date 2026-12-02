@@ -255,6 +255,48 @@ function staffNextCourierNo(){return (S.profiles||[]).reduce((m,p)=>Math.max(m,+
 // '' — номер не задан (база поставит сама); число; null — введено не число
 function staffCourierNoVal(id){const el=$(id);const v=el?String(el.value||'').trim():'';if(!v)return '';const n=parseInt(v,10);return /^\d{1,6}$/.test(v)&&n>0?n:null;}
 function staffCourierNoBusy(no,selfId){return (S.profiles||[]).find(p=>p.id!==selfId&&+p.courier_no===+no)||null;}
+/* ЧТО СОТРУДНИК ВИДИТ В «ЗАКАЗАХ» И «CPA ТРАФИКЕ» (02.12.2026, db/98) — блок в карточке
+   сотрудника, только у администратора. Статусы: отмеченные — видит, ни один не отмечен —
+   видит все. Фильтры: галочка снята — фильтр сотруднику не показывается. Как это действует,
+   описано у viewPrefs в js/01-yadro.js. */
+function staffViewPrefsReady(){return (S.profiles||[]).some(p=>p&&Object.prototype.hasOwnProperty.call(p,'view_prefs'));}
+function staffViewPrefsHtml(u){
+  if(!staffViewPrefsReady())return '';
+  const vp=(u.view_prefs&&typeof u.view_prefs==='object')?u.view_prefs:{};
+  const kindsOf={orders:['courier','post',''],cpa:['cpa','post']};
+  const block=(mod,title)=>{
+    const cur=vp[mod]||{},st=new Set(Array.isArray(cur.st)?cur.st:[]),hide=new Set(Array.isArray(cur.hide)?cur.hide:[]);
+    const sts=orderStatusesSorted(S.orderStatuses||[]).filter(s=>kindsOf[mod].includes(statusKind(s)));
+    const chk=(val,label,on,attr)=>`<label class="vp-chk"><input type="checkbox" ${attr}="${esc(val)}" ${on?'checked':''}><span>${label}</span></label>`;
+    return `<div class="vp-col" data-vpmod="${mod}"><h5>${title}</h5>
+      <div class="vp-sub">Статусы, которые видит <button type="button" class="vp-link" data-vpall="1">отметить все</button> · <button type="button" class="vp-link" data-vpall="0">снять все</button></div>
+      <div class="vp-list">${kindsOf[mod].map(k=>{const part=sts.filter(s=>statusKind(s)===k);if(!part.length)return '';
+        return `<div class="vp-grp">${esc(statusKindLabel(k))}</div>`+part.map(s=>chk(s.id,esc(s.name||'—'),st.has(s.id),'data-vpst')).join('');}).join('')}
+        ${chk('none','<i>без статуса</i>',st.has('none'),'data-vpst')}</div>
+      <div class="vp-sub">Фильтры, которые показываются</div>
+      <div class="vp-list">${VIEW_FILTERS[mod].map(([k,l])=>chk(k,esc(l),!hide.has(k),'data-vpf')).join('')}</div></div>`;
+  };
+  return `<details class="field full vp-box" id="u_vp"><summary>Что видит в «Заказах» и «CPA трафике»</summary>
+    <div class="hint" style="margin:8px 0">Статусы: отмеченные — сотрудник видит заказы только с ними и только их может ставить; ни один не отмечен — видит все. Фильтры: снимите галочку — фильтр ему не показывается. Администраторов настройка не касается. Сотруднику нужно обновить страницу.</div>
+    <div class="vp-cols">${block('orders','Заказы')}${block('cpa','CPA трафик')}</div></details>`;
+}
+function staffViewPrefsRead(){
+  const out={};
+  document.querySelectorAll('#u_vp [data-vpmod]').forEach(col=>{
+    const st=[...col.querySelectorAll('[data-vpst]')].filter(c=>c.checked).map(c=>c.dataset.vpst);
+    const all=col.querySelectorAll('[data-vpst]').length;
+    const hide=[...col.querySelectorAll('[data-vpf]')].filter(c=>!c.checked).map(c=>c.dataset.vpf);
+    // отмечены все или ни одного — ограничения нет
+    const o={};if(st.length&&st.length<all)o.st=st;if(hide.length)o.hide=hide;
+    if(o.st||o.hide)out[col.dataset.vpmod]=o;
+  });
+  return Object.keys(out).length?out:null;
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-vpall]');if(!b)return;
+  const col=b.closest('[data-vpmod]');if(!col)return;
+  col.querySelectorAll('[data-vpst]').forEach(c=>{c.checked=b.dataset.vpall==='1';});
+});
 function createStaffModal(){
   // Не-админ с правом «Сотрудники» заводит только ЗАБОРЩИКОВ: остальные роли ему не видны,
   // и тип курьера он не выбирает вовсе — нечего выбирать, нечего и перепутать.
@@ -425,6 +467,7 @@ async function staffModal(id){
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
       <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${isAdmin()?'':'disabled'}>
         <span class="hint">Личный номер курьера по заказам — его вписывают заказу в «CPA трафике». Пусто — база поставит следующий свободный.</span></div>
+      ${isAdmin()?staffViewPrefsHtml(u):''}
     </div>`,
     async()=>{
       const roleId=val('u_role');
@@ -460,6 +503,7 @@ async function staffModal(id){
         if(no){const hb=staffCourierNoBusy(no,id);if(hb){toast('Номер '+no+' уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
         if((no||null)!==(u.courier_no||null))row.courier_no=no||null;
       }
+      if(isAdmin()&&$('u_vp')&&staffViewPrefsReady())row.view_prefs=staffViewPrefsRead();
       const u2=await dbUpdate('profiles',id,row);if(!u2)return false;Object.assign(u,u2);
       const kaspiPhone=phoneVal('u_kaspi');
       if(kaspiPhone&&typeof settlementsSaveKaspi==='function'){

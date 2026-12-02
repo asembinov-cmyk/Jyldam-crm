@@ -883,6 +883,7 @@ function renderOrders(mode){
   // localToday(), а не UTC: раньше здесь стояла дата по Гринвичу, и с полуночи до 5–6 утра
   // по Казахстану раздел открывался на ВЧЕРАШНЕМ дне — список выглядел пустым.
   if(!ordersDateInit){const t=localToday();of.createFrom=t;of.createTo=t;ordersDateInit=true;}
+  ordersHiddenClear();
   const list=ordersDateScopedList();
   const totalCost=list.reduce((s,o)=>s+orderSum(o),0);
   const titles={'':'Заказы',courier:'Курьерская доставка',mail:'Почтовая доставка',today:'Заказы сегодня',
@@ -1021,6 +1022,7 @@ function renderOrders(mode){
       </div>
       <div id="orderTable"></div>
     </div>`;
+  ordersHiddenDom();
   document.querySelectorAll('[data-ordersview]').forEach(b=>{
     b.onclick=()=>openOrdersSection(b.dataset.ordersview);
   });
@@ -1544,7 +1546,22 @@ function ordersScopedList(){
   if(ordersMode==='courier')list=list.filter(o=>isCourierDelivery(o.delivery_id));
   else if(ordersMode==='mail')list=list.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id));
   else if(ordersMode==='today'){const t=localToday();list=list.filter(o=>orderGridDay(o)===t||(o.pickup_date||'').slice(0,10)===t);}
+  // сотруднику открыты не все статусы — остальных заказов в его гриде нет (viewPrefs, js/01-yadro.js)
+  const vp=viewPrefs('orders');
+  if(vp.st)list=list.filter(o=>vp.st.has(o.status_id||'none'));
   return list;
+}
+/* ФИЛЬТРЫ, СКРЫТЫЕ СОТРУДНИКУ (карточка сотрудника → «Что видит…»). Скрытый фильтр ещё и
+   СБРАСЫВАЕТСЯ: оставленное в памяти значение продолжало бы отсекать заказы, а поля, которым
+   его видно, на экране уже нет. [ключ, id элементов, поля состояния of] */
+const ORDERS_HIDE_MAP={status:[['ofstatus'],['status']],pickStatus:[['ofpickstatus'],['pickStatus']],cstatus:[['ofcstatus'],['cstatus']],
+  delivery:[['ofdelivery'],['delivery']],partner:[['ofpartner'],['partnerQ']],pickupCity:[['ofpickupcity'],['pickupCity']],
+  destCity:[['ofdestcity'],['destCity']],manager:[['ofsales','ofcreator'],['sales','creator']],missing:[['ofmissing'],['missing']],
+  paid:[['ofpaid'],['paidBySender']],payer:[['ofpayer'],['payer']],pickDates:[['ofpickfrom'],['pickFrom','pickTo']],delDates:[['ofdelfrom'],['delFrom','delTo']]};
+function ordersHiddenClear(){viewPrefs('orders').hide.forEach(k=>{const m=ORDERS_HIDE_MAP[k];if(m)m[1].forEach(f=>{of[f]='';});});}
+function ordersHiddenDom(){
+  viewPrefs('orders').hide.forEach(k=>{const m=ORDERS_HIDE_MAP[k];if(!m)return;
+    m[0].forEach(id=>{const el=$(id);if(!el)return;const box=el.closest('.fdate-grp')||el;box.style.display='none';});});
 }
 // список с учётом режима вкладки И фильтра по дате создания (для статистики вверху)
 function ordersDateScopedList(){
@@ -2504,7 +2521,6 @@ function exportInboundToExcel(rows){
   const data=rows.map(o=>({
     'Внутренний ID':o.code||'',
     'Внешний ID':o.external_id||'',
-    'Источник':o.source||'',
     'Клиент':o.client||'',
     'Телефон':o.phone?phoneDisplay(o.phone):'',
     'Город':o.city||'',
@@ -2530,6 +2546,14 @@ function exportInboundToExcel(rows){
     'Склад списан':o.stock_written?'да':'нет',
     'Дата добавления':o.created_at?fmtDateTime(o.created_at):'',
   }));
+  /* СОСТАВ КОЛОНОК ЗАВИСИТ ОТ ФИЛЬТРА «ТИП ДОСТАВКИ» (просьба владельца 02.12.2026). Реестр
+     почтовых заказов уходит на почту, курьерских — курьерам, и служебные колонки там не нужны.
+     Без фильтра типа доставки выгружается всё. «Источник» убран из выгрузки совсем. */
+  const DROP_SERVICE=['ИП','Дата оплаты','Комментарий','Админ логистики','Статус курьера','Номер курьера','Статус проверки',
+    'Статус контроля','Отправлен в нас. пункт получателя','Статус отправки','Статус посылки','Звонковый статус','Привязка товара','Склад списан'];
+  const dtype=(typeof inbFilter!=='undefined'&&inbFilter.delivery)||'';
+  const drop=dtype==='mail'?['Город','Район города'].concat(DROP_SERVICE):dtype==='courier'?DROP_SERVICE:[];
+  if(drop.length)data.forEach(r=>drop.forEach(k=>{delete r[k];}));
   const ws=XLSX.utils.json_to_sheet(data);
   const cols=Object.keys(data[0]||{});
   ws['!cols']=cols.map(c=>({wch:c==='Адрес'?28:(c==='Клиент'||c==='Магазин'?20:14)}));

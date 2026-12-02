@@ -1372,3 +1372,16 @@ document.addEventListener('click',e=>{
   const cb=ov.querySelector('#inbBulkCopy');
   if(cb)cb.onclick=()=>{if(typeof copyText==='function')copyText(list.join('\n'));toast('Скопировано: '+list.length);};
 });
+
+/* ---------- фильтры, скрытые сотруднику (карточка сотрудника → «Что видит…») ---------- */
+/* Скрытый фильтр ещё и сбрасывается: оставленное значение продолжало бы отсекать заказы, а
+   поля, которым его видно, на экране нет. [ключ: id элементов, поля состояния inbFilter] */
+const INB_HIDE_MAP={partner:[['inbpartner'],['partner']],delivery:[['inbdelivery'],['delivery']],orderStatus:[['inborderstatus'],['orderStatus']],
+  courierStatus:[['inbcourierstatus'],['courierStatus']],courierNo:[['inbcourierno'],['courierNo']],
+  addDates:[['inbdatefrom','inbYday'],['dateFrom','dateTo']],delDates:[['inbdelfrom','inbDelToday','inbDelTomorrow'],['delFrom','delTo']],
+  payDates:[['inbpayfrom'],['payFrom','payTo']]};
+function inbHiddenClear(){viewPrefs('cpa').hide.forEach(k=>{const m=INB_HIDE_MAP[k];if(m)m[1].forEach(f=>{inbFilter[f]='';});});}
+function inbHiddenDom(){
+  viewPrefs('cpa').hide.forEach(k=>{const m=INB_HIDE_MAP[k];if(!m)return;
+    m[0].forEach(id=>{const el=$(id);if(!el)return;const box=el.closest('.fdate-grp')||el;box.style.display='none';});});
+}

@@ -292,6 +292,9 @@ function orderStatusKindOf(o){
 function orderStatusesFor(bar,kind,opts){
   opts=opts||{};
   let list=orderStatusesSorted(S.orderStatuses||[]);
+  // сотруднику могут быть открыты не все статусы раздела (viewPrefs ниже)
+  const vp=viewPrefs(opts.spa?'cpa':'orders');
+  if(vp.st)list=list.filter(st=>vp.st.has(st.id));
   if(!bar&&!opts.spa&&statusSectionReady())list=list.filter(st=>statusSection(st)!=='baraholka');
   if(!statusKindReady())return list;
   if(bar)kind='post';                              // Барахолка вся почтовая
@@ -302,6 +305,30 @@ function orderStatusesFor(bar,kind,opts){
     return opts.spa?(k==='cpa'||k==='post'):k!=='cpa';   // тип доставки не выбран — оба набора раздела
   });
 }
+/* ЧТО СОТРУДНИК ВИДИТ В «ЗАКАЗАХ» И В «CPA ТРАФИКЕ» (02.12.2026, db/98). В карточке сотрудника
+   администратор отмечает статусы, которые тот видит, и фильтры, которые ему показываются:
+   profiles.view_prefs = {orders:{st:[id…],hide:[ключи]}, cpa:{…}}.
+     st   — список id статусов; пусто — все. 'none' — заказы без статуса.
+            Действует дважды: в гриде остаются только заказы с этими статусами, и в списках
+            выбора статуса (ячейка, карточка, фильтр, массовая смена) — только они.
+     hide — ключи фильтров, которые сотруднику не показываются (VIEW_FILTERS).
+   Администратора настройка не касается. ОГРАНИЧЕНИЕ ТОЛЬКО В БРАУЗЕРЕ: правила базы прежние,
+   как и у остальных прав на разделы. Настройка читается при входе — сотруднику, которому
+   её поменяли, нужно обновить страницу. */
+const VIEW_FILTERS={
+  orders:[['status','Статус заказа'],['pickStatus','Статус заборщика'],['cstatus','Статус курьера'],['delivery','Тип доставки'],
+    ['partner','Партнёр'],['pickupCity','Город забора'],['destCity','Город получения'],['manager','Менеджер'],
+    ['missing','Заполненность'],['paid','Оплата'],['payer','Кто оплачивает'],['pickDates','Даты забора'],['delDates','Даты доставки']],
+  cpa:[['partner','Партнёр'],['delivery','Тип доставки'],['orderStatus','Статус заказа'],['courierStatus','Статус курьера'],
+    ['courierNo','Номер курьера'],['addDates','Даты добавления'],['delDates','Даты доставки'],['payDates','Даты оплаты']],
+};
+function viewPrefs(mod){
+  const me=S.me||{};
+  const admin=me.role==='admin'||S.myBaseType==='admin';
+  const p=(!admin&&me.view_prefs&&me.view_prefs[mod])||{};
+  return {st:Array.isArray(p.st)&&p.st.length?new Set(p.st):null,hide:new Set(Array.isArray(p.hide)?p.hide:[])};
+}
+function viewStatusOk(mod,statusId){const v=viewPrefs(mod);return !v.st||v.st.has(statusId||'none');}
 /* <option>-ы для списка статусов. Когда в одном списке оказались два набора (тип доставки
    не выбран, общий фильтр грида), они подписаны группами — иначе два «Новых» не различить.
    Статус, которого в списке нет (заказу сменили тип доставки, статус поставил робот),
