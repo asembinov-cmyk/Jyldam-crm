@@ -255,8 +255,7 @@ function inboundApplyServerFilters(q){
     if(inbCourierNoIsEmptyMark(cn))q=q.is('courier_no',null);
     else if(cn)q=q.eq('courier_no',cn);}
   // тип доставки: курьерская — индекса нет, почтовая — индекс заполнен
-  if(inbFilter.delivery==='courier')q=q.is('index',null);
-  else if(inbFilter.delivery==='mail')q=q.not('index','is',null);
+  if(inbFilter.delivery==='courier'||inbFilter.delivery==='mail')q=inbDeliveryQ(q,inbFilter.delivery);
   // фильтры по колонкам — вхождение подстроки без учёта регистра
   for(const key in inbColFilters){
     const val=inbEsc(inbColFilters[key]||'');
@@ -331,7 +330,7 @@ async function loadInboundCounts(){
   // счётчики считаем по тем же условиям, что и сам список — иначе «Всего» не сойдётся
   const build=()=>inboundApplyServerFilters(sb.from('inbound_orders').select('id',{count:'exact',head:true}));
   try{
-    const [tot,cou,mai]=await Promise.all([build(),build().is('index',null),build().not('index','is',null)]);
+    const [tot,cou,mai]=await Promise.all([build(),inbDeliveryQ(build(),'courier'),inbDeliveryQ(build(),'mail')]);
     _inboundCounts={total:tot.count||0,courier:cou.count||0,mail:mai.count||0};
   }catch(e){console.error('loadInboundCounts',e);}
 }
@@ -529,7 +528,15 @@ function inboundOrderShopLabel(o){
 }
 // тип доставки входящего заказа KET: явного поля нет, определяем по признаку —
 // если указан почтовый индекс, считаем почтовой доставкой, иначе курьерской
-function inboundDeliveryType(o){return o.index?'mail':'courier';}
+/* ТИП ДОСТАВКИ ЗАКАЗА CPA. Раньше — только по индексу (есть индекс — почтовая). С 02.12.2026
+   тип можно выбрать в карточке (inbound_orders.delivery_kind, db/95): отправитель присылает
+   индекс и курьерским заказам, и они считались почтовыми. Пусто — по-прежнему по индексу. */
+function inboundDeliveryType(o){const k=o&&o.delivery_kind;return (k==='mail'||k==='courier')?k:(o&&o.index?'mail':'courier');}
+// то же правило для запроса к базе
+function inbDeliveryQ(q,type){
+  return type==='courier'?q.or('delivery_kind.eq.courier,and(delivery_kind.is.null,index.is.null)')
+    :q.or('delivery_kind.eq.mail,and(delivery_kind.is.null,index.not.is.null)');
+}
 function inboundDeliveryLabel(o){return inboundDeliveryType(o)==='mail'?'Почтовая':'Курьерская';}
 let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',cities:[]};
 let inbPage=1;      // текущая страница пагинации заказов КЕТ
@@ -994,7 +1001,11 @@ const INB_COLUMNS=[
   // Звонок клиенту из грида — тем же телефоном CRM, что кнопка в карточке (js/24-softfon.js)
   {key:'call',label:'Звонок',text:()=>'',
     cell:o=>{const d=typeof phoneStored==='function'?phoneStored(String(o.phone||'')):'';
-      return `<td data-label="Звонок" onclick="event.stopPropagation()">${d?`<button type="button" class="call-btn inb-call" data-call="${esc(d)}" data-callorder="" title="Позвонить клиенту">${typeof SF_ICON!=='undefined'?SF_ICON:'☎'}</button>`:'—'}</td>`;}},
+      const d2=typeof phoneStored==='function'?phoneStored(String(o.phone2||'')):'';
+      const ico=typeof SF_ICON!=='undefined'?SF_ICON:'☎';
+      // есть доп. номер — кнопка сначала спрашивает, на какой звонить (inbCallPick в js/37-cpa.js)
+      if(d&&d2)return `<td data-label="Звонок"><button type="button" class="call-btn inb-call inb-call2" data-inbcallpick="${o.id}" title="Позвонить: основной или доп. номер">${ico}<sup>2</sup></button></td>`;
+      return `<td data-label="Звонок" onclick="event.stopPropagation()">${(d||d2)?`<button type="button" class="call-btn inb-call" data-call="${esc(d||d2)}" data-callorder="" title="Позвонить клиенту">${ico}</button>`:'—'}</td>`;}},
   {key:'city',label:'Город',text:o=>o.city||'',cell:o=>`<td data-label="Город">${esc(o.city||'—')}</td>`},
   // Район города — справочник «Районы» (inbound_orders.district_id, db/93), меняется прямо в гриде
   {key:'district',label:'Район города',text:o=>typeof inbDistrictName==='function'?inbDistrictName(o):'',
@@ -1028,8 +1039,11 @@ const INB_COLUMNS=[
     cell:o=>`<td data-label="Отправлен в нас. пункт получателя">${o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—'}</td>`},
   {key:'return_status',label:'Статус почт. возврата',text:o=>o.return_status!=null?ketReturnLabel(o.return_status):'',
     cell:o=>`<td data-label="Статус почт. возврата">${o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—'}</td>`},
-  {key:'calls_total',label:'Всего звонков',text:o=>o.calls_total!=null?String(o.calls_total):'',cell:o=>`<td data-label="Всего звонков">${o.calls_total!=null?esc(o.calls_total):'—'}</td>`},
-  {key:'calls_today',label:'Звонков сегодня',text:o=>o.calls_today!=null?String(o.calls_today):'',cell:o=>`<td data-label="Звонков сегодня">${o.calls_today!=null?esc(o.calls_today):'—'}</td>`},
+  // сколько раз МЫ звонили этому клиенту — по журналу станции (tel_call_counts, db/95), а не из данных отправителя
+  {key:'calls_total',label:'Всего звонков',text:o=>typeof inbCallsText==='function'?inbCallsText(o,'total'):'',
+    cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'total'):'<td data-label="Всего звонков">—</td>'},
+  {key:'calls_today',label:'Звонков сегодня',text:o=>typeof inbCallsText==='function'?inbCallsText(o,'today'):'',
+    cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'today'):'<td data-label="Звонков сегодня">—</td>'},
   {key:'logistics_operator',label:'Оператор логистики',text:o=>o.logistics_operator||'',cell:o=>`<td data-label="Оператор логистики">${esc(o.logistics_operator||'—')}</td>`},
   {key:'sender_ip',label:'Отправитель ИП',text:o=>typeof inbIpName==='function'?inbIpName(o):(o.sender_ip||''),cell:o=>`<td data-label="Отправитель ИП">${esc((typeof inbIpName==='function'?inbIpName(o):o.sender_ip)||'—')}</td>`},
   {key:'kz_code',label:'Трек номер',text:o=>o.kz_code||'',cell:o=>`<td data-label="Трек номер">${esc(o.kz_code||'—')}</td>`},
@@ -1283,6 +1297,7 @@ function drawInboundOrders(){
   $('main').querySelectorAll('[data-inbstatus]').forEach(sel=>sel.onchange=()=>inbSetOrderStatus(sel));
   // район, статусы курьера / проверки / контроля, номер курьера — js/37-cpa.js
   if(typeof inbBindCells==='function')inbBindCells();
+  if(typeof inbCallsLoad==='function')inbCallsLoad();
   $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{
     if(e.target.closest('button,input,select,a,.inb-lz'))return;
     inboundOrderModal(tr.dataset.inbrow);

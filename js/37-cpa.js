@@ -11,7 +11,7 @@
    правили руками, в inbound_orders.edited_fields, а functions/receive-order эти поля при
    обновлении не трогает. Меняете список полей здесь — поменяйте KEEP_EDITED в функции. */
 const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery','comment'];
-const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no';
+const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no';
 function inbCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbCanDelete(){return isAdmin()||can('ket_orders','delete');}
 // галочки нужны и тому, кто рассылает или присваивает ИП, а не только тому, кто удаляет
@@ -249,7 +249,7 @@ async function inbTrackSelected(){
 }
 
 /* ---------- карточка заказа CPA ---------- */
-const INB_FIELD_RU={district_id:'Район города',courier_no:'Номер курьера',logist_admin:'Админ логистики',logistics_operator:'Оператор логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
+const INB_FIELD_RU={items:'Товары',delivery_kind:'Тип доставки',phone2:'Доп. номер',district_id:'Район города',courier_no:'Номер курьера',logist_admin:'Админ логистики',logistics_operator:'Оператор логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
   total_price:'Сумма (итого)',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
 function inbCardModal(id){
   const o=(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return;
@@ -259,6 +259,10 @@ function inbCardModal(id){
   const sum=o.price!=null?o.price:o.total_price;
   const kept=Array.isArray(o.edited_fields)?o.edited_fields.filter(f=>f!=='total_price'):[];
   const prodName=it=>{const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;return p?(p.name||''):'';};
+  // состав правится, пока склад не списал товар; рабочая копия позиций живёт до закрытия карточки
+  const itemsEdit=!ro&&!o.stock_written;
+  _inbCardItems=itemsEdit?items.map(it=>({id:it.id,ket_sku:it.ket_sku||'',product_id:it.product_id||null,qty:+it.qty||1,qty0:+it.qty||1,matched:!!it.matched})):null;
+  if(itemsEdit)_inbProdLabels=inbProdLabelMap();
   const stRow=(k,v)=>`<div class="inbc-st"><span>${esc(k)}</span><b>${v}</b></div>`;
   const body=`
     <div class="inbc-ids">
@@ -269,17 +273,19 @@ function inbCardModal(id){
     </div>
     <div class="grid2">
       <div class="field"><label>Клиент</label><input id="ic_client" value="${esc(o.client||'')}" ${dis}></div>
-      <div class="field"><label>Телефон ${typeof callBtn==='function'?callBtn(o.phone,''):''}</label><input id="ic_phone" inputmode="tel" value="${esc(o.phone||'')}" ${dis}></div>
+      <div class="field"><label>Телефон ${typeof callBtn==='function'?callBtn(o.phone,'','ic_phone'):''}</label><input id="ic_phone" inputmode="tel" value="${esc(o.phone||'')}" ${dis}></div>
+      <div class="field"><label>Доп. номер ${typeof callBtn==='function'?callBtn(o.phone2,'','ic_phone2'):''}</label><input id="ic_phone2" inputmode="tel" placeholder="второй номер клиента" value="${esc(o.phone2||'')}" ${dis}></div>
+      <div class="field"><label>Тип доставки</label><select id="ic_dkind" ${dis}>
+        <option value="courier" ${inboundDeliveryType(o)==='courier'?'selected':''}>Курьерская</option>
+        <option value="mail" ${inboundDeliveryType(o)==='mail'?'selected':''}>Почтовая</option></select></div>
       <div class="field"><label>Город</label><input id="ic_city" value="${esc(o.city||'')}" ${dis}></div>
-      <div class="field"><label>Индекс</label><input id="ic_index" inputmode="numeric" maxlength="6" value="${esc(o.index||'')}" ${dis}>
-        <div class="hint" id="ic_dtype" style="margin:4px 0 0"></div></div>
+      <div class="field"><label>Индекс</label><input id="ic_index" inputmode="numeric" maxlength="6" value="${esc(o.index||'')}" ${dis}></div>
       <div class="field"><label>Район города</label><select id="ic_district" ${dis}>${inbDistrictOptions(o.district_id,o.city)}</select></div>
       <div class="field"><label>Номер курьера</label><input id="ic_cno" maxlength="20" value="${esc(o.courier_no||'')}" list="inbCnoList" placeholder="не назначен" autocomplete="off" ${dis}>
         <datalist id="inbCnoList">${inbCourierNos().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
       <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
       <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis}></div>
       <div class="field"><label>Дата доставки</label><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
-      <div class="field"><label>Дата оплаты</label><input type="date" id="ic_pay" value="${esc(String(o.pay_date||'').slice(0,10))}" ${dis}></div>
       <div class="field"><label>Трек-номер</label><input id="ic_track" value="${esc(o.kz_code||'')}" ${dis}>
         ${!ro&&!String(o.kz_code||'').trim()?'<button type="button" class="btn sm" id="ic_trackbtn" style="margin-top:6px;align-self:flex-start">📮 Присвоить трек-номер</button>':''}
         ${(o.raw&&o.raw.kz_code&&String(o.raw.kz_code).trim()&&String(o.raw.kz_code).trim()!==String(o.kz_code||'').trim())?`<div class="hint" style="margin:4px 0 0">отправитель прислал другой трек: ${esc(String(o.raw.kz_code).trim())}</div>`:''}</div>
@@ -296,7 +302,7 @@ function inbCardModal(id){
     <h4 class="inbc-h">Статусы</h4>
     <div class="inbc-stgrid">
       <div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
-        ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:inbStatusKind(o)})}</select>`
+        ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`
         :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>
       ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${ro
         ?`<b>${esc(extraStatusName(o[EXTRA_STATUS_FIELD[k]])||'— нет —')}</b>`
@@ -312,21 +318,29 @@ function inbCardModal(id){
     <h4 class="inbc-h">Товары <span class="inbc-match">${o.match_status==='matched'
       ?'<span style="color:#1a7f37">✓ привязаны</span>'
       :`<span style="color:var(--rust)">⚠ требуют привязки</span>${ro?'':' <button type="button" class="btn sm" id="ic_match">Привязать</button>'}`}</span></h4>
+    ${itemsEdit?`<div class="inbc-items" id="ic_items">${inbItemsEditorInner()}</div>
+      <div class="inbc-additem"><input id="ic_additem" list="inbProdList" placeholder="Добавить товар — начните вводить название" autocomplete="off">
+        <datalist id="inbProdList">${[..._inbProdLabels.keys()].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+        <button type="button" class="btn sm" id="ic_addbtn">＋ Добавить</button></div>
+      <div class="hint" style="margin:6px 0 0">Количество и состав можно править: после сохранения отправитель этот состав больше не перезаписывает.</div>`
+    :`${(!ro&&o.stock_written)?'<div class="hint" style="margin:0 0 6px">Склад уже списал товар по этому заказу — состав не правится.</div>':''}
     <div class="inbc-items">
       ${items.length?items.map(it=>`<div class="inbc-item"><div><b>${esc(prodName(it)||it.ket_sku||'?')}</b>${prodName(it)?`<i>${esc(it.ket_sku||'')}</i>`:''}
         ${it.matched?'':'<em>товар не найден на складе</em>'}</div><span>× ${esc(it.qty)}</span></div>`).join('')
         :'<div class="wh-cat">Состав не разобран</div>'}
       ${items.length>1?`<div class="inbc-item inbc-total"><div>Всего товаров</div><span>${items.reduce((s,it)=>s+(+it.qty||0),0)} шт.</span></div>`:''}
-    </div>
+    </div>`}
     <div class="ohist-wrap inbc-hist">
       <button type="button" class="ohist-toggle" id="ic_hist_toggle" aria-expanded="false"><span>История заказа и звонки</span><span class="ohist-chev">▸</span></button>
       <div class="ohist" id="ic_hist" hidden></div></div>`;
   const title='Заказ CPA '+(o.code||o.external_id||'');
   const ov=ro?showInfo(title,body,{wide:true}):showModal(title,body,()=>inbCardSave(o),{wide:true});
-  // тип доставки у заказа CPA — по индексу: есть индекс — почтовая
-  const idx=ov.querySelector('#ic_index'),dt=ov.querySelector('#ic_dtype');
-  const showType=()=>{if(dt)dt.textContent='Тип доставки: '+(String(idx.value||'').trim()?'почтовая':'курьерская')+' — определяется по индексу';};
-  if(idx){idx.oninput=showType;showType();}
+  // тип доставки: пока его не выбрали руками, он следует за индексом (есть индекс — почтовая)
+  const idx=ov.querySelector('#ic_index'),dk=ov.querySelector('#ic_dkind');
+  let dkTouched=!!o.delivery_kind;
+  if(dk)dk.onchange=()=>{dkTouched=true;};
+  if(idx&&dk)idx.oninput=()=>{if(!dkTouched)dk.value=String(idx.value||'').trim()?'mail':'courier';};
+  inbItemsBind(ov);
   const tb=ov.querySelector('#ic_trackbtn');
   if(tb)tb.onclick=async()=>{
     // номер выдаёт база по СОХРАНЁННОМУ заказу: индекс, набранный в форме, она ещё не видит
@@ -367,6 +381,21 @@ async function inbCardSave(o){
   if(price!=null&&(!Number.isFinite(price)||price<0)){toast('Сумма — число, не меньше нуля');return false;}
   const dday=g('ic_ddate');
   const sumOld=o.price!=null?+o.price:(o.total_price!=null?+o.total_price:null);
+  // доп. номер: пусто или полный номер
+  let phone2=g('ic_phone2').replace(/\D/g,'');
+  if(phone2){
+    if(phone2.length===10)phone2='7'+phone2;
+    if(phone2.length===11&&phone2[0]==='8')phone2='7'+phone2.slice(1);
+    if(phone2.length!==11||phone2[0]!=='7'){toast('Доп. номер: нужно 11 цифр, с семёрки (или оставьте пустым)');return false;}
+  }
+  // тип доставки: выбранный в карточке; если он совпал с тем, что даёт индекс, — отдельно не храним
+  const dkSel=$('ic_dkind')?$('ic_dkind').value:'';
+  if(dkSel==='mail'&&!index){toast('Почтовому заказу нужен индекс — шесть цифр');return false;}
+  const dkNext=dkSel?(dkSel===(index?'mail':'courier')?null:dkSel):(o.delivery_kind||null);
+  // состав заказа
+  const itemsLive=_inbCardItems?_inbCardItems.filter(x=>!x._del):null;
+  const itemsDirty=!!_inbCardItems&&_inbCardItems.some(x=>x._del?!x._new:(x._new||x.qty!==x.qty0));
+  if(itemsDirty&&!itemsLive.length){toast('В заказе должен остаться хотя бы один товар');return false;}
   const next={client:client||null,phone,city:city||null,address:address||null,index:index||null,
     kz_code:track||null,date_delivery:dday?dday+' 00:00:00':null,comment:g('ic_comment')||null};
   const patch={},changes=[];
@@ -382,7 +411,24 @@ async function inbCardSave(o){
   // что из исправленного отправитель больше не должен перезаписывать
   const keep=new Set(Array.isArray(o.edited_fields)?o.edited_fields:[]);
   Object.keys(patch).forEach(k=>{if(INB_KEEP_FIELDS.includes(k))keep.add(k);});
-  const edited=Object.keys(patch).length>0;
+  let edited=Object.keys(patch).length>0;
+  if($('ic_phone2')&&(phone2||null)!==(o.phone2||null)){
+    patch.phone2=phone2||null;
+    changes.push({field:'phone2',label:'Доп. номер',old:show(o.phone2),new:show(phone2)});
+  }
+  if($('ic_dkind')&&dkNext!==(o.delivery_kind||null)){
+    patch.delivery_kind=dkNext;
+    const ru=k=>k==='mail'?'Почтовая':k==='courier'?'Курьерская':'по индексу';
+    changes.push({field:'delivery_kind',label:'Тип доставки',old:ru(o.delivery_kind),new:ru(dkNext)});
+  }
+  if(itemsDirty){
+    // отправитель при каждом обновлении заказа пересоздаёт состав; отметка "items" это отключает (receive-order)
+    keep.add('items');edited=true;
+    const ms=itemsLive.every(x=>x.matched&&x.product_id)?'matched':'unmatched';
+    if(ms!==o.match_status)patch.match_status=ms;
+    const txt=l=>l.map(x=>(inbItemName(x)||'?')+' × '+x.qty).join(', ');
+    changes.push({field:'items',label:'Товары',old:txt(_inbCardItems.filter(x=>!x._new).map(x=>({...x,qty:x.qty0}))),new:txt(itemsLive)});
+  }
   if((o.post_ip_id||'')!==ipId){
     const ip=(S.post_ips||[]).find(x=>x.id===ipId)||null;
     patch.post_ip_id=ip?ip.id:null;patch.sender_ip=ip?(ip.name||null):null;
@@ -435,6 +481,10 @@ async function inbCardSave(o){
   // время «отправлен в нас. пункт получателя» ставит база при смене статуса — берём её значение
   if(res.data[0].sent_to_city_at!==undefined)patch.sent_to_city_at=res.data[0].sent_to_city_at;
   Object.assign(o,patch);
+  if(itemsDirty){
+    const err=await inbItemsSave(o);
+    if(err){toast('Заказ сохранён, но состав записан не полностью: '+err,7000);drawInboundOrders();return false;}
+  }
   logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||''),changes});
   toast('Заказ сохранён');
   drawInboundOrders();
@@ -733,7 +783,8 @@ function inbLazyMake(cell){
   sel=document.createElement('select');sel.className='status-overlay';
   if(lz==='st'){
     sel.dataset.inbstatus=o.id;sel.title='Изменить статус заказа';
-    sel.innerHTML=orderStatusOptions(o.order_status_id,{spa:true,kind:inbStatusKind(o)});
+    // оба набора («СРА к/с» и «Почта»): статус можно поставить любой, каким бы ни был тип доставки
+    sel.innerHTML=orderStatusOptions(o.order_status_id,{spa:true,kind:''});
     sel.onchange=()=>inbSetOrderStatus(sel);
   }else if(lz==='d'){
     sel.title='Изменить район города';
@@ -793,6 +844,8 @@ function inbBindCells(){
   box.addEventListener('touchstart',make,{passive:true});
   // запасной путь: нажали, а списка под пальцем ещё не было — создаём и открываем сами
   box.addEventListener('click',e=>{
+    const pick=e.target.closest&&e.target.closest('[data-inbcallpick]');
+    if(pick){e.stopPropagation();const po=row(pick.dataset.inbcallpick);if(po)inbCallPick(po);return;}
     const c=e.target.closest&&e.target.closest('.inb-lz');
     if(!c||e.target.tagName==='SELECT'||e.target.tagName==='OPTION')return;
     const sel=inbLazyMake(c);if(!sel)return;
@@ -874,11 +927,10 @@ function inbBulkStatusModal(){
   const paint=()=>{
     if(what.value!=='order'){hint.textContent='';return;}
     const st=(S.orderStatuses||[]).find(x=>x.id===valSel.value);
-    if(!st){hint.textContent='У курьерских заказов набор статусов «СРА к/с», у почтовых — «Почта».';return;}
+    if(!st){hint.textContent='';return;}
     const tw=inbBulkTwin(st);
-    hint.textContent=(tw.cpa&&tw.post)?'Статус с таким названием есть в обоих наборах — встанет и курьерским, и почтовым заказам.'
-      :tw.cpa?'Этот статус из набора «СРА к/с»: встанет только курьерским заказам, почтовые будут пропущены.'
-      :'Этот статус из набора «Почта»: встанет только почтовым заказам, курьерские будут пропущены.';
+    hint.textContent=(tw.cpa&&tw.post)?'Статус с таким названием есть в обоих наборах — каждому заказу встанет статус его набора.'
+      :'Статус встанет всем отмеченным заказам — и курьерским, и почтовым.';
   };
   what.onchange=()=>{valSel.innerHTML=inbBulkStatusOptions(what.value);paint();};
   valSel.onchange=paint;paint();
@@ -901,10 +953,10 @@ async function inbBulkStatusApply(ids){
     else{
       const st=(S.orderStatuses||[]).find(x=>x.id===v);if(!st){toast('Статус не найден');return false;}
       name=st.name||'';
-      const tw=inbBulkTwin(st);
-      if(tw.cpa)jobs.push({patch:{order_status_id:tw.cpa.id},type:'courier'});
-      if(tw.post)jobs.push({patch:{order_status_id:tw.post.id},type:'mail'});
-      if(!jobs.length)jobs=[{patch:{order_status_id:st.id},type:''}];
+      // одноимённый статус есть в обоих наборах — каждому заказу свой; иначе выбранный ставится всем
+      const tw=inbBulkTwin(st),forC=tw.cpa||st,forM=tw.post||st;
+      jobs=forC.id===forM.id?[{patch:{order_status_id:st.id},type:''}]
+        :[{patch:{order_status_id:forC.id},type:'courier'},{patch:{order_status_id:forM.id},type:'mail'}];
     }
   }else{
     const field=EXTRA_STATUS_FIELD[what];
@@ -912,15 +964,15 @@ async function inbBulkStatusApply(ids){
     name=clear?'снят':extraStatusName(v);
   }
   const label=what==='order'?'Статус заказа':EXTRA_STATUS_KINDS[what];
-  if(!confirm(`${label}: «${name}» — заказам: ${ids.length}?`))return false;
+  // БЕЗ ВОПРОСА «ОК / Отменить» (просьба владельца 02.12.2026): статус уже выбран в окне,
+  // и вернуть прежний можно тем же действием.
   let done=0,fail='';
   const changed=new Map();
   outer:
   for(const job of jobs){
     for(let i=0;i<ids.length;i+=200){
       let q=sb.from('inbound_orders').update(job.patch).in('id',ids.slice(i,i+200));
-      if(job.type==='courier')q=q.is('index',null);
-      else if(job.type==='mail')q=q.not('index','is',null);
+      if(job.type)q=inbDeliveryQ(q,job.type);
       const {data,error}=await q.select('id,sent_to_city_at');
       if(error){fail=dbErrText(error);break outer;}
       (data||[]).forEach(r=>changed.set(r.id,{...job.patch,sent_to_city_at:r.sent_to_city_at}));
@@ -929,17 +981,26 @@ async function inbBulkStatusApply(ids){
   }
   (S.inbound_orders||[]).forEach(o=>{const p=changed.get(o.id);if(p)Object.assign(o,p);});
   if(done)logAction('status','inbound_orders',{entity_label:`CPA: ${label.toLowerCase()} «${name}» — заказов ${done}`,meta:{count:done,what}});
-  const skipped=ids.length-done;
-  // отмеченные заказы могли уйти из текущего отбора (фильтр по прежнему статусу) — выбор снимаем,
-  // а в быстром режиме страницу перечитываем
   if(done){inbSelected.clear();inbSelectAll=false;}
+  /* СТРАНИЦА НЕ ПЕРЕЧИТЫВАЕТСЯ — результат виден сразу. В быстром режиме из неё убираются
+     заказы, которые после смены статуса вышли из фильтра по статусу (иначе под фильтром
+     «В работе» остались бы заказы с новым статусом), а счётчики в шапке обновляются следом. */
   if(done&&!S.inbound_full_loaded){
-    try{_inboundPageCache.clear();await loadInboundCounts();const pg=await loadInboundPage(inbPage);S.inbound_orders=pg.orders;S.inbound_items=pg.items;}catch(e){}
+    const actO=what==='order'?orderStatusFilterIds(inbFilter.orderStatus,false,'',{spa:true}):[];
+    const cs=what==='courier'?inbFilter.courierStatus:'';
+    if(actO.length||cs)S.inbound_orders=(S.inbound_orders||[]).filter(o=>{
+      if(!changed.has(o.id))return true;
+      if(actO.length)return actO.includes(o.order_status_id);
+      return cs==='-none'?!o.courier_status_id:o.courier_status_id===cs;
+    });
+    _inboundPageCache.clear();
+    const was=_inboundCounts.total;
+    loadInboundCounts().then(()=>{if(S.tab==='ket_orders'&&_inboundCounts.total!==was&&!document.querySelector('.modal'))drawInboundOrders();}).catch(()=>{});
   }
   drawInboundOrders();
+  const skipped=ids.length-done;
   if(fail){showInfo('Статус изменён не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
-  if(skipped>0&&!fail){showInfo('Статус изменён',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Пропущено: <b>${skipped}</b> — у этих заказов другой тип доставки, и статуса «${esc(name)}» в их наборе нет (либо заказ удалён).</div>`);return true;}
-  toast(done?`${label} изменён: ${done}`:'Ни один заказ не изменён');
+  toast(done?`${label} «${name}»: ${done}`+(skipped>0?` · не изменено ${skipped} (заказ удалён или нет прав)`:''):'Ни один заказ не изменён — нет прав или заказы удалены',skipped>0?6000:undefined);
   return true;
 }
 
@@ -951,7 +1012,7 @@ async function inbBulkStatusApply(ids){
    inb_order_history. Звонки — по номеру клиента (tel_calls_for_inbound): заказ CPA не заказ
    доставки, станция звонок к нему не привязывает; запись слушается тем же плеером, что в
    «Заказах» (telRecBtn). */
-const INB_HIST_RU={order_status_id:'Статус заказа',courier_status_id:'Статус курьера',check_status_id:'Статус проверки',
+const INB_HIST_RU={item_add:'Товар добавлен',item_del:'Товар убран',item_qty:'Количество товара',order_status_id:'Статус заказа',courier_status_id:'Статус курьера',check_status_id:'Статус проверки',
   control_status_id:'Статус контроля',send_status:'Статус KET · отправка',status_kz:'Статус KET · посылка',
   call_status:'Статус KET · звонок',return_status:'Статус почт. возврата'};
 const INB_HIST_ICO={order_status_id:'🔁',courier_status_id:'🚚',check_status_id:'✔',control_status_id:'👁',courier_no:'🚚',
@@ -964,6 +1025,8 @@ function inbHistVal(field,v){
     if(field==='call_status')return ketCallLabel(v);
     if(field==='return_status')return ketReturnLabel(v);
     if(field==='pay_date'||field==='date_delivery')return fmtDate(v);
+    if(field==='delivery_kind')return v==='mail'?'Почтовая':v==='courier'?'Курьерская':String(v);
+    if(field==='phone'||field==='phone2')return typeof phoneDisplay==='function'?phoneDisplay(v):String(v);
     if(field==='price'){const n=Number(v);return Number.isFinite(n)?Math.round(n).toLocaleString('ru-RU')+' ₸':String(v);}
   }catch(e){}
   return String(v);
@@ -999,4 +1062,154 @@ async function inbHistoryLoad(o,box){
   }catch(e){}
   if(!box.isConnected)return;     // карточку успели закрыть
   box.innerHTML=inbHistoryHtml(o,events,calls);
+}
+
+/* ---------- сколько раз звонили клиенту: колонки «Всего звонков» и «Звонков сегодня» ---------- */
+/* Просьба владельца 02.12.2026. Считается по журналу НАШЕЙ станции (tel_calls): исходящие
+   звонки на основной и дополнительный номер клиента, всего и за сегодня (сутки по Астане).
+   Раньше колонки показывали поля отправителя, которые он не заполняет. Числа приходят одним
+   запросом на страницу (tel_call_counts, db/95) уже после отрисовки и вписываются в ячейки
+   на месте; минуту помнятся, чтобы перерисовка не спрашивала базу заново. */
+const _inbCalls=new Map();          // последние 10 цифр номера → {total,today,at}
+const INB_CALLS_TTL=60000;
+let _inbCallsBusy=false;
+function inbPhone10(v){const d=String(v||'').replace(/\D/g,'');return d.length>=10?d.slice(-10):'';}
+function inbCallsOf(o){
+  const ps=[...new Set([inbPhone10(o.phone),inbPhone10(o.phone2)].filter(Boolean))];
+  if(!ps.length)return {total:0,today:0};
+  let t=0,d=0;
+  for(const p of ps){const c=_inbCalls.get(p);if(!c)return null;t+=c.total;d+=c.today;}
+  return {total:t,today:d};
+}
+function inbCallsText(o,kind){const c=inbCallsOf(o);return c&&c[kind]?String(c[kind]):'';}
+function inbCallsCell(o,kind){
+  const label=kind==='today'?'Звонков сегодня':'Всего звонков';
+  const c=inbCallsOf(o);
+  return `<td data-label="${label}" data-inbcalls="${kind}">${c?(c[kind]?'<b>'+c[kind]+'</b>':'—'):'…'}</td>`;
+}
+async function inbCallsLoad(){
+  const box=$('inboundTable');if(!box||_inbCallsBusy)return;
+  const trs=[...box.querySelectorAll('[data-inbrow]')];
+  if(!trs.length)return;
+  const byId=new Map((S.inbound_orders||[]).map(o=>[o.id,o]));
+  const now=Date.now(),need=new Set();
+  trs.forEach(tr=>{const o=byId.get(tr.dataset.inbrow);if(!o)return;
+    [inbPhone10(o.phone),inbPhone10(o.phone2)].forEach(p=>{if(!p)return;const c=_inbCalls.get(p);if(!c||now-c.at>INB_CALLS_TTL)need.add(p);});});
+  if(need.size){
+    _inbCallsBusy=true;
+    const list=[...need];
+    try{
+      for(let i=0;i<list.length;i+=1000){
+        const part=list.slice(i,i+1000);
+        const {data,error}=await sb.rpc('tel_call_counts',{p_phones:part});
+        if(error)throw error;
+        part.forEach(p=>_inbCalls.set(p,{total:0,today:0,at:now}));
+        (data||[]).forEach(r=>_inbCalls.set(r.phone10,{total:+r.total||0,today:+r.today||0,at:now}));
+      }
+    }catch(e){
+      // журнал звонков недоступен — показываем прочерк, а не вечное «…»
+      list.forEach(p=>{if(!_inbCalls.has(p))_inbCalls.set(p,{total:0,today:0,at:now});});
+    }finally{_inbCallsBusy=false;}
+  }
+  const cur=$('inboundTable');if(!cur)return;
+  cur.querySelectorAll('[data-inbrow]').forEach(tr=>{
+    const o=byId.get(tr.dataset.inbrow);if(!o)return;
+    const c=inbCallsOf(o);if(!c)return;
+    tr.querySelectorAll('[data-inbcalls]').forEach(td=>{const v=c[td.dataset.inbcalls];td.innerHTML=v?'<b>'+v+'</b>':'—';});
+  });
+}
+/* ВЫБОР НОМЕРА ПРИ ЗВОНКЕ ИЗ ГРИДА: у клиента записан доп. номер — спрашиваем, на какой звонить. */
+function inbCallPick(o){
+  const nums=[['Основной',o.phone],['Доп. номер',o.phone2]].filter(x=>inbPhone10(x[1]));
+  const ov=showInfo('На какой номер звонить',`<div class="inbc-callpick">${nums.map((x,i)=>
+    `<button type="button" class="btn ${i?'':'primary'}" data-inbpicknum="${esc(inbPhone10(x[1]))}"><span>${esc(x[0])}</span><b>${esc(typeof phoneDisplay==='function'?phoneDisplay(x[1]):x[1])}</b></button>`).join('')}</div>`,{mid:true});
+  ov.querySelectorAll('[data-inbpicknum]').forEach(b=>b.onclick=()=>{
+    const num=b.dataset.inbpicknum;
+    ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();
+    // звоним тем же путём, что кнопка в карточке (callFromCard в js/24-softfon.js)
+    const fb=document.createElement('button');fb.dataset.call=num;fb.dataset.callorder='';
+    if(typeof callFromCard==='function')callFromCard(fb);
+  });
+}
+
+/* ---------- правка состава заказа в карточке ---------- */
+/* Просьба владельца 02.12.2026: «партнёр просит добавить или уменьшить товаров». Меняются
+   количество и сами позиции; записывается вместе с карточкой, по кнопке «Сохранить».
+   Отправитель при каждом обновлении заказа пересоздаёт состав из своего запроса — поэтому
+   правка ставит заказу отметку "items" в edited_fields, и receive-order (версия 2026-12-02.3)
+   состав такого заказа больше не трогает. «Вернуть данные отправителя» отметку снимает.
+   Править нельзя, когда склад уже списал товар по заказу (stock_written). */
+let _inbCardItems=null;             // рабочая копия позиций открытой карточки; null — править нельзя
+let _inbProdLabels=new Map();       // подпись в списке товаров → товар
+function inbProdLabelMap(){
+  const cnt=new Map(),m=new Map();
+  (S.products||[]).forEach(p=>{const n=String(p.name||'').trim();if(n)cnt.set(n,(cnt.get(n)||0)+1);});
+  (S.products||[]).forEach(p=>{
+    const n=String(p.name||'').trim();if(!n)return;
+    // одноимённые товары разных партнёров различаем штрих-кодом или названием KET
+    const label=cnt.get(n)>1?n+' · '+(p.barcode||(typeof productKetSkuList==='function'&&productKetSkuList(p)[0])||String(p.id).slice(0,6)):n;
+    if(!m.has(label))m.set(label,p);
+  });
+  return m;
+}
+function inbItemName(it){const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;return p?(p.name||''):(it.ket_sku||'');}
+function inbItemsEditorInner(){
+  const list=(_inbCardItems||[]).map((it,i)=>({it,i})).filter(x=>!x.it._del);
+  if(!list.length)return '<div class="wh-cat">В заказе нет товаров — добавьте хотя бы один</div>';
+  return list.map(({it,i})=>{
+    const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;
+    return `<div class="inbc-item" data-iti="${i}"><div><b>${esc((p&&p.name)||it.ket_sku||'?')}</b>${p&&it.ket_sku?`<i>${esc(it.ket_sku)}</i>`:''}${it.matched?'':'<em>товар не найден на складе</em>'}${it._new?'<em style="color:#1a7f37">добавлен</em>':''}</div>
+      <span class="inbc-qty"><button type="button" data-itq="-1" title="Меньше">−</button><input type="number" min="1" max="999" inputmode="numeric" value="${it.qty}" data-itqty><button type="button" data-itq="1" title="Больше">+</button><button type="button" class="inbc-itdel" data-itdel title="Убрать товар из заказа">✕</button></span></div>`;
+  }).join('')+`<div class="inbc-item inbc-total"><div>Всего товаров</div><span>${list.reduce((s,x)=>s+(+x.it.qty||0),0)} шт.</span></div>`;
+}
+function inbItemsBind(ov){
+  const box=ov.querySelector('#ic_items');if(!box||!_inbCardItems)return;
+  const redraw=()=>{box.innerHTML=inbItemsEditorInner();};
+  const itemOf=el=>{const r=el.closest('[data-iti]');return r?_inbCardItems[+r.dataset.iti]:null;};
+  box.addEventListener('click',e=>{
+    const q=e.target.closest('[data-itq]'),d=e.target.closest('[data-itdel]');
+    if(q){const it=itemOf(q);if(it){it.qty=Math.max(1,Math.min(999,(+it.qty||1)+(+q.dataset.itq)));redraw();}}
+    else if(d){const it=itemOf(d);if(it){it._del=true;redraw();}}
+  });
+  box.addEventListener('change',e=>{
+    if(e.target.dataset.itqty===undefined)return;
+    const it=itemOf(e.target);if(!it)return;
+    const n=parseInt(e.target.value,10);
+    it.qty=Number.isFinite(n)?Math.max(1,Math.min(999,n)):it.qty;redraw();
+  });
+  const addInp=ov.querySelector('#ic_additem'),addBtn=ov.querySelector('#ic_addbtn');
+  const add=()=>{
+    const label=String(addInp.value||'').trim();if(!label){addInp.focus();return;}
+    let p=_inbProdLabels.get(label);
+    if(!p){const low=label.toLowerCase();const hit=[..._inbProdLabels.entries()].filter(([k])=>k.toLowerCase()===low);if(hit.length===1)p=hit[0][1];}
+    if(!p){toast('Выберите товар из списка: начните вводить название и нажмите на подсказку');return;}
+    const ex=_inbCardItems.find(x=>!x._del&&x.product_id===p.id);
+    if(ex)ex.qty=Math.min(999,(+ex.qty||1)+1);
+    else _inbCardItems.push({id:null,_new:true,product_id:p.id,ket_sku:(typeof productKetSkuList==='function'&&productKetSkuList(p)[0])||p.name||'',qty:1,qty0:0,matched:true});
+    addInp.value='';redraw();
+  };
+  if(addBtn)addBtn.onclick=add;
+  if(addInp)addInp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
+}
+// запись состава; возвращает текст ошибки или ''
+async function inbItemsSave(o){
+  const items=_inbCardItems||[];
+  const del=items.filter(x=>x._del&&x.id).map(x=>x.id);
+  const upd=items.filter(x=>!x._del&&x.id&&x.qty!==x.qty0);
+  const ins=items.filter(x=>!x._del&&x._new);
+  try{
+    if(del.length){const r=await sb.from('inbound_order_items').delete().in('id',del);if(r.error)throw r.error;
+      S.inbound_items=(S.inbound_items||[]).filter(it=>!del.includes(it.id));}
+    for(const x of upd){
+      const r=await sb.from('inbound_order_items').update({qty:x.qty}).eq('id',x.id).select('id');
+      if(r.error)throw r.error;
+      const m=(S.inbound_items||[]).find(it=>it.id===x.id);if(m)m.qty=x.qty;
+    }
+    if(ins.length){
+      const r=await sb.from('inbound_order_items').insert(ins.map(x=>({inbound_order_id:o.id,ket_sku:x.ket_sku,product_id:x.product_id,qty:x.qty,matched:true}))).select('*');
+      if(r.error)throw r.error;
+      S.inbound_items=(S.inbound_items||[]).concat(r.data||[]);
+    }
+  }catch(e){return dbErrText(e);}
+  return '';
 }

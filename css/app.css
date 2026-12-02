@@ -3190,3 +3190,31 @@ body.modal-open #inbHScroll{display:none!important}
 .inb-lz{cursor:pointer}
 /* карточка заказа CPA: блок «История заказа и звонки» */
 .inbc-hist{margin-top:16px}
+
+/* карточка заказа CPA: правка состава, выбор номера для звонка (02.12.2026) */
+.inbc-qty{display:inline-flex;align-items:center;gap:6px}
+.inbc-qty button{width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);
+  font:inherit;font-size:16px;font-weight:700;line-height:1;cursor:pointer}
+.inbc-qty button:hover{border-color:var(--rust);color:var(--rust)}
+.inbc-qty input{width:56px;height:30px;text-align:center;font:inherit;font-weight:700;border:1px solid var(--line);border-radius:8px;
+  background:var(--card);color:var(--ink);-moz-appearance:textfield}
+.inbc-qty input::-webkit-outer-spin-button,.inbc-qty input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.inbc-qty .inbc-itdel{margin-left:6px;color:var(--muted);font-size:13px}
+.inbc-qty .inbc-itdel:hover{color:#c0392b;border-color:#c0392b}
+.inbc-additem{display:flex;gap:8px;margin-top:8px}
+.inbc-additem input{flex:1;min-width:0;height:38px;padding:0 12px;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:9px;
+  background:var(--card);color:var(--ink)}
+.inbc-additem .btn{white-space:nowrap}
+.inbc-callpick{display:grid;gap:10px}
+.inbc-callpick .btn{display:flex;justify-content:space-between;align-items:center;gap:14px;height:52px;padding:0 18px;font-size:15px}
+.inbc-callpick .btn b{font-variant-numeric:tabular-nums}
+.call-btn.inb-call2{position:relative}
+.call-btn.inb-call2 sup{position:absolute;top:-5px;right:-5px;min-width:15px;height:15px;border-radius:8px;background:var(--rust);color:#fff;
+  font-size:10px;font-weight:700;line-height:15px;text-align:center}
+@media (max-width:760px){
+  .inbc-qty button{width:40px;height:40px}
+  .inbc-qty input{height:40px;font-size:16px}
+  .inbc-additem{flex-direction:column}
+  .inbc-additem input{height:44px;font-size:16px}
+  .inbc-item{flex-wrap:wrap}
+}
