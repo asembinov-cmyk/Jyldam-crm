@@ -123,7 +123,26 @@ const uidLocal=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6)
 // при каждом входе в систему — у всех сотрудников, включая курьеров, которые склад не
 // открывают вовсе. Сами фото подгружаются только для видимой страницы списка и для
 // открытой карточки (см. ensureProductPhotos).
-const PRODUCT_LIST_COLS='id,name,partner_id,barcode,sku,category,stock,storage_cell,ket_sku';
+const PRODUCT_LIST_COLS='id,name,partner_id,barcode,sku,category,stock,storage_cell,ket_sku,weight_dim_g,weight_fact_g';
+/* ВЕС ТОВАРА (02.12.2026). У товара два веса, оба в ГРАММАХ: габаритный (products.weight_dim_g,
+   считается по размерам) и фактический (weight_fact_g, с весов). Габаритный вес — длина × ширина ×
+   высота в сантиметрах, делённые на 5000, это килограммы; в граммах — деление на 5. Пример
+   владельца: 6 × 6 × 2 = 72 → 14 г. Делитель один на калькулятор в «Склад» → «Настройки» и на
+   карточку товара. */
+const VOL_WEIGHT_DIV=5000;
+function numLoose(v){const s=String(v==null?'':v).trim().replace(/\s+/g,'').replace(',','.');if(!s)return null;const n=parseFloat(s);return isFinite(n)?n:NaN;}
+function volWeightGrams(l,w,h){
+  const n=[l,w,h].map(numLoose);
+  if(n.some(x=>x==null||isNaN(x)||x<=0))return null;
+  return Math.round(n[0]*n[1]*n[2]*1000/VOL_WEIGHT_DIV);
+}
+function productWeightReady(){return (S.products||[]).every(p=>p&&Object.prototype.hasOwnProperty.call(p,'weight_fact_g'));}
+// вес одной штуки товара для реестра: фактический, а если его нет — габаритный; нет обоих — null
+function productWeightG(p){
+  if(!p)return null;
+  const a=+p.weight_fact_g,b=+p.weight_dim_g;
+  return a>0?a:(b>0?b:null);
+}
 // Подтягивает фото для указанных товаров — по требованию, одной пачкой. Уже загруженные
 // не перезапрашиваются: photo остаётся в объекте товара до перезагрузки страницы.
 async function ensureProductPhotos(ids){

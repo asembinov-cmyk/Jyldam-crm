@@ -1246,6 +1246,33 @@ function renderWhProductsPager(total,totalPages,startIdx,shownCount){
   });
 }
 
+/* ВЕС ТОВАРА В КАРТОЧКЕ (просьба владельца 02.12.2026): «Габаритный вес» и «Фактический вес»,
+   оба в граммах. Под габаритным — три поля размеров: вписали сантиметры, вес посчитался сам
+   (та же формула, что у калькулятора в «Склад» → «Настройки», volWeightGrams). Одна разметка на
+   форму нового товара и на карточку существующего. */
+function productWeightFieldsHtml(p,canEdit){
+  if(!productWeightReady())return '';
+  p=p||{};
+  const dis=canEdit?'':'disabled';
+  const v=x=>(x==null||x==='')?'':String(+x);
+  return `<div class="field"><label>Габаритный вес, г</label><input id="p_wdim" inputmode="decimal" value="${v(p.weight_dim_g)}" placeholder="напр. 14" ${dis}>
+        ${canEdit?`<div class="vw-calc"><input id="p_vl" inputmode="decimal" placeholder="Длина, см"><input id="p_vw" inputmode="decimal" placeholder="Ширина, см"><input id="p_vh" inputmode="decimal" placeholder="Высота, см"></div>
+        <span class="hint">Впишите размеры в сантиметрах — вес посчитается сам: длина × ширина × высота ÷ 5.</span>`:''}</div>
+      <div class="field"><label>Фактический вес, г</label><input id="p_wfact" inputmode="decimal" value="${v(p.weight_fact_g)}" placeholder="напр. 250" ${dis}>
+        <span class="hint">Вес одной штуки на весах, в граммах. По нему считается вес заказа в реестре «CPA трафика»; не заполнен — берётся габаритный.</span></div>`;
+}
+function productWeightBind(){
+  const ids=['p_vl','p_vw','p_vh'];
+  ids.forEach(id=>{const el=$(id);if(!el)return;
+    el.oninput=()=>{const g=volWeightGrams(val('p_vl'),val('p_vw'),val('p_vh'));if(g!=null&&$('p_wdim'))$('p_wdim').value=String(g);};});
+}
+// {} — полей на экране нет (колонок ещё нет в базе); false — вписано не число
+function productWeightRead(){
+  if(!$('p_wdim')||!$('p_wfact'))return {};
+  const a=numLoose(val('p_wdim')),b=numLoose(val('p_wfact'));
+  if((a!=null&&(isNaN(a)||a<0))||(b!=null&&(isNaN(b)||b<0)))return false;
+  return {weight_dim_g:a,weight_fact_g:b};
+}
 // форма добавления/редактирования товара
 // форма СОЗДАНИЯ нового товара (центрированное модальное окно — как раньше)
 function productModal(){
@@ -1265,7 +1292,8 @@ function productModal(){
         ${(!S.warehouse_partners||!S.warehouse_partners.length)?'<span class="hint" style="color:var(--rust)">Сначала добавьте партнёра склада: «Склад» → «Настройки» → «Партнёры склада»</span>':''}</div>
       <div class="field"><label>Штрих-код</label><input id="p_barcode" placeholder="Оставьте пустым — сгенерируем"></div>
       <div class="field"><label>Артикул</label><input id="p_sku" placeholder="напр. NK-42"><span class="hint">Внутренний код товара. Раньше его можно было задать только импортом, поэтому колонка «Артикул» в списке почти всегда пустовала.</span></div>
-      <div class="field full"><label>Коды KET (ket_sku)</label><input id="p_ketsku" placeholder="напр. brutalin, brutalin2, brutalin-m"><span class="hint">Если у товара несколько тех-названий в KET (разные листинги) — перечислите через запятую.</span></div>
+      <div class="field full"><label>Тех название</label><input id="p_ketsku" placeholder="напр. brutalin, brutalin2, brutalin-m"><span class="hint">Название товара у отправителя (KET). Если их несколько (разные листинги) — перечислите через запятую.</span></div>
+      ${productWeightFieldsHtml(null,true)}
       <div class="field full"><label>Начальные остатки по городам</label>
         <div class="wh-stock-grid">
           <span class="hint">Остаток появится после прихода: «Склад» → «Приход».</span>
@@ -1283,6 +1311,9 @@ function productModal(){
     const st={};
     document.querySelectorAll('[data-pstock]').forEach(el=>{const c=el.dataset.pstock;const v=el.value.trim();st[c]=v===''?0:parseInt(v,10)||0;});
     const payload={name,partner_id,barcode,sku:val('p_sku').trim()||null,ket_sku:val('p_ketsku').trim()||null,category:null,stock:st,storage_cell:{},photo:photoDataUrl};
+    const wgt=productWeightRead();
+    if(wgt===false){toast('Вес — число в граммах, например 250');return false;}
+    Object.assign(payload,wgt);
     const saved=await dbInsert('products',payload);
     if(!saved){toast('Не удалось сохранить');return false;}
     if(!S.products)S.products=[];S.products.unshift(saved);
@@ -1304,6 +1335,7 @@ function productModal(){
     try{photoDataUrl=await resizeImageToDataURL(f,300);$('p_photoPreview').innerHTML=`<img src="${photoDataUrl}" style="width:100%;height:100%;object-fit:cover">`;}
     catch(e){toast('Не удалось загрузить изображение');}
   };
+  productWeightBind();
 }
 // боковая выезжающая панель товара (просмотр/редактирование существующего) — вкладки «Информация» / «Движения»
 function productPanel(id){
@@ -1349,7 +1381,8 @@ function productPanel(id){
         <select id="p_partner" ${canEdit?'':'disabled'}>${(S.warehouse_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(pt=>`<option value="${pt.id}" ${p.partner_id===pt.id?'selected':''}>${esc(pt.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Штрих-код</label><input id="p_barcode" value="${esc(p.barcode||'')}" ${canEdit?'':'disabled'}></div>
       <div class="field"><label>Артикул</label><input id="p_sku" value="${esc(p.sku||'')}" ${canEdit?'':'disabled'}></div>
-      <div class="field full"><label>Коды KET (ket_sku)</label><input id="p_ketsku" value="${esc(p.ket_sku||'')}" ${canEdit?'':'disabled'}><span class="hint">Через запятую, если несколько тех-названий.</span></div>
+      <div class="field full"><label>Тех название</label><input id="p_ketsku" value="${esc(p.ket_sku||'')}" ${canEdit?'':'disabled'}><span class="hint">Название товара у отправителя (KET). Через запятую, если их несколько.</span></div>
+      ${productWeightFieldsHtml(p,canEdit)}
       <div class="field full"><label>Остатки по складам</label>
         <div id="pp_wms" class="hint">Загружаем остатки…</div>
       </div>
@@ -1369,6 +1402,7 @@ function productPanel(id){
     };
     const pr=$('p_photoRemove');
     if(pr)pr.onclick=()=>{panelPhotoDataUrl=null;photoTouched=true;paint();};
+    productWeightBind();
   }
   function paint(){
     ov.querySelectorAll('[data-wptab]').forEach(b=>b.classList.toggle('active',b.dataset.wptab===tab));
@@ -1388,6 +1422,9 @@ function productPanel(id){
           if(!partner_id){toast('Выберите партнёра');return;}
           let barcode=val('p_barcode').trim();if(!barcode)barcode=genBarcode();
           const payload={name,partner_id,barcode,sku:val('p_sku').trim()||null,ket_sku:val('p_ketsku').trim()||null};
+          const wgt=productWeightRead();
+          if(wgt===false){toast('Вес — число в граммах, например 250');return;}
+          Object.assign(payload,wgt);
           if(photoTouched)payload.photo=panelPhotoDataUrl;   // иначе фото не трогаем вовсе
           const saved=await dbUpdate('products',id,payload);
           if(!saved){toast('Не удалось сохранить');return;}

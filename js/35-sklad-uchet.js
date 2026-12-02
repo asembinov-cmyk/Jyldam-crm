@@ -1030,6 +1030,9 @@ function wmsReports(box){
 }
 
 /* ==================== НАСТРОЙКИ ==================== */
+/* Набранное в калькуляторе веса живёт здесь: раздел перерисовывается (wmsRepaint), и без этого
+   поля очищались бы под руками. */
+let wmsCalcVals={l:'',w:'',h:''};
 function wmsSettings(box){
   const c=wmsData('settings',async()=>({wh:await wmsCall('wms_list',{p_kind:'warehouses',p_status:null,p_limit:100}),
     set:await wmsCall('wms_list',{p_kind:'settings',p_status:null,p_limit:1}),reasons:await wmsCall('wms_list',{p_kind:'reasons',p_status:'all',p_limit:100})}),60000);
@@ -1050,6 +1053,14 @@ function wmsSettings(box){
         <div class="field"><label>Ждать возврат, дней</label><input type="number" min="0" id="ws_ret" value="${esc(st.return_due_days)}" ${canSet?'':'disabled'}></div>
         ${canSet?'<div class="field"><label>&nbsp;</label><button class="btn primary" id="ws_save">Сохранить</button></div>':''}
       </div></div>
+    <div class="panel"><div class="panel-head"><h2>Калькулятор веса</h2></div>
+      <div class="form-grid" style="padding:14px 16px">
+        <div class="field"><label>Длина, см</label><input id="wc_l" inputmode="decimal" value="${esc(wmsCalcVals.l)}"></div>
+        <div class="field"><label>Ширина, см</label><input id="wc_w" inputmode="decimal" value="${esc(wmsCalcVals.w)}"></div>
+        <div class="field"><label>Высота, см</label><input id="wc_h" inputmode="decimal" value="${esc(wmsCalcVals.h)}"></div>
+        <div class="field"><label>Значение, гр</label><div class="vw-res" id="wc_res">—</div></div>
+      </div>
+      <div class="hint" style="padding:0 16px 14px">Габаритный вес: длина × ширина × высота ÷ 5 — это граммы (то же, что ÷ 5000 в килограммах). Пример: 6 × 6 × 2 = 14 г. Так же считается «Габаритный вес» в карточке товара.</div></div>
     <div class="panel"><div class="panel-head"><h2>Причины корректировок</h2><span class="count">${rs.length}</span></div>
       <div class="table-scroll"><table class="resp-table"><thead><tr><th>Причина</th><th>Направление</th><th>Категории</th><th>Комментарий</th><th>Согласование</th></tr></thead><tbody>
       ${rs.map(r=>`<tr><td data-label="Причина"><strong>${esc(r.name)}</strong><div class="wh-cat">${esc(r.description||'')}</div></td><td data-label="Направление">${r.direction==='plus'?'плюс':'минус'}</td><td data-label="Категории">${esc((r.buckets||[]).map(b=>WMS_BUCKET[b]||b).join(', '))}</td><td data-label="Комментарий">${r.needs_comment?'обязателен':'—'}</td><td data-label="Согласование">${r.needs_approval?'нужно':'—'}</td></tr>`).join('')}
@@ -1072,6 +1083,12 @@ function wmsSettings(box){
     });
   };
   wmsPartnersBind(box);
+  // калькулятор веса: считает на каждый ввод, страницу не перерисовывает
+  const calcPaint=()=>{const r=$('wc_res');if(!r)return;
+    const g=volWeightGrams(wmsCalcVals.l,wmsCalcVals.w,wmsCalcVals.h);
+    r.textContent=g==null?'—':(fmtNum(g)+(g>=1000?' · '+String(g/1000).replace('.',',')+' кг':''));};
+  ['l','w','h'].forEach(k=>{const el=$('wc_'+k);if(el)el.oninput=()=>{wmsCalcVals[k]=el.value;calcPaint();};});
+  calcPaint();
   if($('wmsNewWh'))$('wmsNewWh').onclick=()=>whForm();
   box.querySelectorAll('[data-wmswh]').forEach(b=>b.onclick=()=>whForm(wh.find(w=>w.id===b.dataset.wmswh)));
   if($('ws_save'))$('ws_save').onclick=async()=>{

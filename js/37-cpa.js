@@ -1385,3 +1385,44 @@ function inbHiddenDom(){
   viewPrefs('cpa').hide.forEach(k=>{const m=INB_HIDE_MAP[k];if(!m)return;
     m[0].forEach(id=>{const el=$(id);if(!el)return;const box=el.closest('.fdate-grp')||el;box.style.display='none';});});
 }
+
+/* РЕЕСТР CPA: «Товар» и «Вес» (просьба владельца 02.12.2026). Состав — названия товаров склада с
+   количеством (у непривязанной позиции — тех название отправителя). Вес заказа — сумма по позициям
+   «вес штуки × количество», в КИЛОГРАММАХ; вес штуки — фактический из карточки товара, а если его
+   нет — габаритный. Хоть у одной позиции веса нет или товар не привязан — ячейка пустая: неполная
+   сумма выглядела бы как настоящий вес. */
+function inbGoodsText(o){
+  const L=typeof _inboundLookups!=='undefined'&&_inboundLookups?_inboundLookups.productById:null;
+  return inboundItemsFor(o.id).map(it=>{
+    const p=it.product_id?(L?L.get(it.product_id):(S.products||[]).find(x=>x.id===it.product_id)):null;
+    return ((p&&p.name)||it.ket_sku||'?')+' ×'+(it.qty||1);
+  }).join(', ');
+}
+function inbWeightKg(o){
+  const items=inboundItemsFor(o.id);
+  if(!items.length)return '';
+  const L=typeof _inboundLookups!=='undefined'&&_inboundLookups?_inboundLookups.productById:null;
+  let sum=0;
+  for(const it of items){
+    const p=it.product_id?(L?L.get(it.product_id):(S.products||[]).find(x=>x.id===it.product_id)):null;
+    const g=productWeightG(p);
+    if(g==null)return '';
+    sum+=g*(it.qty||1);
+  }
+  return Math.round(sum)/1000;
+}
+// Позиции заказов, которых нет в памяти (заказ отмечен на другой странице), дочитываются перед выгрузкой.
+async function inbEnsureItems(rows){
+  const have=new Set((S.inbound_items||[]).map(it=>it.inbound_order_id));
+  const need=rows.map(o=>o.id).filter(id=>!have.has(id));
+  if(!need.length)return true;
+  const seen=new Set((S.inbound_items||[]).map(it=>it.id));
+  try{
+    for(let i=0;i<need.length;i+=200){
+      const {data,error}=await sb.from('inbound_order_items').select('*').in('inbound_order_id',need.slice(i,i+200));
+      if(error)throw error;
+      (data||[]).forEach(it=>{if(!seen.has(it.id)){seen.add(it.id);(S.inbound_items=S.inbound_items||[]).push(it);}});
+    }
+    return true;
+  }catch(e){console.warn('inbEnsureItems',e);return false;}
+}

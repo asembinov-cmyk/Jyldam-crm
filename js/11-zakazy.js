@@ -2514,15 +2514,18 @@ async function exportOrdersToExcel(){
   toast(`Выгружено заказов: ${rows.length}`);
 }
 // выгрузка заказов КЕТ в Excel — принимает уже готовый список (с учётом выбора галочкой/фильтра)
-function exportInboundToExcel(rows){
+async function exportInboundToExcel(rows){
   if(!window.XLSX){toast('Библиотека Excel ещё загружается, попробуйте снова');return;}
   if(!rows.length){toast('Нет заказов для выгрузки');return;}
+  // «Товар» и «Вес» считаются по позициям заказа — у заказов не с этой страницы их надо дочитать
+  const itemsOk=typeof inbEnsureItems==='function'?await inbEnsureItems(rows):true;
   refreshInboundLookups();
   const data=rows.map(o=>({
     'Внутренний ID':o.code||'',
     'Внешний ID':o.external_id||'',
     'Клиент':o.client||'',
     'Телефон':o.phone?phoneDisplay(o.phone):'',
+    'Индекс':o.index?String(o.index):'',
     'Город':o.city||'',
     'Район города':typeof inbDistrictName==='function'?inbDistrictName(o):'',
     'Адрес':o.address||'',
@@ -2538,6 +2541,8 @@ function exportInboundToExcel(rows){
     'Статус контроля':extraStatusName(o.control_status_id),
     'Отправлен в нас. пункт получателя':o.sent_to_city_at?fmtDateTime(o.sent_to_city_at):'',
     'Магазин':inboundOrderShopLabel(o),
+    'Товар':typeof inbGoodsText==='function'?inbGoodsText(o):'',
+    'Вес, кг':typeof inbWeightKg==='function'?inbWeightKg(o):'',
     'Сумма':o.price!=null?o.price:'',
     'Статус отправки':ketSendLabel(o.send_status),
     'Статус посылки':ketKzLabel(o.status_kz),
@@ -2548,20 +2553,21 @@ function exportInboundToExcel(rows){
   }));
   /* СОСТАВ КОЛОНОК ЗАВИСИТ ОТ ФИЛЬТРА «ТИП ДОСТАВКИ» (просьба владельца 02.12.2026). Реестр
      почтовых заказов уходит на почту, курьерских — курьерам, и служебные колонки там не нужны.
-     Без фильтра типа доставки выгружается всё. «Источник» убран из выгрузки совсем. */
+     Без фильтра типа доставки выгружается всё. «Источник» убран из выгрузки совсем.
+     «Индекс» и «Вес» нужны почтовому реестру, в курьерском их нет; «Товар» есть всегда. */
   const DROP_SERVICE=['ИП','Дата оплаты','Комментарий','Админ логистики','Статус курьера','Номер курьера','Статус проверки',
     'Статус контроля','Отправлен в нас. пункт получателя','Статус отправки','Статус посылки','Звонковый статус','Привязка товара','Склад списан'];
   const dtype=(typeof inbFilter!=='undefined'&&inbFilter.delivery)||'';
-  const drop=dtype==='mail'?['Город','Район города'].concat(DROP_SERVICE):dtype==='courier'?DROP_SERVICE:[];
+  const drop=dtype==='mail'?['Город','Район города'].concat(DROP_SERVICE):dtype==='courier'?['Индекс','Вес, кг'].concat(DROP_SERVICE):[];
   if(drop.length)data.forEach(r=>drop.forEach(k=>{delete r[k];}));
   const ws=XLSX.utils.json_to_sheet(data);
   const cols=Object.keys(data[0]||{});
-  ws['!cols']=cols.map(c=>({wch:c==='Адрес'?28:(c==='Клиент'||c==='Магазин'?20:14)}));
+  ws['!cols']=cols.map(c=>({wch:c==='Адрес'||c==='Товар'?28:(c==='Клиент'||c==='Магазин'?20:14)}));
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,ws,'Заказы КЕТ');
   const today=localToday();
   XLSX.writeFile(wb,`Заказы_KET_${today}.xlsx`);
-  toast(`Выгружено заказов: ${rows.length}`);
+  toast(`Выгружено заказов: ${rows.length}`+(itemsOk?'':' · состав части заказов прочитать не удалось — «Товар» и «Вес» у них пустые'),itemsOk?undefined:6000);
 }
 /* Полоса над таблицей в режиме «Дубль». Без неё человек видит в гриде полсотни строк за
    чужие даты и не понимает, почему фильтры на них не действуют. Рисуется в самом гриде, а не

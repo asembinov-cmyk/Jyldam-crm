@@ -3239,3 +3239,8 @@ body.modal-open #inbHScroll{display:none!important}
 @media (max-width:760px){.vp-cols{grid-template-columns:1fr}.vp-chk{padding:8px 0;font-size:15px}.vp-chk input{width:22px;height:22px}}
 /* трек-номер с кнопкой копирования в гриде CPA */
 .id-copy>.idc-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+/* Калькулятор веса («Склад» → «Настройки») и размеры под «Габаритным весом» в карточке товара */
+.vw-calc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+.vw-calc input{min-width:0}
+.vw-res{font-size:20px;font-weight:700;color:#c0392b;padding:8px 0;font-variant-numeric:tabular-nums}
