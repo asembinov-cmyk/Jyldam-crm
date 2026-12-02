@@ -21,7 +21,8 @@ function inbIpName(o){
   return (o&&o.sender_ip)||'';
 }
 // дата доставки приходит строкой «ГГГГ-ММ-ДД ЧЧ:ММ:СС»; день — первые десять знаков
-function inbDeliveryDay(o){const v=String((o&&o.date_delivery)||'').trim();return /^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10):'';}
+// «0000-00-00» отправитель присылает вместо пустой даты — считаем её пустой (в гриде это тире, а не «00.00.0000»)
+function inbDeliveryDay(o){const v=String((o&&o.date_delivery)||'').trim();return (/^\d{4}-\d{2}-\d{2}/.test(v)&&!/^0000/.test(v))?v.slice(0,10):'';}
 // «03.12.2026» или «03.12» из фильтра по колонке → кусок строки базы («2026-12-03», «-12-03»)
 function inbDateLike(v){
   const m=/^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/.exec(String(v||'').trim());
@@ -697,6 +698,7 @@ function inbCityFilterPop(th){
 const INB_HS_GAP=160;
 let _inbHsBound=false,_inbHsTblAt=0,_inbHsBarAt=0;
 function inbHScrollUpdate(){
+  inbShadowUpdate();
   const bar=$('inbHScroll');
   const sc=$('inboundTable');
   if(!sc||S.tab!=='ket_orders'||window.innerWidth<=760){if(bar)bar.style.display='none';return;}
@@ -730,8 +732,44 @@ function inbHScrollUpdateSoon(){
   if(_inbHsRaf)return;
   _inbHsRaf=requestAnimationFrame(()=>{_inbHsRaf=0;inbHScrollUpdate();});
 }
+/* ТЕНЬ У ПРАВОГО КРАЯ ТАБЛИЦЫ — подсказка, что колонки продолжаются за краем экрана. Класс more-r
+   стоит на обёртке, пока таблицу есть куда прокручивать вправо. */
+function inbShadowUpdate(){
+  const sc=$('inboundTable'),w=$('inbTableWrap');
+  if(!sc||!w)return;
+  w.classList.toggle('more-r',sc.scrollWidth-sc.clientWidth-sc.scrollLeft>2);
+  w.classList.toggle('more-l',sc.scrollLeft>2);
+}
+/* МЕНЮ СТРОКИ («⋯» в последней колонке): открыть заказ и удалить. Раньше в строке стояла кнопка
+   «Удалить» шириной в полторы сотни пикселей; по макету колонка действий — 72 px. Меню одно на
+   страницу, фиксированное по координатам кнопки: таблица прокручивается вбок и обрезала бы его. */
+let _inbRowMenuBound=false;
+function inbRowMenuClose(){const m=$('inbRowMenu');if(m)m.remove();}
+function inbRowMenu(btn){
+  const id=btn.dataset.inbmore,was=$('inbRowMenu');
+  if(was){const same=was.dataset.for===id;was.remove();if(same)return;}
+  const m=document.createElement('div');m.id='inbRowMenu';m.className='act-menu inb-rowmenu';m.dataset.for=id;
+  m.innerHTML=`<button type="button" class="act-item" data-rm="open">📄 Открыть заказ</button>
+    ${btn.dataset.candel?'<button type="button" class="act-item act-danger" data-rm="del">🗑 Удалить заказ</button>':''}`;
+  document.body.appendChild(m);
+  const r=btn.getBoundingClientRect(),mw=m.offsetWidth||200,mh=m.offsetHeight||90;
+  m.style.left=Math.max(8,Math.min(r.right-mw,window.innerWidth-mw-8))+'px';
+  m.style.top=(r.bottom+mh+8>window.innerHeight?Math.max(8,r.top-mh-6):r.bottom+6)+'px';
+  m.querySelectorAll('[data-rm]').forEach(b=>b.onclick=e=>{
+    e.stopPropagation();inbRowMenuClose();
+    if(b.dataset.rm==='open')inboundOrderModal(id);else delInboundOrder(id);
+  });
+  if(!_inbRowMenuBound){
+    _inbRowMenuBound=true;
+    document.addEventListener('click',ev=>{const mm=$('inbRowMenu');if(mm&&!mm.contains(ev.target)&&!(ev.target.closest&&ev.target.closest('[data-inbmore]')))inbRowMenuClose();});
+    window.addEventListener('scroll',inbRowMenuClose,{passive:true});
+    window.addEventListener('resize',inbRowMenuClose);
+  }
+}
 function inbHScrollSetup(){
   const sc=$('inboundTable');
+  if(sc)sc.addEventListener('scroll',inbShadowUpdate,{passive:true});
+  inbShadowUpdate();
   if(sc)sc.addEventListener('scroll',()=>{
     // таблицу сейчас ведёт полоса — обратно в полосу не пишем
     if(performance.now()-_inbHsBarAt<INB_HS_GAP)return;
@@ -921,6 +959,8 @@ function inbBindCells(){
   box.addEventListener('click',e=>{
     const pick=e.target.closest&&e.target.closest('[data-inbcallpick]');
     if(pick){e.stopPropagation();const po=row(pick.dataset.inbcallpick);if(po)inbCallPick(po);return;}
+    const more=e.target.closest&&e.target.closest('[data-inbmore]');
+    if(more){e.stopPropagation();inbRowMenu(more);return;}
     const ch=e.target.closest&&e.target.closest('[data-inbcallhist]');
     if(ch){e.stopPropagation();const co=row(ch.dataset.inbcallhist);if(co)inbCallHistModal(co);return;}
     const c=e.target.closest&&e.target.closest('.inb-lz');

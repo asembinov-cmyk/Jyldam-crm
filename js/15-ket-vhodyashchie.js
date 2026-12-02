@@ -1188,7 +1188,7 @@ async function inbSetOrderStatus(sel){
 }
 function inbColumnsInOrder(){inbColsSync();return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
-const INB_COL_DEFAULT_WIDTHS={call_hist:130,district:150,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:120,call:80,comment:200,sent_city:190,code:130,external_id:160,created_at:140,date_delivery:120,client:150,phone:150,city:110,index:90,
+const INB_COL_DEFAULT_WIDTHS={call_hist:130,district:152,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:116,call:72,comment:200,sent_city:190,code:124,external_id:124,created_at:132,date_delivery:116,client:224,phone:156,city:112,index:96,
   weight:90,amount:110,delivery:130,shop:170,ket_status:170,return_status:170,calls_total:110,
   calls_today:120,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
 let inbColWidths={};
@@ -1325,15 +1325,21 @@ function drawInboundOrders(){
       hero:{k:bulkOn?'Найдено по списку':'Заказов сегодня',v:(totalCount||0).toLocaleString('ru-RU')},
       stats:[{v:(courierCount||0).toLocaleString('ru-RU'),k:'курьерских'},
         {v:(mailCount||0).toLocaleString('ru-RU'),k:'почтовых'}]})}
-    <div class="panel">
+    <div class="panel inb2">
       <div class="panel-head"><h2>Список заказов</h2><span class="count">${anyFilter?(allRows.length+' / '+totalCount):totalCount}</span>
         </div>
         ${bulkOn&&typeof inbBulkBarHtml==='function'?inbBulkBarHtml():''}
         ${(lazy&&!inbFilter.dateFrom&&!inbFilter.dateTo&&(inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo))?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Показаны заказы с выбранной датой доставки или оплаты — дата добавления любая</div>'
           :(lazy&&!inbFilter.dateFrom&&!inbFilter.dateTo&&inbCourierNoAllDates())?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Показаны все заказы курьера с этим номером — дата добавления любая</div>':''}
-      <div class="filters">
+      ${/* ФИЛЬТРЫ ПО СЕТКЕ (макет владельца 02.12.2026): строка поиска с кнопками, пять равных
+          ячеек, три равные группы дат, ряд быстрых кнопок. Только вёрстка — id полей и обработчики
+          прежние. Стили — .inb2 / .inbf в конце css/app.css. */''}
+      <div class="inbf">
+      <div class="inbf-top">
         <input class="search" id="inbq" placeholder="Поиск: ID, трек, ФИО, телефон… можно списком через пробел или запятую, хоть тысячу" value="${esc(inbFilter.q)}">
         ${typeof inbActHtml==='function'?inbActHtml():''}
+      </div>
+      <div class="inbf-grid">
         <select id="inbpartner"><option value="">Все партнёры</option>${[...(S.warehouse_partners||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>`<option value="${p.id}" ${inbFilter.partner===p.id?'selected':''}>${esc(p.name||'—')}</option>`).join('')}</select>
         <select id="inbdelivery"><option value="">Все типы доставки</option>
           <option value="courier" ${inbFilter.delivery==='courier'?'selected':''}>Курьерская</option>
@@ -1342,7 +1348,7 @@ function drawInboundOrders(){
         <select id="inbcourierstatus" title="Статус курьера (справочник в «Настройках»)">${extraStatusOptions('courier',inbFilter.courierStatus==='-none'?'':inbFilter.courierStatus,'Статус курьера: все')}<option value="-none" ${inbFilter.courierStatus==='-none'?'selected':''}>— без статуса курьера —</option></select>
         <input id="inbcourierno" placeholder="Номер курьера" title="Номер курьера: покажет все его заказы за любые даты. «—» — заказы, которым курьер не назначен" value="${esc(inbFilter.courierNo||'')}" class="inb-fno" autocomplete="off">
       </div>
-      <div class="filters inb-dates">
+      <div class="inb-dates">
         <span class="fdate-grp"><span class="fdate-lbl">Добавлен</span><span class="fdate-pair">
           <input type="date" id="inbdatefrom" value="${esc(inbFilter.dateFrom)}" title="Дата добавления с">
           <input type="date" id="inbdateto" value="${esc(inbFilter.dateTo)}" title="Дата добавления по"></span></span>
@@ -1361,26 +1367,32 @@ function drawInboundOrders(){
         return `<button class="btn ghost sm ${_inboundTodayOnly&&noAdd?'active':''}" id="inbToday" title="Добавлены сегодня">Сегодня</button>
         <button class="btn ghost sm ${one(inbFilter.dateFrom,inbFilter.dateTo,yd)?'active':''}" id="inbYday" title="Добавлены вчера">Вчера</button>
         <button class="btn ghost sm ${!_inboundTodayOnly&&S.inbound_full_loaded&&noAdd?'active':''}" id="inbAllDates" title="Все заказы за всё время">Все даты</button>
+        <span class="inbf-sep"></span>
         <button class="btn ghost sm ${one(inbFilter.delFrom,inbFilter.delTo,td)?'active':''}" id="inbDelToday" data-inbdelday="${td}" title="Дата доставки — сегодня">Доставка сегодня</button>
         <button class="btn ghost sm ${one(inbFilter.delFrom,inbFilter.delTo,tm)?'active':''}" id="inbDelTomorrow" data-inbdelday="${tm}" title="Дата доставки — завтра">Доставка завтра</button>
-        <button class="btn ghost sm" id="inbclear" title="Снять все фильтры и показать сегодняшние заказы">✕ Сброс</button>`;})()}
+        <button class="btn ghost sm" id="inbclear" title="Снять все фильтры и показать сегодняшние заказы">× Сбросить</button>`;})()}
       </div>
-      <div class="table-scroll" id="inboundTable"><table class="resp-table inb-table"><colgroup>${selOn?'<col style="width:34px">':''}${inbColumnsInOrder().map(c=>`<col style="width:${inbColWidth(c.key)}px">`).join('')}<col style="width:160px"></colgroup><thead><tr>
-        ${selOn?'<th style="width:34px"><input type="checkbox" id="inbChkAll" title="Выбрать все"></th>':''}
+      </div>
+      ${/* ТАБЛИЦА С ПОЛНОЙ СЕТКОЙ (макет, вариант A). Обёртка нужна ради скруглённой рамки и тени
+          справа — подсказки, что таблица прокручивается вбок; сам прокручиваемый блок прежний. */''}
+      <div class="inb2-tablewrap" id="inbTableWrap">
+      <div class="table-scroll" id="inboundTable"><table class="resp-table inb-table"><colgroup>${selOn?'<col style="width:48px">':''}${inbColumnsInOrder().map(c=>`<col style="width:${inbColWidth(c.key)}px">`).join('')}<col style="width:72px"></colgroup><thead><tr>
+        ${selOn?'<th class="inb-chk" style="width:48px"><input type="checkbox" id="inbChkAll" title="Выбрать все"></th>':''}
         ${inbColumnsInOrder().map(c=>{const active=c.key==='delivery'?!!inbFilter.delivery:c.key==='city'?!!(inbColFilters.city||(inbFilter.cities||[]).length):!!inbColFilters[c.key];
           return `<th draggable="true" class="inb-th ${active?'inb-th-filtered':''}" data-colkey="${c.key}" title="Перетащите, чтобы переставить · нажмите, чтобы найти по столбцу">${esc(c.label)}${active?' 🔎':''}<span class="inb-col-resize" data-inbresize="${c.key}"></span></th>`;}).join('')}
         <th></th>
       </tr></thead><tbody>
       ${rows.length?rows.map(o=>{
-        return `<tr data-inbrow="${o.id}" style="cursor:pointer">
-          ${selOn?`<td onclick="event.stopPropagation()"><input type="checkbox" class="inbChk" data-inbchk="${o.id}" ${inbSelected.has(o.id)?'checked':''}></td>`:''}
-          ${inbColumnsInOrder().map(c=>c.cell(o)).join('')}
-          <td data-label="" class="cell-actions"><div class="row-actions">
-            ${admin?`<button class="btn sm danger" data-inbdel="${o.id}">Удалить</button>`:''}
-          </div></td>
+        // пустые ячейки («—») помечаются data-e — в сетке они серые; «⋯» в конце строки открывает
+        // меню строки (открыть заказ, удалить) — inbRowMenu в js/37-cpa.js
+        return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}" style="cursor:pointer">
+          ${selOn?`<td class="inb-chk" onclick="event.stopPropagation()"><input type="checkbox" class="inbChk" data-inbchk="${o.id}" ${inbSelected.has(o.id)?'checked':''}></td>`:''}
+          ${inbColumnsInOrder().map(c=>c.cell(o)).join('').replace(/>—<\/td>/g,' data-e="1">—</td>')}
+          <td data-label="" class="cell-actions inb-rowact"><button type="button" class="inb-more" data-inbmore="${o.id}" data-candel="${admin?1:''}" title="Действия с заказом">⋯</button></td>
         </tr>`;
       }).join(''):`<tr><td colspan="${colCount}"><div class="empty"><div class="big">${list.length?'Ничего не найдено':'Пока нет заказов из KET'}</div>${list.length?'Измените фильтры.':'Заказы появятся здесь, когда KET начнёт их присылать.'}</div></td></tr>`}
       </tbody></table></div>
+      </div>
     </div>`;
   $('main').querySelectorAll('[data-inbdel]').forEach(b=>b.onclick=()=>delInboundOrder(b.dataset.inbdel));
   // двойной клик по строке — открыть карточку заказа (одиночный клик по кнопкам/чекбоксу не мешает)
@@ -1397,6 +1409,7 @@ function drawInboundOrders(){
     $('main').querySelectorAll('.inbChk').forEach(c=>c.onchange=()=>{
       const id=c.dataset.inbchk;
       if(c.checked)inbSelected.add(id);else{inbSelected.delete(id);inbSelectAll=false;}
+      const trSel=c.closest('tr');if(trSel)trSel.classList.toggle('is-sel',c.checked);   // подсветка выбранной строки
       updateInbAllChk(allRows);
       if(typeof inbUpdateActBtn==='function')inbUpdateActBtn();
     });
@@ -1616,7 +1629,7 @@ function renderInboundPager(total,totalPages,startIdx,shownCount){
      как было в «Заказах» (там её тоже перенесли наверх, класс op-top). Внутрь #inboundTable
      ставить нельзя: он прокручивается вбок, и панель уезжала бы вместе с колонками. */
   const tblBox=$('inboundTable');
-  if(tblBox&&!(typeof isMobileView==='function'&&isMobileView())){bar.classList.add('op-top','inb-pager-top');tblBox.before(bar);}
+  if(tblBox&&!(typeof isMobileView==='function'&&isMobileView())){bar.classList.add('op-top','inb-pager-top');(tblBox.closest('.inb2-tablewrap')||tblBox).before(bar);}
   else pagerMount(bar,tblBox);   // на телефоне — под таблицей, см. pagerMount в js/05
   const inbFloatRefreshBtn=bar.querySelector('#inbFloatRefreshBtn');
   if(inbFloatRefreshBtn)inbFloatRefreshBtn.onclick=async()=>{

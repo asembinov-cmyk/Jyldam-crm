@@ -3289,3 +3289,114 @@ body.modal-open #inbHScroll{display:none!important}
   .orders-pager.inb-pager-top{display:flex;width:auto!important;max-width:none;justify-content:flex-start;flex-wrap:nowrap;border-radius:14px;padding:10px 18px}
   .orders-pager.inb-pager-top .op-info{margin-right:auto}
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════════════════════
+   «CPA ТРАФИК»: ФИЛЬТРЫ ПО СЕТКЕ И ТАБЛИЦА С ПОЛНОЙ СЕТКОЙ (макет владельца 02.12.2026).
+   Только вид: id полей, обработчики, набор и порядок колонок прежние. Всё привязано к .inb2
+   (панель «Список заказов») и стоит в конце файла, поэтому перекрывает прежние правила грида.
+   ═══════════════════════════════════════════════════════════════════════════════════════════ */
+.inb2 .inbf{display:flex;flex-direction:column;gap:16px;padding:18px 24px;background:#F3F5FB;
+  border-top:1px solid #DDE1F0;border-bottom:1px solid #DDE1F0}
+.inb2 .inbf-top{display:flex;align-items:center;gap:12px}
+.inb2 .inbf-top .search{flex:1 1 240px;min-width:240px}
+.inb2 .inbf-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.inb2 .inbf input:not([type=checkbox]):not([type=date]),.inb2 .inbf select,.inb2 .inbf .filters-btn{
+  height:40px;box-sizing:border-box;margin:0;width:100%;min-width:0;padding:0 12px;font:inherit;font-size:13px;
+  border:1px solid #DDE1F0;border-radius:10px;background-color:#fff;color:var(--ink)}
+.inb2 .inbf .act-wrap{display:inline-flex;flex:0 0 auto}
+.inb2 .inbf-top .filters-btn{width:auto;flex:0 0 auto;white-space:nowrap;font-weight:600;cursor:pointer;text-align:center}
+.inb2 .inbf .filters-btn:hover,.inb2 .inbf .filters-btn.active{border-color:var(--ink)}
+.inb2 .inbf .filters-btn.is-armed{border-color:#1f8a4c;color:#1f8a4c;background:#eaf7ef}
+/* даты: три равные группы, подпись над парой полей «с — по». Поля раскладывает flex, а размер задан
+   как content-box — у input[type=date] на iPhone и iPad он такой всегда, и width:100% вылезал бы */
+.inb2 .inb-dates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 28px;align-items:end;padding:0;background:none;border:0}
+.inb2 .inb-dates .fdate-grp{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:0}
+.inb2 .inb-dates .fdate-lbl{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6A7290}
+.inb2 .inb-dates .fdate-lbl::after{content:none}
+.inb2 .inb-dates .fdate-pair{display:flex;gap:12px;min-width:0}
+.inb2 .inb-dates input[type=date]{flex:1 1 0;width:auto;min-width:0;box-sizing:content-box;height:38px;padding:0 12px;margin:0;
+  font:inherit;font-size:13px;border:1px solid #DDE1F0;border-radius:10px;background:#fff;color:var(--ink)}
+/* быстрые кнопки; «Сбросить» прижата вправо */
+.inb2 .inb-datebtns{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:0}
+.inb2 .inb-datebtns .btn{height:36px;min-height:0;padding:0 16px;font-size:13px;font-weight:600;border-radius:10px;background:#fff;border:1px solid #DDE1F0;white-space:nowrap}
+.inb2 .inb-datebtns .btn.active{background:var(--rust);border-color:var(--rust);color:#fff}
+.inb2 .inbf-sep{flex:0 0 1px;width:1px;height:22px;background:#C5CCE6;margin:0 6px}
+.inb2 .inb-datebtns #inbclear{margin-left:auto;background:none;border-color:transparent;color:var(--rust)}
+.inb2 .inb-datebtns #inbclear:hover{text-decoration:underline}
+.inb2 .inb-bulkbar{margin:0 24px 12px}
+.inb-rowmenu{position:fixed;min-width:200px}
+.inb2 .inb-more{width:36px;height:36px;padding:0;border:0;border-radius:9px;background:none;color:#6A7290;font:inherit;font-size:20px;line-height:1;cursor:pointer}
+.inb2 .inb-more:hover{background:#E9EDF8;color:var(--ink)}
+
+@media (min-width:761px){
+  /* узкий экран (планшет, окно в полэкрана): пять ячеек и три пары дат в ряд не помещаются — дата обрезалась бы */
+  @media (max-width:1040px){.inb2 .inbf-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .inb2 .inb-dates{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px}}
+  /* строка страниц — без рамки, между фильтрами и таблицей */
+  .inb2 .orders-pager.inb-pager-top{margin:0;padding:14px 24px;border:0;border-radius:0;box-shadow:none;background:none;gap:14px}
+  .inb2 .orders-pager.inb-pager-top .op-btn{height:36px;padding:0 12px;box-sizing:border-box}
+  /* рамка таблицы и тень-подсказка у правого края, пока есть что прокручивать */
+  .inb2 .inb2-tablewrap{position:relative;margin:0 24px 24px;border:1px solid #DDE1F0;border-radius:18px;overflow:hidden;background:#fff}
+  .inb2 .inb2-tablewrap::after,.inb2 .inb2-tablewrap::before{content:'';position:absolute;top:0;bottom:0;width:22px;pointer-events:none;opacity:0;transition:opacity .15s;z-index:3}
+  .inb2 .inb2-tablewrap::after{right:0;background:linear-gradient(to left,rgba(22,33,58,.16),rgba(22,33,58,0))}
+  .inb2 .inb2-tablewrap::before{left:0;background:linear-gradient(to right,rgba(22,33,58,.12),rgba(22,33,58,0))}
+  .inb2 .inb2-tablewrap.more-r::after,.inb2 .inb2-tablewrap.more-l::before{opacity:1}
+  .inb2 #inboundTable table{font-size:13.5px;border-collapse:separate;border-spacing:0}
+  /* заголовок */
+  .inb2 #inboundTable thead th{height:52px;padding:0 12px;box-sizing:border-box;vertical-align:middle;text-align:left;
+    background:#E9EDF8;color:#4A5270;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+    white-space:normal;line-height:1.25;border-bottom:2px solid #C5CCE6;border-right:1px solid #DDE1F0}
+  .inb2 #inboundTable thead .inb-th:hover{background:#DFE5F5}
+  .inb2 #inboundTable thead .inb-th-filtered{color:var(--rust)}
+  /* строки и вертикальные границы */
+  .inb2 #inboundTable tbody td{height:60px;padding:0 12px;box-sizing:border-box;vertical-align:middle;line-height:1.3;
+    background:#fff;border-bottom:1px solid #E6E9F4;border-right:1px solid #DDE1F0;overflow:hidden;text-overflow:ellipsis}
+  .inb2 #inboundTable thead th:last-child,.inb2 #inboundTable tbody td:last-child{border-right:0}
+  .inb2 #inboundTable tbody tr:last-child td{border-bottom:0}
+  .inb2 #inboundTable tbody tr:hover td{background:#F7F9FE}
+  .inb2 #inboundTable tbody tr.is-sel td{background:#EDF1FD}
+  .inb2 #inboundTable .inb-chk{padding:0;text-align:center}
+  .inb2 #inboundTable .inb-chk input{width:18px;height:18px;margin:0;vertical-align:middle;cursor:pointer}
+  .inb2 #inboundTable .inb-rowact{padding:0;text-align:center}
+  /* типы данных */
+  .inb2 #inboundTable td[data-label="Внутренний ID"],.inb2 #inboundTable td[data-label="Внешний ID"],
+  .inb2 #inboundTable td[data-label="Индекс"]{font-weight:600;font-variant-numeric:tabular-nums}
+  .inb2 #inboundTable td[data-label="Внутренний ID"] strong,.inb2 #inboundTable td[data-label="Внешний ID"] strong{font-weight:600}
+  .inb2 #inboundTable .wh-cat{font-size:12px;font-weight:400;color:#6A7290}
+  .inb2 #inboundTable td[data-label="Дата добавления"],.inb2 #inboundTable td[data-label="Дата доставки"],
+  .inb2 #inboundTable td[data-label="Дата оплаты"]{white-space:nowrap;font-variant-numeric:tabular-nums}
+  .inb2 #inboundTable .cell-time{display:block;margin-top:2px;font-size:12px;color:#6A7290}
+  .inb2 #inboundTable td[data-label="Сумма"],.inb2 #inboundTable td[data-label="Вес"],
+  .inb2 #inboundTable td[data-label="Всего звонков"],.inb2 #inboundTable td[data-label="Звонков сегодня"],
+  .inb2 #inboundTable th[data-colkey="amount"],.inb2 #inboundTable th[data-colkey="weight"],
+  .inb2 #inboundTable th[data-colkey="calls_total"],.inb2 #inboundTable th[data-colkey="calls_today"]{text-align:right;font-variant-numeric:tabular-nums}
+  .inb2 #inboundTable td[data-e],.inb2 #inboundTable td[data-inbcalls]{color:#9AA1BA}
+  .inb2 #inboundTable td[data-inbcalls] b{color:var(--ink)}
+  .inb2 #inboundTable td[data-label="Телефон"] a{color:#2A44C4!important;border-bottom:1px dotted #2A44C4!important;text-decoration:none;white-space:nowrap}
+  /* кнопка звонка — круг 36 px; копирование — значок 14 px рядом с номером */
+  .inb2 #inboundTable td[data-label="Звонок"]{text-align:center;padding:0}
+  .inb2 #inboundTable .call-btn.inb-call{width:36px;height:36px;min-height:0;padding:0;justify-content:center;border-radius:50%;
+    border:1.5px solid var(--ink);color:var(--ink);background:#fff}
+  .inb2 #inboundTable .call-btn.inb-call:hover{background:var(--ink);color:#fff}
+  .inb2 #inboundTable .id-copy .copy-btn svg{width:14px;height:14px}
+  /* «Район города» — как выпадающий список 36 px */
+  .inb2 #inboundTable .inb-lz[data-lz="d"] .inb-cellval{display:flex;align-items:center;height:36px;box-sizing:border-box;padding:0 30px 0 12px;
+    border:1px solid #DDE1F0;border-radius:9px;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236A7290' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center}
+}
+@media (max-width:760px){
+  .inb2 .inbf{padding:14px;gap:12px}
+  .inb2 .inbf-top{flex-direction:column;align-items:stretch;gap:10px}
+  .inb2 .inbf-top .search{flex:none;min-width:0}
+  .inb2 .inbf .act-wrap{display:flex}
+  .inb2 .inbf-top .filters-btn{width:100%}
+  .inb2 .inbf-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  .inb2 .inbf input:not([type=checkbox]):not([type=date]),.inb2 .inbf select,.inb2 .inbf .filters-btn{height:44px;font-size:16px}
+  .inb2 .inb-dates{display:flex;flex-direction:column;gap:12px}
+  .inb2 .inb-dates .fdate-lbl::after{content:' с — по'}
+  .inb2 .inb-dates input[type=date]{height:42px;font-size:16px}
+  .inb2 .inb-datebtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .inb2 .inb-datebtns .btn{height:auto;min-height:44px;padding:0 4px;justify-content:center;text-align:center;white-space:normal;line-height:1.15}
+  .inb2 .inbf-sep{display:none}
+  .inb2 .inb-datebtns #inbclear{margin-left:0}
+}
