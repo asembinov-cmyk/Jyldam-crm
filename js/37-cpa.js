@@ -57,6 +57,7 @@ function inbActHtml(){
         ${wa.map(b=>`<button type="button" class="act-item" data-inbwa="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
+        ${inbCanEdit()?'<button type="button" class="act-item" id="inbActAdmin">👤 Назначить админа логистики</button>':''}
         ${inbCanDelete()?'<button type="button" class="act-item act-danger" id="inbActDel">🗑 Удалить выделенные</button>':''}
       </span></span>`;
 }
@@ -94,6 +95,7 @@ function inbBindActions(){
   document.querySelectorAll('[data-inbwa]').forEach(b=>b.onclick=()=>{inbActClose();inbWaNotify(b.dataset.inbwa);});
   if($('inbActTrack'))$('inbActTrack').onclick=()=>{inbActClose();inbTrackSelected();};
   if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
+  if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
   if($('inbActDel'))$('inbActDel').onclick=()=>{inbActClose();
     if(!inbSelected.size){toast('Сначала отметьте заказы галочками');return;}
     delInboundOrdersBulk();};
@@ -241,7 +243,7 @@ async function inbTrackSelected(){
 }
 
 /* ---------- карточка заказа CPA ---------- */
-const INB_FIELD_RU={client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
+const INB_FIELD_RU={logist_admin:'Админ логистики',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
   total_price:'Сумма (итого)',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
 function inbCardModal(id){
   const o=(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return;
@@ -274,6 +276,8 @@ function inbCardModal(id){
       <div class="field"><label>ИП</label><select id="ic_ip" ${dis}><option value="">— не выбран —</option>
         ${(S.post_ips||[]).map(x=>`<option value="${x.id}" ${o.post_ip_id===x.id?'selected':''}>${esc(x.name||'—')}</option>`).join('')}</select>
         ${!o.post_ip_id&&o.sender_ip?`<div class="hint" style="margin:4px 0 0">от отправителя: ${esc(o.sender_ip)}</div>`:''}</div>
+      <div class="field"><label>Админ логистики</label><input id="ic_admin" list="inbAdminList" value="${esc(o.logist_admin||'')}" ${dis}>
+        <datalist id="inbAdminList">${inbAdminNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
     </div>
     ${kept.length?`<div class="inbc-kept">✎ Исправлено вручную: <b>${esc(kept.map(f=>INB_FIELD_RU[f]||f).join(', '))}</b>${o.edited_by_name?' · '+esc(o.edited_by_name):''}${o.edited_at?' · '+esc(fmtDateTime(o.edited_at)):''}.
       Эти поля отправитель больше не перезаписывает.${ro?'':' <a href="#" id="ic_reset">Вернуть данные отправителя</a>'}</div>`:''}
@@ -359,6 +363,11 @@ async function inbCardSave(o){
     patch.post_ip_id=ip?ip.id:null;patch.sender_ip=ip?(ip.name||null):null;
     changes.push({field:'post_ip_id',label:'ИП',old:show(inbIpName(o)),new:show(ip&&ip.name)});
   }
+  const adm=g('ic_admin');
+  if($('ic_admin')&&adm!==String(o.logist_admin||'').trim()){
+    patch.logist_admin=adm||null;
+    changes.push({field:'logist_admin',label:'Админ логистики',old:show(o.logist_admin),new:show(adm)});
+  }
   const st=$('ic_status');
   if(st&&(st.value||null)!==(o.order_status_id||null)){
     patch.order_status_id=st.value||null;
@@ -402,4 +411,158 @@ async function inbCardReset(o){
   toast('Данные отправителя возвращены');
   drawInboundOrders();
   return true;
+}
+
+/* ---------- админ логистики ---------- */
+/* Колонка НАША (inbound_orders.logist_admin, db/91): отправитель такого поля не присылает.
+   Это тот, кто у нас отвечает за заказ; имя пишется текстом. Подсказки — сотрудники (если их
+   список загружен) и имена, уже стоящие у заказов на экране. */
+function inbAdminNames(){
+  const out=new Set();
+  (S.inbound_orders||[]).forEach(o=>{const n=String(o.logist_admin||'').trim();if(n)out.add(n);});
+  (S.profiles||[]).forEach(p=>{const n=String(p.full_name||'').trim();if(n&&p.role!=='courier')out.add(n);});
+  return [...out].sort((a,b)=>a.localeCompare(b,'ru'));
+}
+function inbAssignAdminModal(){
+  const ids=[...inbSelected];
+  if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
+  showModal('Назначить админа логистики',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
+    <div class="field"><label>Админ логистики</label><input id="inbAdminName" list="inbAdminList2" placeholder="Имя сотрудника">
+      <datalist id="inbAdminList2">${inbAdminNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
+    <div class="hint">Оставьте поле пустым, чтобы снять админа у отмеченных заказов.</div>`,
+    async()=>{
+      const name=String($('inbAdminName').value||'').trim();
+      if(!name&&!confirm('Снять админа логистики у отмеченных заказов?'))return false;
+      let done=0,fail='';
+      const changed=new Set();
+      for(let i=0;i<ids.length;i+=200){
+        const {data,error}=await sb.from('inbound_orders').update({logist_admin:name||null}).in('id',ids.slice(i,i+200)).select('id');
+        if(error){fail=dbErrText(error);break;}
+        (data||[]).forEach(r=>changed.add(r.id));
+        done+=(data||[]).length;
+      }
+      (S.inbound_orders||[]).forEach(o=>{if(changed.has(o.id))o.logist_admin=name||null;});
+      if(done)logAction('update','inbound_orders',{entity_label:`CPA: админ логистики «${name||'снят'}» — заказов ${done}`,meta:{count:done}});
+      drawInboundOrders();
+      if(fail){showInfo('Назначено не всем',`<div class="hint">Назначено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+      toast(done?`Админ логистики ${name?'назначен':'снят'}: ${done}`:'Ни один заказ не изменён');
+      return true;
+    },{mid:true});
+}
+
+/* ---------- фильтр «Город»: список городов с галочками и поиск ---------- */
+/* Город у заказа CPA приходит текстом, как его написал отправитель («Алматы», «ALMATA»,
+   «почта»), поэтому список собирает база по заказам выбранного периода (inb_city_list,
+   db/91), без учёта регистра. Отметили города — отбор по ним; ничего не отметили и набрали
+   текст — прежний поиск по части названия. Окно рисуется поверх страницы (fixed): внутри
+   таблицы длинный список обрезался бы её краем. */
+const _inbCityVariants=new Map();     // ключ (нижний регистр) → как город записан в базе
+let _inbCityCache={key:'',list:null};
+function inbCityVariantList(){
+  return (inbFilter.cities||[]).flatMap(k=>_inbCityVariants.get(k)||[k]);
+}
+async function inbCityLoad(){
+  const b=inboundQueryDateBounds();
+  const key=JSON.stringify(b);
+  if(_inbCityCache.key===key&&_inbCityCache.list)return _inbCityCache.list;
+  const {data,error}=await sb.rpc('inb_city_list',{p_gte:b.gte||null,p_lt:b.lt||null});
+  if(error)throw error;
+  const list=(data||[]).map(r=>({key:String(r.key),label:String(r.label||r.key),n:+r.n||0,variants:Array.isArray(r.variants)?r.variants:[]}));
+  list.forEach(c=>_inbCityVariants.set(c.key,c.variants.length?c.variants:[c.label]));
+  _inbCityCache={key,list};
+  return list;
+}
+function inbCityFilterPop(th){
+  const pop=document.createElement('div');
+  pop.className='inb-city-pop';
+  const r=th.getBoundingClientRect();
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-316))+'px';
+  // места под заголовком мало — открываем вверх; высоту списка подгоняем под свободное место
+  const below=window.innerHeight-r.bottom-12,above=r.top-12;
+  const up=below<300&&above>below;
+  if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
+  pop.innerHTML=`<input type="text" id="inbCityQ" placeholder="Поиск по «Город»…" value="${esc(inbColFilters.city||'')}">
+    <div class="inb-city-hint">Отметьте города — или наберите часть названия и нажмите Enter</div>
+    <div class="inb-city-list" id="inbCityList"><div class="hint" style="padding:10px">Загружаем города…</div></div>
+    <div class="inb-city-foot"><button type="button" class="btn sm primary" id="inbCityApply">Применить</button>
+      <button type="button" class="btn sm ghost" id="inbCityClear">Сбросить</button></div>`;
+  document.body.appendChild(pop);
+  const inp=pop.querySelector('#inbCityQ'),box=pop.querySelector('#inbCityList');
+  box.style.maxHeight=listMax+'px';
+  const picked=new Set(inbFilter.cities||[]);
+  let list=[],fail='';
+  const draw=()=>{
+    const q=inp.value.trim().toLowerCase();
+    const shown=list.filter(c=>!q||picked.has(c.key)||c.key.includes(q)||c.label.toLowerCase().includes(q));
+    box.innerHTML=fail?`<div class="hint" style="padding:10px;color:var(--rust)">${esc(fail)}</div>`
+      :shown.length?shown.map(c=>`<label class="excl-row"><input type="checkbox" data-city="${esc(c.key)}" ${picked.has(c.key)?'checked':''}><span>${esc(c.label)}</span><b>${c.n}</b></label>`).join('')
+      :`<div class="hint" style="padding:10px">${list.length?'В списке такого города нет — нажмите Enter, поищем по части названия':'За выбранный период городов нет'}</div>`;
+    box.querySelectorAll('[data-city]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.city);else picked.delete(ch.dataset.city);});
+  };
+  let closed=false;
+  const close=()=>{
+    if(closed)return;closed=true;
+    pop.remove();
+    document.removeEventListener('click',onDoc,{capture:true});
+    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    if(_inbColFilterClose===close)_inbColFilterClose=null;
+  };
+  const apply=async()=>{
+    if(picked.size){inbFilter.cities=[...picked];delete inbColFilters.city;}
+    else{inbFilter.cities=[];const t=inp.value.trim();if(t)inbColFilters.city=t;else delete inbColFilters.city;}
+    close();
+    await inboundApplyFilterChange();
+    drawInboundOrders();
+  };
+  function onDoc(ev){if(!pop.contains(ev.target)&&ev.target!==th)close();}
+  inp.oninput=draw;
+  inp.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')close();};
+  pop.querySelector('#inbCityApply').onclick=apply;
+  pop.querySelector('#inbCityClear').onclick=()=>{picked.clear();inp.value='';apply();};
+  document.addEventListener('click',onDoc,{capture:true});
+  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  _inbColFilterClose=close;
+  inp.focus();inp.select();
+  inbCityLoad().then(l=>{list=l;if(!closed)draw();}).catch(e=>{fail='Список городов не загрузился: '+dbErrText(e)+'. Поиск по названию работает.';if(!closed)draw();});
+}
+
+/* ---------- полоса прокрутки вбок, всегда под рукой ---------- */
+/* Таблица CPA шире экрана, а её собственная полоса прокрутки — в самом низу списка: чтобы
+   сдвинуть колонки, приходилось листать страницу до конца. Пока низ таблицы за краем экрана,
+   у нижнего края окна висит вторая полоса, связанная с таблицей в обе стороны. Сделана
+   отдельным закреплённым элементом: панель обрезает содержимое (overflow:hidden), и
+   «прилипающая» полоса внутри неё не работает. На телефоне таблица — карточки, полосы нет. */
+let _inbHsBound=false,_inbHsLock=false;
+function inbHScrollUpdate(){
+  const bar=$('inbHScroll');
+  const sc=$('inboundTable');
+  if(!sc||S.tab!=='ket_orders'||window.innerWidth<=760){if(bar)bar.style.display='none';return;}
+  const r=sc.getBoundingClientRect();
+  const pager=$('inboundPager');
+  const floor=(pager&&pager.style.display!=='none'&&getComputedStyle(pager).position==='fixed')?pager.getBoundingClientRect().top-6:window.innerHeight;
+  const need=sc.scrollWidth>sc.clientWidth+2&&r.top<floor-60&&r.bottom>floor;
+  if(!need){if(bar)bar.style.display='none';return;}
+  let b=bar;
+  if(!b){
+    b=document.createElement('div');b.id='inbHScroll';b.innerHTML='<div></div>';
+    document.body.appendChild(b);
+    b.addEventListener('scroll',()=>{if(_inbHsLock)return;const t=$('inboundTable');if(t)t.scrollLeft=b.scrollLeft;});
+  }
+  b.style.display='block';
+  b.style.left=r.left+'px';b.style.width=r.width+'px';
+  b.style.top=(floor-16)+'px';
+  b.firstChild.style.width=sc.scrollWidth+'px';
+  _inbHsLock=true;b.scrollLeft=sc.scrollLeft;_inbHsLock=false;
+}
+function inbHScrollSetup(){
+  const sc=$('inboundTable');
+  if(sc)sc.addEventListener('scroll',()=>{const b=$('inbHScroll');if(b&&b.style.display!=='none'){_inbHsLock=true;b.scrollLeft=sc.scrollLeft;_inbHsLock=false;}},{passive:true});
+  if(!_inbHsBound){
+    _inbHsBound=true;
+    window.addEventListener('scroll',inbHScrollUpdate,{passive:true});
+    window.addEventListener('resize',inbHScrollUpdate);
+  }
+  inbHScrollUpdate();
 }

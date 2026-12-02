@@ -3110,3 +3110,18 @@ button.st2-code:hover,button.st2-name:hover{color:var(--rust);text-decoration:un
   .inbc-stgrid .inbc-st:nth-last-child(2){border-bottom:1px solid var(--line)}
   .inbc-st select{font-size:16px;min-height:44px}
 }
+
+/* ---- CPA трафик: фильтр «Город» со списком и полоса прокрутки вбок (js/37-cpa.js) ---- */
+.inb-city-pop{position:fixed;z-index:9500;width:300px;background:var(--card);border:1px solid var(--line);border-radius:12px;
+  padding:10px;box-shadow:0 14px 34px rgba(20,30,60,.28);display:flex;flex-direction:column;gap:8px}
+.inb-city-pop>input{font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;width:100%}
+.inb-city-hint{font-size:11px;color:var(--muted);line-height:1.35}
+.inb-city-list{max-height:min(46vh,340px);overflow-y:auto;border:1px solid var(--line);border-radius:8px}
+.inb-city-list .excl-row{padding:7px 10px;font-size:13px}
+.inb-city-list .excl-row b{font-weight:600;color:var(--muted);font-size:12px}
+.inb-city-foot{display:flex;gap:8px}
+.inb-city-foot .btn{flex:1}
+#inbHScroll{position:fixed;z-index:70;height:16px;overflow-x:auto;overflow-y:hidden;background:rgba(255,255,255,.92);
+  border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(20,30,60,.08)}
+#inbHScroll>div{height:1px}
+body.modal-open #inbHScroll{display:none!important}
