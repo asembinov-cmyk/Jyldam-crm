@@ -3702,7 +3702,10 @@ function orderModal(id,readonly){
       // Сменили размер пакета или тип доставки — цена снова по тарифу, и отметку снимаем:
       // иначе сервер взаиморасчётов продолжал бы обходить этот заказ с устаревшей суммой.
       if(o&&o.fee_manual===true&&(deliveryChanged||String(o.size||'S').toUpperCase()!==String(row.size||'S').toUpperCase()))row.fee_manual=false;
-      const nextPrice=deliveryChanged?deliveryTariffPrice(cardPartner(),row.delivery_id,row.size,val('o_weight'),typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(Object.assign({},o||{},{delivery_id:row.delivery_id}))):null;
+      // Партнёр по названию отправителя не нашёлся (заявку переименовали, карточку удалили) —
+      // цену нового типа доставки берём по СТАНДАРТНОМУ тарифу, а не оставляем прежнюю: иначе у
+      // почтового заказа «Оплачено отправителем» в долге оставалась курьерская цена заготовки.
+      const nextPrice=deliveryChanged?deliveryTariffPrice(cardPartner()||{},row.delivery_id,row.size,val('o_weight'),typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(Object.assign({},o||{},{delivery_id:row.delivery_id}))):null;
       if($('o_paidorder')){
         const paidNow=$('o_paidorder').checked;
         if(paidNow){
@@ -4208,7 +4211,7 @@ function orderModal(id,readonly){
       if(cardBar&&$('o_ip')){const f=$('o_ip').closest('.field');if(f)f.style.display='none';}
     };
     const applyDeliveryPrice=()=>{
-      const price=deliveryTariffPrice(findPartner(),$('o_delivery').value,($('o_size')||{}).value,val('o_weight'),typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(d));
+      const price=deliveryTariffPrice(findPartner()||(($('o_paidorder')&&$('o_paidorder').checked)?{}:null),$('o_delivery').value,($('o_size')||{}).value,val('o_weight'),typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(d));
       if(price==null)return;
       const paid=$('o_paidorder');
       const sumEl=$('o_sum');
