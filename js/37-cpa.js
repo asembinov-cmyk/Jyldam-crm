@@ -55,6 +55,7 @@ function inbActHtml(){
     <span class="act-wrap"><button type="button" class="filters-btn" id="inbActBtn" title="Что сделать с отмеченными заказами">⚙︎ Действие ▾</button>
       <span class="act-menu" id="inbActMenu" style="display:none">
         ${wa.map(b=>`<button type="button" class="act-item" data-inbwa="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
+        ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
         ${inbCanDelete()?'<button type="button" class="act-item act-danger" id="inbActDel">🗑 Удалить выделенные</button>':''}
       </span></span>`;
@@ -91,6 +92,7 @@ function inbBindActions(){
     }
   }
   document.querySelectorAll('[data-inbwa]').forEach(b=>b.onclick=()=>{inbActClose();inbWaNotify(b.dataset.inbwa);});
+  if($('inbActTrack'))$('inbActTrack').onclick=()=>{inbActClose();inbTrackSelected();};
   if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
   if($('inbActDel'))$('inbActDel').onclick=()=>{inbActClose();
     if(!inbSelected.size){toast('Сначала отметьте заказы галочками');return;}
@@ -198,6 +200,46 @@ function inbAssignIpModal(){
     },{mid:true});
 }
 
+/* СВОЙ ТРЕК-НОМЕР ЗАКАЗУ CPA (db/90). Номер выдаёт база из того же счётчика QE5, что и
+   заказам доставки (раздел 21): только почтовым (с индексом) и только тем, у кого трека
+   ещё нет — существующий не заменяется. Трек сразу помечается исправленным вручную
+   (edited_fields), иначе отправитель при следующем обновлении заказа его бы стёр. */
+async function inbIssueTracks(ids){
+  const res=[];
+  for(let i=0;i<ids.length;i+=200){
+    const {data,error}=await sb.rpc('jyldam_track_issue_inbound',{p_ids:ids.slice(i,i+200)});
+    if(error)return {error:dbErrText(error),results:res};
+    (Array.isArray(data)?data:[]).forEach(r=>res.push(r));
+  }
+  const byId=new Map(res.filter(r=>r.success&&r.barcode).map(r=>[r.order_id,r.barcode]));
+  (S.inbound_orders||[]).forEach(o=>{
+    const t=byId.get(o.id);if(!t)return;
+    o.kz_code=t;
+    o.edited_fields=[...new Set([...(Array.isArray(o.edited_fields)?o.edited_fields:[]),'kz_code'])];
+    o.edited_at=new Date(nowMs()).toISOString();o.edited_by_name=(S.me&&S.me.full_name)||'';
+  });
+  return {results:res};
+}
+async function inbTrackSelected(){
+  const ids=[...inbSelected];
+  if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
+  if(!confirm(`Присвоить трек-номер отмеченным заказам (${ids.length})?\n\nНомер получат только почтовые заказы без трека. Существующий трек не заменяется.`))return;
+  toast('Присваиваем трек-номера…');
+  const r=await inbIssueTracks(ids);
+  const ok=(r.results||[]).filter(x=>x.success);
+  const bad=(r.results||[]).filter(x=>!x.success);
+  drawInboundOrders();
+  const by={};
+  bad.forEach(x=>{const k=x.error||'не выдан';by[k]=(by[k]||0)+1;});
+  const warn=ok.filter(x=>x.warning).length;
+  showInfo('Трек-номера',`<div class="hint" style="line-height:1.7">
+    Присвоено: <b>${ok.length}</b> из ${ids.length}.
+    ${Object.keys(by).length?'<br><br>Не присвоено:<br>'+Object.keys(by).map(k=>`• ${esc(k)} — ${by[k]}`).join('<br>'):''}
+    ${warn?`<br><br>У ${warn} из них индекс получателя не из шести цифр — проверьте.`:''}
+    ${r.error?`<br><br><b style="color:var(--rust)">Остановлено:</b> ${esc(r.error)}`:''}
+  </div>`);
+}
+
 /* ---------- карточка заказа CPA ---------- */
 const INB_FIELD_RU={client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
   total_price:'Сумма (итого)',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
@@ -226,7 +268,9 @@ function inbCardModal(id){
       <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
       <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis}></div>
       <div class="field"><label>Дата доставки</label><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
-      <div class="field"><label>Трек-номер</label><input id="ic_track" value="${esc(o.kz_code||'')}" ${dis}></div>
+      <div class="field"><label>Трек-номер</label><input id="ic_track" value="${esc(o.kz_code||'')}" ${dis}>
+        ${!ro&&!String(o.kz_code||'').trim()?'<button type="button" class="btn sm" id="ic_trackbtn" style="margin-top:6px;align-self:flex-start">📮 Присвоить трек-номер</button>':''}
+        ${(o.raw&&o.raw.kz_code&&String(o.raw.kz_code).trim()&&String(o.raw.kz_code).trim()!==String(o.kz_code||'').trim())?`<div class="hint" style="margin:4px 0 0">отправитель прислал другой трек: ${esc(String(o.raw.kz_code).trim())}</div>`:''}</div>
       <div class="field"><label>ИП</label><select id="ic_ip" ${dis}><option value="">— не выбран —</option>
         ${(S.post_ips||[]).map(x=>`<option value="${x.id}" ${o.post_ip_id===x.id?'selected':''}>${esc(x.name||'—')}</option>`).join('')}</select>
         ${!o.post_ip_id&&o.sender_ip?`<div class="hint" style="margin:4px 0 0">от отправителя: ${esc(o.sender_ip)}</div>`:''}</div>
@@ -261,6 +305,20 @@ function inbCardModal(id){
   const idx=ov.querySelector('#ic_index'),dt=ov.querySelector('#ic_dtype');
   const showType=()=>{if(dt)dt.textContent='Тип доставки: '+(String(idx.value||'').trim()?'почтовая':'курьерская')+' — определяется по индексу';};
   if(idx){idx.oninput=showType;showType();}
+  const tb=ov.querySelector('#ic_trackbtn');
+  if(tb)tb.onclick=async()=>{
+    // номер выдаёт база по СОХРАНЁННОМУ заказу: индекс, набранный в форме, она ещё не видит
+    if(String(idx.value||'').trim()!==String(o.index||'').trim()){toast('Сначала сохраните заказ — индекс изменён');return;}
+    if(!String(o.index||'').trim()){toast('Трек выдаётся только почтовым заказам — заполните индекс и сохраните');return;}
+    tb.disabled=true;
+    const r=await inbIssueTracks([o.id]);
+    const x=(r.results||[])[0];
+    if(x&&x.success){
+      const f=ov.querySelector('#ic_track');if(f)f.value=x.barcode;
+      tb.remove();toast('Трек-номер присвоен: '+x.barcode);
+      drawInboundOrders();
+    }else{tb.disabled=false;toast('Трек не присвоен: '+((x&&x.error)||r.error||'нет ответа'));}
+  };
   const mb=ov.querySelector('#ic_match');
   if(mb)mb.onclick=()=>{ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();inboundMatchModal(id);};
   const rs=ov.querySelector('#ic_reset');
