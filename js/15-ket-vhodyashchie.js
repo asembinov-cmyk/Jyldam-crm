@@ -202,10 +202,38 @@ const INB_ID_COLS={
 };
 // «—», «-» или «нет» в фильтре номера курьера — заказы, которым курьер ещё не назначен
 function inbCourierNoIsEmptyMark(v){return /^(-|—|нет)$/i.test(String(v||'').trim());}
+/* ПАРТНЁР — ТОЖЕ ЗАПРОСОМ К БАЗЕ (02.12.2026). Партнёр заказа CPA — магазин склада, которому
+   принадлежит привязанный товар из состава. Раньше выбор партнёра включал полную загрузку: вкладка
+   выкачивала всю историю (сто тысяч заказов и двести тысяч позиций), хотя фильтр стоял «Сегодня»,
+   а «Сброс», нажатый во время этой загрузки, её не отменял — она доезжала позже и подменяла список.
+   Теперь условие уходит в запрос вложенным отбором: заказ → позиции (привязанные) → товар → партнёр.
+   Для этого в select обязан стоять сам вложенный ресурс (inbSel), иначе PostgREST отвечает PGRST108. */
+// null — отбора по партнёру нет; массив id — выбранный партнёр и/или партнёры, чьё название
+// подходит под поиск в заголовке колонки «Партнёр»
+function inbPartnerFilterIds(){
+  let ids=null;
+  if(inbFilter.partner)ids=[inbFilter.partner];
+  const sv=(inbColFilters.shop||'').toLowerCase().trim();
+  if(sv){
+    const m=(S.warehouse_partners||[]).filter(p=>(p.name||'').toLowerCase().includes(sv)).map(p=>p.id);
+    ids=ids?ids.filter(x=>m.includes(x)):m;
+  }
+  return ids;
+}
+const INB_PARTNER_EMBED='inbound_order_items!inner(id,products!inner(partner_id))';
+function inbSel(base){const ids=inbPartnerFilterIds();return (ids&&ids.length)?base+','+INB_PARTNER_EMBED:base;}
+// Номер «поколения» загрузки. Каждая смена фильтра, «Сброс», «Сегодня» и «Все даты» его увеличивают;
+// ответ, пришедший от более раннего запроса, в память не кладётся. Без этого долгая загрузка,
+// начатая до сброса, доезжала после него и показывала не то, что выбрано на экране.
+let _inbLoadGen=0;
 function inboundNeedsFullLoad(){
-  if(inbFilter.partner)return true;                    // партнёр — только через состав заказа
   for(const key in inbColFilters){
     if(key==='jy_status'||key==='jy_status_post'||key==='date_delivery'||INB_ID_COLS[key])continue;   // статус — запросом по id, дата доставки — своим условием (ниже)
+    // поиск в колонке «Партнёр»: название нашлось среди партнёров склада — отбирает база.
+    // Не нашлось («ещё не привязан» и прочее) — по-старому, полной загрузкой.
+    if(key==='shop'){const sv=(inbColFilters.shop||'').trim();
+      if(!sv||inbFilter.partner||(inbPartnerFilterIds()||[]).length)continue;
+      return true;}
     if((inbColFilters[key]||'').trim()&&!INB_SERVER_COL[key])return true;
   }
   return false;
@@ -224,6 +252,11 @@ function inboundApplyServerFilters(q){
   const b=inboundQueryDateBounds();
   if(b.gte)q=q.gte('created_at',b.gte);
   if(b.lt)q=q.lt('created_at',b.lt);
+  // партнёр: заказ, у которого есть привязанная позиция с товаром этого партнёра (select — через inbSel)
+  {const pids=inbPartnerFilterIds();
+    if(pids&&pids.length)q=q.eq('inbound_order_items.matched',true).in('inbound_order_items.products.partner_id',pids);
+    else if(pids)q=q.eq('id','00000000-0000-0000-0000-000000000000');   // выбранный партнёр не подходит под поиск в колонке
+  }
   if(inbFilter.status)q=q.eq('send_status',inbFilter.status);
   if(inbFilter.callStatus)q=q.eq('call_status',inbFilter.callStatus);
   if(inbFilter.statusKz)q=q.eq('status_kz',inbFilter.statusKz);
@@ -305,6 +338,7 @@ function inboundApplyServerFilters(q){
 // и счётчики (несколько килобайт). Если нет (партнёр, склад, звонки) — грузим всё
 // целиком, как раньше: лучше подождать, чем показать неполный список.
 async function inboundApplyFilterChange(){
+  const gen=++_inbLoadGen;     // прежние загрузки с этого момента устарели
   inbPage=1;
   inbSelectAll=false;
   // ПОИСК ПО СПИСКУ (больше пятнадцати значений в строке поиска): заказы находит база и
@@ -321,8 +355,8 @@ async function inboundApplyFilterChange(){
   }
   _inboundPageCache.clear();                // страницы считались по прежним условиям
   try{
-    await loadInboundCounts();
-    const pg=await loadInboundPage(1);
+    const [,pg]=await Promise.all([loadInboundCounts(gen),loadInboundPage(1)]);
+    if(gen!==_inbLoadGen)return;            // пока грузили, фильтр сменили ещё раз — этот ответ уже не нужен
     S.inbound_orders=pg.orders;S.inbound_items=pg.items;
   }catch(e){console.error('inboundApplyFilterChange',e);}
 }
@@ -344,11 +378,12 @@ function inboundQueryDateBounds(){
 }
 let _inboundCounts={total:0,courier:0,mail:0,unmatched:0}; // точные счётчики с сервера (для карточек статистики и пагинации в быстром режиме)
 let _inboundPageCache=new Map(); // page → {orders,items}, чтобы не перезапрашивать уже открытую страницу
-async function loadInboundCounts(){
+async function loadInboundCounts(gen){
   // счётчики считаем по тем же условиям, что и сам список — иначе «Всего» не сойдётся
-  const build=()=>inboundApplyServerFilters(sb.from('inbound_orders').select('id',{count:'exact',head:true}));
+  const build=()=>inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}));
   try{
     const [tot,cou,mai]=await Promise.all([build(),inbDeliveryQ(build(),'courier'),inbDeliveryQ(build(),'mail')]);
+    if(gen!=null&&gen!==_inbLoadGen)return;      // ответ устаревшего запроса
     _inboundCounts={total:tot.count||0,courier:cou.count||0,mail:mai.count||0};
   }catch(e){console.error('loadInboundCounts',e);}
 }
@@ -366,6 +401,7 @@ async function loadInboundAllTimeTotal(){
 // активен ТОЛЬКО фильтр по дате — не нужно из-за него выкачивать всю историю целиком.
 async function loadInboundPage(page){
   if(_inboundPageCache.has(page))return _inboundPageCache.get(page);
+  const gen=_inbLoadGen;
   const from=(page-1)*inbPerPage,to=from+inbPerPage-1;
   try{
     // База отдаёт не больше 1000 строк за запрос: страницу в 2000 заказов берём кусками по тысяче,
@@ -374,9 +410,11 @@ async function loadInboundPage(page){
     const CH=1000,parts=[];
     for(let a=from;a<=to;a+=CH)parts.push([a,Math.min(a+CH-1,to)]);
     const res=await Promise.all(parts.map(([a,b])=>inboundApplyServerFilters(   // даты, статусы, поиск — считает база
-      sb.from('inbound_orders').select('*').order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
+      sb.from('inbound_orders').select(inbSel('*')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
     let orders=[];
     for(const r of res){if(r.error)throw r.error;orders=orders.concat(r.data||[]);}
+    // вложенные позиции нужны были только для отбора по партнёру — в строке заказа им не место
+    orders.forEach(o=>{delete o.inbound_order_items;});
     const ids=orders.map(o=>o.id);
     // состав — пачками по 200 заказов: длинный список id не помещается в адрес запроса
     let items=[];
@@ -387,7 +425,7 @@ async function loadInboundPage(page){
       rs.forEach(r=>{if(!r.error)items=items.concat(r.data||[]);});
     }
     const pg={orders:orders||[],items};
-    _inboundPageCache.set(page,pg);
+    if(gen===_inbLoadGen)_inboundPageCache.set(page,pg);   // страницу, посчитанную по прежним фильтрам, не запоминаем
     return pg;
   }catch(e){console.error('loadInboundPage',e);return {orders:[],items:[]};}
 }
@@ -410,13 +448,14 @@ async function loadInbound(opts){
   opts=opts||{};
   const full=opts.full!=null?opts.full:_inboundFullHistory;
   _inboundFullHistory=full;
+  const gen=_inbLoadGen;
   try{
     const gteOpt=full?{}:{gte:{col:'created_at',val:inboundSinceISO()}};
     const [orders,partners]=await Promise.all([
       dbList('inbound_orders',Object.assign({order:'created_at',asc:false},gteOpt)),
       dbList('inbound_partners',{order:'partner_name'}).catch(()=>[]),
     ]);
-    S.inbound_orders=orders||[];S.inbound_partners=partners||[];
+    S.inbound_partners=partners||[];
     // позиции состава тянем ПО ID уже отфильтрованных заказов, а не по собственной дате — у самих
     // позиций нет поля created_at, и раньше сюда ошибочно применялся тот же date-фильтр, что и для
     // заказов — запрос падал и тихо возвращал пусто (отсюда «Непривязанные коды» показывали пустоту)
@@ -440,6 +479,9 @@ async function loadInbound(opts){
         }
       }
     }
+    // пока качали, нажали «Сброс» или сменили фильтр — эта загрузка уже не нужна, память не трогаем
+    if(gen!==_inbLoadGen)return false;
+    S.inbound_orders=orders||[];
     S.inbound_items=items;
     S.inbound_full_loaded=true;
     _inboundPageCache.clear();
@@ -449,7 +491,12 @@ async function loadInbound(opts){
     // результат реально нужен сразу (после импорта/привязки товара, в «Непривязанных кодах»).
     if(opts.skipMatch){autoMatchInboundItems().catch(e=>console.error('autoMatch bg',e));}
     else{await autoMatchInboundItems();}
-  }catch(e){S.inbound_orders=[];S.inbound_items=[];S.inbound_partners=[];S.inbound_full_loaded=false;}
+    return true;
+  }catch(e){
+    if(gen!==_inbLoadGen)return false;
+    S.inbound_orders=[];S.inbound_items=[];S.inbound_partners=[];S.inbound_full_loaded=false;
+    return false;
+  }
 }
 // «звонковый» статус (statuses) — новое измерение, которого раньше не было в вебхуке KET.
 // Ожидаем, что придёт под каким-то полем в inbound_orders — уточнить у бэкенда точное имя поля,
@@ -1379,9 +1426,11 @@ function drawInboundOrders(){
     const btn=$('inbToday');btn.disabled=true;
     // «Сегодня» и «Все даты» выходят из поиска по списку: он искал по всем датам и своим набором
     if(typeof inbBulkOn==='function'&&inbBulkOn()){inbBulkLeave();inbFilter.q='';}
+    const gen=++_inbLoadGen;
     _inboundTodayOnly=true;S.inbound_full_loaded=false;_inboundPageCache.clear();
     inbFilter.dateFrom='';inbFilter.dateTo='';inbPage=1;
-    try{await loadInboundCounts();const pg=await loadInboundPage(1);S.inbound_orders=pg.orders;S.inbound_items=pg.items;}
+    try{const [,pg]=await Promise.all([loadInboundCounts(gen),loadInboundPage(1)]);
+      if(gen===_inbLoadGen){S.inbound_orders=pg.orders;S.inbound_items=pg.items;}}
     catch(e){}
     finally{if(btn)btn.disabled=false;drawInboundOrders();}
   };
@@ -1389,7 +1438,8 @@ function drawInboundOrders(){
     const btn=$('inbAllDates');btn.disabled=true;btn.textContent='Загружаем всю историю…';
     _inboundTodayOnly=false;
     if(typeof inbBulkOn==='function'&&inbBulkOn()){inbBulkLeave();inbFilter.q='';}
-    try{await loadInbound({full:true});inbPage=1;drawInboundOrders();toast('Загружена вся история');}
+    ++_inbLoadGen;
+    try{const ok=await loadInbound({full:true});inbPage=1;drawInboundOrders();if(ok)toast('Загружена вся история');}
     finally{if(btn){btn.disabled=false;btn.textContent='Все даты';}}
   };
   document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
@@ -1458,8 +1508,13 @@ function drawInboundOrders(){
     inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',cities:[]};
     inbColFilters={};inbPage=1;inbSelectAll=false;
     if(typeof inbBulkLeave==='function')inbBulkLeave();
-    _inboundTodayOnly=true;S.inbound_full_loaded=false;_inboundPageCache.clear();
-    try{await loadInboundCounts();const pg=await loadInboundPage(1);S.inbound_orders=pg.orders;S.inbound_items=pg.items;}catch(e){}
+    // всё, что ещё грузится по прежним фильтрам, с этого момента устарело и в память не попадёт
+    const gen=++_inbLoadGen;
+    _inboundTodayOnly=true;_inboundFullHistory=false;S.inbound_full_loaded=false;_inboundPageCache.clear();
+    drawInboundOrders();                    // фильтры на экране снимаются сразу, список — как только придёт
+    try{const [,pg]=await Promise.all([loadInboundCounts(gen),loadInboundPage(1)]);
+      if(gen!==_inbLoadGen)return;
+      S.inbound_orders=pg.orders;S.inbound_items=pg.items;}catch(e){}
     drawInboundOrders();
   };
   // перетаскивание заголовков столбцов мышкой — меняет порядок колонок, запоминается в браузере
