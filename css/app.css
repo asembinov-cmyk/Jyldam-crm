@@ -3282,3 +3282,10 @@ body.modal-open #inbHScroll{display:none!important}
 @media(max-width:760px){.inb-ch-grid{grid-template-columns:minmax(0,1fr)}.inb-ch-side{order:-1;position:static}}
 .modal:has(.inb-ch-grid){max-width:1000px;width:min(1000px,96vw)}
 @media(max-width:760px){.modal:has(.inb-ch-grid){max-width:560px;width:min(560px,96vw)}}
+
+/* Панель страниц «CPA трафика» — во всю ширину раздела (просьба владельца 02.12.2026: «на пол-экрана
+   некрасиво»): слева обновление и «Показаны…», справа размер страницы и листание. */
+@media (min-width:761px){
+  .orders-pager.inb-pager-top{display:flex;width:auto!important;max-width:none;justify-content:flex-start;flex-wrap:nowrap;border-radius:14px;padding:10px 18px}
+  .orders-pager.inb-pager-top .op-info{margin-right:auto}
+}

@@ -47,13 +47,22 @@ async function inbSelectedRows(){
 }
 
 /* ---------- «Исключить партнёров» и «Действие» ---------- */
+/* ВЫГРУЗКА В EXCEL, НАКЛАДНЫЕ И БЛАНКИ — ТОЖЕ В ЭТОМ МЕНЮ (просьба владельца 02.12.2026; раньше
+   три кнопки стояли в шапке раздела). Поэтому меню «Действие» теперь есть у ВСЕХ, кому открыт раздел:
+   выгрузка и печать прав на правку не требуют. Они работают по отмеченным заказам, а без отметок —
+   по всему отобранному списку (inboundActionList в js/15); остальные пункты — только по отмеченным
+   и только тому, у кого есть право. Обработчики трёх пунктов привязаны по id в js/15. */
 function inbActHtml(){
-  if(!inbCanSelect())return '';
+  const sel=inbCanSelect();
   const wa=(inbCanEdit()&&typeof WA_BUTTONS!=='undefined')
     ?WA_BUTTONS.filter(b=>typeof waBtnKind!=='function'||waBtnKind(b[0])!=='partner'):[];
-  return `<button type="button" class="filters-btn" id="inbExclPartners" title="Снять галочки с заказов выбранных партнёров">⊘ Исключить партнёров</button>
-    <span class="act-wrap"><button type="button" class="filters-btn" id="inbActBtn" title="Что сделать с отмеченными заказами">⚙︎ Действие ▾</button>
+  return `${sel?'<button type="button" class="filters-btn" id="inbExclPartners" title="Снять галочки с заказов выбранных партнёров">⊘ Исключить партнёров</button>':''}
+    <span class="act-wrap"><button type="button" class="filters-btn" id="inbActBtn" title="Выгрузка, печать и действия с отмеченными заказами">⚙︎ Действие ▾</button>
       <span class="act-menu" id="inbActMenu" style="display:none">
+        <button type="button" class="act-item" id="inbExportXlsx">⬇ Выгрузить Excel</button>
+        <button type="button" class="act-item" id="inbPrintWaybills">🖨 Накладные (курьер)</button>
+        <button type="button" class="act-item" id="inbPrintLabels">🖨 Печать бланков (почта)</button>
+        <span class="act-note">Выгрузка и печать — по отмеченным заказам, а без отметок — по всему списку.</span>
         ${wa.map(b=>`<button type="button" class="act-item" data-inbwa="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}

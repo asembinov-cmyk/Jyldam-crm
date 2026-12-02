@@ -1318,9 +1318,8 @@ function drawInboundOrders(){
   $('main').innerHTML=`
     ${moduleHead({title:'CPA трафик',
       lead:typeof ordersViewSwitch==='function'?ordersViewSwitch(false):'',
-      actions:`<button class="btn btn-excel" id="inbExportXlsx">⬇ Выгрузить Excel</button>
-        <button class="btn ghost sm" id="inbPrintWaybills">🖨 Накладные (курьер)</button>
-        <button class="btn ghost sm" id="inbPrintLabels">🖨 Печать бланков (почта)</button>`,
+      // выгрузка в Excel, накладные и бланки с 02.12.2026 — в меню «⚙ Действие» (inbActHtml, js/37-cpa.js)
+      actions:'',
       // Главное число — сегодняшние заказы: раздел смотрят по ходу дня. «Всего в системе»
       // убрано по просьбе владельца 02.12.2026.
       hero:{k:bulkOn?'Найдено по списку':'Заказов сегодня',v:(totalCount||0).toLocaleString('ru-RU')},
@@ -1417,6 +1416,9 @@ function drawInboundOrders(){
   if($('inbPrintLabels'))$('inbPrintLabels').onclick=async()=>{
     const mailOnly=inboundActionList().filter(o=>inboundDeliveryType(o)==='mail');
     if(!mailOnly.length){toast(inbSelected.size?'Среди отмеченных нет почтовых заказов':'Нет почтовых заказов по текущим фильтрам');return;}
+    // кнопка теперь в меню «Действие»: меню закрываем, а ход показываем тостом — надписи на кнопке не видно
+    if(typeof inbActClose==='function')inbActClose();
+    toast(`Готовим бланки: ${mailOnly.length}…`,4000);
     const btn=$('inbPrintLabels');const origLabel=btn.textContent;btn.disabled=true;btn.textContent='Готовим PDF…';
     try{await printInboundMailLabelsPdf(mailOnly);}
     catch(e){console.error(e);toast('Не удалось сформировать бланки: '+(e&&e.message||e));}
@@ -1450,10 +1452,12 @@ function drawInboundOrders(){
     try{await inboundUnmatchedModal();}
     finally{if(btn){btn.disabled=false;btn.textContent=origText;}}
   };
-  if($('inbExportXlsx'))$('inbExportXlsx').onclick=()=>exportInboundToExcel(inboundActionList());
+  if($('inbExportXlsx'))$('inbExportXlsx').onclick=()=>{if(typeof inbActClose==='function')inbActClose();exportInboundToExcel(inboundActionList());};
   if($('inbPrintWaybills'))$('inbPrintWaybills').onclick=async()=>{
     const courierOnly=inboundActionList().filter(o=>inboundDeliveryType(o)==='courier');
     if(!courierOnly.length){toast(inbSelected.size?'Среди отмеченных нет курьерских заказов':'Нет курьерских заказов по текущим фильтрам');return;}
+    if(typeof inbActClose==='function')inbActClose();
+    toast(`Готовим накладные: ${courierOnly.length}…`,4000);
     const btn=$('inbPrintWaybills');const origLabel=btn.textContent;btn.disabled=true;btn.textContent='Готовим PDF…';
     try{await printInboundWaybillsPdf(courierOnly);}
     catch(e){console.error(e);toast('Не удалось сформировать накладные: '+(e&&e.message||e));}
