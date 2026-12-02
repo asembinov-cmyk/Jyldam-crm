@@ -506,8 +506,11 @@ async function loadMe(session){
   // вход оставляем, иначе сбой чтения запер бы снаружи всю компанию разом.
   S.meMissing = !data && !!(error && error.code === 'PGRST116');
   S.me=data||{id:session.user.id,email:session.user.email,role:'manager',full_name:session.user.email};
+  // свой порядок и ширина колонок гридов — по аккаунту (user_prefs, js/01-yadro.js); читаем вместе с ролями
+  const prefsP=(data&&typeof userPrefsLoad==='function')?userPrefsLoad():null;
   // справочник ролей нужен для вычисления прав
   S.roles=await dbList('roles',{order:'created_at',asc:true});
+  if(prefsP)await prefsP;
   computeMyPerms();
 }
 // Общий текст отказа: показывается и при входе, и при восстановлении сессии.

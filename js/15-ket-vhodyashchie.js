@@ -1073,15 +1073,33 @@ const INB_COLUMNS=[
     cell:o=>`<td data-label="Трек номер">${o.kz_code?`<span class="id-copy"><span class="idc-t">${esc(o.kz_code)}</span>${typeof copyBtn==='function'?copyBtn(o.kz_code,'Скопировать трек-номер'):''}</span>`:'—'}</td>`},
 ];
 // порядок колонок — можно перетаскивать мышкой, запоминаем в браузере
-let inbColOrder=(()=>{try{const saved=JSON.parse(localStorage.getItem('inbColOrder_v2')||'null');
-  if(Array.isArray(saved)&&saved.length){
-    // колонку убрали из грида — выбрасываем её из сохранённого порядка, а порядок человеку оставляем
-    for(let i=saved.length-1;i>=0;i--)if(!INB_COLUMNS.some(c=>c.key===saved[i]))saved.splice(i,1);
-    // появилась новая колонка — ставим её после её соседа слева, а свой порядок человеку оставляем
-    INB_COLUMNS.forEach((c,i)=>{if(saved.includes(c.key))return;
-      const prev=i?saved.indexOf(INB_COLUMNS[i-1].key):-1;saved.splice(prev+1,0,c.key);});
-    return saved;}}catch(e){}
-  return INB_COLUMNS.map(c=>c.key);})();
+/* ПОРЯДОК И ШИРИНА КОЛОНОК — У КАЖДОГО СОТРУДНИКА СВОИ (userPref, js/01-yadro.js). До входа стоит
+   порядок по умолчанию; после входа inbColsSync один раз берёт настройки аккаунта, а если их ещё
+   нет — прежний общий порядок из этого браузера (inbColOrder_v2), чтобы привычный вид не пропал. */
+function inbColOrderNorm(saved){
+  if(!Array.isArray(saved)||!saved.length)return INB_COLUMNS.map(c=>c.key);
+  saved=saved.slice();
+  // колонку убрали из грида — выбрасываем её из сохранённого порядка, а порядок человеку оставляем
+  for(let i=saved.length-1;i>=0;i--)if(!INB_COLUMNS.some(c=>c.key===saved[i]))saved.splice(i,1);
+  // появилась новая колонка — ставим её после её соседа слева, а свой порядок человеку оставляем
+  INB_COLUMNS.forEach((c,i)=>{if(saved.includes(c.key))return;
+    const prev=i?saved.indexOf(INB_COLUMNS[i-1].key):-1;saved.splice(prev+1,0,c.key);});
+  return saved;
+}
+let inbColOrder=INB_COLUMNS.map(c=>c.key);
+let _inbColsFor=null;
+function inbColsSync(){
+  const stamp=((S.me&&S.me.id)||'')+':'+(typeof userPrefsLoaded==='function'&&userPrefsLoaded()?1:0);
+  if(_inbColsFor===stamp)return;
+  _inbColsFor=stamp;
+  const old=k=>{try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}};
+  let o=typeof userPref==='function'?userPref('inbColOrder'):undefined;
+  if(o===undefined)o=old('inbColOrder_v2');
+  inbColOrder=inbColOrderNorm(o);
+  let w=typeof userPref==='function'?userPref('inbColWidths'):undefined;
+  if(w===undefined)w=old('inbColWidths');
+  inbColWidths=(w&&typeof w==='object'&&!Array.isArray(w))?w:{};
+}
 /* Наш статус заказа в «СРА трафике» — колонка inbound_orders.order_status_id (db/85). */
 function inbStatusKind(o){return inboundDeliveryType(o)==='mail'?'post':'cpa';}
 function inbStatusReady(){return (S.inbound_orders||[]).some(o=>o&&Object.prototype.hasOwnProperty.call(o,'order_status_id'));}
@@ -1121,12 +1139,12 @@ async function inbSetOrderStatus(sel){
   if(badge){badge.textContent=next?(so.name||'—'):'— нет —';badge.style.cssText=inbStatusBadgeStyle(so);}
   toast('Статус обновлён');
 }
-function inbColumnsInOrder(){return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
+function inbColumnsInOrder(){inbColsSync();return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
 const INB_COL_DEFAULT_WIDTHS={call_hist:130,district:150,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:120,call:80,comment:200,sent_city:190,code:130,external_id:160,created_at:140,date_delivery:120,client:150,phone:150,city:110,index:90,
   weight:90,amount:110,delivery:130,shop:170,ket_status:170,return_status:170,calls_total:110,
   calls_today:120,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
-let inbColWidths=(()=>{try{return JSON.parse(localStorage.getItem('inbColWidths')||'{}')||{};}catch(e){return {};}})();
+let inbColWidths={};
 function inbColWidth(key){return inbColWidths[key]||INB_COL_DEFAULT_WIDTHS[key]||140;}
 // фильтр по клику на конкретную колонку — {key: текст фильтра}
 let inbColFilters={};
@@ -1212,6 +1230,7 @@ function openInboundColFilter(th,key){
   _inbColFilterClose=close;
 }
 function drawInboundOrders(){
+  inbColsSync();     // свой порядок и ширина колонок сотрудника
   // если попап фильтра по столбцу ещё «числится» открытым (например, перерисовка вызвана не через
   // штатное закрытие попапа) — сначала аккуратно закрываем его, чтобы не остался висеть обработчик
   // на document, который иначе будет мешать следующему открытию/закрытию
@@ -1464,7 +1483,7 @@ function drawInboundOrders(){
       const from=inbColOrder.indexOf(_inbDragKey),to=inbColOrder.indexOf(toKey);
       if(from<0||to<0)return;
       inbColOrder.splice(from,1);inbColOrder.splice(to,0,_inbDragKey);
-      try{localStorage.setItem('inbColOrder_v2',JSON.stringify(inbColOrder));}catch(e2){}
+      userPrefSet('inbColOrder',inbColOrder);
       drawInboundOrders();
     };
     // клик по заголовку (не после перетаскивания) — фильтр по этому столбцу
@@ -1496,7 +1515,7 @@ function drawInboundOrders(){
         handle.classList.remove('inb-resizing');
         document.removeEventListener('mousemove',onMove);
         document.removeEventListener('mouseup',onUp);
-        try{localStorage.setItem('inbColWidths',JSON.stringify(inbColWidths));}catch(e3){}
+        userPrefSet('inbColWidths',inbColWidths);
       };
       document.addEventListener('mousemove',onMove);
       document.addEventListener('mouseup',onUp);

@@ -253,12 +253,25 @@ const FIN_COLUMNS=[
     cell:e=>`<td data-label="Менеджер">${esc(e.manager_name||(e.manager_id?userNameById(e.manager_id):''))||'—'}</td>`,
     newCell:()=>`<td data-label="Менеджер">${esc((S.me&&(S.me.full_name||S.me.email))||'—')}</td>`},
 ];
-let finColOrder=(()=>{try{const saved=JSON.parse(localStorage.getItem('finColOrder')||'null');
-  if(Array.isArray(saved)&&saved.length===FIN_COLUMNS.length&&saved.every(k=>FIN_COLUMNS.some(c=>c.key===k)))return saved;}catch(e){}
-  return FIN_COLUMNS.map(c=>c.key);})();
-let finColWidths=(()=>{try{return JSON.parse(localStorage.getItem('finColWidths')||'{}')||{};}catch(e){return {};}})();
-function finColumnsInOrder(){return finColOrder.map(k=>FIN_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
-function finColWidth(key){const c=FIN_COLUMNS.find(x=>x.key===key);return finColWidths[key]||( c?c.width:140);}
+// Порядок и ширина колонок — у каждого сотрудника свои (userPref, js/01-yadro.js); своих ещё нет —
+// берётся прежний общий вид из этого браузера.
+let finColOrder=FIN_COLUMNS.map(c=>c.key);
+let finColWidths={};
+let _finColsFor=null;
+function finColsSync(){
+  const stamp=((S.me&&S.me.id)||'')+':'+(typeof userPrefsLoaded==='function'&&userPrefsLoaded()?1:0);
+  if(_finColsFor===stamp)return;
+  _finColsFor=stamp;
+  const old=k=>{try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}};
+  let o=typeof userPref==='function'?userPref('finColOrder'):undefined;
+  if(o===undefined)o=old('finColOrder');
+  finColOrder=(Array.isArray(o)&&o.length===FIN_COLUMNS.length&&o.every(k=>FIN_COLUMNS.some(c=>c.key===k)))?o.slice():FIN_COLUMNS.map(c=>c.key);
+  let w=typeof userPref==='function'?userPref('finColWidths'):undefined;
+  if(w===undefined)w=old('finColWidths');
+  finColWidths=(w&&typeof w==='object'&&!Array.isArray(w))?w:{};
+}
+function finColumnsInOrder(){finColsSync();return finColOrder.map(k=>FIN_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
+function finColWidth(key){finColsSync();const c=FIN_COLUMNS.find(x=>x.key===key);return finColWidths[key]||( c?c.width:140);}
 let finTab='entries'; // entries | summary | dirs
 // Справочники финансов — вкладка «Справочник категорий и партнёров» в самом модуле
 // (просьба владельца 30.11.2026), а не три пункта в «Настройках»: категории и партнёров
@@ -513,7 +526,7 @@ function renderFinance(){
       const from=finColOrder.indexOf(_finDragKey),to=finColOrder.indexOf(toKey);
       if(from<0||to<0)return;
       finColOrder.splice(from,1);finColOrder.splice(to,0,_finDragKey);
-      try{localStorage.setItem('finColOrder',JSON.stringify(finColOrder));}catch(e2){}
+      userPrefSet('finColOrder',finColOrder);
       renderFinance();
     };
     th.onclick=()=>{
@@ -544,7 +557,7 @@ function renderFinance(){
         handle.classList.remove('fin-resizing');
         document.removeEventListener('mousemove',onMove);
         document.removeEventListener('mouseup',onUp);
-        try{localStorage.setItem('finColWidths',JSON.stringify(finColWidths));}catch(e3){}
+        userPrefSet('finColWidths',finColWidths);
       };
       document.addEventListener('mousemove',onMove);
       document.addEventListener('mouseup',onUp);

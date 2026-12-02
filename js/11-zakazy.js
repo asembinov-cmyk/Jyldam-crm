@@ -1455,11 +1455,17 @@ function ordersColOrderLoad(){
   // Колонку статуса дважды переименовывали (01.12.2026). Порядок столбцов хранится по
   // заголовкам, и у тех, кто двигал столбцы, она под новым именем уехала бы в конец.
   const ren={'Статус JYLDAM к/с':'Статус заказа JYLDAM','Статус заказа':'Статус заказа JYLDAM','Статус Почта':'Статус почты'};
-  try{const v=JSON.parse(localStorage.getItem(ORDERS_COL_ORDER_KEY)||'[]');return Array.isArray(v)?v.map(k=>ren[k]||k):[];}
-  catch(e){return [];}
+  // Порядок у каждого сотрудника свой (userPref, js/01-yadro.js). Своего ещё нет — берётся прежний
+  // общий порядок из этого браузера, чтобы привычный вид не пропал.
+  try{
+    let v=typeof userPref==='function'?userPref('ordersColOrder'):undefined;
+    if(v===undefined)v=JSON.parse(localStorage.getItem(ORDERS_COL_ORDER_KEY)||'[]');
+    return Array.isArray(v)?v.map(k=>ren[k]||k):[];
+  }catch(e){return [];}
 }
 function ordersColOrderSave(arr){
-  try{localStorage.setItem(ORDERS_COL_ORDER_KEY,JSON.stringify(arr));}catch(e){}
+  if(typeof userPrefSet==='function')userPrefSet('ordersColOrder',arr);
+  else{try{localStorage.setItem(ORDERS_COL_ORDER_KEY,JSON.stringify(arr));}catch(e){}}
 }
 // Подвижный диапазон — всё между номером строки, галочкой и колонкой действий.
 function ordersMovableRange(table){

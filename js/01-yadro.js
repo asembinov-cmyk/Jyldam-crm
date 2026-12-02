@@ -334,6 +334,35 @@ function orderStatusesFor(bar,kind,opts){
    Администратора настройка не касается. ОГРАНИЧЕНИЕ ТОЛЬКО В БРАУЗЕРЕ: правила базы прежние,
    как и у остальных прав на разделы. Настройка читается при входе — сотруднику, которому
    её поменяли, нужно обновить страницу. */
+/* НАСТРОЙКИ ВИДА — ПО АККАУНТУ, А НЕ ПО БРАУЗЕРУ (просьба владельца 02.12.2026: «кто-то колонки
+   переставляет — чтобы сохранялось только у него в аккаунте»). Порядок и ширина колонок гридов
+   раньше лежали в localStorage под общим ключом: на общем компьютере один сотрудник менял вид
+   всем, а на другом устройстве его собственный порядок терялся. Теперь они лежат в базе, в строке
+   сотрудника (таблица user_prefs, db/101): читается один раз при входе (userPrefsLoad в loadMe),
+   пишется функцией user_pref_set — она сливает ключ в свою строку и чужую тронуть не может.
+   Копия в localStorage — под ключом С ИДЕНТИФИКАТОРОМ сотрудника: по ней вид сохраняется, даже
+   если запись в базу не прошла. undefined — «сотрудник ещё ничего не настраивал». */
+let _userPrefs=null;
+function userPrefsLoaded(){return !!_userPrefs;}
+function userPrefLocalKey(key){return 'up:'+((S.me&&S.me.id)||'anon')+':'+key;}
+function userPref(key){
+  if(_userPrefs&&Object.prototype.hasOwnProperty.call(_userPrefs,key))return _userPrefs[key];
+  try{const v=localStorage.getItem(userPrefLocalKey(key));return v?JSON.parse(v):undefined;}catch(e){return undefined;}
+}
+function userPrefSet(key,val){
+  if(!_userPrefs)_userPrefs={};
+  _userPrefs[key]=val;
+  try{localStorage.setItem(userPrefLocalKey(key),JSON.stringify(val));}catch(e){}
+  if(!S.me||!S.me.id)return;
+  try{sb.rpc('user_pref_set',{p_key:key,p_value:val}).then(r=>{if(r&&r.error)console.warn('user_pref_set',key,r.error.message);},e=>console.warn('user_pref_set',key,e));}
+  catch(e){console.warn('user_pref_set',key,e);}
+}
+async function userPrefsLoad(){
+  try{
+    const {data,error}=await sb.from('user_prefs').select('prefs').eq('user_id',S.me.id).maybeSingle();
+    _userPrefs=(!error&&data&&data.prefs&&typeof data.prefs==='object')?data.prefs:{};
+  }catch(e){_userPrefs={};}
+}
 const VIEW_FILTERS={
   orders:[['status','Статус заказа'],['pickStatus','Статус заборщика'],['cstatus','Статус курьера'],['delivery','Тип доставки'],
     ['partner','Партнёр'],['pickupCity','Город забора'],['destCity','Город получения'],['manager','Менеджер'],
