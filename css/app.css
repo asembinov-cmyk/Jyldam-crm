@@ -3178,3 +3178,13 @@ body.modal-open #inbHScroll{display:none!important}
 }
 /* панель страниц CPA над таблицей (на компьютере) — в поле панели, а не поверх строк */
 .orders-pager.inb-pager-top{margin:0 20px 10px}
+
+/* CPA трафик: номер и кнопка «скопировать» — всегда в одну строку (02.12.2026). В узкой колонке
+   кнопка уезжала под номер; теперь длинный номер обрезается многоточием, а кнопка стоит рядом. */
+.id-copy{display:inline-flex;align-items:center;gap:4px;max-width:100%;white-space:nowrap;vertical-align:middle}
+.id-copy>strong{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.id-copy .copy-btn{margin-left:0;flex:0 0 auto}
+.inb-table .id-copy .copy-btn{width:22px;height:22px;border-color:transparent;background:transparent}
+.inb-table .id-copy .copy-btn:hover{border-color:var(--rust);background:rgba(37,70,201,.06)}
+/* ячейка, где список появляется при наведении (inbLazyMake) */
+.inb-lz{cursor:pointer}

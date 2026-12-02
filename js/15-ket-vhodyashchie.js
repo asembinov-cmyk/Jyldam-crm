@@ -351,15 +351,23 @@ async function loadInboundPage(page){
   if(_inboundPageCache.has(page))return _inboundPageCache.get(page);
   const from=(page-1)*inbPerPage,to=from+inbPerPage-1;
   try{
-    let q=sb.from('inbound_orders').select('*').order('created_at',{ascending:false}).range(from,to);
-    q=inboundApplyServerFilters(q);   // даты, статусы, поиск — считает база, а не браузер
-    const {data:orders,error}=await q;
-    if(error)throw error;
-    const ids=(orders||[]).map(o=>o.id);
+    // База отдаёт не больше 1000 строк за запрос: страницу в 2000 заказов берём кусками по тысяче,
+    // иначе вторая тысяча молча не приходила, а следующая страница начиналась с 2001-го заказа.
+    // Второй ключ сортировки (id) — чтобы строки с одним временем не терялись на стыке кусков.
+    const CH=1000,parts=[];
+    for(let a=from;a<=to;a+=CH)parts.push([a,Math.min(a+CH-1,to)]);
+    const res=await Promise.all(parts.map(([a,b])=>inboundApplyServerFilters(   // даты, статусы, поиск — считает база
+      sb.from('inbound_orders').select('*').order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
+    let orders=[];
+    for(const r of res){if(r.error)throw r.error;orders=orders.concat(r.data||[]);}
+    const ids=orders.map(o=>o.id);
+    // состав — пачками по 200 заказов: длинный список id не помещается в адрес запроса
     let items=[];
-    if(ids.length){
-      const {data:itemsData,error:ierr}=await sb.from('inbound_order_items').select('*').in('inbound_order_id',ids);
-      if(!ierr)items=itemsData||[];
+    const packs=[];
+    for(let i=0;i<ids.length;i+=200)packs.push(ids.slice(i,i+200));
+    for(let i=0;i<packs.length;i+=6){
+      const rs=await Promise.all(packs.slice(i,i+6).map(p=>sb.from('inbound_order_items').select('*').in('inbound_order_id',p)));
+      rs.forEach(r=>{if(!r.error)items=items.concat(r.data||[]);});
     }
     const pg={orders:orders||[],items};
     _inboundPageCache.set(page,pg);
@@ -972,9 +980,9 @@ function ketDocsModal(){
 const INB_COLUMNS=[
   // Внутренний ID — наш номер заказа CPA (db/89): у разных партнёров внешние номера могут совпасть
   {key:'code',label:'Внутренний ID',text:o=>o.code||'',
-    cell:o=>`<td data-label="Внутренний ID"><strong>${esc(o.code||'—')}</strong>${o.code&&typeof copyBtn==='function'?copyBtn(o.code,'Скопировать внутренний ID'):''}</td>`},
+    cell:o=>`<td data-label="Внутренний ID"><span class="id-copy"><strong>${esc(o.code||'—')}</strong>${o.code&&typeof copyBtn==='function'?copyBtn(o.code,'Скопировать внутренний ID'):''}</span></td>`},
   {key:'external_id',label:'Внешний ID',text:o=>(o.external_id||'')+' '+(o.source||''),
-    cell:o=>`<td data-label="Внешний ID"><strong>${esc(o.external_id||'—')}</strong>${o.external_id&&typeof copyBtn==='function'?copyBtn(o.external_id,'Скопировать внешний ID'):''}<div class="wh-cat">${esc(o.source||'')}</div></td>`},
+    cell:o=>`<td data-label="Внешний ID"><span class="id-copy"><strong>${esc(o.external_id||'—')}</strong>${o.external_id&&typeof copyBtn==='function'?copyBtn(o.external_id,'Скопировать внешний ID'):''}</span><div class="wh-cat">${esc(o.source||'')}</div></td>`},
   {key:'created_at',label:'Дата добавления',text:o=>fmtDate(o.created_at),
     cell:o=>`<td data-label="Дата добавления">${esc(fmtDate(o.created_at))}${o.created_at?`<small class="cell-time">${esc((fmtLogTime(o.created_at)||{}).time||'')}</small>`:''}</td>`},
   {key:'date_delivery',label:'Дата доставки',text:o=>{const d=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):'';return d?fmtDate(d):'';},
@@ -1010,11 +1018,11 @@ const INB_COLUMNS=[
   {key:'jy_status',label:'Статус заказа СРА к/с',text:o=>inbOrderStatusName(o),cell:o=>inbOrderStatusCell(o)},
   // Статусы курьера, проверки и контроля — наши справочники (extra_statuses, db/93), меняются в гриде.
   // Номер курьера — кому заказ отдан в доставку (inbound_orders.courier_no).
-  {key:'courier_status',label:'Статус курьера',text:o=>extraStatusName(o.courier_status_id),cell:o=>extraStatusCell('courier',o,'data-inbx',inbStatusCanEdit())},
+  {key:'courier_status',label:'Статус курьера',text:o=>extraStatusName(o.courier_status_id),cell:o=>typeof inbXCell==='function'?inbXCell('courier',o):extraStatusCell('courier',o,'data-inbx',false)},
   {key:'courier_no',label:'Номер курьера',text:o=>o.courier_no||'',
     cell:o=>typeof inbCourierNoCell==='function'?inbCourierNoCell(o):`<td data-label="Номер курьера">${esc(o.courier_no||'—')}</td>`},
-  {key:'check_status',label:'Статус проверки',text:o=>extraStatusName(o.check_status_id),cell:o=>extraStatusCell('check',o,'data-inbx',inbStatusCanEdit())},
-  {key:'control_status',label:'Статус контроля',text:o=>extraStatusName(o.control_status_id),cell:o=>extraStatusCell('control',o,'data-inbx',inbStatusCanEdit())},
+  {key:'check_status',label:'Статус проверки',text:o=>extraStatusName(o.check_status_id),cell:o=>typeof inbXCell==='function'?inbXCell('check',o):extraStatusCell('check',o,'data-inbx',false)},
+  {key:'control_status',label:'Статус контроля',text:o=>extraStatusName(o.control_status_id),cell:o=>typeof inbXCell==='function'?inbXCell('control',o):extraStatusCell('control',o,'data-inbx',false)},
   // когда заказу поставили статус «Отправлен в нас пункт получателя» — время пишет база (db/92)
   {key:'sent_city',label:'Отправлен в нас. пункт получателя',text:o=>o.sent_to_city_at?fmtDateTime(o.sent_to_city_at):'',
     cell:o=>`<td data-label="Отправлен в нас. пункт получателя">${o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—'}</td>`},
@@ -1047,7 +1055,9 @@ function inbOrderStatusCell(o,col){
   const so=(o.order_status_id&&orderStatusObj(o.order_status_id))||{};
   const badge=`<span class="status-badge" style="${inbStatusBadgeStyle(so)}">${o.order_status_id?esc(so.name||'—'):'— нет —'}</span>`;
   if(!inbStatusReady()||!inbStatusCanEdit())return `<td data-label="${label}"><div class="status-cell">${badge}</div></td>`;
-  return `<td data-label="${label}"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" data-inbstatus="${o.id}" title="Изменить статус заказа">${orderStatusOptions(o.order_status_id,{spa:true,kind:inbStatusKind(o)})}</select></div></td>`;
+  // список статусов создаётся при наведении на ячейку (inbLazyMake в js/37-cpa.js): со списком
+  // в каждой ячейке страница на 2000 строк не открывалась
+  return `<td data-label="${label}"><div class="status-cell inb-lz" data-lz="st" title="Изменить статус заказа">${badge}</div></td>`;
 }
 async function inbSetOrderStatus(sel){
   const o=(S.inbound_orders||[]).find(x=>x.id===sel.dataset.inbstatus);if(!o)return;
@@ -1268,7 +1278,7 @@ function drawInboundOrders(){
   // район, статусы курьера / проверки / контроля, номер курьера — js/37-cpa.js
   if(typeof inbBindCells==='function')inbBindCells();
   $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{
-    if(e.target.closest('button,input,select,a'))return;
+    if(e.target.closest('button,input,select,a,.inb-lz'))return;
     inboundOrderModal(tr.dataset.inbrow);
   });
   if(selOn){
@@ -1434,18 +1444,16 @@ function removeInboundPager(){const ex=$('inboundPager');if(ex)ex.remove();
   const m=$('main');if(m&&!$('ordersPager')&&!$('pickupsPager')&&!$('whProdPager'))m.classList.remove('has-pager');}
 function renderInboundPager(total,totalPages,startIdx,shownCount){
   removeInboundPager();
-  if(!total)return;
-  // Если всё уместилось на одной странице, панель не нужна: листать нечего, а выбор
-  // «сколько на странице» на коротком списке ничего не меняет. Зато панель висит
-  // поверх содержимого: она прикреплена к низу экрана, и на списке из пяти строк
-  // закрывала их целиком — это и было видно на складе.
-  if(totalPages<=1)return;
-  const from=startIdx+1, to=startIdx+shownCount;
+  // ПАНЕЛЬ ЕСТЬ ВСЕГДА (жалоба владельца 02.12.2026: «выбрал 2000 на странице — она исчезла»).
+  // Раньше при одной странице она не рисовалась: плавающая у низа экрана, она закрывала
+  // короткий список. Теперь она стоит над таблицей и ничего не закрывает, а без неё
+  // выбранный размер страницы было нечем вернуть.
+  const from=total?startIdx+1:0, to=startIdx+shownCount;
   const bar=document.createElement('div');
   bar.id='inboundPager';bar.className='orders-pager';
   bar.innerHTML=`
     <button class="op-btn" id="inbFloatRefreshBtn" title="Подтянуть свежие данные">🔄</button>
-    <div class="op-info">Показаны <b>${from}–${to}</b> из <b>${total}</b></div>
+    <div class="op-info">${total?`Показаны <b>${from}–${to}</b> из <b>${total}</b>`:'Заказов нет'}</div>
     <div class="op-perpage">
       <span>На странице:</span>
       <div class="op-pp-wrap">

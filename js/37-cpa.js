@@ -58,6 +58,7 @@ function inbActHtml(){
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActAdmin">👤 Назначить админа логистики</button>':''}
+        ${inbCanEdit()?'<button type="button" class="act-item" id="inbActStatus">🔁 Изменить статус</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActCourier">🚚 Назначить номер курьера</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActPay">💰 Проставить дату оплаты</button>':''}
         ${inbCanDelete()?'<button type="button" class="act-item act-danger" id="inbActDel">🗑 Удалить выделенные</button>':''}
@@ -98,6 +99,7 @@ function inbBindActions(){
   if($('inbActTrack'))$('inbActTrack').onclick=()=>{inbActClose();inbTrackSelected();};
   if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
   if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
+  if($('inbActStatus'))$('inbActStatus').onclick=()=>{inbActClose();inbBulkStatusModal();};
   if($('inbActCourier'))$('inbActCourier').onclick=()=>{inbActClose();inbAssignCourierModal();};
   if($('inbActPay'))$('inbActPay').onclick=()=>{inbActClose();inbPayDateModal();};
   if($('inbActDel'))$('inbActDel').onclick=()=>{inbActClose();
@@ -686,10 +688,63 @@ function inbDistrictOptions(selId,cityText){
     by[n].slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru'))
       .map(d=>`<option value="${d.id}" ${d.id===selId?'selected':''}>${esc(d.name||'—')}</option>`).join('')}</optgroup>`).join('');
 }
+/* ЯЧЕЙКИ СО СПИСКОМ — «ЛЕНИВЫЕ» (02.12.2026). Сначала в каждой ячейке района и статусов
+   лежал свой <select> со всеми пунктами. На странице в 2000 строк это 10 000 списков и
+   81 000 пунктов, 221 тысяча элементов на странице — сайт вставал (жалоба владельца).
+   Теперь в ячейке только значок, а список создаётся в момент, когда на ячейку навели мышь
+   или коснулись её (inbLazyMake): человек нажимает уже на настоящий список. Обработчики —
+   по одному на таблицу, а не по одному на ячейку (inbBindCells). */
 function inbDistrictCell(o){
   const label='Район города',name=inbDistrictName(o);
   if(!inbCanEdit())return `<td data-label="${label}">${name?esc(name):'—'}</td>`;
-  return `<td data-label="${label}"><div class="status-cell" onclick="event.stopPropagation()"><span class="inb-cellval${name?'':' is-empty'}">${name?esc(name):'— нет —'}</span><select class="status-overlay" data-inbdistrict="${o.id}" title="Изменить район города">${inbDistrictOptions(o.district_id,o.city)}</select></div></td>`;
+  return `<td data-label="${label}"><div class="status-cell inb-lz" data-lz="d" title="Изменить район города"><span class="inb-cellval${name?'':' is-empty'}">${name?esc(name):'— нет —'}</span></div></td>`;
+}
+// статус курьера / проверки / контроля
+function inbXCell(kind,o){
+  const label=EXTRA_STATUS_KINDS[kind],id=o[EXTRA_STATUS_FIELD[kind]]||'';
+  const st=extraStatusObj(id)||{};
+  const badge=`<span class="status-badge" style="${extraStatusStyle(st)}">${id?esc(st.name||'—'):'— нет —'}</span>`;
+  if(!inbCanEdit())return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div></td>`;
+  return `<td data-label="${label}" class="td-xstatus"><div class="status-cell inb-lz" data-lz="x:${kind}" title="${label}: изменить">${badge}</div></td>`;
+}
+// создаёт список в ячейке (один раз) и возвращает его
+function inbLazyMake(cell){
+  let sel=cell.querySelector('select');
+  if(sel)return sel;
+  const tr=cell.closest('[data-inbrow]');
+  const o=tr&&(S.inbound_orders||[]).find(x=>x.id===tr.dataset.inbrow);
+  if(!o)return null;
+  const lz=cell.dataset.lz||'';
+  sel=document.createElement('select');sel.className='status-overlay';
+  if(lz==='st'){
+    sel.dataset.inbstatus=o.id;sel.title='Изменить статус заказа';
+    sel.innerHTML=orderStatusOptions(o.order_status_id,{spa:true,kind:inbStatusKind(o)});
+    sel.onchange=()=>inbSetOrderStatus(sel);
+  }else if(lz==='d'){
+    sel.title='Изменить район города';
+    sel.innerHTML=inbDistrictOptions(o.district_id,o.city);
+    sel.onchange=()=>inbDistrictChange(sel,o);
+  }else if(lz.indexOf('x:')===0){
+    const kind=lz.slice(2);
+    sel.dataset.xkind=kind;sel.title=EXTRA_STATUS_KINDS[kind]+': изменить';
+    sel.innerHTML=extraStatusOptions(kind,o[EXTRA_STATUS_FIELD[kind]]||'');
+    sel.onchange=()=>extraStatusSet(sel,'inbound_orders',o,'Заказ CPA '+(o.code||o.external_id||''));
+  }else return null;
+  cell.appendChild(sel);
+  return sel;
+}
+async function inbDistrictChange(sel,o){
+  const old=o.district_id||null,next=sel.value||null;
+  if(old===next)return;
+  const oldName=inbDistrictName(o);
+  const nd=(S.districts||[]).find(x=>x.id===next);
+  sel.disabled=true;
+  const ok=await inbSaveField(o,'district_id',next,'Район города',oldName,nd?nd.name:'');
+  sel.disabled=false;
+  if(!ok){sel.value=old||'';return;}
+  const v=sel.parentElement.querySelector('.inb-cellval');
+  if(v){v.textContent=nd?(nd.name||'—'):'— нет —';v.classList.toggle('is-empty',!nd);}
+  toast('Район города обновлён');
 }
 function inbCourierNoCell(o){
   const label='Номер курьера';
@@ -715,39 +770,36 @@ async function inbSaveField(o,field,next,label,oldText,newText){
   return true;
 }
 function inbBindCells(){
-  const main=$('main');if(!main)return;
+  const box=$('inboundTable');if(!box)return;
   const row=id=>(S.inbound_orders||[]).find(x=>x.id===id);
-  main.querySelectorAll('[data-inbx]').forEach(sel=>sel.onchange=()=>{
-    const o=row(sel.dataset.inbx);if(!o)return;
-    extraStatusSet(sel,'inbound_orders',o,'Заказ CPA '+(o.code||o.external_id||''));
+  // список в ячейке появляется раньше нажатия: при наведении мыши или касании
+  const make=e=>{const c=e.target&&e.target.closest&&e.target.closest('.inb-lz');if(c)inbLazyMake(c);};
+  box.addEventListener('pointerover',make,{passive:true});
+  box.addEventListener('touchstart',make,{passive:true});
+  // запасной путь: нажали, а списка под пальцем ещё не было — создаём и открываем сами
+  box.addEventListener('click',e=>{
+    const c=e.target.closest&&e.target.closest('.inb-lz');
+    if(!c||e.target.tagName==='SELECT'||e.target.tagName==='OPTION')return;
+    const sel=inbLazyMake(c);if(!sel)return;
+    try{if(typeof sel.showPicker==='function')sel.showPicker();else sel.focus();}catch(_){try{sel.focus();}catch(__){}}
   });
-  main.querySelectorAll('[data-inbdistrict]').forEach(sel=>sel.onchange=async()=>{
-    const o=row(sel.dataset.inbdistrict);if(!o)return;
-    const old=o.district_id||null,next=sel.value||null;
-    if(old===next)return;
-    const oldName=inbDistrictName(o);
-    const nd=(S.districts||[]).find(x=>x.id===next);
-    sel.disabled=true;
-    const ok=await inbSaveField(o,'district_id',next,'Район города',oldName,nd?nd.name:'');
-    sel.disabled=false;
-    if(!ok){sel.value=old||'';return;}
-    const v=sel.parentElement.querySelector('.inb-cellval');
-    if(v){v.textContent=nd?(nd.name||'—'):'— нет —';v.classList.toggle('is-empty',!nd);}
-    toast('Район города обновлён');
+  // номер курьера: Enter сохраняет, Esc возвращает прежнее
+  box.addEventListener('keydown',e=>{
+    const inp=e.target;if(!inp||!inp.dataset||inp.dataset.inbcno===undefined)return;
+    if(e.key==='Enter'){e.preventDefault();inp.blur();}
+    else if(e.key==='Escape'){const o=row(inp.dataset.inbcno);inp.value=(o&&o.courier_no)||'';inp.blur();}
   });
-  main.querySelectorAll('[data-inbcno]').forEach(inp=>{
-    inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();inp.blur();}else if(e.key==='Escape'){const o=row(inp.dataset.inbcno);inp.value=(o&&o.courier_no)||'';inp.blur();}};
-    inp.onchange=async()=>{
-      const o=row(inp.dataset.inbcno);if(!o)return;
-      const old=String(o.courier_no||'').trim(),next=String(inp.value||'').trim();
-      if(old===next){inp.value=next;return;}
-      inp.disabled=true;
-      const ok=await inbSaveField(o,'courier_no',next||null,'Номер курьера',old,next);
-      inp.disabled=false;
-      if(!ok){inp.value=old;return;}
-      inp.value=next;
-      toast(next?('Заказ назначен курьеру № '+next):'Номер курьера снят');
-    };
+  box.addEventListener('change',async e=>{
+    const inp=e.target;if(!inp||!inp.dataset||inp.dataset.inbcno===undefined)return;
+    const o=row(inp.dataset.inbcno);if(!o)return;
+    const old=String(o.courier_no||'').trim(),next=String(inp.value||'').trim();
+    if(old===next){inp.value=next;return;}
+    inp.disabled=true;
+    const ok=await inbSaveField(o,'courier_no',next||null,'Номер курьера',old,next);
+    inp.disabled=false;
+    if(!ok){inp.value=old;return;}
+    inp.value=next;
+    toast(next?('Заказ назначен курьеру № '+next):'Номер курьера снят');
   });
 }
 /* «НАЗНАЧИТЬ НОМЕР КУРЬЕРА» отмеченным заказам — одним запросом на двести заказов. */
@@ -777,4 +829,101 @@ function inbAssignCourierModal(){
       toast(done?(no?`Курьеру № ${no} назначено заказов: ${done}`:`Номер курьера снят: ${done}`):'Ни один заказ не изменён');
       return true;
     },{mid:true});
+}
+
+/* ---------- «Изменить статус» отмеченным заказам ---------- */
+/* Просьба владельца 02.12.2026: «выбрал статус „В работе", вышли 30 заказов — массово
+   перенести их в другой статус». Меняется один из четырёх статусов: заказа (СРА к/с),
+   курьера, проверки, контроля.
+
+   СТАТУС ЗАКАЗА ЗАВИСИТ ОТ ТИПА ДОСТАВКИ: у курьерского заказа набор «СРА к/с», у почтового —
+   «Почта», и это разные строки справочника, даже когда называются одинаково. Поэтому
+   выбранное НАЗВАНИЕ ставится каждому заказу статусом ЕГО набора; если в наборе заказа
+   такого названия нет, заказ пропускается и число пропущенных называется в итоге. */
+function inbBulkStatusOptions(what){
+  if(what==='order')return orderStatusOptions('',{spa:true,kind:'',empty:'— выберите статус —'})+'<option value="-none">— снять статус —</option>';
+  return extraStatusOptions(what,'','— выберите статус —')+'<option value="-none">— снять статус —</option>';
+}
+function inbBulkStatusModal(){
+  const ids=[...inbSelected];
+  if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
+  const ov=showModal('Изменить статус',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
+    <div class="field"><label>Какой статус меняем</label><select id="inbBsWhat">
+      <option value="order">Статус заказа СРА к/с</option>
+      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<option value="${k}">${EXTRA_STATUS_KINDS[k]}</option>`).join('')}</select></div>
+    <div class="field"><label>Новый статус</label><select id="inbBsVal">${inbBulkStatusOptions('order')}</select>
+      <div class="hint" id="inbBsHint" style="margin:6px 0 0"></div></div>`,
+    ()=>inbBulkStatusApply(ids),{mid:true});
+  const what=ov.querySelector('#inbBsWhat'),valSel=ov.querySelector('#inbBsVal'),hint=ov.querySelector('#inbBsHint');
+  const paint=()=>{
+    if(what.value!=='order'){hint.textContent='';return;}
+    const st=(S.orderStatuses||[]).find(x=>x.id===valSel.value);
+    if(!st){hint.textContent='У курьерских заказов набор статусов «СРА к/с», у почтовых — «Почта».';return;}
+    const tw=inbBulkTwin(st);
+    hint.textContent=(tw.cpa&&tw.post)?'Статус с таким названием есть в обоих наборах — встанет и курьерским, и почтовым заказам.'
+      :tw.cpa?'Этот статус из набора «СРА к/с»: встанет только курьерским заказам, почтовые будут пропущены.'
+      :'Этот статус из набора «Почта»: встанет только почтовым заказам, курьерские будут пропущены.';
+  };
+  what.onchange=()=>{valSel.innerHTML=inbBulkStatusOptions(what.value);paint();};
+  valSel.onchange=paint;paint();
+}
+// статус с тем же названием в наборах «СРА к/с» и «Почта»
+function inbBulkTwin(st){
+  const key=statusNameKey(st),out={cpa:null,post:null};
+  (S.orderStatuses||[]).forEach(x=>{const k=statusKind(x);if((k==='cpa'||k==='post')&&statusNameKey(x)===key&&!out[k])out[k]=x;});
+  const own=statusKind(st);if(own==='cpa'||own==='post')out[own]=st;
+  return out;
+}
+async function inbBulkStatusApply(ids){
+  const what=$('inbBsWhat').value,v=$('inbBsVal').value;
+  if(!v){toast('Выберите статус');return false;}
+  const clear=v==='-none';
+  // что и каким заказам пишем: [{patch, type}] — type: 'courier' | 'mail' | '' (всем)
+  let jobs=[],name='';
+  if(what==='order'){
+    if(clear){jobs=[{patch:{order_status_id:null},type:''}];name='снят';}
+    else{
+      const st=(S.orderStatuses||[]).find(x=>x.id===v);if(!st){toast('Статус не найден');return false;}
+      name=st.name||'';
+      const tw=inbBulkTwin(st);
+      if(tw.cpa)jobs.push({patch:{order_status_id:tw.cpa.id},type:'courier'});
+      if(tw.post)jobs.push({patch:{order_status_id:tw.post.id},type:'mail'});
+      if(!jobs.length)jobs=[{patch:{order_status_id:st.id},type:''}];
+    }
+  }else{
+    const field=EXTRA_STATUS_FIELD[what];
+    jobs=[{patch:{[field]:clear?null:v},type:''}];
+    name=clear?'снят':extraStatusName(v);
+  }
+  const label=what==='order'?'Статус заказа':EXTRA_STATUS_KINDS[what];
+  if(!confirm(`${label}: «${name}» — заказам: ${ids.length}?`))return false;
+  let done=0,fail='';
+  const changed=new Map();
+  outer:
+  for(const job of jobs){
+    for(let i=0;i<ids.length;i+=200){
+      let q=sb.from('inbound_orders').update(job.patch).in('id',ids.slice(i,i+200));
+      if(job.type==='courier')q=q.is('index',null);
+      else if(job.type==='mail')q=q.not('index','is',null);
+      const {data,error}=await q.select('id,sent_to_city_at');
+      if(error){fail=dbErrText(error);break outer;}
+      (data||[]).forEach(r=>changed.set(r.id,{...job.patch,sent_to_city_at:r.sent_to_city_at}));
+      done+=(data||[]).length;
+    }
+  }
+  (S.inbound_orders||[]).forEach(o=>{const p=changed.get(o.id);if(p)Object.assign(o,p);});
+  if(done)logAction('status','inbound_orders',{entity_label:`CPA: ${label.toLowerCase()} «${name}» — заказов ${done}`,meta:{count:done,what}});
+  const skipped=ids.length-done;
+  // отмеченные заказы могли уйти из текущего отбора (фильтр по прежнему статусу) — выбор снимаем,
+  // а в быстром режиме страницу перечитываем
+  if(done){inbSelected.clear();inbSelectAll=false;}
+  if(done&&!S.inbound_full_loaded){
+    try{_inboundPageCache.clear();await loadInboundCounts();const pg=await loadInboundPage(inbPage);S.inbound_orders=pg.orders;S.inbound_items=pg.items;}catch(e){}
+  }
+  drawInboundOrders();
+  if(fail){showInfo('Статус изменён не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+  if(skipped>0&&!fail){showInfo('Статус изменён',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Пропущено: <b>${skipped}</b> — у этих заказов другой тип доставки, и статуса «${esc(name)}» в их наборе нет (либо заказ удалён).</div>`);return true;}
+  toast(done?`${label} изменён: ${done}`:'Ни один заказ не изменён');
+  return true;
 }

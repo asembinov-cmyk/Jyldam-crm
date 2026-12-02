@@ -2884,11 +2884,8 @@ function removeOrdersPager(){const ex=$('ordersPager');if(ex)ex.remove();const m
 function renderOrdersPager(total,totalPages,startIdx,shownCount){
   removeOrdersPager();
   if(!total)return;
-  // Если всё уместилось на одной странице, панель не нужна: листать нечего, а выбор
-  // «сколько на странице» на коротком списке ничего не меняет. Зато панель висит
-  // поверх содержимого: она прикреплена к низу экрана, и на списке из пяти строк
-  // закрывала их целиком — это и было видно на складе.
-  if(totalPages<=1)return;
+  // ПАНЕЛЬ ЕСТЬ И ПРИ ОДНОЙ СТРАНИЦЕ (02.12.2026): она стоит над таблицей и ничего не
+  // закрывает, а без неё выбранный размер страницы (например, 2000) было нечем вернуть.
   const from=startIdx+1, to=startIdx+shownCount;
   const bar=document.createElement('div');
   bar.id='ordersPager';bar.className='orders-pager op-top';
