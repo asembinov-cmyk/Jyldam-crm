@@ -1927,6 +1927,7 @@ function mailLabelItems(orders){
   return orders.map(o=>({
     order:o,   // нужен, чтобы взять данные выбранного ИП
     track:o.track||o.kz_code||'',
+    order:{post_ip_id:o.post_ip_id||null},   // данные отправителя на бланке — по ИП заказа
     client:o.client,address:o.address,index:o.index||'',
     // Пустой телефон не форматируем: phoneDisplay('') возвращает одинокий «+».
     // На бланк он и раньше не попадал (drawFitText пустое не рисует, да и «+» там
@@ -2159,6 +2160,7 @@ function printPdfBytes(bytes){
 async function printInboundMailLabelsPdf(orders){
   const items=orders.map(o=>({
     track:o.track||o.kz_code||'',
+    order:{post_ip_id:o.post_ip_id||null},   // данные отправителя на бланке — по ИП заказа
     client:o.client,address:o.address,index:o.index||'',
     phone:typeof phoneDisplay==='function'?phoneDisplay(o.phone||''):(o.phone||''),
     amount:o.price!=null?o.price:(o.total_price!=null?o.total_price:0),
@@ -2478,13 +2480,16 @@ function exportInboundToExcel(rows){
   if(!rows.length){toast('Нет заказов для выгрузки');return;}
   refreshInboundLookups();
   const data=rows.map(o=>({
-    'Штрих-код заказа':o.external_id||'',
+    'Внутренний ID':o.code||'',
+    'Внешний ID':o.external_id||'',
     'Источник':o.source||'',
     'Клиент':o.client||'',
     'Телефон':o.phone?phoneDisplay(o.phone):'',
     'Город':o.city||'',
     'Адрес':o.address||'',
     'Тип доставки':inboundDeliveryLabel(o),
+    'Дата доставки':(typeof inbDeliveryDay==='function'&&inbDeliveryDay(o))?fmtDate(inbDeliveryDay(o)):'',
+    'ИП':typeof inbIpName==='function'?inbIpName(o):(o.sender_ip||''),
     'Магазин':inboundOrderShopLabel(o),
     'Сумма':o.price!=null?o.price:'',
     'Статус отправки':ketSendLabel(o.send_status),
@@ -2492,7 +2497,7 @@ function exportInboundToExcel(rows){
     'Звонковый статус':o.call_status!=null?ketCallLabel(o.call_status):'',
     'Привязка товара':o.match_status==='matched'?'привязан':'не привязан',
     'Склад списан':o.stock_written?'да':'нет',
-    'Поступил':o.created_at?fmtDateTime(o.created_at):'',
+    'Дата добавления':o.created_at?fmtDateTime(o.created_at):'',
   }));
   const ws=XLSX.utils.json_to_sheet(data);
   const cols=Object.keys(data[0]||{});

@@ -1,0 +1,347 @@
+/* CPA ТРАФИК: ДЕЙСТВИЯ НАД ОТМЕЧЕННЫМИ ЗАКАЗАМИ И КАРТОЧКА С ПРАВКОЙ (02.12.2026).
+   Просьба владельца: «в СРА трафике нужны фильтры такие же, как у заказов: исключить
+   партнёров, „Действие" с рассылкой, дата доставки, внутренний ID, массовое присвоение ИП,
+   редактирование пришедшего заказа, статусы и товары внутри карточки».
+
+   Грид, загрузка и серверные фильтры остались в js/15-ket-vhodyashchie.js; здесь — то, что
+   работает с ОТМЕЧЕННЫМИ заказами, и карточка. Колонки базы — db/89.
+
+   ГЛАВНОЕ ПРО ПРАВКУ: отправитель (KET) присылает один и тот же заказ много раз, при каждой
+   смене статуса, и раньше перезаписывал строку целиком. Поэтому карточка пишет, ЧТО ИМЕННО
+   правили руками, в inbound_orders.edited_fields, а functions/receive-order эти поля при
+   обновлении не трогает. Меняете список полей здесь — поменяйте KEEP_EDITED в функции. */
+const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery'];
+const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at';
+function inbCanEdit(){return isAdmin()||can('ket_orders','edit');}
+function inbCanDelete(){return isAdmin()||can('ket_orders','delete');}
+// галочки нужны и тому, кто рассылает или присваивает ИП, а не только тому, кто удаляет
+function inbCanSelect(){return inbCanEdit()||inbCanDelete();}
+function inbIpName(o){
+  if(o&&o.post_ip_id){const x=(S.post_ips||[]).find(p=>p.id===o.post_ip_id);if(x)return x.name||'';}
+  return (o&&o.sender_ip)||'';
+}
+// дата доставки приходит строкой «ГГГГ-ММ-ДД ЧЧ:ММ:СС»; день — первые десять знаков
+function inbDeliveryDay(o){const v=String((o&&o.date_delivery)||'').trim();return /^\d{4}-\d{2}-\d{2}/.test(v)?v.slice(0,10):'';}
+// «03.12.2026» или «03.12» из фильтра по колонке → кусок строки базы («2026-12-03», «-12-03»)
+function inbDateLike(v){
+  const m=/^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/.exec(String(v||'').trim());
+  if(!m)return String(v||'').trim();
+  const d=m[1].padStart(2,'0'),mo=m[2].padStart(2,'0');
+  return m[3]?`${m[3]}-${mo}-${d}`:`-${mo}-${d}`;
+}
+
+/* ОТМЕЧЕННЫЕ ЗАКАЗЫ. В быстром режиме в памяти лежит одна страница, а галочки живут между
+   страницами — недостающие строки дочитываем из базы по id. Колонки названы поимённо:
+   в `raw` лежит весь запрос отправителя, тянуть его ради рассылки незачем. */
+async function inbSelectedRows(){
+  const ids=[...inbSelected];
+  const mem=new Map((S.inbound_orders||[]).map(o=>[o.id,o]));
+  const out=ids.map(id=>mem.get(id)).filter(Boolean);
+  const miss=ids.filter(id=>!mem.has(id));
+  for(let i=0;i<miss.length;i+=200){
+    const {data,error}=await sb.from('inbound_orders').select(INB_SEL_COLS).in('id',miss.slice(i,i+200));
+    if(error)throw error;
+    (data||[]).forEach(o=>out.push(o));
+  }
+  return out;
+}
+
+/* ---------- «Исключить партнёров» и «Действие» ---------- */
+function inbActHtml(){
+  if(!inbCanSelect())return '';
+  const wa=(inbCanEdit()&&typeof WA_BUTTONS!=='undefined')
+    ?WA_BUTTONS.filter(b=>typeof waBtnKind!=='function'||waBtnKind(b[0])!=='partner'):[];
+  return `<button type="button" class="filters-btn" id="inbExclPartners" title="Снять галочки с заказов выбранных партнёров">⊘ Исключить партнёров</button>
+    <span class="act-wrap"><button type="button" class="filters-btn" id="inbActBtn" title="Что сделать с отмеченными заказами">⚙︎ Действие ▾</button>
+      <span class="act-menu" id="inbActMenu" style="display:none">
+        ${wa.map(b=>`<button type="button" class="act-item" data-inbwa="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
+        ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
+        ${inbCanDelete()?'<button type="button" class="act-item act-danger" id="inbActDel">🗑 Удалить выделенные</button>':''}
+      </span></span>`;
+}
+// число отмеченных на кнопке: галочки меняются без перерисовки страницы
+function inbUpdateActBtn(){
+  const a=$('inbActBtn');if(!a)return;
+  const n=inbSelected.size;
+  a.textContent=n?`⚙ Действие (${n}) ▾`:'⚙ Действие ▾';
+  a.classList.toggle('is-armed',!!n);
+}
+function inbActClose(){const m=$('inbActMenu'),b=$('inbActBtn');if(m)m.style.display='none';if(b)b.classList.remove('active');}
+let _inbActDocBound=false;
+function inbBindActions(){
+  const actBtn=$('inbActBtn'),actMenu=$('inbActMenu');
+  if(actBtn&&actMenu){
+    actBtn.onclick=e=>{
+      e.stopPropagation();
+      if(actMenu.style.display==='flex'){inbActClose();return;}
+      // меню фиксированное, по координатам кнопки: строка фильтров прокручивается вбок
+      const r=actBtn.getBoundingClientRect();
+      actMenu.style.position='fixed';
+      actMenu.style.minWidth=Math.max(220,r.width)+'px';
+      actMenu.style.left=Math.max(8,Math.min(r.left,window.innerWidth-240))+'px';
+      actMenu.style.top=(r.bottom+6)+'px';
+      actMenu.style.display='flex';actBtn.classList.add('active');
+    };
+    // слушатели на документ — ОДИН раз: грид перерисовывается постоянно, они бы копились
+    if(!_inbActDocBound){
+      _inbActDocBound=true;
+      document.addEventListener('click',ev=>{const m=$('inbActMenu');if(m&&!m.contains(ev.target)&&ev.target!==$('inbActBtn'))inbActClose();});
+      window.addEventListener('scroll',inbActClose,{passive:true});
+      window.addEventListener('resize',inbActClose);
+    }
+  }
+  document.querySelectorAll('[data-inbwa]').forEach(b=>b.onclick=()=>{inbActClose();inbWaNotify(b.dataset.inbwa);});
+  if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
+  if($('inbActDel'))$('inbActDel').onclick=()=>{inbActClose();
+    if(!inbSelected.size){toast('Сначала отметьте заказы галочками');return;}
+    delInboundOrdersBulk();};
+  if($('inbExclPartners'))$('inbExclPartners').onclick=()=>inbExcludePartnersModal();
+  inbUpdateActBtn();
+}
+
+/* «ИСКЛЮЧИТЬ ПАРТНЁРОВ» — то же действие, что в «Заказах»: отметили всё, потом сняли галочки
+   с заказов партнёров, которым это не нужно. Партнёр заказа CPA — магазин склада, он
+   определяется по привязанным товарам, поэтому работает по заказам, которые сейчас в памяти. */
+function inbExcludePartnersModal(){
+  refreshInboundLookups();
+  const rows=(S.inbound_orders||[]).filter(o=>inbSelected.has(o.id));
+  if(!rows.length){toast('Сначала отметьте заказы галочками — партнёры исключаются из отмеченных');return;}
+  const by={};
+  rows.forEach(o=>{const n=inboundOrderShopLabel(o);by[n]=(by[n]||0)+1;});
+  const names=Object.keys(by).sort((a,b)=>a.localeCompare(b,'ru'));
+  const away=inbSelected.size-rows.length;
+  showModal('Исключить партнёров из выбора',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 10px">
+      Отмечено заказов: <b>${rows.length}</b>. Отметьте партнёров, чьи заказы не нужны —
+      с них галочки снимутся.${away>0?` Ещё ${away} отмечено на других страницах — их партнёр здесь не виден.`:''}</p>
+    <input id="inbExclSearch" placeholder="Поиск партнёра" style="width:100%;margin-bottom:10px">
+    <div id="inbExclList" style="max-height:46vh;overflow:auto">
+      ${names.map(n=>`<label class="excl-row"><input type="checkbox" data-inbexcl="${esc(n)}"><span>${esc(n)}</span><b>${by[n]}</b></label>`).join('')}
+    </div>`,
+    ()=>{
+      const picked=[...document.querySelectorAll('[data-inbexcl]')].filter(c=>c.checked).map(c=>c.dataset.inbexcl);
+      if(!picked.length){toast('Ни один партнёр не отмечен');return false;}
+      let removed=0;
+      rows.forEach(o=>{if(picked.includes(inboundOrderShopLabel(o))){inbSelected.delete(o.id);removed++;}});
+      inbSelectAll=false;     // иначе при перерисовке снятые вернулись бы
+      toast(`Снято ${removed} · осталось отмечено ${inbSelected.size}`);
+      drawInboundOrders();
+      return true;
+    },{mid:true});
+  const sr=$('inbExclSearch');
+  if(sr)sr.oninput=()=>{
+    const q=sr.value.trim().toLowerCase();
+    document.querySelectorAll('#inbExclList .excl-row').forEach(el=>{el.style.display=el.textContent.toLowerCase().includes(q)?'':'none';});
+  };
+}
+
+/* РАССЫЛКА WHATSAPP ПО ЗАКАЗАМ CPA. Шаблон и подстановки — те же, что у кнопок в «Заказах»
+   (Настройки → Рассылка WhatsApp). Очередь и журнал рассылки ссылаются на таблицу orders,
+   поэтому заказ CPA уходит БЕЗ ссылки на заказ, с внутренним ID в поле номера: сервер такие
+   сообщения не задваивает по номеру телефона в пределах дня, а повтор в другие дни ловит
+   проверка по внутреннему ID в браузере (waCodeAlreadySent). */
+async function inbWaNotify(key){
+  if(typeof waNotifySelection!=='function'){toast('Рассылка ещё не загрузилась — обновите страницу');return;}
+  if(!inbSelected.size){waBlockModal('Заказы не отмечены','Отметьте заказы галочками в первой колонке — рассылка идёт только по отмеченным.');return;}
+  let rows;
+  try{rows=await inbSelectedRows();}
+  catch(e){waBlockModal('Заказы не прочитаны','Не удалось прочитать отмеченные заказы: '+esc(dbErrText(e)));return;}
+  refreshInboundLookups();
+  const shop=o=>{const s=inboundOrderShopLabel(o);return (s==='—'||s==='ещё не привязан')?'':s;};
+  const list=rows.map(o=>{
+    const sum=o.price!=null?o.price:o.total_price;
+    return {id:null,_inb:o.id,code:String(o.code||o.external_id||''),client:o.client||'',phone:o.phone||'',
+      track:o.kz_code||'',index:o.index||'',address:o.address||'',deliver_date:inbDeliveryDay(o),
+      order_sum:sum,cost:sum,sender:shop(o),_city:o.city||''};
+  });
+  return waNotifySelection(key,{rows:list,section:'cpa'});
+}
+
+/* МАССОВОЕ ПРИСВОЕНИЕ ИП. ИП — из справочника «ИП для Почты»; в заказ пишется и ссылка
+   (post_ip_id), и название (sender_ip — колонка «Отправитель ИП», по ней ищет фильтр).
+   Одним запросом на двести заказов, мимо dbUpdate: в журнал идёт одна запись с числом. */
+function inbAssignIpModal(){
+  const ids=[...inbSelected];
+  if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
+  const ips=S.post_ips||[];
+  if(!ips.length){showInfo('ИП не заведены','<div class="hint">В справочнике нет ни одного ИП. Заведите его: «Настройки» → «ИП для Почты».</div>');return;}
+  showModal('Присвоить ИП',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
+    <div class="field"><label>ИП</label><select id="inbIpSel"><option value="">— выберите —</option>
+      ${ips.map(x=>`<option value="${x.id}">${esc(x.name||'—')}</option>`).join('')}
+      <option value="-">— снять ИП —</option></select></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px">
+      <input type="checkbox" id="inbIpMailOnly" checked> только почтовым заказам (с индексом)</label>
+    <div class="hint">ИП показывается в колонке «Отправитель ИП» и в карточке заказа. Прежний ИП у отмеченных заказов заменяется.</div>`,
+    async()=>{
+      const v=$('inbIpSel').value;
+      if(!v){toast('Выберите ИП');return false;}
+      const ip=v==='-'?null:ips.find(x=>x.id===v);
+      const mailOnly=$('inbIpMailOnly').checked;
+      const patch={post_ip_id:ip?ip.id:null,sender_ip:ip?(ip.name||null):null};
+      let done=0,fail='';
+      const changed=new Set();
+      for(let i=0;i<ids.length;i+=200){
+        let q=sb.from('inbound_orders').update(patch).in('id',ids.slice(i,i+200));
+        if(mailOnly)q=q.not('index','is',null);
+        const {data,error}=await q.select('id');
+        if(error){fail=dbErrText(error);break;}
+        (data||[]).forEach(r=>changed.add(r.id));
+        done+=(data||[]).length;
+      }
+      (S.inbound_orders||[]).forEach(o=>{if(changed.has(o.id))Object.assign(o,patch);});
+      if(done)logAction('update','inbound_orders',{entity_label:`CPA: ИП «${ip?ip.name:'снят'}» — заказов ${done}`,meta:{count:done,post_ip_id:ip?ip.id:null}});
+      drawInboundOrders();
+      if(fail){showInfo('ИП присвоен не всем',`<div class="hint">Присвоено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+      toast(done?`ИП ${ip?'присвоен':'снят'}: ${done}`+(done<ids.length?` · не затронуто ${ids.length-done}`:''):'Ни один заказ не изменён'+(mailOnly?' — среди отмеченных нет почтовых':''));
+      return true;
+    },{mid:true});
+}
+
+/* ---------- карточка заказа CPA ---------- */
+const INB_FIELD_RU={client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
+  total_price:'Сумма (итого)',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
+function inbCardModal(id){
+  const o=(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return;
+  const ro=!inbCanEdit();
+  const dis=ro?'disabled':'';
+  const items=inboundItemsFor(id);
+  const sum=o.price!=null?o.price:o.total_price;
+  const kept=Array.isArray(o.edited_fields)?o.edited_fields.filter(f=>f!=='total_price'):[];
+  const prodName=it=>{const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;return p?(p.name||''):'';};
+  const stRow=(k,v)=>`<div class="inbc-st"><span>${esc(k)}</span><b>${v}</b></div>`;
+  const body=`
+    <div class="inbc-ids">
+      <div><span>Внутренний ID</span><b>${esc(o.code||'—')}</b>${o.code&&typeof copyBtn==='function'?copyBtn(o.code,'Скопировать внутренний ID'):''}</div>
+      <div><span>Внешний ID</span><b>${esc(o.external_id||'—')}</b>${o.external_id&&typeof copyBtn==='function'?copyBtn(o.external_id,'Скопировать внешний ID'):''}<i>${esc(o.source||'')}</i></div>
+      <div><span>Дата добавления</span><b>${o.created_at?esc(fmtDateTime(o.created_at)):'—'}</b></div>
+      <div><span>Партнёр</span><b>${esc(inboundOrderShopLabel(o))}</b></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label>Клиент</label><input id="ic_client" value="${esc(o.client||'')}" ${dis}></div>
+      <div class="field"><label>Телефон ${typeof callBtn==='function'?callBtn(o.phone,''):''}</label><input id="ic_phone" inputmode="tel" value="${esc(o.phone||'')}" ${dis}></div>
+      <div class="field"><label>Город</label><input id="ic_city" value="${esc(o.city||'')}" ${dis}></div>
+      <div class="field"><label>Индекс</label><input id="ic_index" inputmode="numeric" maxlength="6" value="${esc(o.index||'')}" ${dis}>
+        <div class="hint" id="ic_dtype" style="margin:4px 0 0"></div></div>
+      <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
+      <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis}></div>
+      <div class="field"><label>Дата доставки</label><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
+      <div class="field"><label>Трек-номер</label><input id="ic_track" value="${esc(o.kz_code||'')}" ${dis}></div>
+      <div class="field"><label>ИП</label><select id="ic_ip" ${dis}><option value="">— не выбран —</option>
+        ${(S.post_ips||[]).map(x=>`<option value="${x.id}" ${o.post_ip_id===x.id?'selected':''}>${esc(x.name||'—')}</option>`).join('')}</select>
+        ${!o.post_ip_id&&o.sender_ip?`<div class="hint" style="margin:4px 0 0">от отправителя: ${esc(o.sender_ip)}</div>`:''}</div>
+    </div>
+    ${kept.length?`<div class="inbc-kept">✎ Исправлено вручную: <b>${esc(kept.map(f=>INB_FIELD_RU[f]||f).join(', '))}</b>${o.edited_by_name?' · '+esc(o.edited_by_name):''}${o.edited_at?' · '+esc(fmtDateTime(o.edited_at)):''}.
+      Эти поля отправитель больше не перезаписывает.${ro?'':' <a href="#" id="ic_reset">Вернуть данные отправителя</a>'}</div>`:''}
+    <h4 class="inbc-h">Статусы</h4>
+    <div class="inbc-stgrid">
+      <div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
+        ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:inbStatusKind(o)})}</select>`
+        :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>
+      ${stRow('Статус KET · отправка',esc(ketSendLabel(o.send_status)))}
+      ${stRow('Статус KET · посылка',esc(ketKzLabel(o.status_kz)))}
+      ${stRow('Статус KET · звонок',o.call_status!=null?esc(ketCallLabel(o.call_status)):'—')}
+      ${stRow('Статус почтового возврата',o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—')}
+      ${stRow('Звонков клиенту','всего '+(o.calls_total!=null?esc(o.calls_total):'—')+' · сегодня '+(o.calls_today!=null?esc(o.calls_today):'—'))}
+      ${stRow('Оператор логистики',esc(o.logistics_operator||'—'))}
+      ${stRow('Склад',o.stock_written?('списан '+esc(fmtDate(o.stock_written_at))):'не списан')}
+    </div>
+    <h4 class="inbc-h">Товары <span class="inbc-match">${o.match_status==='matched'
+      ?'<span style="color:#1a7f37">✓ привязаны</span>'
+      :`<span style="color:var(--rust)">⚠ требуют привязки</span>${ro?'':' <button type="button" class="btn sm" id="ic_match">Привязать</button>'}`}</span></h4>
+    <div class="inbc-items">
+      ${items.length?items.map(it=>`<div class="inbc-item"><div><b>${esc(prodName(it)||it.ket_sku||'?')}</b>${prodName(it)?`<i>${esc(it.ket_sku||'')}</i>`:''}
+        ${it.matched?'':'<em>товар не найден на складе</em>'}</div><span>× ${esc(it.qty)}</span></div>`).join('')
+        :'<div class="wh-cat">Состав не разобран</div>'}
+      ${items.length>1?`<div class="inbc-item inbc-total"><div>Всего товаров</div><span>${items.reduce((s,it)=>s+(+it.qty||0),0)} шт.</span></div>`:''}
+    </div>`;
+  const title='Заказ CPA '+(o.code||o.external_id||'');
+  const ov=ro?showInfo(title,body,{wide:true}):showModal(title,body,()=>inbCardSave(o),{wide:true});
+  // тип доставки у заказа CPA — по индексу: есть индекс — почтовая
+  const idx=ov.querySelector('#ic_index'),dt=ov.querySelector('#ic_dtype');
+  const showType=()=>{if(dt)dt.textContent='Тип доставки: '+(String(idx.value||'').trim()?'почтовая':'курьерская')+' — определяется по индексу';};
+  if(idx){idx.oninput=showType;showType();}
+  const mb=ov.querySelector('#ic_match');
+  if(mb)mb.onclick=()=>{ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();inboundMatchModal(id);};
+  const rs=ov.querySelector('#ic_reset');
+  if(rs)rs.onclick=async ev=>{ev.preventDefault();if(await inbCardReset(o)){ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();inbCardModal(id);}};
+}
+async function inbCardSave(o){
+  const g=id=>{const el=$(id);return el?String(el.value||'').trim():'';};
+  const client=g('ic_client'),city=g('ic_city'),address=g('ic_address'),track=g('ic_track'),ipId=g('ic_ip');
+  let phone=g('ic_phone').replace(/\D/g,'');
+  if(phone.length===10)phone='7'+phone;
+  if(phone.length===11&&phone[0]==='8')phone='7'+phone.slice(1);
+  if(phone.length!==11||phone[0]!=='7'){toast('Телефон: нужно 11 цифр, с семёрки');return false;}
+  const index=g('ic_index');
+  if(index&&!/^\d{6}$/.test(index)){toast('Индекс — шесть цифр (или пусто, если доставка курьерская)');return false;}
+  const priceRaw=g('ic_price').replace(/\s/g,'').replace(',','.');
+  const price=priceRaw===''?null:Number(priceRaw);
+  if(price!=null&&(!Number.isFinite(price)||price<0)){toast('Сумма — число, не меньше нуля');return false;}
+  const dday=g('ic_ddate');
+  const sumOld=o.price!=null?+o.price:(o.total_price!=null?+o.total_price:null);
+  const next={client:client||null,phone,city:city||null,address:address||null,index:index||null,
+    kz_code:track||null,date_delivery:dday?dday+' 00:00:00':null};
+  const patch={},changes=[];
+  const show=v=>v==null||v===''?'—':String(v);
+  Object.keys(next).forEach(k=>{
+    const old=k==='date_delivery'?(inbDeliveryDay(o)?inbDeliveryDay(o)+' 00:00:00':null):(o[k]==null||o[k]===''?null:String(o[k]));
+    if(old===next[k])return;
+    patch[k]=next[k];
+    changes.push({field:k,label:INB_FIELD_RU[k],old:k==='date_delivery'?show(inbDeliveryDay(o)&&fmtDate(inbDeliveryDay(o))):show(o[k]),new:k==='date_delivery'?show(dday&&fmtDate(dday)):show(next[k])});
+  });
+  if(price!==sumOld){patch.price=price;patch.total_price=price;
+    changes.push({field:'price',label:'Сумма',old:show(sumOld),new:show(price)});}
+  // что из исправленного отправитель больше не должен перезаписывать
+  const keep=new Set(Array.isArray(o.edited_fields)?o.edited_fields:[]);
+  Object.keys(patch).forEach(k=>{if(INB_KEEP_FIELDS.includes(k))keep.add(k);});
+  const edited=Object.keys(patch).length>0;
+  if((o.post_ip_id||'')!==ipId){
+    const ip=(S.post_ips||[]).find(x=>x.id===ipId)||null;
+    patch.post_ip_id=ip?ip.id:null;patch.sender_ip=ip?(ip.name||null):null;
+    changes.push({field:'post_ip_id',label:'ИП',old:show(inbIpName(o)),new:show(ip&&ip.name)});
+  }
+  const st=$('ic_status');
+  if(st&&(st.value||null)!==(o.order_status_id||null)){
+    patch.order_status_id=st.value||null;
+    changes.push({field:'order_status_id',label:'Статус заказа',old:show(inbOrderStatusName(o)),new:show((orderStatusObj(st.value)||{}).name)});
+  }
+  if(!changes.length){toast('Изменений нет');return true;}
+  if(edited){patch.edited_fields=[...keep];patch.edited_at=new Date(nowMs()).toISOString();patch.edited_by_name=(S.me&&S.me.full_name)||'';}
+  // .select — чтобы отличить запись от молчаливого отказа правила доступа (пустой ответ)
+  let res;
+  try{res=await sb.from('inbound_orders').update(patch).eq('id',o.id).select('id');}
+  catch(e){toast('Не сохранено: '+dbErrText(e));return false;}
+  if(res.error||!(res.data||[]).length){toast('Не сохранено: '+(res.error?dbErrText(res.error):'нет прав или заказ удалён'));return false;}
+  Object.assign(o,patch);
+  logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||''),changes});
+  toast('Заказ сохранён');
+  drawInboundOrders();
+  return true;
+}
+/* «Вернуть данные отправителя»: правки снимаются, поля берутся из последнего запроса
+   отправителя (raw), и он снова может их обновлять. */
+async function inbCardReset(o){
+  if(!confirm('Вернуть данные, которые прислал отправитель?\n\nВаши правки клиента, телефона, адреса, суммы, трека и даты доставки будут заменены, и отправитель снова сможет их обновлять.'))return false;
+  let raw=o.raw;
+  if(!raw||typeof raw!=='object'){
+    try{const r=await sb.from('inbound_orders').select('raw').eq('id',o.id).maybeSingle();raw=(r.data&&r.data.raw)||null;}catch(e){raw=null;}
+  }
+  if(!raw||typeof raw!=='object'){toast('Исходные данные отправителя не найдены');return false;}
+  const s=v=>{const t=String(v==null?'':v).trim();return t||null;};
+  const num=v=>v!=null&&v!==''&&Number.isFinite(Number(v))?Number(v):null;
+  const price=num(raw.price);
+  const patch={client:s(raw.name||raw.fio),phone:s(raw.phone),address:s(raw.addr),city:s(raw.city),index:s(raw.index),
+    price,total_price:num(raw.total_price)!=null?num(raw.total_price):price,kz_code:s(raw.kz_code),date_delivery:s(raw.date_delivery),
+    edited_fields:null,edited_at:null,edited_by_name:null};
+  if(!patch.phone){toast('В данных отправителя нет телефона — возврат отменён');return false;}
+  let res;
+  try{res=await sb.from('inbound_orders').update(patch).eq('id',o.id).select('id');}
+  catch(e){toast('Не удалось: '+dbErrText(e));return false;}
+  if(res.error||!(res.data||[]).length){toast('Не удалось: '+(res.error?dbErrText(res.error):'нет прав'));return false;}
+  Object.assign(o,patch);
+  logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||'')+' · возвращены данные отправителя'});
+  toast('Данные отправителя возвращены');
+  drawInboundOrders();
+  return true;
+}

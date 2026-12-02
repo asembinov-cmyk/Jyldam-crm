@@ -94,6 +94,7 @@ function waGuessField(ctx, n){
 }
 
 function waCityOf(o){
+  if (o && o._city != null) return o._city;   // заказ CPA: город приходит текстом
   if (typeof isCourierDelivery === 'function' && isCourierDelivery(o.delivery_id))
     return o.courier_city_id ? courierCityName(o.courier_city_id) : '';
   return o.city_id ? cityName(o.city_id) : '';
@@ -755,12 +756,33 @@ async function waRegAlreadySent(phones,template){
   return {done};
 }
 
-async function waNotifySelection(key){
+/* Кому из заказов БЕЗ ссылки на orders (CPA трафик) этот шаблон уже уходил — по номеру заказа,
+   который лежит в журнале. Сервер такие сообщения не задваивает только в пределах дня. */
+async function waCodeAlreadySent(codes,template,section){
+  const done=new Set();
+  let last='';
+  const list=[...new Set(codes.filter(Boolean))];
+  for(let i=0;i<list.length;i+=100){
+    const {data,error}=await sb.from('wa_sends').select('order_code,status,created_at')
+      .eq('template',template).eq('section',section).is('order_id',null).in('order_code',list.slice(i,i+100));
+    if(error)return {error:dbErrText?dbErrText(error):(error.message||'ошибка запроса')};
+    (data||[]).forEach(r=>{if(r.order_code&&r.status!=='failed'){
+      done.add(String(r.order_code));
+      if(r.created_at&&r.created_at>last)last=r.created_at;
+    }});
+  }
+  return {done,last};
+}
+/* src — рассылка не из грида «Заказов»: {rows, section}. Строки — готовые «заказы» с теми же
+   полями, что читают подстановки (client, code, track, phone…), но без записи в orders:
+   в очередь они уходят без order_id, с номером заказа в code. Так шлёт «CPA трафик». */
+async function waNotifySelection(key,src){
   key=key||WA_BUTTONS[0][0];
   // кнопка-реестр шлёт партнёрам, а не получателям — у неё своя ветка
-  if(waBtnKind(key)==='partner')return waRegistrySelection(key);
+  if(waBtnKind(key)==='partner'&&!src)return waRegistrySelection(key);
   const label=waBtnLabel(key);
-  const list=ketSelRows();
+  const list=src?(src.rows||[]):ketSelRows();
+  const kid=r=>src?String(r.o.code||''):r.o.id;
   if(!list.length){
     waBlockModal('Заказы не отмечены',
       `Отметьте заказы галочками в первой колонке — рассылка идёт только по отмеченным.`
@@ -773,7 +795,7 @@ async function waNotifySelection(key){
 
   // Заказы из чата, посылку по которым склад не принял, получателю не шлём: партнёр мог её
   // не отдать, и человек получил бы трек посылки, которой у нас нет (db/88).
-  const held=list.filter(orderChatNotAccepted);
+  const held=src?[]:list.filter(orderChatNotAccepted);
   const rows=list.filter(o=>!orderChatNotAccepted(o)).map(o=>({o,phone:waPhone(o.phone)}));
   let ok=rows.filter(r=>r.phone);
   const bad=rows.filter(r=>!r.phone);
@@ -787,12 +809,12 @@ async function waNotifySelection(key){
   }
   // Кому этот шаблон уже уходил — пропускаем: сообщения платные, а повторное нажатие после
   // оборвавшейся рассылки иначе оплатило бы всё заново.
-  const seen=await waAlreadySent(ok.map(r=>r.o.id),t.name);
+  const seen=src?await waCodeAlreadySent(ok.map(kid),t.name,src.section):await waAlreadySent(ok.map(r=>r.o.id),t.name);
   if(seen.error){waBlockModal('Журнал не прочитан',
     `Не удалось проверить, кому уже слали: ${esc(seen.error)}<br><br>Без этой проверки отправлять`
     +' опасно — повтор оплачивается заново. Попробуйте ещё раз.');return;}
-  let again=ok.filter(r=>seen.done.has(r.o.id));
-  ok=ok.filter(r=>!seen.done.has(r.o.id));
+  let again=ok.filter(r=>seen.done.has(kid(r)));
+  ok=ok.filter(r=>!seen.done.has(kid(r)));
   /* force — человек ЯВНО выбрал повтор. Тогда сервер не сверяется с журналом отправленного
      (но стоящее в очереди прямо сейчас всё равно не задвоит). */
   let force=false;
@@ -829,10 +851,10 @@ async function waNotifySelection(key){
     waProgress(`💬 Ставим в очередь: ${i} из ${ok.length}…`);
     const r=await callEdge('kelesu-waba',{action:'enqueue',template:t.name,button:key,
       ...(force?{force:true}:{}),
-      items:part.map(x=>({order_id:x.o.id,code:x.o.code,phone:x.phone,
+      items:part.map(x=>({order_id:src?null:x.o.id,code:x.o.code,phone:x.phone,
         // Раздел пишем ПО ЗАКАЗУ, а не по гриду: в отчёте (db/36) разбивка именно по нему,
         // а смешанная выборка иначе легла бы в один раздел целиком.
-        section:(typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(x.o))?'baraholka':'main',
+        section:src?src.section:((typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(x.o))?'baraholka':'main'),
         button:key,
         components:waComponentsFor(t,x.o,pin.params)}))});
     if(!r||r.error){failEnq=(r&&r.error)||'ошибка вызова';break;}
@@ -1476,7 +1498,7 @@ function waErrLabel(e){
   for(const [re,msg] of WA_ERR_HINT)if(re.test(t))return msg;
   return t.length>70?t.slice(0,70)+'…':t;
 }
-const WA_SECTION_RU={baraholka:'Барахолка',main:'Заказы'};
+const WA_SECTION_RU={baraholka:'Барахолка',main:'Заказы',cpa:'CPA трафик'};
 
 /* ================= ПОВТОР НЕ ДОЛЖЕН СТОИТЬ ВТОРОЙ РАЗ (19.10.2026) =================
    Владелец отправил 1594, а в журнале оказался 251: рассылка оборвалась на шестой пачке.
