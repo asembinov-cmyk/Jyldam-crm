@@ -648,11 +648,101 @@ function nfWaRedraw(){
    deleted_items, пропал только экран со списком и кнопкой «Восстановить». Вопросы клиентов
    остались в модуле «WhatsApp» (фильтр «Ждут ответа»). */
 const NF_SHOW_TRASH=false, NF_SHOW_WA=false, NF_SHOW_AI=false;
+/* НЕ ПЕРЕДАНЫ ПАРТНЁРОМ (db/88, 02.12.2026). Заказ заведён партнёром в чате WhatsApp, курьер
+   забор сделал («Забрал посылки»), день забора прошёл, а склад посылку не принял — значит,
+   партнёр её не отдал. Утром в 10:00 ассистент сам спрашивает партнёра; здесь видно, по каким
+   заказам спросили и что осталось человеку. Список считает база (chat_handover_list), а не
+   память вкладки: заказ мог быть заведён две недели назад. Рисуется ТОЛЬКО своя панель. */
+let nfHoRows=null, nfHoAt=0, nfHoBusy=false, nfHoErr='';
+const NF_HO_TTL=60000, NF_HO_SILENT_H=48;
+async function nfHoLoad(force){
+  if(nfHoBusy)return false;
+  if(!force&&nfHoRows&&nowMs()-nfHoAt<NF_HO_TTL)return false;
+  nfHoBusy=true;
+  try{
+    const {data,error}=await sb.rpc('chat_handover_list');
+    if(error)throw error;
+    nfHoRows=data||[];nfHoErr='';
+  }catch(e){nfHoErr=String(e&&e.message||e);if(!nfHoRows)nfHoRows=[];}
+  nfHoAt=nowMs();nfHoBusy=false;
+  return true;
+}
+// что с заказом сейчас: текст и признак «без менеджера не решится»
+function nfHoState(r){
+  const ket=r.in_ket?' · уже в KET':'';
+  if(r.picked)return {bad:true,text:'курьер отметил «принял посылку», а склад её не принял — нужен менеджер'+ket};
+  if(r.state==='manager')return {bad:true,text:'нужен менеджер'+(r.note?' · '+r.note:'')+ket};
+  if(r.state==='asked'){
+    const h=r.asked_at?(nowMs()-Date.parse(r.asked_at))/3600000:0;
+    if(h>NF_HO_SILENT_H)return {bad:true,text:'партнёр молчит с '+fmtDateTime(r.asked_at)+' — нужен менеджер'+ket};
+    return {bad:false,text:'спросили партнёра '+fmtDateTime(r.asked_at)+(r.asks>1?' · повторно':'')+ket};
+  }
+  if(r.state==='new')return {bad:false,text:'партнёра спросим в 10:00'+ket};
+  return {bad:false,text:(r.note||r.state||'')+ket};
+}
+function handoverPanelHtml(){
+  const rows=nfHoRows||[];
+  const bad=rows.filter(r=>nfHoState(r).bad).length;
+  const shops=new Set(rows.map(r=>r.sender||'')).size;
+  const noFn=/chat_handover_list|schema cache|PGRST202/i.test(nfHoErr);
+  return `
+    <div class="panel" id="nfHoPanel" style="margin-bottom:18px">
+      <div class="panel-head"><h2>📭 Не переданы партнёром</h2><span class="count">${nfHoRows===null?'':rows.length}</span></div>
+      <div class="hint" style="margin:0 20px 10px;color:var(--muted)">
+        Заказы из чата WhatsApp: курьер забор сделал, а склад посылку не принял. Утром в 10:00 ассистент
+        сам спрашивает партнёра: «отправлю» — заказ переходит в следующую заявку, «отмените» — удаляется.
+        Красным — то, что без менеджера не решится. Пока склад не принял посылку, такой заказ не уходит
+        ни в KET, ни в рассылку получателю.</div>
+      ${nfHoRows===null?'<div class="loading" style="padding:24px">Загружаем…</div>'
+      :nfHoErr?`<div class="hint" style="margin:0 20px 16px;color:var(--rust)">${noFn?'Список ещё не включён — выполните db/88.':'Не удалось прочитать список: '+esc(nfHoErr)}</div>`
+      :!rows.length?'<div class="empty" style="padding:22px"><div class="big">Все посылки дошли</div>По заказам из чата, забранным за последние две недели, склад принял всё.</div>'
+      :`<div class="nf-vol-sum">
+        <div class="nfv-i"><span>Заказов</span><b>${rows.length}</b></div>
+        <div class="nfv-i"><span>Магазинов</span><b>${shops}</b></div>
+        <div class="nfv-i"><span>Нужен менеджер</span><b${bad?' style="color:var(--rust)"':''}>${bad}</b></div>
+      </div>
+      <div class="table-scroll" style="max-height:60vh;overflow-y:auto"><table class="resp-table"><thead><tr>
+        <th>Магазин</th><th>ID заказа</th><th>Получатель</th><th>Забор</th><th>Что с ним</th><th></th>
+      </tr></thead><tbody>
+      ${rows.map(r=>{const st=nfHoState(r);return `<tr>
+        <td data-label="Магазин">${esc(r.sender||'—')}</td>
+        <td data-label="ID заказа"><a href="#" data-nfhoopen="${esc(r.order_id)}"><b>${esc(r.code||'')}</b></a>${r.track?`<div class="hint" style="margin:0">${esc(r.track)}</div>`:''}</td>
+        <td data-label="Получатель">${esc(r.client||'—')}</td>
+        <td data-label="Забор">${esc(fmtDate(r.pickup_date))}</td>
+        <td data-label="Что с ним"${st.bad?' style="color:var(--rust);font-weight:600"':''}>${esc(st.text)}</td>
+        <td data-label=""><button class="btn sm ghost" data-nfhoclose="${esc(r.order_id)}" data-code="${esc(r.code||'')}">Закрыть вопрос</button></td>
+      </tr>`;}).join('')}
+      </tbody></table></div>`}
+    </div>`;
+}
+function nfHoRedraw(){
+  const old=$('nfHoPanel');
+  if(!old||S.tab!=='notify')return;
+  const tmp=document.createElement('div');
+  tmp.innerHTML=handoverPanelHtml();
+  old.replaceWith(tmp.firstElementChild);
+  bindHandoverPanel();
+}
+function bindHandoverPanel(){
+  const box=$('nfHoPanel');
+  if(!box)return;
+  box.querySelectorAll('[data-nfhoopen]').forEach(a=>a.onclick=ev=>{ev.preventDefault();orderModal(a.dataset.nfhoopen);});
+  box.querySelectorAll('[data-nfhoclose]').forEach(b=>b.onclick=async()=>{
+    if(!confirm(`Закрыть вопрос по заказу ${b.dataset.code}?\n\nЗаказ уйдёт из этого списка, партнёра по нему больше спрашивать не будем. Сам заказ не меняется: если посылки нет — удалите его в карточке.`))return;
+    b.disabled=true;
+    try{
+      const {error}=await sb.rpc('chat_handover_close',{p_order:b.dataset.nfhoclose});
+      if(error)throw error;
+      nfHoRows=(nfHoRows||[]).filter(r=>String(r.order_id)!==String(b.dataset.nfhoclose));
+      nfHoRedraw();toast('Вопрос закрыт');
+    }catch(e){b.disabled=false;toast('Не удалось закрыть: '+dbErrText(e));}
+  });
+}
 function renderNotify(){
   if(!isStaff()&&!isCourier()){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
   const trash=S.deletedItems||[];
   $('main').innerHTML=`
-    <div class="page-head"><div><h1>Центр контроля</h1><p>Объёмы партнёров, приёмка склада и возможные дубли</p></div>
+    <div class="page-head"><div><h1>Центр контроля</h1><p>Не переданные посылки, объёмы партнёров, приёмка склада и возможные дубли</p></div>
       <div class="head-actions"><button class="btn ghost" id="nfReload">⟳ Обновить</button></div>
     </div>
 
@@ -698,6 +788,8 @@ function renderNotify(){
       </div>
     </div>`:''}
 
+    ${isStaff()?handoverPanelHtml():''}
+
     ${isAdmin()?`
     <div class="panel" style="margin-bottom:18px">
       <div class="panel-head"><h2>🏷 Сменить партнёра у списка заказов</h2></div>
@@ -716,6 +808,7 @@ function renderNotify(){
   if($('nfSetPartner'))$('nfSetPartner').onclick=()=>setPartnerBulkModal();
   if($('nfAiRun'))$('nfAiRun').onclick=()=>loadAiInsights();
   bindDuplicatesPanel();
+  if(isStaff()){bindHandoverPanel();nfHoLoad().then(done=>{if(done)nfHoRedraw();}).catch(()=>{});}
   if(isStaff())bindPartnerVolumePanel();
   if(isStaff())bindWarehouseAcceptPanel();
   // переходы по клику на задачу
@@ -726,6 +819,7 @@ function renderNotify(){
   });
   if($('nfReload'))$('nfReload').onclick=async()=>{
     await loadActivityLog();
+    await nfHoLoad(true);
     try{S.deletedItems=await dbList('deleted_items',{order:'deleted_at',asc:false});}catch(e){}
     renderNotify();toast('Обновлено');
   };

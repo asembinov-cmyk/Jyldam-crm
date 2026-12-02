@@ -367,6 +367,12 @@ async function sendOrderToKet(o){
   // неполный номер, а «7016702487» короче форматированного и при этом полный.
   const phProblem=ketPhoneProblem(o.phone);
   if(phProblem){toast('Не отправлено: '+phProblem);return false;}
+  // заказ из чата без приёмки склада: посылку партнёр мог и не отдать (db/88)
+  if(orderChatNotAccepted(o)){
+    const txt='Заказ заведён партнёром в чате, а склад посылку ещё не принял. В KET он уйдёт после приёмки в «Сортировке»: убрать заказ из KET потом нечем.';
+    if(typeof showInfo==='function')showInfo('Не отправлено в KET',`<div class="hint" style="line-height:1.6">${txt}</div>`);else toast('Не отправлено: '+CHAT_NOT_ACCEPTED_WHY);
+    return false;
+  }
   toast('Отправка в KET…');
   const payload=orderToKet(o);
   // Что именно ушло в KET и что он ответил — сохраняем и показываем по кнопке в карточке

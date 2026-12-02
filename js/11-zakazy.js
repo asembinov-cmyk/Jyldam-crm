@@ -19,6 +19,12 @@ function visibleOrders(){
    чужого бланка село бы на уже заполненный заказ. */
 function orderFromChat(o){return !!(o&&o.ai_created);}
 function orderNeedsPhoto(o){return !pickupPhotos(o).length&&!orderFromChat(o);}
+/* ЗАКАЗ ИЗ ЧАТА, ПОСЫЛКУ ПО КОТОРОМУ СКЛАД ЕЩЁ НЕ ПРИНЯЛ (db/88, 02.12.2026). Партнёр заводит
+   заказ сообщением, а посылку курьеру может и не отдать. Пока склад её не принял, заказ не
+   уходит ни в KET (метода обновления там нет — убрать его потом нечем), ни в рассылку
+   получателю: тот получил бы трек посылки, которой у нас нет. */
+function orderChatNotAccepted(o){return !!(o&&o.ai_created&&!o.sorted_at);}
+const CHAT_NOT_ACCEPTED_WHY='заказ из чата: склад ещё не принял посылку';
 /* К КАКОМУ ДНЮ ОТНОСИТСЯ ЗАКАЗ В ГРИДЕ. Обычный заказ — день, когда его завели. Заказ из
    чата заводят ЗАРАНЕЕ: партнёр пишет вечером, а заберут посылку завтра, вместе с завтрашней
    заявкой. По дню создания он стоял бы в сегодняшнем списке, хотя сегодня с ним делать нечего
@@ -1241,6 +1247,7 @@ function renderOrders(mode){
       // по ЦИФРАМ, а не по длине строки — см. ketPhoneProblem в js/02-ket.js
       const phProblem=ketPhoneProblem(o.phone);
       if(phProblem)return {ok:false,why:phProblem,retry:false};
+      if(orderChatNotAccepted(o))return {ok:false,why:CHAT_NOT_ACCEPTED_WHY,retry:false};
       try{
         const payload=orderToKet(o);
         // Аккаунт = пара uid+secret = МЕНЕДЖЕР, под которым заказ появится у KET.

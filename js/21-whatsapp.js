@@ -771,12 +771,18 @@ async function waNotifySelection(key){
   if(!got)return;                       // причина уже показана окном
   const {t,pin}=got;
 
-  const rows=list.map(o=>({o,phone:waPhone(o.phone)}));
+  // Заказы из чата, посылку по которым склад не принял, получателю не шлём: партнёр мог её
+  // не отдать, и человек получил бы трек посылки, которой у нас нет (db/88).
+  const held=list.filter(orderChatNotAccepted);
+  const rows=list.filter(o=>!orderChatNotAccepted(o)).map(o=>({o,phone:waPhone(o.phone)}));
   let ok=rows.filter(r=>r.phone);
   const bad=rows.filter(r=>!r.phone);
+  const heldNote=held.length?`Заказы из чата, которые склад ещё не принял, не уйдут: ${held.length}.`:'';
   if(!ok.length){
     waBlockModal('Не на что отправлять',
-      `Среди отмеченных заказов (${list.length}) нет ни одного с телефоном получателя.`);
+      held.length&&!rows.length
+        ?`Все отмеченные заказы (${list.length}) заведены партнёрами в чате, и склад посылки по ним ещё не принял. Рассылка получателю уйдёт после приёмки.`
+        :`Среди отмеченных заказов (${list.length}) нет ни одного с телефоном получателя.`+(heldNote?'<br><br>'+heldNote:''));
     return;
   }
   // Кому этот шаблон уже уходил — пропускаем: сообщения платные, а повторное нажатие после
@@ -794,7 +800,7 @@ async function waNotifySelection(key){
     // Кому-то уже уходило — вместо «да/нет» окно с выбором: только новым или всем с повтором.
     const pick=await waRepeatChoice({label,fresh:ok.length,again:again.length,last:seen.last,
       extra:[`Шаблон: <b>${esc(t.name)}</b>.`,
-        bad.length?`Без телефона и не уйдут: ${bad.length}.`:'',
+        bad.length?`Без телефона и не уйдут: ${bad.length}.`:'',heldNote,
         'Шлёт сервер — вкладку можно закрыть сразу после постановки в очередь.'].filter(Boolean).join(' ')});
     if(!pick)return;
     if(pick==='all'){ok=ok.concat(again);force=true;}
@@ -804,6 +810,7 @@ async function waNotifySelection(key){
     // отметить «все» — одно движение, а в Барахолке их полторы тысячи.
     const msg=`${label}\n\nОтправить ${ok.length} ${waPlural(ok.length)} в WhatsApp?`
       +(bad.length?`\n\nБез телефона и не уйдут: ${bad.length}`:'')
+      +(heldNote?'\n\n'+heldNote:'')
       +(ok.length>=50?`\n\nЭто ${ok.length} ПЛАТНЫХ сообщений — Meta берёт за каждое.`
         +`\n\nШлёт сервер, примерно ${waEta(ok.length)}. Вкладку можно закрыть сразу после`
         +' постановки в очередь — отправка от неё больше не зависит.':'');
@@ -852,6 +859,7 @@ async function waNotifySelection(key){
     +(skipped?`<br>Пропущено (${force&&!oldFn?'уже стоят в очереди':'уже уходило'}): ${skipped}.`:'')
     +(oldFn?`<br><br><b style="color:var(--rust)">${WA_OLD_FN_HINT}</b>`:'')
     +(bad.length?`<br>Без телефона: ${bad.length}.`:'')
+    +(heldNote?'<br>'+heldNote:'')
     +(failEnq?`<br><br><b style="color:var(--rust)">Часть не встала в очередь:</b> ${esc(failEnq)}`:'')
     +'<br><br><b>Вкладку можно закрыть</b> — дальше шлёт сервер, примерно по 60 сообщений'
     +` в минуту, то есть около ${waEta(queued)}.`
