@@ -662,13 +662,13 @@ if($('sidebarBackdrop'))$('sidebarBackdrop').onclick=closeSidebar;
 async function loadAll(){
   if(typeof syncServerTime==='function')syncServerTime(); // не ждём: поправка нужна не мгновенно
   // ЛЁГКОЕ ЯДРО: справочники (мелкие таблицы) — грузятся быстро, интерфейс сразу готов
-  const [cities,districts,couriers,order_couriers,sales,processors,partners,statuses,orderStatuses,delivery,courier_cities,post_ips]=await Promise.all([
+  const [cities,districts,couriers,order_couriers,sales,processors,partners,statuses,orderStatuses,delivery,courier_cities,post_ips,extraStatuses]=await Promise.all([
     dbList('cities',{order:'name'}),dbList('districts',{order:'name'}),dbList('couriers',{order:'fio'}),
     dbList('order_couriers',{order:'fio'}),dbList('sales_managers',{order:'fio'}),dbList('processors',{order:'fio'}),
     dbList('partners',{order:'name'}),dbList('statuses',{order:'created_at',asc:true}),dbList('order_statuses',{order:'created_at',asc:true}),dbList('delivery_types',{order:'created_at',asc:true}),
-    dbList('courier_cities',{order:'name'}),dbList('post_ips',{order:'name'}),
+    dbList('courier_cities',{order:'name'}),dbList('post_ips',{order:'name'}),dbList('extra_statuses',{order:'sort',asc:true}),
   ]);
-  Object.assign(S,{cities,districts,couriers,order_couriers,sales,processors,partners,statuses,orderStatuses,delivery,courier_cities,post_ips});
+  Object.assign(S,{cities,districts,couriers,order_couriers,sales,processors,partners,statuses,orderStatuses,delivery,courier_cities,post_ips,extraStatuses});
   // нормативы и склады — тоже лёгкие, параллельно
   const tail=await Promise.all([
     can('users','view')?dbList('profiles',{order:'created_at',asc:true}):Promise.resolve(null),
@@ -760,13 +760,13 @@ async function refreshForTab(tab){
       Object.assign(S,{partners,cities,districts,sales,processors,couriers});S.warehouse_partners=whp||[];
     }else if(tab==='settings'){
       // справочники: тянем всё, что показывается
-      const [cities,districts,couriers,order_couriers,sales,processors,partners,statuses,orderStatuses,delivery,courier_cities,post_ips]=await Promise.all([
+      const [cities,districts,couriers,order_couriers,sales,processors,partners,statuses,orderStatuses,delivery,courier_cities,post_ips,extraStatuses]=await Promise.all([
         dbList('cities',{order:'name'}),dbList('districts',{order:'name'}),dbList('couriers',{order:'fio'}),
         dbList('order_couriers',{order:'fio'}),dbList('sales_managers',{order:'fio'}),dbList('processors',{order:'fio'}),
         dbList('partners',{order:'name'}),dbList('statuses',{order:'created_at',asc:true}),dbList('order_statuses',{order:'created_at',asc:true}),dbList('delivery_types',{order:'created_at',asc:true}),
-        dbList('courier_cities',{order:'name'}),dbList('post_ips',{order:'name'}),
+        dbList('courier_cities',{order:'name'}),dbList('post_ips',{order:'name'}),dbList('extra_statuses',{order:'sort',asc:true}),
       ]);
-      Object.assign(S,{cities,districts,couriers,order_couriers,sales,processors,partners,statuses,orderStatuses,delivery,courier_cities,post_ips});
+      Object.assign(S,{cities,districts,couriers,order_couriers,sales,processors,partners,statuses,orderStatuses,delivery,courier_cities,post_ips,extraStatuses});
     }else if(tab==='users'){
       if(can('users','view'))S.profiles=await dbList('profiles',{order:'created_at',asc:true});
       S.roles=await dbList('roles',{order:'created_at',asc:true});

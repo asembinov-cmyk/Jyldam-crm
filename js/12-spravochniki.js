@@ -37,7 +37,7 @@ const SET_GROUPS=[
   // Отдельного пункта «Статусы Барахолки» больше нет: с 22.10.2026 в Барахолке видны ВСЕ
   // статусы (просьба владельца), и такой список слово в слово повторял бы общий.
   ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses_courier','Статус заказа JYLDAM','check'],['order_statuses_cpa','Статус заказа СРА к/с','check'],
-                     ['order_statuses','Статус заказа — общие','check'],
+                     ['order_statuses','Статус заказа — общие','check'],['xst_courier','Статус курьера','check'],['xst_check','Статус проверки','check'],['xst_control','Статус контроля','check'],
                      ['delivery','Тип доставки','bag']]],
   ['Партнёры и склады',[['post_ips','ИП для Почты','box'],['warehouses','Склады отправки','house']]],
   // Категории расходов и приходов и партнёры финансов с 30.11.2026 живут в самом модуле
@@ -99,6 +99,7 @@ function renderSettings(){
   const map={partners:dirPartners,cities:dirCities,districts:dirDistricts,couriers:dirCouriers,
     order_couriers:dirOrderCouriers,sales:dirSales,processors:dirProcessors,statuses:dirStatuses,order_statuses:()=>dirOrderStatuses(''),
     order_statuses_courier:()=>dirOrderStatuses('courier'),order_statuses_cpa:()=>dirOrderStatuses('cpa'),order_statuses_post:()=>dirOrderStatuses('post'),
+    xst_courier:()=>dirExtraStatuses('courier'),xst_check:()=>dirExtraStatuses('check'),xst_control:()=>dirExtraStatuses('control'),
     delivery:dirDelivery,courier_cities:dirCourierCities,post_ips:dirPostIp,warehouses:dirWarehouses,
     fin_kassa:dirFinanceKassa,fin_categories:dirFinanceCategories,fin_income_categories:dirFinanceIncomeCategories,fin_partners:dirFinancePartners,
     maillabel:dirMailLabel,blanks:renderBlanks,apidocs:renderApiDocsSettings,pay:renderPayReminders,kaspi:renderKaspiSettings,robot:renderRobotSettings,
@@ -937,6 +938,46 @@ function orderStatusModal(id){
       if(id){const u=await dbUpdate('order_statuses',id,row);if(!u)return false;Object.assign(S.orderStatuses.find(x=>x.id===id),u);}
       else{const u=await dbInsert('order_statuses',row);if(!u)return false;S.orderStatuses.push(u);}
       toast('Сохранено');renderSettings();return true;});}
+/* СТАТУС КУРЬЕРА, СТАТУС ПРОВЕРКИ, СТАТУС КОНТРОЛЯ (02.12.2026, db/93). Одна таблица
+   extra_statuses, три списка — по колонке kind. Статус курьера ставится заказу в «Заказах» и
+   в «CPA трафике», статусы проверки и контроля — заказу CPA. Помощники — в js/01-yadro.js. */
+let dirExtraKind='courier';
+function dirExtraStatuses(kind){
+  dirExtraKind=kind;
+  const field=EXTRA_STATUS_FIELD[kind];
+  // сколько заказов с этим статусом — по тому, что сейчас загружено в память
+  const cnt=s=>(kind==='courier'?(S.orders||[]).filter(o=>o.courier_status_id===s.id).length:0)
+    +(S.inbound_orders||[]).filter(o=>o[field]===s.id).length;
+  dirGrid({title:EXTRA_STATUS_KINDS[kind],arrKey:'extraStatuses',table:'extra_statuses',filterKey:'extraStatuses:'+kind,
+    filterRows:()=>extraStatusList(kind),
+    modalFn:id=>extraStatusModal(id),
+    emptyText:'Статусов пока нет — нажмите «Добавить»',
+    cols:[
+      {key:'name',label:'Статус',filter:'text',text:s=>s.name||'',
+        cell:s=>`<span class="status-badge ro" style="${extraStatusStyle(s)}">${esc(s.name||'—')}</span>`},
+      {key:'sort',label:'Порядок',filter:'none',text:s=>s.sort==null?'':String(s.sort)},
+      {key:'cnt',label:'Заказов (в загруженных)',filter:'none',text:s=>String(cnt(s))},
+    ]});
+}
+function extraStatusModal(id){
+  const s=id?(S.extraStatuses||[]).find(x=>x.id===id):{name:'',color:'#3a7d44',kind:dirExtraKind};
+  if(!s)return;
+  const kind=s.kind||dirExtraKind;
+  const nextSort=()=>{const xs=extraStatusList(kind).map(x=>+x.sort||0);return xs.length?Math.max(...xs)+10:10;};
+  showModal((id?'':'Новый: ')+EXTRA_STATUS_KINDS[kind].toLowerCase(),`
+    <div class="field"><label>Название статуса</label><input id="xs_name" value="${esc(s.name||'')}"></div>
+    <div class="field"><label>Порядок в списке</label><input id="xs_sort" type="number" inputmode="numeric" step="1" value="${s.sort!=null?esc(s.sort):nextSort()}">
+      <span class="hint">Меньше число — выше в списке.</span></div>
+    <div class="field"><label>Цвет метки</label><input type="color" id="xs_color" value="${esc(s.color||'#3a7d44')}" style="height:44px;padding:4px;cursor:pointer"></div>`,
+    async()=>{
+      const name=val('xs_name').trim();if(!name){toast('Укажите название');return false;}
+      if(extraStatusList(kind).some(x=>x.id!==id&&String(x.name||'').trim().toLowerCase()===name.toLowerCase())){toast('Такой статус в этом списке уже есть');return false;}
+      const sr=parseInt(String(val('xs_sort')).trim(),10);
+      const row={name,color:val('xs_color')||'#3a7d44',sort:isNaN(sr)?0:sr,kind};
+      if(id){const u=await dbUpdate('extra_statuses',id,row);if(!u)return false;Object.assign(S.extraStatuses.find(x=>x.id===id),u);}
+      else{const u=await dbInsert('extra_statuses',row);if(!u)return false;(S.extraStatuses=S.extraStatuses||[]).push(u);}
+      toast('Сохранено');renderSettings();return true;});
+}
 /* Тип доставки */
 function dirDelivery(){
   dirGrid({title:'Типы доставки',arrKey:'delivery',table:'delivery_types',modalFn:deliveryModal,emptyText:'Нет типов',

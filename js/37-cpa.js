@@ -11,7 +11,7 @@
    правили руками, в inbound_orders.edited_fields, а functions/receive-order эти поля при
    обновлении не трогает. Меняете список полей здесь — поменяйте KEEP_EDITED в функции. */
 const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery','comment'];
-const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,sent_to_city_at';
+const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no';
 function inbCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbCanDelete(){return isAdmin()||can('ket_orders','delete');}
 // галочки нужны и тому, кто рассылает или присваивает ИП, а не только тому, кто удаляет
@@ -58,6 +58,7 @@ function inbActHtml(){
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActAdmin">👤 Назначить админа логистики</button>':''}
+        ${inbCanEdit()?'<button type="button" class="act-item" id="inbActCourier">🚚 Назначить номер курьера</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActPay">💰 Проставить дату оплаты</button>':''}
         ${inbCanDelete()?'<button type="button" class="act-item act-danger" id="inbActDel">🗑 Удалить выделенные</button>':''}
       </span></span>`;
@@ -97,6 +98,7 @@ function inbBindActions(){
   if($('inbActTrack'))$('inbActTrack').onclick=()=>{inbActClose();inbTrackSelected();};
   if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
   if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
+  if($('inbActCourier'))$('inbActCourier').onclick=()=>{inbActClose();inbAssignCourierModal();};
   if($('inbActPay'))$('inbActPay').onclick=()=>{inbActClose();inbPayDateModal();};
   if($('inbActDel'))$('inbActDel').onclick=()=>{inbActClose();
     if(!inbSelected.size){toast('Сначала отметьте заказы галочками');return;}
@@ -245,7 +247,7 @@ async function inbTrackSelected(){
 }
 
 /* ---------- карточка заказа CPA ---------- */
-const INB_FIELD_RU={logist_admin:'Админ логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
+const INB_FIELD_RU={district_id:'Район города',courier_no:'Номер курьера',logist_admin:'Админ логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
   total_price:'Сумма (итого)',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
 function inbCardModal(id){
   const o=(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return;
@@ -269,6 +271,9 @@ function inbCardModal(id){
       <div class="field"><label>Город</label><input id="ic_city" value="${esc(o.city||'')}" ${dis}></div>
       <div class="field"><label>Индекс</label><input id="ic_index" inputmode="numeric" maxlength="6" value="${esc(o.index||'')}" ${dis}>
         <div class="hint" id="ic_dtype" style="margin:4px 0 0"></div></div>
+      <div class="field"><label>Район города</label><select id="ic_district" ${dis}>${inbDistrictOptions(o.district_id,o.city)}</select></div>
+      <div class="field"><label>Номер курьера</label><input id="ic_cno" maxlength="20" value="${esc(o.courier_no||'')}" list="inbCnoList" placeholder="не назначен" autocomplete="off" ${dis}>
+        <datalist id="inbCnoList">${inbCourierNos().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
       <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
       <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis}></div>
       <div class="field"><label>Дата доставки</label><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
@@ -290,6 +295,9 @@ function inbCardModal(id){
       <div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
         ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:inbStatusKind(o)})}</select>`
         :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>
+      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${ro
+        ?`<b>${esc(extraStatusName(o[EXTRA_STATUS_FIELD[k]])||'— нет —')}</b>`
+        :`<select id="ic_x${k}">${extraStatusOptions(k,o[EXTRA_STATUS_FIELD[k]]||'')}</select>`}</div>`).join('')}
       ${stRow('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—')}
       ${stRow('Статус KET · отправка',esc(ketSendLabel(o.send_status)))}
       ${stRow('Статус KET · посылка',esc(ketKzLabel(o.status_kz)))}
@@ -378,6 +386,23 @@ async function inbCardSave(o){
     patch.logist_admin=adm||null;
     changes.push({field:'logist_admin',label:'Админ логистики',old:show(o.logist_admin),new:show(adm)});
   }
+  const dsel=$('ic_district');
+  if(dsel&&(dsel.value||null)!==(o.district_id||null)){
+    const dn=id=>{const d=(S.districts||[]).find(x=>x.id===id);return d?(d.name||''):'';};
+    patch.district_id=dsel.value||null;
+    changes.push({field:'district_id',label:'Район города',old:show(dn(o.district_id)),new:show(dn(dsel.value))});
+  }
+  const cno=g('ic_cno');
+  if($('ic_cno')&&cno!==String(o.courier_no||'').trim()){
+    patch.courier_no=cno||null;
+    changes.push({field:'courier_no',label:'Номер курьера',old:show(o.courier_no),new:show(cno)});
+  }
+  Object.keys(EXTRA_STATUS_KINDS).forEach(k=>{
+    const el=$('ic_x'+k),fld=EXTRA_STATUS_FIELD[k];
+    if(!el||(el.value||null)===(o[fld]||null))return;
+    patch[fld]=el.value||null;
+    changes.push({field:fld,label:EXTRA_STATUS_KINDS[k],old:show(extraStatusName(o[fld])),new:show(extraStatusName(el.value))});
+  });
   const st=$('ic_status');
   if(st&&(st.value||null)!==(o.order_status_id||null)){
     patch.order_status_id=st.value||null;
@@ -605,6 +630,125 @@ function inbPayDateModal(){
       drawInboundOrders();
       if(fail){showInfo('Проставлено не всем',`<div class="hint">Проставлено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
       toast(done?`Дата оплаты ${d?'проставлена':'снята'}: ${done}`:'Ни один заказ не изменён');
+      return true;
+    },{mid:true});
+}
+
+/* ---------- район города, статусы курьера / проверки / контроля, номер курьера ---------- */
+/* Просьба владельца 02.12.2026. Колонки НАШИ (db/93): отправитель их не присылает и при
+   обновлении заказа не трогает. Район — справочник «Районы» из «Настроек», три статуса —
+   справочник extra_statuses (помощники в js/01-yadro.js), номер курьера — текст: кому заказ
+   отдан в доставку. Всё меняется прямо в гриде; номер курьера ещё и пачкой через «Действие». */
+function inbDistrictName(o){
+  const d=o&&o.district_id?(S.districts||[]).find(x=>x.id===o.district_id):null;
+  return d?(d.name||''):'';
+}
+// районы группами по городам; группа города самого заказа — первой
+function inbDistrictOptions(selId,cityText){
+  const by={};
+  (S.districts||[]).forEach(d=>{
+    const c=(S.cities||[]).find(x=>x.id===d.city_id);
+    const k=c?(c.name||'—'):'Город не указан';
+    (by[k]=by[k]||[]).push(d);
+  });
+  const ct=String(cityText||'').trim().toLowerCase();
+  const names=Object.keys(by).sort((a,b)=>{
+    const am=ct&&a.toLowerCase()===ct?0:1,bm=ct&&b.toLowerCase()===ct?0:1;
+    return am-bm||a.localeCompare(b,'ru');
+  });
+  return '<option value="">— нет —</option>'+names.map(n=>`<optgroup label="${esc(n)}">${
+    by[n].slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru'))
+      .map(d=>`<option value="${d.id}" ${d.id===selId?'selected':''}>${esc(d.name||'—')}</option>`).join('')}</optgroup>`).join('');
+}
+function inbDistrictCell(o){
+  const label='Район города',name=inbDistrictName(o);
+  if(!inbCanEdit())return `<td data-label="${label}">${name?esc(name):'—'}</td>`;
+  return `<td data-label="${label}"><div class="status-cell" onclick="event.stopPropagation()"><span class="inb-cellval${name?'':' is-empty'}">${name?esc(name):'— нет —'}</span><select class="status-overlay" data-inbdistrict="${o.id}" title="Изменить район города">${inbDistrictOptions(o.district_id,o.city)}</select></div></td>`;
+}
+function inbCourierNoCell(o){
+  const label='Номер курьера';
+  if(!inbCanEdit())return `<td data-label="${label}">${esc(o.courier_no||'—')}</td>`;
+  return `<td data-label="${label}" onclick="event.stopPropagation()"><input class="inb-cno" data-inbcno="${o.id}" value="${esc(o.courier_no||'')}" placeholder="—" maxlength="20" autocomplete="off" title="Номер курьера: впишите и нажмите Enter"></td>`;
+}
+// номера курьеров, уже стоящие у заказов в памяти, — подсказки при вводе
+function inbCourierNos(){
+  const out=new Set();
+  (S.inbound_orders||[]).forEach(o=>{const n=String(o.courier_no||'').trim();if(n)out.add(n);});
+  return [...out].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true}));
+}
+// запись одного поля заказа из ячейки грида; .select отличает запись от молчаливого отказа правила доступа
+async function inbSaveField(o,field,next,label,oldText,newText){
+  let ok=false,err='';
+  try{const r=await sb.from('inbound_orders').update({[field]:next}).eq('id',o.id).select('id');
+    ok=!r.error&&(r.data||[]).length>0;if(r.error)err=dbErrText(r.error);}
+  catch(e){err=dbErrText(e);}
+  if(!ok){toast(label+': не сохранено'+(err?' — '+err:' — нет прав или заказ удалён'));return false;}
+  o[field]=next;
+  logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||''),
+    changes:[{field,label,old:oldText||'—',new:newText||'—'}]});
+  return true;
+}
+function inbBindCells(){
+  const main=$('main');if(!main)return;
+  const row=id=>(S.inbound_orders||[]).find(x=>x.id===id);
+  main.querySelectorAll('[data-inbx]').forEach(sel=>sel.onchange=()=>{
+    const o=row(sel.dataset.inbx);if(!o)return;
+    extraStatusSet(sel,'inbound_orders',o,'Заказ CPA '+(o.code||o.external_id||''));
+  });
+  main.querySelectorAll('[data-inbdistrict]').forEach(sel=>sel.onchange=async()=>{
+    const o=row(sel.dataset.inbdistrict);if(!o)return;
+    const old=o.district_id||null,next=sel.value||null;
+    if(old===next)return;
+    const oldName=inbDistrictName(o);
+    const nd=(S.districts||[]).find(x=>x.id===next);
+    sel.disabled=true;
+    const ok=await inbSaveField(o,'district_id',next,'Район города',oldName,nd?nd.name:'');
+    sel.disabled=false;
+    if(!ok){sel.value=old||'';return;}
+    const v=sel.parentElement.querySelector('.inb-cellval');
+    if(v){v.textContent=nd?(nd.name||'—'):'— нет —';v.classList.toggle('is-empty',!nd);}
+    toast('Район города обновлён');
+  });
+  main.querySelectorAll('[data-inbcno]').forEach(inp=>{
+    inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();inp.blur();}else if(e.key==='Escape'){const o=row(inp.dataset.inbcno);inp.value=(o&&o.courier_no)||'';inp.blur();}};
+    inp.onchange=async()=>{
+      const o=row(inp.dataset.inbcno);if(!o)return;
+      const old=String(o.courier_no||'').trim(),next=String(inp.value||'').trim();
+      if(old===next){inp.value=next;return;}
+      inp.disabled=true;
+      const ok=await inbSaveField(o,'courier_no',next||null,'Номер курьера',old,next);
+      inp.disabled=false;
+      if(!ok){inp.value=old;return;}
+      inp.value=next;
+      toast(next?('Заказ назначен курьеру № '+next):'Номер курьера снят');
+    };
+  });
+}
+/* «НАЗНАЧИТЬ НОМЕР КУРЬЕРА» отмеченным заказам — одним запросом на двести заказов. */
+function inbAssignCourierModal(){
+  const ids=[...inbSelected];
+  if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
+  showModal('Назначить номер курьера',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
+    <div class="field"><label>Номер курьера</label><input id="inbCnoBulk" maxlength="20" list="inbCnoList2" placeholder="например, 12" autocomplete="off">
+      <datalist id="inbCnoList2">${inbCourierNos().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
+    <div class="hint">Оставьте поле пустым, чтобы снять курьера с отмеченных заказов.</div>`,
+    async()=>{
+      const no=String($('inbCnoBulk').value||'').trim();
+      if(!no&&!confirm('Снять номер курьера у отмеченных заказов?'))return false;
+      let done=0,fail='';
+      const changed=new Set();
+      for(let i=0;i<ids.length;i+=200){
+        const {data,error}=await sb.from('inbound_orders').update({courier_no:no||null}).in('id',ids.slice(i,i+200)).select('id');
+        if(error){fail=dbErrText(error);break;}
+        (data||[]).forEach(r=>changed.add(r.id));
+        done+=(data||[]).length;
+      }
+      (S.inbound_orders||[]).forEach(o=>{if(changed.has(o.id))o.courier_no=no||null;});
+      if(done)logAction('update','inbound_orders',{entity_label:`CPA: номер курьера «${no||'снят'}» — заказов ${done}`,meta:{count:done,courier_no:no||null}});
+      drawInboundOrders();
+      if(fail){showInfo('Назначено не всем',`<div class="hint">Назначено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+      toast(done?(no?`Курьеру № ${no} назначено заказов: ${done}`:`Номер курьера снят: ${done}`):'Ни один заказ не изменён');
       return true;
     },{mid:true});
 }

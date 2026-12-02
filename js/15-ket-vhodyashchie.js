@@ -168,7 +168,7 @@ let _inboundTodayOnly=true;
 function inboundTodayStartISO(){return new Date(localToday()+'T00:00:00').toISOString();}
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
 // есть ли активный поиск/фильтр — при них нужен полный набор данных, постраничная подгрузка отключается
-function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||(inbFilter.cities&&inbFilter.cities.length));}
+function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||inbFilter.courierStatus||String(inbFilter.courierNo||'').trim()||(inbFilter.cities&&inbFilter.cities.length));}
 // если активен ТОЛЬКО диапазон дат (без остальных фильтров) — можно обойтись быстрым серверным
 // запросом по этому диапазону, не выкачивая всю историю целиком. Остальные фильтры (поиск,
 // партнёр, статусы) требуют полной загрузки для локального сопоставления.
@@ -189,13 +189,23 @@ function inboundOnlyDateFilterActive(){
 const INB_SERVER_COL={
   client:['client'], phone:['phone'], city:['city'], index:['index'],
   logistics_operator:['logistics_operator'], sender_ip:['sender_ip'], kz_code:['kz_code'], logist_admin:['logist_admin'], comment:['comment'],
-  code:['code'],
+  code:['code'], courier_no:['courier_no'],
   external_id:['external_id','source'],   // в интерфейсе это одна колонка из двух полей
 };
+// колонки, где в заказе лежит id из справочника: набранное в фильтре колонки ищем среди
+// названий справочника и спрашиваем базу по их id (район города и три статуса, db/93)
+const INB_ID_COLS={
+  district:['district_id',()=>S.districts||[]],
+  courier_status:['courier_status_id',()=>extraStatusList('courier')],
+  check_status:['check_status_id',()=>extraStatusList('check')],
+  control_status:['control_status_id',()=>extraStatusList('control')],
+};
+// «—», «-» или «нет» в фильтре номера курьера — заказы, которым курьер ещё не назначен
+function inbCourierNoIsEmptyMark(v){return /^(-|—|нет)$/i.test(String(v||'').trim());}
 function inboundNeedsFullLoad(){
   if(inbFilter.partner)return true;                    // партнёр — только через состав заказа
   for(const key in inbColFilters){
-    if(key==='jy_status'||key==='jy_status_post'||key==='date_delivery')continue;   // статус — запросом по id, дата доставки — своим условием (ниже)
+    if(key==='jy_status'||key==='jy_status_post'||key==='date_delivery'||INB_ID_COLS[key])continue;   // статус — запросом по id, дата доставки — своим условием (ниже)
     if((inbColFilters[key]||'').trim()&&!INB_SERVER_COL[key])return true;
   }
   return false;
@@ -231,6 +241,19 @@ function inboundApplyServerFilters(q){
     const ids=(S.orderStatuses||[]).filter(s=>(statusKind(s)==='cpa'||statusKind(s)==='post')&&(s.name||'').toLowerCase().includes(sv)).map(s=>s.id);
     q=q.in('order_status_id',ids.length?ids:['00000000-0000-0000-0000-000000000000']);
   });
+  Object.keys(INB_ID_COLS).forEach(key=>{
+    const sv=(inbColFilters[key]||'').toLowerCase().trim();
+    if(!sv)return;
+    const [col,list]=INB_ID_COLS[key];
+    const ids=list().filter(s=>(s.name||'').toLowerCase().includes(sv)).map(s=>s.id);
+    q=q.in(col,ids.length?ids:['00000000-0000-0000-0000-000000000000']);
+  });
+  // статус курьера и номер курьера — фильтры над таблицей (db/93)
+  if(inbFilter.courierStatus==='-none')q=q.is('courier_status_id',null);
+  else if(inbFilter.courierStatus)q=q.eq('courier_status_id',inbFilter.courierStatus);
+  {const cn=String(inbFilter.courierNo||'').trim();
+    if(inbCourierNoIsEmptyMark(cn))q=q.is('courier_no',null);
+    else if(cn)q=q.eq('courier_no',cn);}
   // тип доставки: курьерская — индекса нет, почтовая — индекс заполнен
   if(inbFilter.delivery==='courier')q=q.is('index',null);
   else if(inbFilter.delivery==='mail')q=q.not('index','is',null);
@@ -286,6 +309,7 @@ async function inboundApplyFilterChange(){
     S.inbound_orders=pg.orders;S.inbound_items=pg.items;
   }catch(e){console.error('inboundApplyFilterChange',e);}
 }
+function inbCourierNoAllDates(){const cn=String(inbFilter.courierNo||'').trim();return !!cn&&!inbCourierNoIsEmptyMark(cn);}
 function inboundQueryDateBounds(){
   if(inbFilter.dateFrom||inbFilter.dateTo){
     const gte=inbFilter.dateFrom?new Date(inbFilter.dateFrom+'T00:00:00').toISOString():null;
@@ -295,6 +319,8 @@ function inboundQueryDateBounds(){
   // выбрана дата ДОСТАВКИ, а дата добавления не задана — ищем по всем заказам: иначе
   // «доставка завтра» показывала бы только то, что добавили сегодня
   if(inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo)return {gte:null,lt:null};
+  // назван номер курьера — показываем все его заказы, а не только добавленные сегодня
+  if(inbCourierNoAllDates())return {gte:null,lt:null};
   if(_inboundTodayOnly)return {gte:inboundTodayStartISO(),lt:inboundTomorrowStartISO()};
   if(!_inboundFullHistory)return {gte:inboundSinceISO(),lt:null};
   return {gte:null,lt:null};
@@ -497,7 +523,7 @@ function inboundOrderShopLabel(o){
 // если указан почтовый индекс, считаем почтовой доставкой, иначе курьерской
 function inboundDeliveryType(o){return o.index?'mail':'courier';}
 function inboundDeliveryLabel(o){return inboundDeliveryType(o)==='mail'?'Почтовая':'Курьерская';}
-let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',cities:[]};
+let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',cities:[]};
 let inbPage=1;      // текущая страница пагинации заказов КЕТ
 let inbPerPage=50;  // заказов КЕТ на страницу
 const inbSelected=new Set(); // id выбранных заказов КЕТ (для массовых действий, живёт между страницами)
@@ -516,6 +542,13 @@ function filteredInbound(){
     if(inbFilter.dateFrom&&(!cd||cd<inbFilter.dateFrom))return false;
     if(inbFilter.dateTo&&(!cd||cd>inbFilter.dateTo))return false;
     if(inbFilter.cities&&inbFilter.cities.length&&!inbFilter.cities.includes(String(o.city||'').trim().toLowerCase()))return false;
+    if(inbFilter.courierStatus){
+      if(inbFilter.courierStatus==='-none'){if(o.courier_status_id)return false;}
+      else if(o.courier_status_id!==inbFilter.courierStatus)return false;
+    }
+    {const cn=String(inbFilter.courierNo||'').trim().toLowerCase();
+      if(cn){const v=String(o.courier_no||'').trim().toLowerCase();
+        if(inbCourierNoIsEmptyMark(cn)){if(v)return false;}else if(v!==cn)return false;}}
     if(inbFilter.payFrom&&(!o.pay_date||String(o.pay_date).slice(0,10)<inbFilter.payFrom))return false;
     if(inbFilter.payTo&&(!o.pay_date||String(o.pay_date).slice(0,10)>inbFilter.payTo))return false;
     if(inbFilter.delFrom||inbFilter.delTo){
@@ -955,6 +988,9 @@ const INB_COLUMNS=[
     cell:o=>{const d=typeof phoneStored==='function'?phoneStored(String(o.phone||'')):'';
       return `<td data-label="Звонок" onclick="event.stopPropagation()">${d?`<button type="button" class="call-btn inb-call" data-call="${esc(d)}" data-callorder="" title="Позвонить клиенту">${typeof SF_ICON!=='undefined'?SF_ICON:'☎'}</button>`:'—'}</td>`;}},
   {key:'city',label:'Город',text:o=>o.city||'',cell:o=>`<td data-label="Город">${esc(o.city||'—')}</td>`},
+  // Район города — справочник «Районы» (inbound_orders.district_id, db/93), меняется прямо в гриде
+  {key:'district',label:'Район города',text:o=>typeof inbDistrictName==='function'?inbDistrictName(o):'',
+    cell:o=>typeof inbDistrictCell==='function'?inbDistrictCell(o):'<td data-label="Район города">—</td>'},
   {key:'index',label:'Индекс',text:o=>o.index||'',cell:o=>`<td data-label="Индекс">${esc(o.index||'—')}</td>`},
   {key:'weight',label:'Вес',text:o=>o.weight!=null?String(o.weight):'',cell:o=>`<td data-label="Вес">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</td>`},
   {key:'amount',label:'Сумма',text:o=>{const a=o.price!=null?o.price:o.total_price;return a!=null?String(a):'';},
@@ -972,6 +1008,13 @@ const INB_COLUMNS=[
   // С вечера 01.12.2026 колонка ОДНА: у курьерского заказа в ней статусы набора «СРА к/с»,
   // у почтового — набора «Почта». Отдельной колонки «Статус Почта» больше нет.
   {key:'jy_status',label:'Статус заказа СРА к/с',text:o=>inbOrderStatusName(o),cell:o=>inbOrderStatusCell(o)},
+  // Статусы курьера, проверки и контроля — наши справочники (extra_statuses, db/93), меняются в гриде.
+  // Номер курьера — кому заказ отдан в доставку (inbound_orders.courier_no).
+  {key:'courier_status',label:'Статус курьера',text:o=>extraStatusName(o.courier_status_id),cell:o=>extraStatusCell('courier',o,'data-inbx',inbStatusCanEdit())},
+  {key:'courier_no',label:'Номер курьера',text:o=>o.courier_no||'',
+    cell:o=>typeof inbCourierNoCell==='function'?inbCourierNoCell(o):`<td data-label="Номер курьера">${esc(o.courier_no||'—')}</td>`},
+  {key:'check_status',label:'Статус проверки',text:o=>extraStatusName(o.check_status_id),cell:o=>extraStatusCell('check',o,'data-inbx',inbStatusCanEdit())},
+  {key:'control_status',label:'Статус контроля',text:o=>extraStatusName(o.control_status_id),cell:o=>extraStatusCell('control',o,'data-inbx',inbStatusCanEdit())},
   // когда заказу поставили статус «Отправлен в нас пункт получателя» — время пишет база (db/92)
   {key:'sent_city',label:'Отправлен в нас. пункт получателя',text:o=>o.sent_to_city_at?fmtDateTime(o.sent_to_city_at):'',
     cell:o=>`<td data-label="Отправлен в нас. пункт получателя">${o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—'}</td>`},
@@ -1032,7 +1075,7 @@ async function inbSetOrderStatus(sel){
 }
 function inbColumnsInOrder(){return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
-const INB_COL_DEFAULT_WIDTHS={pay_date:120,call:80,comment:200,sent_city:190,code:130,external_id:160,created_at:140,date_delivery:120,client:150,phone:150,city:110,index:90,
+const INB_COL_DEFAULT_WIDTHS={district:150,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:120,call:80,comment:200,sent_city:190,code:130,external_id:160,created_at:140,date_delivery:120,client:150,phone:150,city:110,index:90,
   weight:90,amount:110,delivery:130,shop:170,ket_status:170,return_status:170,calls_total:110,
   calls_today:120,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
 let inbColWidths=(()=>{try{return JSON.parse(localStorage.getItem('inbColWidths')||'{}')||{};}catch(e){return {};}})();
@@ -1166,7 +1209,7 @@ function drawInboundOrders(){
     <div class="panel">
       <div class="panel-head"><h2>Список заказов КЕТ</h2><span class="count">${anyFilter?(allRows.length+' / '+totalCount):totalCount}</span>
         </div>
-        ${lazy?`<div class="hint" style="margin:0 20px 8px;color:var(--muted)">${(inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo)&&!inbFilter.dateFrom&&!inbFilter.dateTo?'Показаны заказы с выбранной датой доставки или оплаты — дата добавления любая':dateOnlyFilter?'Показаны заказы за выбранный период':(_inboundTodayOnly?'Показаны заказы только за сегодня':'Показаны последние '+INBOUND_DEFAULT_DAYS+' дней')} — страницы подгружаются по одной с сервера</div>`:''}
+        ${lazy?`<div class="hint" style="margin:0 20px 8px;color:var(--muted)">${(inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo)&&!inbFilter.dateFrom&&!inbFilter.dateTo?'Показаны заказы с выбранной датой доставки или оплаты — дата добавления любая':(inbCourierNoAllDates()&&!inbFilter.dateFrom&&!inbFilter.dateTo)?'Показаны все заказы курьера с этим номером — дата добавления любая':dateOnlyFilter?'Показаны заказы за выбранный период':(_inboundTodayOnly?'Показаны заказы только за сегодня':'Показаны последние '+INBOUND_DEFAULT_DAYS+' дней')} — страницы подгружаются по одной с сервера</div>`:''}
       <div class="filters">
         <input class="search" id="inbq" placeholder="Поиск: внутренний или внешний ID, ФИО, телефон… (можно несколько через пробел)" value="${esc(inbFilter.q)}">
         ${typeof inbActHtml==='function'?inbActHtml():''}
@@ -1175,9 +1218,8 @@ function drawInboundOrders(){
           <option value="courier" ${inbFilter.delivery==='courier'?'selected':''}>Курьерская</option>
           <option value="mail" ${inbFilter.delivery==='mail'?'selected':''}>Почтовая</option></select>
         <select id="inborderstatus" title="Наш статус заказа: курьерские и почтовые вместе">${orderStatusFilterOptions(inbFilter.orderStatus,false,'',{spa:true},'Статус заказа СРА к/с: все')}</select>
-        <select id="inbstatus"><option value="">Все статусы KET</option>${Object.entries(KET_SEND_STATUS).map(([code,label])=>`<option value="${code}" ${inbFilter.status===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
-        <select id="inbstatuskz"><option value="">Все статусы посылки</option>${Object.entries(KET_STATUS_KZ).map(([code,label])=>`<option value="${code}" ${inbFilter.statusKz===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
-        <select id="inbcallstatus"><option value="">Все звонковые</option>${Object.entries(KET_CALL_STATUS).map(([code,label])=>`<option value="${code}" ${inbFilter.callStatus===code?'selected':''}>${esc(label)}</option>`).join('')}</select>
+        <select id="inbcourierstatus" title="Статус курьера (справочник в «Настройках»)">${extraStatusOptions('courier',inbFilter.courierStatus==='-none'?'':inbFilter.courierStatus,'Статус курьера: все')}<option value="-none" ${inbFilter.courierStatus==='-none'?'selected':''}>— без статуса курьера —</option></select>
+        <input id="inbcourierno" placeholder="Номер курьера" title="Номер курьера: покажет все его заказы за любые даты. «—» — заказы, которым курьер не назначен" value="${esc(inbFilter.courierNo||'')}" class="inb-fno" autocomplete="off">
       </div>
       <div class="filters filters-dates">
         <span class="fdate-lbl">Дата добавления заказа:</span>
@@ -1213,6 +1255,8 @@ function drawInboundOrders(){
   $('main').querySelectorAll('[data-inbdel]').forEach(b=>b.onclick=()=>delInboundOrder(b.dataset.inbdel));
   // двойной клик по строке — открыть карточку заказа (одиночный клик по кнопкам/чекбоксу не мешает)
   $('main').querySelectorAll('[data-inbstatus]').forEach(sel=>sel.onchange=()=>inbSetOrderStatus(sel));
+  // район, статусы курьера / проверки / контроля, номер курьера — js/37-cpa.js
+  if(typeof inbBindCells==='function')inbBindCells();
   $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{
     if(e.target.closest('button,input,select,a'))return;
     inboundOrderModal(tr.dataset.inbrow);
@@ -1289,18 +1333,18 @@ function drawInboundOrders(){
   if($('inbq'))$('inbq').oninput=e=>{inbFilter.q=e.target.value;redraw();};
   if($('inbpartner'))$('inbpartner').onchange=e=>{inbFilter.partner=e.target.value;redraw();};
   if($('inbdelivery'))$('inbdelivery').onchange=e=>{inbFilter.delivery=e.target.value;redraw();};
-  if($('inbstatus'))$('inbstatus').onchange=e=>{inbFilter.status=e.target.value;redraw();};
   if($('inborderstatus'))$('inborderstatus').onchange=e=>{inbFilter.orderStatus=e.target.value;redraw();};
   if($('inborderstatuspost'))$('inborderstatuspost').onchange=e=>{inbFilter.orderStatusPost=e.target.value;redraw();};
-  if($('inbcallstatus'))$('inbcallstatus').onchange=e=>{inbFilter.callStatus=e.target.value;redraw();};
-  if($('inbstatuskz'))$('inbstatuskz').onchange=e=>{inbFilter.statusKz=e.target.value;redraw();};
+  if($('inbcourierstatus'))$('inbcourierstatus').onchange=e=>{inbFilter.courierStatus=e.target.value;redraw();};
+  // номер курьера — по Enter или уходу из поля, а не на каждую цифру: каждое изменение это запрос к базе
+  if($('inbcourierno'))$('inbcourierno').onchange=e=>{inbFilter.courierNo=e.target.value.trim();redraw();};
   if($('inbdatefrom'))$('inbdatefrom').onchange=e=>{inbFilter.dateFrom=e.target.value;_inboundTodayOnly=false;redraw();};
   if($('inbdateto'))$('inbdateto').onchange=e=>{inbFilter.dateTo=e.target.value;_inboundTodayOnly=false;redraw();};
   if($('inbdelfrom'))$('inbdelfrom').onchange=e=>{inbFilter.delFrom=e.target.value;redraw();};
   if($('inbdelto'))$('inbdelto').onchange=e=>{inbFilter.delTo=e.target.value;redraw();};
   if($('inbpayfrom'))$('inbpayfrom').onchange=e=>{inbFilter.payFrom=e.target.value;redraw();};
   if($('inbpayto'))$('inbpayto').onchange=e=>{inbFilter.payTo=e.target.value;redraw();};
-  if($('inbclear'))$('inbclear').onclick=()=>{inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',cities:[]};inbColFilters={};inbPage=1;inbSelectAll=false;drawInboundOrders();};
+  if($('inbclear'))$('inbclear').onclick=()=>{inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',cities:[]};inbColFilters={};inbPage=1;inbSelectAll=false;drawInboundOrders();};
   // перетаскивание заголовков столбцов мышкой — меняет порядок колонок, запоминается в браузере
   let _inbDragKey=null,_inbDidDrag=false;
   $('main').querySelectorAll('.inb-th').forEach(th=>{

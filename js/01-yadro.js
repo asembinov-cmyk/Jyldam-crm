@@ -410,7 +410,7 @@ const S={
   dir:'cities',
   // справочники-кэш
   cities:[],districts:[],couriers:[],order_couriers:[],sales:[],processors:[],
-  partners:[],statuses:[],orderStatuses:[],delivery:[],courier_cities:[],post_ips:[],profiles:[],roles:[],warehouses:[],
+  partners:[],statuses:[],orderStatuses:[],delivery:[],courier_cities:[],post_ips:[],extraStatuses:[],profiles:[],roles:[],warehouses:[],
   pickups:[],orders:[],activityLog:[],
   myPerms:null, myBaseType:'staff',
 };
@@ -575,9 +575,61 @@ async function dbListWhere(table,col,val){
   }catch(e){console.error('dbListWhere',table,e&&e.message);return null;}
 }
 // таблицы, логируемые автоматически в обёртках (orders/pickups логируются отдельно с подробностями)
-const AUTO_LOG_TABLES=new Set(['partners','cities','districts','couriers','order_couriers','sales_managers','processors','statuses','order_statuses','delivery_types','courier_cities','post_ips','profiles','roles','warehouses']);
+/* ДОПОЛНИТЕЛЬНЫЕ СТАТУСЫ (02.12.2026, db/93): «Статус курьера», «Статус проверки», «Статус
+   контроля». Справочник один — таблица extra_statuses, набор задаёт колонка kind; в
+   «Настройках» это три списка. Статус курьера есть у заказа доставки (orders) и у заказа
+   CPA (inbound_orders), статусы проверки и контроля — только у заказа CPA.
+   Функции лежат здесь, а не в модуле: их зовут и «Заказы» (js/11), и «CPA трафик» (js/15, js/37). */
+const EXTRA_STATUS_KINDS={courier:'Статус курьера',check:'Статус проверки',control:'Статус контроля'};
+const EXTRA_STATUS_FIELD={courier:'courier_status_id',check:'check_status_id',control:'control_status_id'};
+function extraStatusList(kind){
+  return (S.extraStatuses||[]).filter(s=>s.kind===kind)
+    .sort((a,b)=>((+a.sort||0)-(+b.sort||0))||String(a.name||'').localeCompare(String(b.name||''),'ru'));
+}
+function extraStatusObj(id){return id?((S.extraStatuses||[]).find(s=>s.id===id)||null):null;}
+function extraStatusName(id){const s=extraStatusObj(id);return s?(s.name||''):'';}
+function extraStatusStyle(s){s=s||{};return `color:${s.color||'var(--muted)'};background:${s.color?(s.color+'1a'):'transparent'};border-color:${s.color||'var(--line)'}`;}
+function extraStatusOptions(kind,selId,empty){
+  const list=extraStatusList(kind);
+  // статус, которого в наборе уже нет (перенесли в другой набор), не теряем из списка
+  const cur=selId&&!list.some(s=>s.id===selId)?extraStatusObj(selId):null;
+  return `<option value="">${esc(empty||'— нет —')}</option>`+list.concat(cur?[cur]:[])
+    .map(s=>`<option value="${s.id}" ${s.id===selId?'selected':''}>${esc(s.name||'—')}</option>`).join('');
+}
+// ячейка грида: значок, а поверх него невидимый список — как у статуса заказа.
+// attr — имя data-атрибута, по которому раздел находит свои списки (в нём id строки).
+function extraStatusCell(kind,row,attr,canEdit){
+  const label=EXTRA_STATUS_KINDS[kind],id=row[EXTRA_STATUS_FIELD[kind]]||'';
+  const s=extraStatusObj(id)||{};
+  const badge=`<span class="status-badge" style="${extraStatusStyle(s)}">${id?esc(s.name||'—'):'— нет —'}</span>`;
+  if(!canEdit)return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div></td>`;
+  return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" ${attr}="${row.id}" data-xkind="${kind}" title="${label}: изменить">${extraStatusOptions(kind,id)}</select></div></td>`;
+}
+// запись выбранного в ячейке: table — orders или inbound_orders.
+// Мимо dbUpdate намеренно: это одно поле, а .select отличает запись от молчаливого отказа правила доступа.
+async function extraStatusSet(sel,table,row,entityLabel){
+  const kind=sel.dataset.xkind,field=EXTRA_STATUS_FIELD[kind];
+  if(!row||!field)return;
+  const old=row[field]||null,next=sel.value||null;
+  if(old===next)return;
+  sel.disabled=true;
+  let ok=false,err='';
+  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select('id');
+    ok=!r.error&&(r.data||[]).length>0;if(r.error)err=dbErrText(r.error);}
+  catch(e){err=dbErrText(e);}
+  sel.disabled=false;
+  if(!ok){sel.value=old||'';toast(EXTRA_STATUS_KINDS[kind]+' не сохранён'+(err?': '+err:' — нет прав или запись удалена'));return;}
+  row[field]=next;
+  const s=extraStatusObj(next)||{};
+  const badge=sel.parentElement.querySelector('.status-badge');
+  if(badge){badge.textContent=next?(s.name||'—'):'— нет —';badge.style.cssText=extraStatusStyle(s);}
+  logAction('status',table,{entity_id:row.id,entity_label:entityLabel,
+    changes:[{field,label:EXTRA_STATUS_KINDS[kind],old:extraStatusName(old)||'—',new:extraStatusName(next)||'—'}]});
+  toast(EXTRA_STATUS_KINDS[kind]+' обновлён');
+}
+const AUTO_LOG_TABLES=new Set(['partners','cities','districts','couriers','order_couriers','sales_managers','processors','statuses','order_statuses','delivery_types','courier_cities','post_ips','extra_statuses','profiles','roles','warehouses']);
 // карта таблица→ключ кэша в S (для поиска "до" и подписи)
-const TABLE_ARRKEY={partners:'partners',cities:'cities',districts:'districts',couriers:'couriers',order_couriers:'order_couriers',sales_managers:'sales',processors:'processors',statuses:'statuses',order_statuses:'orderStatuses',delivery_types:'delivery',courier_cities:'courier_cities',post_ips:'post_ips',profiles:'profiles',roles:'roles',warehouses:'warehouses'};
+const TABLE_ARRKEY={partners:'partners',cities:'cities',districts:'districts',couriers:'couriers',order_couriers:'order_couriers',sales_managers:'sales',processors:'processors',statuses:'statuses',order_statuses:'orderStatuses',delivery_types:'delivery',courier_cities:'courier_cities',post_ips:'post_ips',extra_statuses:'extraStatuses',profiles:'profiles',roles:'roles',warehouses:'warehouses'};
 function recLabel(rec){
   if(!rec)return '';
   // проводка Финансов — своих полей name/fio нет, собираем подпись из даты+суммы+типа
@@ -803,7 +855,7 @@ const ENTITY_LABEL={
   orders:'Заказ',pickups:'Заявка на забор',partners:'Партнёр',cities:'Город',districts:'Район',
   couriers:'Курьер (заборщик)',order_couriers:'Курьер по заказам',sales_managers:'Менеджер по продажам',
   processors:'Обработчик',statuses:'Статус забора',order_statuses:'Статус заказа',delivery_types:'Тип доставки',
-  courier_cities:'Курьерский город',post_ips:'ИП для Почты',profiles:'Сотрудник',roles:'Роль',warehouses:'Склад отправки',auth:'Система',
+  courier_cities:'Курьерский город',post_ips:'ИП для Почты',extra_statuses:'Статус (курьера, проверки, контроля)',profiles:'Сотрудник',roles:'Роль',warehouses:'Склад отправки',auth:'Система',
   finance_entries:'Проводка',finance_kassa:'Касса',finance_categories:'Категория расхода',
   finance_income_categories:'Категория прихода',finance_partners:'Партнёр (финансы)',
   warehouse_partners:'Партнёр склада',products:'Товар',inbound_orders:'Заказ КЕТ',shipments:'Отправка межгород',

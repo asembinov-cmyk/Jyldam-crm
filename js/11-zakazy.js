@@ -1,5 +1,5 @@
 /* ================= МОДУЛЬ: ЗАКАЗЫ ================= */
-let of={q:'',status:'',statusPost:'',pickStatus:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
+let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
@@ -84,6 +84,7 @@ function pomChatBlock(o,canEdit){
 const ORDER_STATUS_COL_LABEL={'':'Статус заказа JYLDAM',courier:'Статус заказа JYLDAM',pickup:'Статус заборщика',post:'Статус заказа JYLDAM'};
 function ordersStatusColLabel(c){
   if(c==='pickup')return ORDER_STATUS_COL_LABEL.pickup;
+  if(c==='cstatus')return EXTRA_STATUS_KINDS.courier;
   return ordersMode==='baraholka'?'Статус заказа':ORDER_STATUS_COL_LABEL[''];
 }
 // набор статусов раздела для ФИЛЬТРА: «Курьерская» — JYLDAM к/с, «Почтовая» — «Почта», общий грид — оба
@@ -93,7 +94,14 @@ function ordersStatusColsAll(){
   const cols=ordersStatusCols();
   if(ordersMode==='baraholka')return cols;
   const i=cols.indexOf('post');
-  return i<0?cols.concat(['pickup']):cols.slice(0,i).concat(['pickup'],cols.slice(i));
+  const out=i<0?cols.concat(['pickup']):cols.slice(0,i).concat(['pickup'],cols.slice(i));
+  // «Статус курьера» (02.12.2026, db/93) — последней из колонок статусов; в Барахолке её нет
+  return orderCourierStatusReady()?out.concat(['cstatus']):out;
+}
+// колонка orders.courier_status_id есть в загруженных заказах (или заказов в памяти ещё нет)
+function orderCourierStatusReady(){
+  const a=S.orders||[];
+  return !a.length||a.some(o=>o&&Object.prototype.hasOwnProperty.call(o,'courier_status_id'));
 }
 function orderPickupStatusId(o,pkMap){
   if(!o||!o.pickup_id)return '';
@@ -123,7 +131,9 @@ function ordersWaStatusId(){
 function orderStatusBadgeStyle(so){return `color:${so.color||'var(--muted)'};background:${so.color?(so.color+'1a'):'transparent'};border-color:${so.color||'var(--line)'}`;}
 function orderStatusCells(o,cols,barGrid,pkMap){
   const own=orderStatusCellList(o,cols,barGrid);
-  return ordersStatusColsAll().map(c=>c==='pickup'?orderPickupStatusCell(o,pkMap):(own[cols.indexOf(c)]||'')).join('');
+  return ordersStatusColsAll().map(c=>c==='pickup'?orderPickupStatusCell(o,pkMap)
+    :c==='cstatus'?extraStatusCell('courier',o,'data-ocstatus',canOrder('edit'))
+    :(own[cols.indexOf(c)]||'')).join('');
 }
 function orderStatusCellList(o,cols,barGrid){
   const so=orderStatusObj(o.status_id)||{};
@@ -158,7 +168,9 @@ function orderCardStatusesInner(d,statusId,deliveryId,bar){
     pk=!p?'<span class="ocst-na" title="Заявка этого заказа не загружена — она старше списка заявок в памяти">—</span>'
       :(p.status_id?statusBadge(p.status_id):'<span class="ocst-na">— нет —</span>');
   }
-  return row(ORDER_STATUS_COL_LABEL[''],own)+row(ORDER_STATUS_COL_LABEL.pickup,pk);
+  const cs=d&&d.courier_status_id?extraStatusObj(d.courier_status_id):null;
+  const csHtml=cs?`<span class="status-badge ro" style="${extraStatusStyle(cs)}">${esc(cs.name||'—')}</span>`:'<span class="ocst-na">— нет —</span>';
+  return row(ORDER_STATUS_COL_LABEL[''],own)+row(ORDER_STATUS_COL_LABEL.pickup,pk)+row(EXTRA_STATUS_KINDS.courier,csHtml);
 }
 function orderCardStatusesHtml(d,bar){
   if(!d||!d.id)return '';
@@ -953,6 +965,8 @@ function renderOrders(mode){
         <div class="of-grid">
         ${ordersStatusColsAll().map(c=>c==='pickup'
           ?`<select id="ofpickstatus" title="Статус заявки на забор, из которой заказ"><option value="">Статус заборщика: все</option>${(S.statuses||[]).map(s=>`<option value="${s.id}" ${of.pickStatus===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`
+          :c==='cstatus'
+          ?`<select id="ofcstatus" title="Статус курьера (справочник в «Настройках»)">${extraStatusOptions('courier',of.cstatus==='-none'?'':of.cstatus,'Статус курьера: все')}<option value="-none" ${of.cstatus==='-none'?'selected':''}>— без статуса курьера —</option></select>`
           :`<select id="ofstatus" title="Статус заказа: одноимённые статусы курьерских и почтовых заказов отбираются вместе">${orderStatusFilterOptions(of.status,bar,ordersStatusFilterKind(),null,ordersStatusColLabel('')+': все')}</select>`).join('')}
         ${ordersMode?'':`<select id="ofdelivery"><option value="">Все типы доставки</option>${S.delivery.map(dx=>`<option value="${dx.id}" ${of.delivery===dx.id?'selected':''}>${esc(dx.name)}</option>`).join('')}</select>`}
         ${isStaff()?`<input id="ofpartner" list="ofPartnersList" placeholder="Партнёр: поиск…" value="${esc(of.partnerQ||'')}" autocomplete="off"><datalist id="ofPartnersList">${S.partners.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>`:''}
@@ -1326,6 +1340,7 @@ function renderOrders(mode){
   if($('ofstatus'))$('ofstatus').onchange=e=>{of.status=e.target.value;drawOrdersResetFull();};
   if($('ofstatuspost'))$('ofstatuspost').onchange=e=>{of.statusPost=e.target.value;drawOrdersResetFull();};
   if($('ofpickstatus'))$('ofpickstatus').onchange=e=>{of.pickStatus=e.target.value;drawOrdersReset();};
+  if($('ofcstatus'))$('ofcstatus').onchange=e=>{of.cstatus=e.target.value;drawOrdersReset();};
   if($('ofdelivery'))$('ofdelivery').onchange=e=>{of.delivery=e.target.value;drawOrdersReset();};
   if($('ofpartner'))$('ofpartner').oninput=e=>{
     // Раньше требовалось точное совпадение с названием целиком: набрал часть — список
@@ -1562,9 +1577,11 @@ function filteredOrders(){
   const stAct=ordersStatusFilterIds();
   const pickSt=ordersMode==='baraholka'?'':of.pickStatus;
   const pkMapF=pickSt?new Map((S.pickups||[]).map(p=>[p.id,p])):null;
+  const cSt=ordersMode==='baraholka'?'':of.cstatus;   // статус курьера; «-none» — без статуса
   return ordersDateScopedList().filter(o=>{
     if(stAct.length&&!stAct.includes(o.status_id))return false;
     if(pickSt&&orderPickupStatusId(o,pkMapF)!==pickSt)return false;
+    if(cSt&&(cSt==='-none'?!!o.courier_status_id:o.courier_status_id!==cSt))return false;
     if(!ordersMode&&of.delivery&&o.delivery_id!==of.delivery)return false;
     // Партнёр: по части названия, без учёта регистра. Сверяем с тем же названием,
     // что показано в гриде (своё поле заказа, а если пусто — отправитель): у заказов,
@@ -2454,6 +2471,7 @@ async function exportOrdersToExcel(){
       'Адрес':o.address||'',
       'Откуда забрали (физ. лицо)':o.fizlico_pickup_address||'',
       'Статус':o.status_id?((orderStatusObj(o.status_id)||{}).name||''):'',
+      'Статус курьера':extraStatusName(o.courier_status_id),
       'Трек-код':o.track||'',
       'Индекс':o.index||'',
       'Партнёр':o.partner_id?partnerName(o.partner_id):'',
@@ -2486,6 +2504,7 @@ function exportInboundToExcel(rows){
     'Клиент':o.client||'',
     'Телефон':o.phone?phoneDisplay(o.phone):'',
     'Город':o.city||'',
+    'Район города':typeof inbDistrictName==='function'?inbDistrictName(o):'',
     'Адрес':o.address||'',
     'Тип доставки':inboundDeliveryLabel(o),
     'Дата доставки':(typeof inbDeliveryDay==='function'&&inbDeliveryDay(o))?fmtDate(inbDeliveryDay(o)):'',
@@ -2493,6 +2512,10 @@ function exportInboundToExcel(rows){
     'Дата оплаты':o.pay_date?fmtDate(o.pay_date):'',
     'Комментарий':o.comment||'',
     'Админ логистики':o.logist_admin||'',
+    'Статус курьера':extraStatusName(o.courier_status_id),
+    'Номер курьера':o.courier_no||'',
+    'Статус проверки':extraStatusName(o.check_status_id),
+    'Статус контроля':extraStatusName(o.control_status_id),
     'Отправлен в нас. пункт получателя':o.sent_to_city_at?fmtDateTime(o.sent_to_city_at):'',
     'Магазин':inboundOrderShopLabel(o),
     'Сумма':o.price!=null?o.price:'',
@@ -2638,6 +2661,9 @@ function drawOrders(){
     if(e.target.closest('button,select,input,a'))return;
     orderModal(tr.dataset.orow,!canOrder('edit'));
   });
+  // статус курьера — свой справочник и своё поле заказа (js/01-yadro.js, extraStatusSet)
+  el.querySelectorAll('[data-ocstatus]').forEach(sel=>sel.onchange=()=>{
+    const o=S.orders.find(x=>x.id===sel.dataset.ocstatus);if(o)extraStatusSet(sel,'orders',o,orderLabel(o));});
   el.querySelectorAll('[data-ostatus]').forEach(sel=>sel.onchange=async()=>{
     const o=S.orders.find(x=>x.id===sel.dataset.ostatus);if(!o)return;
     const oldS=o.status_id;
