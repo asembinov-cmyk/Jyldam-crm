@@ -268,11 +268,12 @@ function inboundApplyServerFilters(q){
   // Телефон в базе хранится цифрами, поэтому для запроса с цифрами ищем ещё и по ним:
   // иначе вставленный '+7 701 234 56 78' не нашёл бы ничего.
   const qs=(inbFilter.q||'').trim();
-  if(qs){
+  // длинный список значений ищет отдельная функция базы (inbBulkSearch в js/37-cpa.js): в адрес он не помещается
+  if(qs&&!(typeof inbBulkTermsOf==='function'&&inbBulkTermsOf(qs))){
     const terms=qs.split(/[\s,;]+/).filter(Boolean).map(inbEsc).filter(Boolean);
     const parts=[];
     for(const t of terms){
-      parts.push(`code.ilike.%${t}%`,`external_id.ilike.%${t}%`,`client.ilike.%${t}%`,`phone.ilike.%${t}%`);
+      parts.push(`code.ilike.%${t}%`,`external_id.ilike.%${t}%`,`client.ilike.%${t}%`,`phone.ilike.%${t}%`,`kz_code.ilike.%${t}%`);
       const digits=t.replace(/\D/g,'');
       if(digits.length>=4)parts.push(`phone.ilike.%${digits}%`);
     }
@@ -295,6 +296,12 @@ function inboundApplyServerFilters(q){
 async function inboundApplyFilterChange(){
   inbPage=1;
   inbSelectAll=false;
+  // ПОИСК ПО СПИСКУ (больше пятнадцати значений в строке поиска): заказы находит база и
+  // кладёт в память; остальные фильтры дальше отбирают уже среди найденного
+  const bulk=typeof inbBulkTermsOf==='function'?inbBulkTermsOf(inbFilter.q):null;
+  if(bulk){await inbBulkSearch(bulk);return;}
+  // вышли из поиска по списку: в памяти лежит найденное, а не «вся история» — читаем заново
+  if(typeof inbBulkOn==='function'&&inbBulkOn()){inbBulkLeave();_inboundPageCache.clear();}
   if(S.inbound_full_loaded)return;          // всё уже в памяти — отберём локально
   if(inboundNeedsFullLoad()){
     toast('Загружаем весь список для фильтра…');
@@ -377,8 +384,9 @@ async function loadInboundPage(page){
 // нужную страницу с сервера; если уже есть полный набор (или включён поиск/фильтр) — просто нарезаем locally
 async function gotoInboundPage(page){
   inbPage=Math.max(1,page);
-  const dateOnly=inboundOnlyDateFilterActive()&&!inboundColFiltersActive();
-  if(!S.inbound_full_loaded&&(!inboundHasActiveFilters()||dateOnly)){
+  // Страница берётся с сервера всегда, когда грид в быстром режиме. Раньше — только без фильтров
+  // или с одним фильтром дат: при фильтре по статусу вторая страница показывала те же строки.
+  if(!S.inbound_full_loaded&&!inboundNeedsFullLoad()&&!(typeof inbBulkOn==='function'&&inbBulkOn())){
     const pg=await loadInboundPage(inbPage);
     S.inbound_orders=pg.orders;S.inbound_items=pg.items;
     // привязка тут больше не запускается — она либо уже произошла при сохранении товара
@@ -578,8 +586,9 @@ function filteredInbound(){
       const col=INB_COLUMNS.find(c=>c.key===key);if(!col)continue;
       if(!col.text(o).toLowerCase().includes(val))return false;
     }
-    if(q){
-      const hay=[o.code,o.external_id,o.client,o.phone,phoneDisplay(o.phone)].join(' ').toLowerCase();
+    // при поиске по списку в памяти лежит уже найденное базой — второй раз не отбираем
+    if(q&&!(typeof inbBulkOn==='function'&&inbBulkOn())){
+      const hay=[o.code,o.external_id,o.client,o.phone,phoneDisplay(o.phone),o.kz_code].join(' ').toLowerCase();
       // можно вставить сразу много ID — через пробел, запятую, точку с запятой или с новой строки;
       // подходит заказ, совпавший хотя бы с одним из вставленных значений
       const terms=q.split(/[\s,;]+/).filter(Boolean);
@@ -1206,7 +1215,8 @@ function drawInboundOrders(){
   // Быстрый постраничный режим держится теперь не на «фильтров нет» и не только на диапазоне
   // дат: почти всё, что вводит пользователь, умеет посчитать база. Полная загрузка нужна лишь
   // для того, что запросом не выразить (см. inboundNeedsFullLoad).
-  const lazy=!S.inbound_full_loaded&&!inboundNeedsFullLoad();
+  const bulkOn=typeof inbBulkOn==='function'&&inbBulkOn();
+  const lazy=!S.inbound_full_loaded&&!inboundNeedsFullLoad()&&!bulkOn;
   const list=S.inbound_orders||[]; // в быстром режиме — только текущая страница; иначе — весь (отфильтрованный по дате) набор
   const allRows=lazy?list:filteredInbound();
   const totalCount=lazy?_inboundCounts.total:allRows.length;
@@ -1231,18 +1241,18 @@ function drawInboundOrders(){
         <button class="btn ghost sm" id="inbPrintWaybills">🖨 Накладные (курьер)</button>
         <button class="btn ghost sm" id="inbPrintLabels">🖨 Печать бланков (почта)</button>`,
       // Главное число — сегодняшние заказы: раздел смотрят по ходу дня. «Всего в системе»
-      // приезжает отдельным запросом и до его ответа показывается многоточием.
-      hero:{k:'Заказов сегодня',v:(totalCount||0).toLocaleString('ru-RU')},
+      // убрано по просьбе владельца 02.12.2026.
+      hero:{k:bulkOn?'Найдено по списку':'Заказов сегодня',v:(totalCount||0).toLocaleString('ru-RU')},
       stats:[{v:(courierCount||0).toLocaleString('ru-RU'),k:'курьерских'},
-        {v:(mailCount||0).toLocaleString('ru-RU'),k:'почтовых'},
-        {v:_inboundAllTimeTotal!=null?_inboundAllTimeTotal.toLocaleString('ru-RU'):'…',k:'всего в системе'}]})}
+        {v:(mailCount||0).toLocaleString('ru-RU'),k:'почтовых'}]})}
     <div class="panel">
       <div class="panel-head"><h2>Список заказов</h2><span class="count">${anyFilter?(allRows.length+' / '+totalCount):totalCount}</span>
         </div>
+        ${bulkOn&&typeof inbBulkBarHtml==='function'?inbBulkBarHtml():''}
         ${(lazy&&!inbFilter.dateFrom&&!inbFilter.dateTo&&(inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo))?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Показаны заказы с выбранной датой доставки или оплаты — дата добавления любая</div>'
           :(lazy&&!inbFilter.dateFrom&&!inbFilter.dateTo&&inbCourierNoAllDates())?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Показаны все заказы курьера с этим номером — дата добавления любая</div>':''}
       <div class="filters">
-        <input class="search" id="inbq" placeholder="Поиск: внутренний или внешний ID, ФИО, телефон… (можно несколько через пробел)" value="${esc(inbFilter.q)}">
+        <input class="search" id="inbq" placeholder="Поиск: ID, трек, ФИО, телефон… можно списком через пробел или запятую, хоть тысячу" value="${esc(inbFilter.q)}">
         ${typeof inbActHtml==='function'?inbActHtml():''}
         <select id="inbpartner"><option value="">Все партнёры</option>${[...(S.warehouse_partners||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>`<option value="${p.id}" ${inbFilter.partner===p.id?'selected':''}>${esc(p.name||'—')}</option>`).join('')}</select>
         <select id="inbdelivery"><option value="">Все типы доставки</option>
@@ -1332,6 +1342,8 @@ function drawInboundOrders(){
   };
   if($('inbToday'))$('inbToday').onclick=async()=>{
     const btn=$('inbToday');btn.disabled=true;
+    // «Сегодня» и «Все даты» выходят из поиска по списку: он искал по всем датам и своим набором
+    if(typeof inbBulkOn==='function'&&inbBulkOn()){inbBulkLeave();inbFilter.q='';}
     _inboundTodayOnly=true;S.inbound_full_loaded=false;_inboundPageCache.clear();
     inbFilter.dateFrom='';inbFilter.dateTo='';inbPage=1;
     try{await loadInboundCounts();const pg=await loadInboundPage(1);S.inbound_orders=pg.orders;S.inbound_items=pg.items;}
@@ -1341,6 +1353,7 @@ function drawInboundOrders(){
   if($('inbAllDates'))$('inbAllDates').onclick=async()=>{
     const btn=$('inbAllDates');btn.disabled=true;btn.textContent='Загружаем всю историю…';
     _inboundTodayOnly=false;
+    if(typeof inbBulkOn==='function'&&inbBulkOn()){inbBulkLeave();inbFilter.q='';}
     try{await loadInbound({full:true});inbPage=1;drawInboundOrders();toast('Загружена вся история');}
     finally{if(btn){btn.disabled=false;btn.textContent='Все даты';}}
   };
@@ -1374,6 +1387,17 @@ function drawInboundOrders(){
     if(fid){const el=$(fid);if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch(e){}}}
   };
   if($('inbq'))$('inbq').oninput=e=>{inbFilter.q=e.target.value;redraw();};
+  // Столбец из Excel вставляется в строку поиска без переносов — значения слиплись бы, а ФИО
+  // с пробелами нельзя было бы отличить друг от друга. Переносы строк заменяем запятыми.
+  if($('inbq'))$('inbq').onpaste=e=>{
+    const txt=(e.clipboardData||window.clipboardData).getData('text')||'';
+    if(!/[\r\n]/.test(txt))return;
+    e.preventDefault();
+    const el=e.target,ins=txt.split(/[\r\n]+/).map(s=>s.trim()).filter(Boolean).join(', ');
+    const a=el.selectionStart!=null?el.selectionStart:el.value.length,b=el.selectionEnd!=null?el.selectionEnd:a;
+    el.value=el.value.slice(0,a)+ins+el.value.slice(b);
+    inbFilter.q=el.value;redraw();
+  };
   if($('inbpartner'))$('inbpartner').onchange=e=>{inbFilter.partner=e.target.value;redraw();};
   if($('inbdelivery'))$('inbdelivery').onchange=e=>{inbFilter.delivery=e.target.value;redraw();};
   if($('inborderstatus'))$('inborderstatus').onchange=e=>{inbFilter.orderStatus=e.target.value;redraw();};
@@ -1398,6 +1422,7 @@ function drawInboundOrders(){
   if($('inbclear'))$('inbclear').onclick=async()=>{
     inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',cities:[]};
     inbColFilters={};inbPage=1;inbSelectAll=false;
+    if(typeof inbBulkLeave==='function')inbBulkLeave();
     _inboundTodayOnly=true;S.inbound_full_loaded=false;_inboundPageCache.clear();
     try{await loadInboundCounts();const pg=await loadInboundPage(1);S.inbound_orders=pg.orders;S.inbound_items=pg.items;}catch(e){}
     drawInboundOrders();

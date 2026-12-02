@@ -182,7 +182,7 @@ function inbAssignIpModal(){
       <option value="-">— снять ИП —</option></select></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px">
       <input type="checkbox" id="inbIpMailOnly" checked> только почтовым заказам (с индексом)</label>
-    <div class="hint">ИП показывается в колонке «Отправитель ИП» и в карточке заказа. Прежний ИП у отмеченных заказов заменяется.</div>`,
+    <div class="hint">ИП показывается в колонке «Отправитель ИП» и в карточке заказа. Прежний ИП у отмеченных заказов заменяется. Вместе с ИП почтовым заказам без трека сразу выдаётся трек-номер.</div>`,
     async()=>{
       const v=$('inbIpSel').value;
       if(!v){toast('Выберите ИП');return false;}
@@ -193,7 +193,7 @@ function inbAssignIpModal(){
       const changed=new Set();
       for(let i=0;i<ids.length;i+=200){
         let q=sb.from('inbound_orders').update(patch).in('id',ids.slice(i,i+200));
-        if(mailOnly)q=q.not('index','is',null);
+        if(mailOnly)q=inbDeliveryQ(q,'mail');
         const {data,error}=await q.select('id');
         if(error){fail=dbErrText(error);break;}
         (data||[]).forEach(r=>changed.add(r.id));
@@ -201,9 +201,20 @@ function inbAssignIpModal(){
       }
       (S.inbound_orders||[]).forEach(o=>{if(changed.has(o.id))Object.assign(o,patch);});
       if(done)logAction('update','inbound_orders',{entity_label:`CPA: ИП «${ip?ip.name:'снят'}» — заказов ${done}`,meta:{count:done,post_ip_id:ip?ip.id:null}});
+      /* ВМЕСТЕ С ИП — ТРЕК-НОМЕР (просьба владельца 02.12.2026): заказам, получившим ИП, сразу
+         выдаётся свой трек. Правила выдачи прежние (inbIssueTracks): только почтовым с индексом
+         и только тем, у кого трека ещё нет; остальные молча пропускаются. */
+      let tracks=0,trackErr='';
+      if(ip&&changed.size){
+        toast('ИП присвоен, выдаём трек-номера…');
+        const tr=await inbIssueTracks([...changed]);
+        tracks=(tr.results||[]).filter(x=>x.success).length;
+        trackErr=tr.error||'';
+      }
       drawInboundOrders();
+      if(trackErr&&!fail){showInfo('ИП присвоен, трек выдан не всем',`<div class="hint">ИП присвоен: <b>${done}</b>.<br>Трек-номер выдан: <b>${tracks}</b>.<br>Дальше база ответила отказом: ${esc(trackErr)}</div>`);return true;}
       if(fail){showInfo('ИП присвоен не всем',`<div class="hint">Присвоено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
-      toast(done?`ИП ${ip?'присвоен':'снят'}: ${done}`+(done<ids.length?` · не затронуто ${ids.length-done}`:''):'Ни один заказ не изменён'+(mailOnly?' — среди отмеченных нет почтовых':''));
+      toast(done?`ИП ${ip?'присвоен':'снят'}: ${done}`+(ip?` · трек-номер выдан: ${tracks}`:'')+(done<ids.length?` · не затронуто ${ids.length-done}`:''):'Ни один заказ не изменён'+(mailOnly?' — среди отмеченных нет почтовых':''));
       return true;
     },{mid:true});
 }
@@ -1043,7 +1054,7 @@ async function inbBulkStatusApply(ids){
   /* СТРАНИЦА НЕ ПЕРЕЧИТЫВАЕТСЯ — результат виден сразу. В быстром режиме из неё убираются
      заказы, которые после смены статуса вышли из фильтра по статусу (иначе под фильтром
      «В работе» остались бы заказы с новым статусом), а счётчики в шапке обновляются следом. */
-  if(done&&!S.inbound_full_loaded){
+  if(done&&!S.inbound_full_loaded&&!inbBulkOn()){
     const actO=what==='order'?orderStatusFilterIds(inbFilter.orderStatus,false,'',{spa:true}):[];
     const cs=what==='courier'?inbFilter.courierStatus:'';
     if(actO.length||cs)S.inbound_orders=(S.inbound_orders||[]).filter(o=>{
@@ -1271,3 +1282,93 @@ async function inbItemsSave(o){
   }catch(e){return dbErrText(e);}
   return '';
 }
+
+/* ---------- поиск по списку: больше тысячи ID, треков или ФИО разом ---------- */
+/* Просьба владельца 02.12.2026. Обычный поиск собирает условие в АДРЕСЕ запроса — тысяча
+   значений туда не помещается. Когда в строке поиска больше INB_BULK_MIN значений, список
+   уходит в базу телом запроса (inb_bulk_search, db/97), она возвращает id заказов, а строки
+   читаются по ним пачками. Совпадение ТОЧНОЕ и по ВСЕМ датам: внутренний ID, внешний ID,
+   трек, ФИО целиком, телефон. Найденное лежит в S.inbound_orders, а флаг _inbBulk говорит
+   гриду, что это не «страница с сервера» и не «вся история»: фильтры над таблицей дальше
+   отбирают среди найденного. Выход — очистить поиск, «Сегодня», «Все даты» или «Сброс». */
+const INB_BULK_MIN=15;
+let _inbBulk=null;                  // {key,terms,found,missing,error}
+let _inbBulkSeq=0;
+function inbBulkOn(){return !!_inbBulk;}
+function inbBulkLeave(){_inbBulk=null;_inbBulkSeq++;S.inbound_full_loaded=false;}
+/* Разбор строки поиска на значения. Запятая, точка с запятой и перенос строки делят всегда.
+   Пробел делит кусок, только если в каждом его слове есть цифра (ID, треки, телефоны):
+   «Иванов Иван Петрович» остаётся одним значением, «10200001 10200002» — двумя. */
+function inbBulkTermsOf(q){
+  const s=String(q||'').trim();
+  if(s.length<INB_BULK_MIN*2)return null;
+  const out=[];
+  s.split(/[,;\n\r\t]+/).forEach(piece=>{
+    const p=piece.trim();if(!p)return;
+    const words=p.split(/\s+/);
+    if(words.length>1&&words.every(w=>/\d/.test(w)))words.forEach(w=>out.push(w));else out.push(p);
+  });
+  const uniq=[...new Set(out)];
+  return uniq.length>INB_BULK_MIN?uniq:null;
+}
+async function inbBulkSearch(terms){
+  const key=terms.join('\u0001');
+  if(_inbBulk&&_inbBulk.key===key)return;            // тот же список — найденное уже в памяти
+  const seq=++_inbBulkSeq;
+  const state={key,terms,found:0,missing:[],error:''};
+  S.inbound_full_loaded=false;
+  try{
+    const {data,error}=await sb.rpc('inb_bulk_search',{p_terms:terms});
+    if(error)throw error;
+    const ids=Array.isArray(data)?data:[];
+    let rows=[];
+    const packs=[];
+    for(let i=0;i<ids.length;i+=200)packs.push(ids.slice(i,i+200));
+    for(let i=0;i<packs.length;i+=6){
+      const rs=await Promise.all(packs.slice(i,i+6).map(p=>sb.from('inbound_orders').select('*').in('id',p)));
+      for(const r of rs){if(r.error)throw r.error;rows=rows.concat(r.data||[]);}
+    }
+    let items=[];
+    for(let i=0;i<packs.length;i+=6){
+      const rs=await Promise.all(packs.slice(i,i+6).map(p=>sb.from('inbound_order_items').select('*').in('inbound_order_id',p)));
+      rs.forEach(r=>{if(!r.error)items=items.concat(r.data||[]);});
+    }
+    if(seq!==_inbBulkSeq)return;                      // пока искали, поиск изменили
+    rows.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+    S.inbound_orders=rows;S.inbound_items=items;
+    // какие значения из списка не нашлись — чтобы их можно было показать и скопировать
+    const has=new Set();
+    rows.forEach(o=>{
+      [o.code,o.external_id].forEach(v=>{if(v)has.add(String(v).trim());});
+      if(o.kz_code)has.add('t:'+String(o.kz_code).trim().toUpperCase());
+      if(o.client)has.add('n:'+String(o.client).trim().toLowerCase());
+      const p=inbPhone10(o.phone);if(p)has.add('p:'+p);
+    });
+    state.missing=terms.filter(t=>{
+      if(has.has(t)||has.has('t:'+t.toUpperCase())||has.has('n:'+t.toLowerCase()))return false;
+      const d=t.replace(/\D/g,'');
+      return !(d.length>=10&&d.length<=12&&!/[A-Za-zА-Яа-яЁё]/.test(t)&&has.has('p:'+d.slice(-10)));
+    });
+    state.found=rows.length;
+  }catch(e){
+    if(seq!==_inbBulkSeq)return;
+    state.error=dbErrText(e);S.inbound_orders=[];S.inbound_items=[];
+  }
+  _inbBulk=state;
+}
+// строка над фильтрами: что нашлось по списку и чего не нашлось
+function inbBulkBarHtml(){
+  const b=_inbBulk;if(!b)return '';
+  if(b.error)return `<div class="inb-bulkbar bad">Поиск по списку не выполнен: ${esc(b.error)}</div>`;
+  return `<div class="inb-bulkbar">Поиск по списку: значений <b>${b.terms.length}</b> · найдено заказов <b>${b.found}</b>${b.found>=5000?' (показаны первые 5000)':''} · по всем датам`
+    +(b.missing.length?` · не найдено <b>${b.missing.length}</b> <button type="button" class="btn sm ghost" id="inbBulkMissing">показать</button>`:' · найдены все')+`</div>`;
+}
+document.addEventListener('click',e=>{
+  if(!(e.target&&e.target.id==='inbBulkMissing')||!_inbBulk)return;
+  const list=_inbBulk.missing;
+  const ov=showInfo('Не найдено: '+list.length,`<div class="hint" style="margin:0 0 8px">Этих значений нет среди внутренних и внешних ID, трек-номеров, ФИО и телефонов. Поиск по списку ищет точное совпадение.</div>
+    <textarea readonly rows="12" style="width:100%;font:inherit;font-size:13px">${esc(list.join('\n'))}</textarea>
+    <div style="margin-top:10px"><button type="button" class="btn sm" id="inbBulkCopy">📋 Скопировать список</button></div>`,{mid:true});
+  const cb=ov.querySelector('#inbBulkCopy');
+  if(cb)cb.onclick=()=>{if(typeof copyText==='function')copyText(list.join('\n'));toast('Скопировано: '+list.length);};
+});

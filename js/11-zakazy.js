@@ -935,7 +935,7 @@ function renderOrders(mode){
   const barNoCreator=bar&&barScope.some(o=>!(o.created_by_name||'').trim());
   $('main').innerHTML=`
     ${moduleHead({title:head,sub:subText,lead:ordersViewLead,
-      actions:`${canMod('orders')||bar?'<button class="btn btn-excel" id="exportXlsx">⬇ Выгрузить Excel</button>':''}${(bar&&canMod('baraholka'))?'<button class="btn primary" id="importXlsx" title="Создать заказы из реестра Казпочты">⬆ Загрузить из Excel</button>':''}${(!bar&&!ordersMode&&isStaff()&&canOrder('create'))?'<button class="btn ghost" id="importXlsxPick" title="Создать заказы из файла: ФИО, адрес, телефон, индекс, тип доставки, оплачено отправителем">⬆ Загрузить из Excel</button>':''}${(canOrder('create')&&isStaff())?'<button class="btn ghost" id="kazpostAssignSel">📮 Присвоить трек-номер</button>':''}${(canOrder('create')&&isStaff())?'<button class="btn ghost" id="ketSendSel">↑ Отправить в KET</button>':''}${(isStaff()&&ordersMode==='mail')?'<button class="btn ghost" id="printMailLabels">🖨 Печать бланков</button>':''}${(canOrder('create',bar)&&bar)?'<button class="btn primary" id="barNewOrder" title="Отсканировать ШПИ и завести заказ">＋ Создать заказ</button>':''}${(can('orders','create')&&!bar)?'<button class="btn primary" id="newOrder">＋ Создать заказ</button>':''}`,
+      actions:`${canMod('orders')||bar?'<button class="btn btn-excel" id="exportXlsx">⬇ Выгрузить Excel</button>':''}${(bar&&canMod('baraholka'))?'<button class="btn primary" id="importXlsx" title="Создать заказы из реестра Казпочты">⬆ Загрузить из Excel</button>':''}${(!bar&&!ordersMode&&isStaff()&&canOrder('create'))?'<button class="btn ghost" id="importXlsxPick" title="Создать заказы из файла: ФИО, адрес, телефон, индекс, тип доставки, оплачено отправителем">⬆ Загрузить из Excel</button>':''}${(canOrder('create')&&isStaff())?'<button class="btn ghost" id="ketSendSel">↑ Отправить в KET</button>':''}${(isStaff()&&ordersMode==='mail')?'<button class="btn ghost" id="printMailLabels">🖨 Печать бланков</button>':''}${(canOrder('create',bar)&&bar)?'<button class="btn primary" id="barNewOrder" title="Отсканировать ШПИ и завести заказ">＋ Создать заказ</button>':''}${(can('orders','create')&&!bar)?'<button class="btn primary" id="newOrder">＋ Создать заказ</button>':''}`,
       hero:{k:'Сумма доставки',v:totalCost.toLocaleString('ru-RU'),unit:'₸'},
       stats:[
         {v:`${list.length}<small> / ${ordersWithPhone(list)}</small>`,k:'всего · сохранено'},
@@ -956,6 +956,8 @@ function renderOrders(mode){
               .map(b=>`<button type="button" class="act-item" data-wabtn="${esc(b[0])}">${esc(b[1])}</button>`).join(''):''}
             ${(isStaff()&&typeof waBtnKeysForStatus==='function'&&waBtnKeysForStatus(ordersWaStatusId()))
               ?`<span class="act-note">по фильтру статуса доступна одна рассылка — чтобы не перепутать</span>`:''}
+            ${(canOrder('create')&&isStaff())?'<button type="button" class="act-item" id="kazpostAssignSel">📮 Присвоить трек-номер</button>':''}
+            ${(canOrder('edit')&&isStaff())?'<button type="button" class="act-item" id="ordersAssignIp">🏷 Присвоить ИП</button>':''}
             ${(typeof robotCanQueue==='function'&&robotCanQueue())?'<button type="button" class="act-item" id="ordersRobot">🤖 Робот-обзвон</button>':''}
             ${(isStaff()&&(bar||!ordersMode))?'<button type="button" class="act-item" id="ordersTrackDup">🔁 Дубль — повторы трек-кода</button>':''}
             ${canOrder('delete')?'<button type="button" class="act-item act-danger" id="ordersDelSel">🗑 Удалить выделенные</button>':''}
@@ -1113,7 +1115,9 @@ function renderOrders(mode){
     toast(fail?`Удалено ${ok}, не удалось ${fail} — проверьте права на удаление`:`Удалено заказов: ${ok}`,6000);
     renderOrders(ordersMode);
   };
+  if($('ordersAssignIp'))$('ordersAssignIp').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersAssignIpModal();};
   if($('kazpostAssignSel'))$('kazpostAssignSel').onclick=async()=>{
+    if(actMenu){actMenu.style.display='none';if(actBtn)actBtn.classList.remove('active');}   // кнопка теперь в меню «Действие»
     let list,source;
     if(ketSelCount()){
       list=ketSelRows();
@@ -4461,4 +4465,47 @@ async function acceptNutriloraGoods(order, opts) {
   const job = prev.catch(() => {}).then(() => acceptNutriloraGoodsNow(order, opts));
   nutriloraGoodsLock[code] = job;
   return job;
+}
+/* «ПРИСВОИТЬ ИП» ОТМЕЧЕННЫМ ЗАКАЗАМ (просьба владельца 02.12.2026) — пункт меню «Действие».
+   ИП — поле «ИП для Почты» заказа (orders.post_ip_id): по нему печатается бланк Казпочты.
+   По умолчанию ставится только почтовым заказам. Запись — по двести заказов одним запросом
+   мимо dbUpdate (он делает по два обращения на заказ), в журнал — одна запись с числом. */
+function ordersAssignIpModal(){
+  const rows=ketSelRows();
+  if(!rows.length){toast('Сначала отметьте заказы галочками');return;}
+  const ips=S.post_ips||[];
+  if(!ips.length){showInfo('ИП не заведены','<div class="hint">В справочнике нет ни одного ИП. Заведите его: «Настройки» → «ИП для Почты».</div>');return;}
+  const mail=rows.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id)).length;
+  showModal('Присвоить ИП',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${rows.length}</b>, из них почтовых: <b>${mail}</b>.</p>
+    <div class="field"><label>ИП</label><select id="ordIpSel"><option value="">— выберите —</option>
+      ${ips.map(x=>`<option value="${x.id}">${esc(x.name||'—')}</option>`).join('')}
+      <option value="-">— снять ИП —</option></select></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px">
+      <input type="checkbox" id="ordIpMailOnly" checked> только почтовым заказам</label>
+    <div class="hint">ИП — это «ИП для Почты» в карточке заказа: его данные печатаются на бланке Казпочты. Прежний ИП у отмеченных заказов заменяется.</div>`,
+    async()=>{
+      const v=$('ordIpSel').value;
+      if(!v){toast('Выберите ИП');return false;}
+      const ip=v==='-'?null:ips.find(x=>x.id===v);
+      const mailOnly=$('ordIpMailOnly').checked;
+      const ids=rows.filter(o=>!mailOnly||(o.delivery_id&&!isCourierDelivery(o.delivery_id))).map(o=>o.id);
+      if(!ids.length){toast('Среди отмеченных нет почтовых заказов');return false;}
+      let done=0,fail='';
+      const changed=new Set();
+      for(let i=0;i<ids.length;i+=200){
+        let r;
+        try{r=await sb.from('orders').update({post_ip_id:ip?ip.id:null}).in('id',ids.slice(i,i+200)).select('id');}
+        catch(e){fail=dbErrText(e);break;}
+        if(r.error){fail=dbErrText(r.error);break;}
+        (r.data||[]).forEach(x=>changed.add(x.id));
+        done+=(r.data||[]).length;
+      }
+      (S.orders||[]).forEach(o=>{if(changed.has(o.id))o.post_ip_id=ip?ip.id:null;});
+      if(done)logAction('update','orders',{entity_label:`ИП для Почты «${ip?ip.name:'снят'}» — заказов ${done}`,meta:{count:done,post_ip_id:ip?ip.id:null}});
+      drawOrders();
+      if(fail){showInfo('ИП присвоен не всем',`<div class="hint">Присвоено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+      toast(done?`ИП ${ip?'присвоен':'снят'}: ${done}`+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён — нет прав или заказы удалены');
+      return true;
+    },{mid:true});
 }

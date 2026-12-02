@@ -3220,3 +3220,7 @@ body.modal-open #inbHScroll{display:none!important}
 }
 /* «Сотрудники»: личный номер курьера по заказам рядом с именем */
 .st-cno{display:inline-block;padding:2px 8px;border-radius:8px;background:rgba(37,70,201,.09);color:var(--rust);font-size:12px;font-weight:700;white-space:nowrap}
+/* CPA трафик: полоса «Поиск по списку» над фильтрами */
+.inb-bulkbar{margin:0 20px 10px;padding:9px 14px;border-radius:10px;background:rgba(37,70,201,.07);border:1px solid rgba(37,70,201,.18);
+  font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.inb-bulkbar.bad{background:rgba(192,57,43,.08);border-color:rgba(192,57,43,.3);color:#c0392b}
