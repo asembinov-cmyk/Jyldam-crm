@@ -1046,7 +1046,8 @@ function wmsSettings(box){
         <td data-label="">${canEdit?`<button class="btn sm ghost" data-wmswh="${esc(w.id)}">Изменить</button>`:''}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="hint" style="padding:10px 16px">Те же склады выбираются в «Отправках межгород». Склад, отмеченный «не работает», пропадает из выбора в «Складе», история по нему остаётся.</div></div>
-    ${wmsPartnersPanel()}
+    <div class="panel"><div class="hint" style="padding:12px 16px">Партнёры склада (магазины, чьи товары лежат на складе) с 02.12.2026 ведутся на странице <b>«Партнёры» → «CPA трафик»</b>: там их добавляют, меняют и удаляют.
+      ${typeof canMod==='function'&&canMod('partners')?'<button class="btn sm" id="wmsGoPartners" style="margin-left:8px">Открыть</button>':''}</div></div>
     <div class="panel"><div class="panel-head"><h2>Пороги</h2></div>
       <div class="form-grid" style="padding:14px 16px">
         <div class="field"><label>Малый остаток, шт</label><input type="number" min="0" id="ws_low" value="${esc(st.low_stock)}" ${canSet?'':'disabled'}></div>
@@ -1082,7 +1083,7 @@ function wmsSettings(box){
       }catch(e){toast(e.message,4000);return false;}
     });
   };
-  wmsPartnersBind(box);
+  if($('wmsGoPartners'))$('wmsGoPartners').onclick=()=>{partnersTab='cpa';S.tab='partners';render();if(typeof buildNav==='function')buildNav({skipTabFix:true});};
   // калькулятор веса: считает на каждый ввод, страницу не перерисовывает
   const calcPaint=()=>{const r=$('wc_res');if(!r)return;
     const g=volWeightGrams(wmsCalcVals.l,wmsCalcVals.w,wmsCalcVals.h);
@@ -1100,11 +1101,24 @@ function wmsSettings(box){
 /* ПАРТНЁРЫ СКЛАДА — магазины, чьи товары лежат на складе (таблица warehouse_partners). До
    30.11.2026 список жил вкладкой на странице «Партнёры»; владелец попросил перенести его в
    «Склад» → «Настройки». Права теперь по модулю «Склад»: создание, редактирование, удаление. */
+/* ПАРТНЁРЫ CPA ТРАФИКА С 02.12.2026 ЖИВУТ НА СТРАНИЦЕ «ПАРТНЁРЫ» → «CPA трафик» (просьба
+   владельца: «где они спрятаны, где их удалять и добавлять — не нашёл»). Это тот же список
+   warehouse_partners — магазины, чьи товары лежат на складе: по товару в составе определяется
+   партнёр заказа в «CPA трафике». В «Склад» → «Настройки» осталась только ссылка сюда.
+   Права: модуль «Склад» (как было) ИЛИ права страницы «Партнёры» (dirCan, js/12). */
+function whPartnerCan(act){
+  return wmsCan(act)||(S.tab==='partners'&&typeof dirCan==='function'&&dirCan(act));
+}
+// где сейчас показан список — там и перерисовываем
+function whPartnersRerender(){
+  if(S.tab==='partners'&&typeof renderPartnersPage==='function')renderPartnersPage();
+  else if(S.tab==='cash')renderCash();
+}
 function wmsPartnersPanel(){
   const arr=[...(S.warehouse_partners||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
   const goods={};(S.products||[]).forEach(p=>{if(p.partner_id)goods[p.partner_id]=(goods[p.partner_id]||0)+1;});
-  const canEd=wmsCan('edit'),canDel=wmsCan('delete');
-  return `<div class="panel">${wmsHeadBar('Партнёры склада',arr.length,'wmsNewPartner','＋ Партнёр',wmsCan('create'))}
+  const canEd=whPartnerCan('edit'),canDel=whPartnerCan('delete');
+  return `<div class="panel">${wmsHeadBar('Партнёры CPA трафика',arr.length,'wmsNewPartner','＋ Партнёр',whPartnerCan('create'))}
     <div class="table-scroll"><table class="resp-table"><thead><tr><th>Название</th><th>Контакт</th><th>Телефон</th><th>Комментарий</th><th>Товаров</th><th></th></tr></thead><tbody>
     ${arr.length?arr.map(p=>`<tr>
       <td data-label="Название"><strong>${esc(p.name||'—')}</strong></td>
@@ -1116,9 +1130,9 @@ function wmsPartnersPanel(){
         ${canEd?`<button class="btn sm ghost" data-whpe="${esc(p.id)}">Изменить</button>`:''}
         ${canDel?`<button class="btn sm danger" data-whpd="${esc(p.id)}" title="Удалить">✕</button>`:''}
       </div>`:''}</td>
-    </tr>`).join(''):`<tr><td colspan="6"><div class="empty"><div class="big">Нет партнёров склада</div>Добавьте магазины, чьи товары хранятся на складе.</div></td></tr>`}
+    </tr>`).join(''):`<tr><td colspan="6"><div class="empty"><div class="big">Партнёров CPA трафика нет</div>Добавьте магазины, чьи товары хранятся на складе.</div></td></tr>`}
     </tbody></table></div>
-    <div class="hint" style="padding:10px 16px">Партнёр склада выбирается в карточке товара, в приходе и в фильтрах. Это отдельный список: партнёры доставки ведутся в разделе «Партнёры».</div></div>`;
+    <div class="hint" style="padding:10px 16px">Это магазины, чьи товары лежат на складе. Партнёр выбирается в карточке товара и в приходе на склад; по товару в составе заказа определяется партнёр заказа в «CPA трафике» (колонка и фильтр «Партнёр»). Список отдельный от партнёров доставки и Барахолки. Партнёра, у которого есть товары, удалить нельзя — сначала переведите товары на другого.</div></div>`;
 }
 function wmsPartnersBind(box){
   if($('wmsNewPartner'))$('wmsNewPartner').onclick=()=>whPartnerModal();
@@ -1130,7 +1144,7 @@ function wmsPartnersBind(box){
     if(!confirm(`Удалить «${(p&&p.name)||'партнёра'}»?`))return;
     if(await dbDelete('warehouse_partners',b.dataset.whpd)){
       S.warehouse_partners=(S.warehouse_partners||[]).filter(x=>x.id!==b.dataset.whpd);
-      toast('Удалено');if(S.tab==='cash')renderCash();
+      toast('Удалено');whPartnersRerender();
     }
   });
 }
@@ -1142,14 +1156,14 @@ function whPartnerModal(id){
     <div class="field"><label>Телефон</label><input id="whp_phone" value="${esc(d.phone||'')}" inputmode="tel"></div>
     <div class="field full"><label>Комментарий</label><input id="whp_comment" value="${esc(d.comment||'')}"></div>
   </div>`;
-  showModal(id?'Изменить партнёра склада':'Новый партнёр склада',body,async()=>{
+  showModal(id?'Изменить партнёра CPA трафика':'Новый партнёр CPA трафика',body,async()=>{
     const name=val('whp_name').trim();if(!name){toast('Введите название');return false;}
     const payload={name,contact:val('whp_contact').trim()||null,phone:val('whp_phone').trim()||null,comment:val('whp_comment').trim()||null};
     let saved;
     if(id){saved=await dbUpdate('warehouse_partners',id,payload);if(saved){const i=S.warehouse_partners.findIndex(x=>x.id===id);if(i>=0)Object.assign(S.warehouse_partners[i],saved);}}
     else{saved=await dbInsert('warehouse_partners',payload);if(saved){if(!S.warehouse_partners)S.warehouse_partners=[];S.warehouse_partners.unshift(saved);}}
     if(!saved){toast('Не удалось сохранить');return false;}
-    toast(id?'Изменено':'Добавлено');if(S.tab==='cash')renderCash();return true;
+    toast(id?'Изменено':'Добавлено');whPartnersRerender();return true;
   });
 }
 

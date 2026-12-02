@@ -189,7 +189,7 @@ function renderApiDocsSettings(){
   if($('docsPartnerBtn'))$('docsPartnerBtn').onclick=()=>partnerApiDocsModal();
 }
 // отдельная страница «Партнёры» (вынесена из справочников в боковое меню)
-let partnersTab='delivery'; // delivery | baraholka. Партнёры склада с 30.11.2026 живут в «Склад» → «Настройки» (js/35)
+let partnersTab='delivery'; // delivery | baraholka | cpa. Партнёры CPA трафика (они же партнёры склада) — вкладка «CPA трафик», список рисует js/35
 function renderPartnersPage(){
   /* НА СТРАНИЦЕ ПАРТНЁРОВ СПРАШИВАЕМ МОДУЛЬ «Партнёры»: её и открывают по нему
      (`canMod('partners')` в меню), значит и правка должна идти по нему же. */
@@ -200,17 +200,25 @@ function renderPartnersPage(){
      иначе остался бы смотреть закрытый раздел до перезагрузки (та же механика, что с
      подвкладкой Барахолки в «Статистике», раздел 5f). */
   const barTab=baraholkaReady()&&canMod('baraholka');
-  if(partnersTab!=='delivery'&&!(partnersTab==='baraholka'&&barTab))partnersTab='delivery';
+  /* ВКЛАДКА «CPA ТРАФИК» — партнёры CPA трафика, они же партнёры склада (warehouse_partners).
+     С 30.11 по 02.12.2026 список жил в «Склад» → «Настройки», и владелец его там не нашёл.
+     Видна тому, у кого открыт «CPA трафик» или «Склад» (и администратору). */
+  const cpaTab=typeof wmsPartnersPanel==='function'&&(isAdmin()||canMod('ket_orders')||canMod('cash'));
+  if(partnersTab==='baraholka'&&!barTab)partnersTab='delivery';
+  if(partnersTab==='cpa'&&!cpaTab)partnersTab='delivery';
+  if(!['delivery','baraholka','cpa'].includes(partnersTab))partnersTab='delivery';
   $('main').innerHTML=`
-    <div class="page-head"><div><h1>Партнёры</h1><p>Партнёры доставки. Партнёры склада — в разделе «Склад» → «Настройки».</p></div></div>
-    ${barTab?`<div class="subtabs">
+    <div class="page-head"><div><h1>Партнёры</h1><p>Партнёры доставки${barTab?', Барахолки':''}${cpaTab?' и CPA трафика':''} — каждый список на своей вкладке.</p></div></div>
+    ${(barTab||cpaTab)?`<div class="subtabs">
       <button data-ptab="delivery" class="${partnersTab==='delivery'?'active':''}">🚚 Партнёры доставки</button>
-      <button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Барахолка</button>
+      ${barTab?`<button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Барахолка</button>`:''}
+      ${cpaTab?`<button data-ptab="cpa" class="${partnersTab==='cpa'?'active':''}">📦 CPA трафик</button>`:''}
     </div>`:''}
     <div id="dirContent"></div>`;
   $('main').querySelectorAll('[data-ptab]').forEach(b=>b.onclick=()=>{partnersTab=b.dataset.ptab;renderPartnersPage();});
   if(partnersTab==='delivery')dirPartners();
   else if(partnersTab==='baraholka'&&barTab)dirPartners(true);
+  else if(partnersTab==='cpa'&&cpaTab){const box=$('dirContent');box.innerHTML=wmsPartnersPanel();wmsPartnersBind(box);}
 }
 
 function dirShell(title,count,onAdd,tableHtml){
