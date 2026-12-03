@@ -138,7 +138,8 @@
   .orders-tbl td[data-label="ID"]{white-space:nowrap}
   /* Порядковый номер строки. Считается сверху вниз по текущему порядку грида:
      первая видимая строка первой страницы — всегда 1, дальше 2, 3… */
-  .orders-tbl th.ord-n,.orders-tbl td.ord-n{width:46px;min-width:46px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:8px}
+  .orders-tbl th.ord-n,.orders-tbl td.ord-n,
+  .sales-tbl th.ord-n,.sales-tbl td.ord-n{width:46px;min-width:46px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;padding-right:8px}
   /* «Сортировка»: в столбце статуса теперь три строки — отметка, кто принял и когда.
      Без запаса по ширине столбец сжимался и резал имя кладовщика. */
   .sorting-tbl td[data-label="Кто принял"]{min-width:170px;white-space:nowrap}

@@ -23,6 +23,7 @@ const SALES_OFFER=[
 let salesSel=new Set();
 let salesF={q:'',city:'',manager:'',status:'',file:''};
 let salesBusy=false;
+let salesFiltersOpen=true;
 
 function salesHead(){
   const me=S.me||{};
@@ -150,6 +151,11 @@ function salesFiltered(){
     if(bag.includes(q))return true;
     if(qDigits.length>=4&&String(r.phone||'').replace(/\D/g,'').includes(qDigits))return true;
     return false;
+  }).sort((a,b)=>{
+    const ta=Date.parse(a.created_at||'')||0;
+    const tb=Date.parse(b.created_at||'')||0;
+    if(tb!==ta)return tb-ta;
+    return (a.source_row||0)-(b.source_row||0);
   });
 }
 
@@ -332,6 +338,8 @@ function renderSalesDesk(){
   const opt=(val,label,cur)=>`<option value="${esc(val)}" ${cur===val?'selected':''}>${esc(label)}</option>`;
   const statusOpts=cur=>SALES_STATUSES.map(s=>opt(s[0],s[1],cur)).join('');
   const managerOpts=(cur,empty)=>`<option value="">${esc(empty)}</option>`+managers.map(p=>opt(p.id,p.full_name||p.email||'Менеджер',cur)).join('');
+  const nFilt=['city','manager','status','file'].filter(k=>salesF[k]).length;
+  const anyF=!!(nFilt||salesF.q);
   $('main').innerHTML=`
     <div class="page-head"><div><h1>Отдел продаж</h1>
       <p>${all.length} заявок, новых ${fresh}, без менеджера ${mine}. Загрузите анкету — менеджер свяжется и предложит услуги.</p></div>
@@ -339,28 +347,40 @@ function renderSalesDesk(){
         <input id="salesFile" type="file" accept=".xlsx,.xls,.csv,text/csv" multiple hidden></div>
     </div>
     <div class="panel">
-      <div class="panel-head" style="flex-wrap:wrap;gap:8px">
-        <span class="count">${rows.length}${rows.length!==all.length?' / '+all.length:''}</span>
-        <input id="salesQ" class="search" placeholder="Поиск: имя, телефон, товар, ссылка…" value="${esc(salesF.q)}">
-        <select id="salesCity"><option value="">Город: все</option>${cities.map(v=>opt(v,v,salesF.city)).join('')}</select>
-        <select id="salesManager"><option value="">Менеджер: все</option><option value="none" ${salesF.manager==='none'?'selected':''}>Без менеджера</option>${managers.map(p=>opt(p.id,p.full_name||p.email,salesF.manager)).join('')}</select>
-        <select id="salesStatus"><option value="">Статус: все</option>${statusOpts(salesF.status)}</select>
-        <select id="salesFileF"><option value="">Файл: все</option>${files.map(v=>opt(v,v,salesF.file)).join('')}</select>
+      <div class="panel-head"><h2>Заявки</h2><span class="count">${rows.length}${rows.length!==all.length?' / '+all.length:''}</span></div>
+      <div class="filters of-filters">
+        <div class="of-top">
+          <input class="search" id="salesQ" placeholder="Поиск: имя, телефон, товар, ссылка…" value="${esc(salesF.q)}">
+          <button type="button" class="btn ghost sm filters-toggle${salesFiltersOpen?' active':''}${nFilt?' has-active':''}" id="salesFiltersToggle">Фильтры${nFilt?' · '+nFilt:''} ${salesFiltersOpen?'▴':'▾'}</button>
+        </div>
+        <div class="filters-body${salesFiltersOpen?' open':''}" id="salesFiltersBody">
+          <div class="of-grid">
+            <select id="salesCity"><option value="">Город: все</option>${cities.map(v=>opt(v,v,salesF.city)).join('')}</select>
+            <select id="salesManager"><option value="">Менеджер: все</option><option value="none" ${salesF.manager==='none'?'selected':''}>Без менеджера</option>${managers.map(p=>opt(p.id,p.full_name||p.email,salesF.manager)).join('')}</select>
+            <select id="salesStatus"><option value="">Статус: все</option>${statusOpts(salesF.status)}</select>
+            <select id="salesFileF"><option value="">Файл: все</option>${files.map(v=>opt(v,v,salesF.file)).join('')}</select>
+            ${anyF?'<button type="button" class="of-resetall" id="salesReset">Сбросить</button>':''}
+          </div>
+        </div>
+      </div>
+      <div class="filters">
         <select id="salesGive">${managerOpts('','Назначить менеджера…')}</select>
         <button class="btn sm" id="salesGiveBtn">Распределить</button>
         <select id="salesSetStatus"><option value="">Статус отмеченных…</option>${statusOpts('')}</select>
         <button class="btn ghost sm" id="salesDel">Удалить</button>
       </div>
-      <p style="color:var(--muted);font-size:12px;margin:0 0 8px">Колонки файла: имя, телефон, город, товар, ссылка, комментарий. Остальные колонки сохраняются и открываются в карточке.</p>
-      ${rows.length?`<div class="table-scroll"><table class="resp-table"><thead><tr>
+      <p style="color:var(--muted);font-size:12px;margin:0;padding:0 20px 12px">Колонки файла: имя, телефон, город, товар, ссылка, комментарий. Остальные колонки сохраняются и открываются в карточке.</p>
+      ${rows.length?`<div class="table-scroll"><table class="resp-table sales-tbl"><thead><tr>
+        <th class="ord-n">№</th>
         <th style="width:36px"><input type="checkbox" id="salesAll" ${rows.length&&rows.every(r=>salesSel.has(r.id))?'checked':''}></th>
         <th>Анкета</th><th>Телефон</th><th>Город</th><th>Что продаёт</th><th>Связь</th><th>Менеджер</th><th>Статус</th><th>Файл</th>
       </tr></thead><tbody>
-        ${rows.map(r=>{
+        ${rows.map((r,i)=>{
           const href=salesContactHref(r.contact);
           const phone=typeof phoneDisplay==='function'?phoneDisplay(r.phone):r.phone;
           const wa=salesWa(r.phone);
           return `<tr>
+            <td data-label="№" class="ord-n">${rows.length-i}</td>
             <td><input type="checkbox" data-chk="${r.id}" ${salesSel.has(r.id)?'checked':''}></td>
             <td><a href="#" data-open="${r.id}"><b>${esc(r.name||'Без имени')}</b></a>${r.note?`<small class="cell-time">${esc(r.note)}</small>`:''}</td>
             <td>${phone?esc(phone):'—'}${phone?`<div style="margin-top:4px"><a href="tel:+7${esc(phoneStored(r.phone))}">звонить</a>${wa?` · <a href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`:''}</td>
@@ -377,6 +397,8 @@ function renderSalesDesk(){
 
   const remember=()=>{salesF.q=$('salesQ').value;renderSalesDesk();const el=$('salesQ');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}};
   $('salesQ').oninput=remember;
+  $('salesFiltersToggle').onclick=()=>{salesFiltersOpen=!salesFiltersOpen;renderSalesDesk();};
+  if($('salesReset'))$('salesReset').onclick=()=>{salesF={q:'',city:'',manager:'',status:'',file:''};renderSalesDesk();};
   $('salesCity').onchange=()=>{salesF.city=$('salesCity').value;renderSalesDesk();};
   $('salesManager').onchange=()=>{salesF.manager=$('salesManager').value;renderSalesDesk();};
   $('salesStatus').onchange=()=>{salesF.status=$('salesStatus').value;renderSalesDesk();};
