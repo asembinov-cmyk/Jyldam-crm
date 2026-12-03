@@ -656,7 +656,9 @@ function dcabCallRender(){
   }
   const st=talk?`<span id="sfDur">${sfDur()}</span>`:live?(sfProg?'Идёт вызов…':'Соединяем…'):esc(dcabCallInfo.ended||'Звонок завершён');
   const routeOn=talk&&(sfSinkWeb||sfNativeCalls);
-  const where=routeOn&&sfRoute?(DCAB_ROUTE_RU[sfRoute.kind]?`<div class="dc2-call-route">Звук ${DCAB_ROUTE_RU[sfRoute.kind]}</div>`
+  // подпись — куда звук идёт на самом деле (отчёт приложения), кнопка — что выбрано
+  const rk=sfRoute?(sfRoute.real||sfRoute.kind):'';
+  const where=routeOn&&sfRoute?(DCAB_ROUTE_RU[rk]?`<div class="dc2-call-route">Звук ${DCAB_ROUTE_RU[rk]}</div>`
     :(sfRoute.label?`<div class="dc2-call-route">Звук: ${esc(sfRoute.label)}</div>`:'')):'';
   if(!talk||!sfSinkWeb)dcabCallPick=false;
   // список устройств вывода, как их называет сам телефон
