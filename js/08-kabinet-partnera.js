@@ -260,9 +260,11 @@ async function partnerCallCourier(partner){
   const cnt=Math.max(1,parseInt(n,10)||1);
   const btn=$('pcabCall');if(btn){btn.disabled=true;btn.textContent='Создаём…';}
   try{
-    // до 12:00 — заявка на сегодня, после 12:00 — на завтра (курьер уже не успеет сегодня)
+    // до 12:00 — заявка на сегодня, после 12:00 — на завтра (курьер уже не успеет сегодня).
+    // Партнёр Барахолки вызывает курьера на сегодня в любой час.
     const nowLocal=new Date();
-    const afterNoon=nowLocal.getHours()>=12;
+    const bar=!!partner.is_baraholka;
+    const afterNoon=!bar&&nowLocal.getHours()>=12;
     if(afterNoon)nowLocal.setDate(nowLocal.getDate()+1);
     const tzOff=nowLocal.getTimezoneOffset();
     const today=new Date(nowLocal.getTime()-tzOff*60000).toISOString().slice(0,10);
@@ -299,8 +301,10 @@ async function partnerCallCourier(partner){
     const r=await callPartnerCabinet('call_courier',{orders:orderRows,pickup_extra,pickup_date:today});
     if(r.error)throw new Error(r.error);
     if(btn){btn.disabled=false;btn.textContent='📦 Вызвать курьера';}
-    const tomorrow=(r.courier_tomorrow!=null)?r.courier_tomorrow:afterNoon; // сервер точнее (не зависит от часов браузера)
-    alert(tomorrow
+    const tomorrow=!bar&&((r.courier_tomorrow!=null)?r.courier_tomorrow:afterNoon); // сервер точнее (не зависит от часов браузера)
+    alert(bar
+      ? '✅ Заявка создана!\n\nКурьер заберёт посылки СЕГОДНЯ.'
+      : tomorrow
       ? '✅ Заявка создана!\n\nСейчас после 12:00 — курьер заберёт посылки ЗАВТРА.'
       : '✅ Заявка создана!\n\nСейчас до 12:00 — курьер заберёт посылки СЕГОДНЯ.');
     partnerFillOrders(partner,r.orders||[]);
