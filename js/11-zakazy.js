@@ -238,6 +238,10 @@ function buildPickupOrderRows(p,count){
   // выбирать размер для каждого заказа с нуля
   const defaultSizes=packageSizesFor(partner);
   const defaultCost=courierDelivery?defaultSizes.S.courier:defaultSizes.S.mail;
+  // «Оплачено отправителем» в карточке партнёра (partners.sender_pays): заказ сразу с отметкой,
+  // получателю 0, цена доставки — долгом партнёра (см. partnerSenderPays в js/01)
+  const spay=partnerSenderPays(partner);
+  const zeroCour=!!(partner&&isExplicitZero(partner.tariff_courier));
   const rows=[];
   for(let i=0;i<count;i++){
     rows.push({
@@ -276,14 +280,15 @@ function buildPickupOrderRows(p,count){
       sales_id:partner?partner.sales_id:(p.sales_id||null),
       processor_id:partner?partner.processor_id:(p.processor_id||null),
       size:'S', // по умолчанию — сотрудник/курьер меняет вручную, только если посылка реально M или L
-      cost:defaultCost, order_sum:defaultCost,
+      cost:spay?0:defaultCost, order_sum:spay?0:defaultCost,
       // эти заказы всегда курьерские (курьер забирает у партнёра) — если у партнёра именно
       // курьерский тариф стоит ровно 0, он оплачивает эту доставку сам отдельно, не через сумму
       // заказа — сразу помечаем «Оплачено отправителем». Почтовый тариф тут ни при чём — заказ
       // не почтовый. order_sum_orig подтягиваем из карточки партнёра (условная сумма при прямой
       // оплате) — иначе Калькуляции неоткуда взять «условную выручку» по этим заказам.
-      paid_by_sender:!!(partner&&isExplicitZero(partner.tariff_courier)),
-      order_sum_orig:(partner&&isExplicitZero(partner.tariff_courier)&&partner.direct_pay_amount!=null)?partner.direct_pay_amount:null,
+      paid_by_sender:zeroCour||spay,
+      order_sum_orig:(zeroCour&&partner.direct_pay_amount!=null)?partner.direct_pay_amount:((spay&&defaultCost>0)?defaultCost:null),
+      ...(spay?{sender_pay_via:'partner_self'}:{}),
       index:'',track:'',pay_date:null,post_ip_id:null,order_courier_id:null,
       // Раздел калькуляции запоминаем в момент создания, а не смотрим на партнёра
       // каждый раз: партнёра могут перевести в Барахолку и обратно, и тогда прибыль
@@ -4180,6 +4185,7 @@ function orderModal(id,readonly){
     // пересчитываться automatически и дальше, а не «замирать» на старом значении.
     let sumTouched=(d.order_sum!=null&&d.order_sum!==''&&!d.size);
     const findPartner=cardPartner; // см. объявление выше
+    let _spayOpening=true;      // идут вызовы applyTariff при открытии карточки
     const applyTariff=(skipSum)=>{
       // если у партнёра тариф ИМЕННО ПО ЭТОМУ ТИПУ ДОСТАВКИ (курьер или почта — какой сейчас выбран
       // у заказа) стоит ровно 0 — эту доставку он оплачивает сам отдельно, не через сумму заказа —
@@ -4190,6 +4196,15 @@ function orderModal(id,readonly){
       const relevantTariff=courierForPaid?ptForPaid&&ptForPaid.tariff_courier:ptForPaid&&ptForPaid.tariff_post;
       if(ptForPaid&&paidChk&&!paidChk.checked&&isExplicitZero(relevantTariff)){
         paidChk.checked=true;paidChk.onchange();
+      }
+      // «Оплачено отправителем» в карточке партнёра (partners.sender_pays): у НОВОГО заказа и при
+      // смене отправителя отметка встаёт сама, плательщик — партнёр. При простом открытии
+      // существующего заказа не трогаем: отметку с него могли снять намеренно.
+      if(ptForPaid&&paidChk&&!paidChk.disabled&&!paidChk.checked&&partnerSenderPays(ptForPaid)&&!cardBar&&(!id||!_spayOpening)){
+        paidChk.checked=true;paidChk.onchange();
+        if(!document.querySelector('input[name="o_payvia"]:checked')){
+          const r=document.querySelector('input[name="o_payvia"][value="partner_self"]');if(r)r.checked=true;
+        }
       }
       // «Физ лицо Астана» / «Физ лицо Алматы» — это конкретные клиенты. Адрес из карточки партнёра
       // (их обычный, зарегистрированный адрес) подставляем как ЗАГОТОВКУ в «Адрес откуда забрали» —
@@ -4366,7 +4381,7 @@ function orderModal(id,readonly){
     // не только при ручном перевыборе отправителя
     const _hasSum=(d.order_sum!=null&&d.order_sum!=='');
     applyTariff(_hasSum);
-    setTimeout(()=>applyTariff(_hasSum),0); // первичная подстановка суммы из тарифа при открытии
+    setTimeout(()=>{applyTariff(_hasSum);_spayOpening=false;},0); // первичная подстановка суммы из тарифа при открытии
   }
   // Счётчик «сколько осталось на этот заказ» — в шапке карточки. Вся механика в
   // модуле «Заполнение» (js/16), здесь только вызов: человек заполняет заказ именно

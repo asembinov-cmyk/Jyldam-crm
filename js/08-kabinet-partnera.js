@@ -270,6 +270,10 @@ async function partnerCallCourier(partner){
     // курьерский тариф стоит ровно 0, он оплачивает эту доставку сам отдельно, не через сумму
     // заказа. Почтовый тариф тут ни при чём — заявка не почтовая.
     const zeroTariffs=isExplicitZero(partner.tariff_courier);
+    // «Оплачено отправителем» в карточке партнёра: заказ сразу с отметкой, получателю 0,
+    // цена доставки — долгом партнёра (см. partnerSenderPays в js/01)
+    const spay=partnerSenderPays(partner);
+    const spayPrice=packageSizesFor(partner).S.courier;
     // строим заготовки заказов на клиенте (без pickup_id — его проставит функция)
     const orderRows=[];
     for(let i=0;i<cnt;i++){
@@ -279,9 +283,10 @@ async function partnerCallCourier(partner){
         delivery_id:defaultCourierDeliveryId(),
         pickup_city_id:partner.city_id||null,
         sales_id:partner.sales_id||null,processor_id:partner.processor_id||null,
-        order_sum:zeroTariffs?0:(partner.tariff_courier||null),cost:zeroTariffs?0:(partner.tariff_courier||0),
-        paid_by_sender:zeroTariffs,
-        order_sum_orig:(zeroTariffs&&partner.direct_pay_amount!=null)?partner.direct_pay_amount:null,
+        order_sum:(zeroTariffs||spay)?0:(partner.tariff_courier||null),cost:(zeroTariffs||spay)?0:(partner.tariff_courier||0),
+        paid_by_sender:zeroTariffs||spay,
+        order_sum_orig:(zeroTariffs&&partner.direct_pay_amount!=null)?partner.direct_pay_amount:((spay&&spayPrice>0)?spayPrice:null),
+        ...(spay?{sender_pay_via:'partner_self'}:{}),
         created_at:new Date().toISOString(),
       });
     }

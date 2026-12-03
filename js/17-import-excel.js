@@ -992,6 +992,9 @@ function impPickMoney(r, pt, type){
         : ((pt.direct_pay_amount != null && pt.direct_pay_amount !== '') ? +pt.direct_pay_amount : null) };
   if(r.paid) return { sum: 0, paid: true, src: 'paid', why: 'оплачено отправителем',
     orig: (given && r.sum > 0) ? r.sum : tariff };
+  // галочка «Оплачено отправителем» в карточке партнёра: отметка у каждого заказа, платит партнёр
+  if(partnerSenderPays(pt)) return { sum: 0, paid: true, src: 'paid', why: 'оплачено отправителем — галочка партнёра',
+    orig: (given && r.sum > 0) ? r.sum : tariff, via: 'partner_self' };
   if(given) return { sum: r.sum, paid: false, orig: null, src: 'file', why: r.sum ? 'из файла' : 'в файле 0' };
   return { sum: tariff, paid: false, orig: null, src: 'tariff', why: '' };
 }
@@ -1252,6 +1255,7 @@ function impPickPreviewModal(fileName, rows, cols){
         order_sum: m.sum, cost: m.sum,
         paid_by_sender: m.paid,
         order_sum_orig: m.orig,
+        ...(m.via ? { sender_pay_via: m.via } : {}),
         delivery_id: deliveryId,
         courier_city_id: r.city ? r.city.id : null,
         pickup_date: date,
