@@ -109,6 +109,8 @@ function renderStaff(){
     }
     return false;
   });
+  // Номер — по видимому списку, большее число сверху: в полном списке из 40 первая
+  // строка — 40, после фильтра из 8 — 8. Снизу всегда 1. Порядок по фамилии не меняется.
   const cityVals=[...new Set(all.map(u=>u.city_id?cityName(u.city_id):'').filter(Boolean))].sort();
   const roleVals=[...new Set(all.map(roleOf).filter(Boolean))].sort();
   const anyF=f.q||f.city||f.role;
@@ -125,14 +127,15 @@ function renderStaff(){
       </div>
       <p class="staff-hint">«Добавить сотрудника» создаёт аккаунт с логином и паролем — сотрудник сразу сможет войти. Двойное нажатие по строке открывает карточку.</p>
       <div class="table-scroll" id="staffTable"><table class="resp-table staff-tbl"><thead>
-        <tr><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th><th>Должность</th><th>Роль</th><th></th></tr>
+        <tr><th class="dir-num">№</th><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th><th>Должность</th><th>Роль</th><th></th></tr>
       </thead>
-      <tbody>${rows.length?rows.map(u=>{
+      <tbody>${rows.length?rows.map((u,i)=>{
         const canPass=can('users','edit')&&(isAdmin()||(S.roles.find(r=>r.id===u.role_id)||{}).base_type==='courier');
         const canDel=can('users','delete')&&u.id!==S.me.id;
         const nm=u.full_name||u.email||'—';
         const grp=staffRoleGroup(u), bad=roleLooksWrong(u), none=!roleOf(u);
         return `<tr data-srow="${u.id}" class="st-row ${grp==='admin'?'st-admin':''} ${bad||none?'st-bad':''}">
+        <td class="dir-num" data-label="№">${rows.length-i}</td>
         <td data-label="Сотрудник"><div class="st-who">
           <span class="ft-ava" style="background:${bad||none?STAFF_AVA.bad:STAFF_AVA[grp]}">${esc(fillInitials(nm))}</span>
           <b>${esc(nm)}</b>${u.courier_no?`<span class="st-cno" title="Личный номер курьера по заказам">№ ${esc(u.courier_no)}</span>`:''}${isOnline(u.id)?'<i class="ft-dot" title="Сейчас в системе"></i>':''}
@@ -149,7 +152,7 @@ function renderStaff(){
             ${can('users','edit')?`<button data-uedit="${u.id}">Изменить</button>`:''}
             ${canPass?`<button data-upass="${u.id}">Сменить пароль</button>`:''}
             ${canDel?`<button class="danger" data-udel="${u.id}">Удалить сотрудника</button>`:''}
-          </div></div></td></tr>`;}).join(''):`<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:26px">Ничего не найдено</td></tr>`}</tbody></table></div>
+          </div></div></td></tr>`;}).join(''):`<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:26px">Ничего не найдено</td></tr>`}</tbody></table></div>
     </div>`;
 
   $('usersContent').querySelectorAll('[data-uedit]').forEach(b=>b.onclick=()=>{closeStaffMenus();staffModal(b.dataset.uedit);});
