@@ -106,6 +106,32 @@ function dcabPhone(p){
   const d=phoneStored(p);if(!d)return '';
   return `<a class="dcab-phone" href="tel:+7${d}">${esc(phoneDisplay(p))}</a>`;
 }
+/* НОМЕР КЛИЕНТА КУРЬЕРУ НЕ ПОКАЗЫВАЕТСЯ (решение владельца 03.12.2026). База отдаёт курьеру
+   только «номер есть / нет», а звонит он кнопкой через станцию: та набирает мобильный курьера
+   из его карточки сотрудника и соединяет с клиентом — клиент видит номер компании. Сам номер
+   мост берёт у базы своим ключом (courier_call_target), в браузер курьера он не попадает.
+   Офису в этом же кабинете номера видны, как в «CPA трафике». */
+function dcabCallBtns(o){
+  const b=(w,t)=>`<button type="button" class="btn sm dcab-call" data-dcabcall="${o.id}:${w}">📞 ${t}</button>`;
+  return (o.has_phone?b(1,'Позвонить'):'<span class="dcab-addr none">телефон не указан</span>')+(o.has_phone2?b(2,'Доп. номер'):'');
+}
+async function dcabCall(btn){
+  const [id,w]=String(btn.dataset.dcabcall||'').split(':');
+  if(!id||btn.disabled)return;
+  btn.disabled=true;const was=btn.textContent;btn.textContent='Соединяем…';
+  // 8 секунд — столько же держит мост: двойное нажатие не должно поднять два звонка клиенту
+  setTimeout(()=>{btn.disabled=false;btn.textContent=was;},8000);
+  try{
+    const {data:sess}=await sb.auth.getSession();
+    const token=sess&&sess.session?sess.session.access_token:'';
+    const r=await fetch(SF_BRIDGE+'/api/call/callback',{method:'POST',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+      body:JSON.stringify({inbound_id:id,which:+w===2?2:1})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.ok){toast((j&&j.message)||'Не получилось позвонить — попробуйте ещё раз',7000);return;}
+    toast(j.message||'Сейчас вам позвонит станция — возьмите трубку, и она соединит с клиентом',7000);
+  }catch(e){toast('Нет связи с сервером телефонии',5000);}
+}
 function dcabCard(o){
   const s=(S.extraStatuses||[]).find(x=>x.id===o.status_id);
   const place=[o.city,o.district,o.address].filter(x=>x&&String(x).trim()).join(', ');
@@ -119,7 +145,7 @@ function dcabCard(o){
       <span class="dcab-sum">${dcabMoney(o.amount)}</span>
     </div>
     <div class="dcab-client">${esc(o.client||'Без имени')}</div>
-    <div class="dcab-phones">${dcabPhone(o.phone)}${o.phone2?dcabPhone(o.phone2):''}</div>
+    <div class="dcab-phones">${dcabIsOffice()?(dcabPhone(o.phone)+(o.phone2?dcabPhone(o.phone2):'')):dcabCallBtns(o)}</div>
     ${place?`<a class="dcab-addr" href="${esc(map)}" target="_blank" rel="noopener">📍 ${esc(place)}</a>`:'<div class="dcab-addr none">адрес не указан</div>'}
     ${o.goods?`<div class="dcab-goods"><b>Состав:</b> ${esc(o.goods)}</div>`:''}
     ${o.comment?`<div class="dcab-comment">💬 ${esc(o.comment)}</div>`:''}
@@ -173,7 +199,7 @@ function dcabDraw(force){
       ${notes.length?`<div class="dcab-note">${notes.map(esc).join('<br>')}</div>`:''}
       <div class="dcab-filters">
         ${chip('all','Все',all.length)}${chip('new','Без статуса',nNew)}${chip('buyout','Выкуп',nBuy)}${chip('other','Другие статусы',all.length-nNew-nBuy)}
-        <input type="search" id="dcabQ" placeholder="ID, имя, телефон, адрес" value="${esc(dcabF.q)}">
+        <input type="search" id="dcabQ" placeholder="${office?'ID, имя, телефон, адрес':'ID, имя или адрес'}" value="${esc(dcabF.q)}">
       </div>
       ${rows.length?`<div class="dcab-list">${rows.map(dcabCard).join('')}</div>`
         :`<div class="panel"><div class="empty">${all.length?'По этому отбору заказов нет.':'За этот период заказов нет. Заказ появляется здесь, когда ему в «CPA трафике» вписан ваш номер курьера.'}</div></div>`}
@@ -196,6 +222,7 @@ function dcabDraw(force){
 }
 function dcabBindStatuses(){
   document.querySelectorAll('#dcabBody [data-dcabst]').forEach(sel=>sel.onchange=()=>dcabSetStatus(sel));
+  document.querySelectorAll('#dcabBody [data-dcabcall]').forEach(btn=>btn.onclick=()=>dcabCall(btn));
 }
 const DCAB_ERR={not_yours:'Этот заказ назначен другому курьеру',locked:'Статус прошлых дней меняет только офис',
   bad_status:'Такого статуса курьера нет — обновите страницу',not_found:'Заказ не найден',auth:'Вход потерян — обновите страницу и войдите заново'};
