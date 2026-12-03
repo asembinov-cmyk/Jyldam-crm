@@ -1139,6 +1139,31 @@ function pickupTwinText(t){
     +'или выберите другую дату.';
 }
 
+/* Во вкладке «Барахолка» в карточке забора предлагаем только партнёров с пометкой.
+   В остальных заявках список прежний — весь справочник. */
+function pickupNamePartners(){
+  const all=S.partners||[];
+  if(pf.bar||pickupBarOnly()) return all.filter(pt=>pt&&pt.is_baraholka);
+  return all;
+}
+function pickupPartnerOptionsHtml(){
+  return pickupNamePartners().map(pt=>`<option value="${esc(pt.name)}">`).join('');
+}
+function pickupPartnerFromName(nm){
+  const pool=pickupNamePartners();
+  const k=normName(stripQuotes(nm));
+  if(!k) return null;
+  const exact=pool.find(p=>normName(stripQuotes(p.name))===k);
+  if(exact) return exact;
+  let best=null;
+  pool.forEach(p=>{
+    const pk=normName(stripQuotes(p.name));
+    if(pk.length<NAME_PREFIX_MIN) return;
+    if(k!==pk&&!k.startsWith(pk+' ')) return;
+    if(!best||pk.length>normName(stripQuotes(best.name)).length) best=p;
+  });
+  return best;
+}
 function pickupModal(id,readonly){
   const p=id?S.pickups.find(x=>x.id===id):null;
   const today=defaultPickupDate();
@@ -1156,7 +1181,7 @@ function pickupModal(id,readonly){
     <div class="grid2">
       <div class="field"><label>Дата</label><input type="date" id="m_date" value="${esc(d.pickup_date||'')}" ${dis}></div>
       <div class="field"><label>Город</label><select id="m_city" ${dis}><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${d.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
-      <div class="field full"><label>Наименование (партнёр)</label><input id="m_name" list="plist" value="${esc(d.name)}" ${dis} autocomplete="off"><datalist id="plist">${S.partners.map(pt=>`<option value="${esc(pt.name)}">`).join('')}</datalist></div>
+      <div class="field full"><label>Наименование (партнёр)</label><input id="m_name" list="plist" value="${esc(d.name)}" ${dis} autocomplete="off"><datalist id="plist">${pickupPartnerOptionsHtml()}</datalist></div>
       <div class="field full"><label>Адрес <span style="color:var(--muted);font-weight:400;font-size:11px">(откуда забираем)</span></label><input id="m_address" value="${esc(d.address)}" ${dis}></div>
       <div class="field full" id="m_delivery_addr_field" style="${isFizlicoName(d.name)?'':'display:none'}"><label>Адрес доставки <span style="color:var(--muted);font-weight:400;font-size:11px">(куда везём — подставится в заказы из этой заявки)</span></label><input id="m_delivery_addr" value="${esc(d.delivery_address||'')}" ${dis}></div>
       <div class="field"><label>Номер телефона</label><input id="m_phone" inputmode="numeric" ${dis}></div>
@@ -1246,7 +1271,7 @@ function pickupModal(id,readonly){
     dbList('partners',{order:'name'}).then(fresh=>{
       if(fresh&&fresh.length){
         S.partners=fresh;
-        const dl=$('plist');if(dl)dl.innerHTML=S.partners.map(pt=>`<option value="${esc(pt.name)}">`).join('');
+        const dl=$('plist');if(dl)dl.innerHTML=pickupPartnerOptionsHtml();
       }
     }).catch(()=>{});
   }
@@ -1269,7 +1294,7 @@ function pickupModal(id,readonly){
     const cs=$('m_city');cs.onchange=()=>{const cid=cs.value;
       $('m_district').innerHTML='<option value="">—</option>'+dOpts(cid).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
       $('m_courier').innerHTML='<option value="">— выберите курьера —</option>'+cOpts(cid).map(x=>`<option value="${x.id}">${esc(x.fio)}</option>`).join('');saveDraft();};
-    $('m_name').onchange=e=>{const pt=findPartnerByNameLoose(e.target.value);if(pt){
+    $('m_name').onchange=e=>{const pt=(pf.bar||pickupBarOnly())?pickupPartnerFromName(e.target.value):findPartnerByNameLoose(e.target.value);if(pt){
       if(pt.address)$('m_address').value=pt.address;
       if(pt.phone){const el=$('m_phone');el.dataset.phone=phoneStored(pt.phone);el.value=fmt10(phoneStored(pt.phone));}
       if(pt.city_id){cs.value=pt.city_id;cs.onchange();}
