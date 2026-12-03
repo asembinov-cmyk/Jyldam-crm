@@ -337,6 +337,7 @@ function inboundApplyServerFilters(q){
 // Фильтр изменился. Если его умеет посчитать база — перезапрашиваем первую страницу
 // и счётчики (несколько килобайт). Если нет (партнёр, склад, звонки) — грузим всё
 // целиком, как раньше: лучше подождать, чем показать неполный список.
+let _inbRedrawSeq=0,_inbQTimer=null;      // перерисовка по фильтрам: номер последней и таймер поиска
 async function inboundApplyFilterChange(){
   const gen=++_inbLoadGen;     // прежние загрузки с этого момента устарели
   inbPage=1;
@@ -1482,13 +1483,24 @@ function drawInboundOrders(){
   {const tb=$('inboundTable');if(tb&&_keepX)tb.scrollLeft=_keepX;
     if(_keepY>=0&&Math.abs(window.scrollY-_keepY)>1)window.scrollTo(0,_keepY);}
   if(typeof inbHScrollSetup==='function')inbHScrollSetup();
+  /* ПОИСК «ПИСАЛ НЕКОРРЕКТНО» (жалоба владельца 03.12.2026). Раздел перерисовывался на КАЖДУЮ
+     букву, причём после ответа базы: к этому времени человек успевал набрать ещё две-три, а
+     курсор возвращался туда, где стоял в момент первой, — буквы вставали в середину слова.
+     Теперь: (1) ждём 350 мс тишины после последней буквы; (2) рисует только ПОСЛЕДНИЙ запрос —
+     устаревший ответ экран не трогает; (3) место курсора берётся прямо перед отрисовкой. */
   const redraw=async()=>{
-    const active=document.activeElement;const fid=active&&active.id;const pos=active&&active.selectionStart;
+    const seq=++_inbRedrawSeq;
     await inboundApplyFilterChange();
+    if(seq!==_inbRedrawSeq)return;
+    const active=document.activeElement;const fid=active&&active.id;
+    const a=active&&active.selectionStart,b=active&&active.selectionEnd;
     drawInboundOrders();
-    if(fid){const el=$(fid);if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch(e){}}}
+    if(fid){const el=$(fid);if(el){el.focus();try{el.setSelectionRange(a,b==null?a:b);}catch(e){}}}
   };
-  if($('inbq'))$('inbq').oninput=e=>{inbFilter.q=e.target.value;redraw();};
+  if($('inbq')){
+    $('inbq').oninput=e=>{inbFilter.q=e.target.value;clearTimeout(_inbQTimer);_inbQTimer=setTimeout(redraw,350);};
+    $('inbq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(_inbQTimer);inbFilter.q=e.target.value;redraw();}};
+  }
   // Столбец из Excel вставляется в строку поиска без переносов — значения слиплись бы, а ФИО
   // с пробелами нельзя было бы отличить друг от друга. Переносы строк заменяем запятыми.
   if($('inbq'))$('inbq').onpaste=e=>{
@@ -1498,7 +1510,7 @@ function drawInboundOrders(){
     const el=e.target,ins=txt.split(/[\r\n]+/).map(s=>s.trim()).filter(Boolean).join(', ');
     const a=el.selectionStart!=null?el.selectionStart:el.value.length,b=el.selectionEnd!=null?el.selectionEnd:a;
     el.value=el.value.slice(0,a)+ins+el.value.slice(b);
-    inbFilter.q=el.value;redraw();
+    clearTimeout(_inbQTimer);inbFilter.q=el.value;redraw();
   };
   if($('inbpartner'))$('inbpartner').onchange=e=>{inbFilter.partner=e.target.value;redraw();};
   if($('inbdelivery'))$('inbdelivery').onchange=e=>{inbFilter.delivery=e.target.value;redraw();};

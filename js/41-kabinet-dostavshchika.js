@@ -127,12 +127,30 @@ async function dcabCall(btn){
     toast(j.message||'Сейчас вам позвонит станция — возьмите трубку, и она соединит с клиентом',7000);
   }catch(e){toast('Нет связи с сервером телефонии',5000);}
 }
+// рабочий день курьер закрыл кнопкой «Закончил работу» (courier_shifts, db/109)
+function dcabFinished(){return !!(dcab&&dcab.shift&&dcab.shift.finished_at);}
+async function dcabFinish(finish){
+  const sum=(dcab&&dcab.summary)||{};
+  if(finish){
+    if(!confirm(`Закончить работу на сегодня?\n\nКасса наличные: ${dcabMoney(sum.cash)}\nKaspi Pay: ${dcabMoney(sum.kaspi)}\nЗарплата: ${dcabMoney(sum.salary)}\nЗаказов в работе осталось: ${sum.open!=null?sum.open:'—'}\n\nПосле этого статусы заказов менять нельзя, пока не нажмёте «Продолжить работу».`))return;
+  }
+  let why='';
+  try{
+    const {data,error}=await sb.rpc('courier_cab_finish',{p_finish:!!finish,p_courier_no:dcabIsOffice()?(+dcabF.courier||null):null});
+    if(error)why=dbErrText(error);else if(!data||!data.ok)why='Не получилось — попробуйте ещё раз';
+  }catch(e){why=dbErrText(e);}
+  toast(why||(finish?'Работа на сегодня закончена':'Смена снова открыта'),why?5000:2500);
+  await dcabLoad(true);
+}
 function dcabCard(o){
   const s=(S.extraStatuses||[]).find(x=>x.id===o.status_id);
   const place=[o.city,o.district,o.address].filter(x=>x&&String(x).trim()).join(', ');
   // дату доставки пишем, только когда она не сегодняшняя; у большинства заказов её нет вовсе
   const when=[o.day&&o.day!==(dcab&&dcab.today)?fmtDate(o.day):'',o.time||''].filter(Boolean).join(' ');
-  return `<div class="dcab-card${o.status_id?' has-st':''}${s&&s.buyout?' is-buy':''}" data-dcabid="${o.id}">
+  // цвет карточки — по отметке статуса «Цвет в кабинете» (extra_statuses.tone): зелёный — сделано, красный — отказ / нет товара
+  const tone=o.tone==='green'||o.tone==='red'?' tone-'+o.tone:'';
+  const fin=dcabFinished()&&!dcabIsOffice();
+  return `<div class="dcab-card${o.status_id?' has-st':''}${s&&s.buyout?' is-buy':''}${tone}" data-dcabid="${o.id}">
     <div class="dcab-top">
       <span class="dcab-code">#${esc(o.code||'')}${typeof copyBtn==='function'?copyBtn(o.code):''}</span>
       ${when?`<span class="dcab-when">${esc(when)}</span>`:''}
@@ -144,7 +162,7 @@ function dcabCard(o){
     ${o.goods?`<div class="dcab-goods"><b>Состав:</b> ${esc(o.goods)}</div>`:''}
     ${o.comment?`<div class="dcab-comment">💬 ${esc(o.comment)}</div>`:''}
     <div class="dcab-stline">
-      <select class="dcab-st" data-dcabst="${o.id}" ${o.can_edit?'':'disabled'} style="${s?extraStatusStyle(s):''}">${dcabStatusOptions(o.status_id)}</select>
+      <select class="dcab-st" data-dcabst="${o.id}" ${o.can_edit&&!fin?'':'disabled'} style="${s?extraStatusStyle(s):''}">${dcabStatusOptions(o.status_id)}</select>
       ${o.status_id&&o.today&&o.rate!=null?`<span class="dcab-rate">ЗП: ${dcabMoney(o.rate)}</span>`:''}
     </div>
     ${o.can_edit?'':'<div class="dcab-lock">Статус прошлых дней меняет офис</div>'}
@@ -164,7 +182,8 @@ function dcabDraw(force){
   const head=moduleHead({
     title:office?'Кабинет доставщика':'Мои доставки',
     sub:esc(who),
-    actions:cSel,
+    // «Закончил работу» — над статистикой: курьер закрывает свой рабочий день, итоги запоминаются
+    actions:cSel+((dcab&&!dcab.error&&!dcabFinished()&&!office)?'<button class="btn dcab-finish" id="dcabFinish">✅ Закончил работу</button>':''),
     hero:{k:'Заказов',v:String(sum.total)},
     stats:[
       {v:pct+'<small>%</small>',k:`выкуп · ${sum.buyout} из ${sum.total}`,title:'Заказы, которым сегодня поставлен статус с отметкой «Считать выкупом», от всех заказов в списке'},
@@ -188,7 +207,13 @@ function dcabDraw(force){
     const notes=[];
     if(!dcab.city_ok)notes.push('Город курьера не найден среди «Курьерских городов» — ставка зарплаты берётся по городу заказа.');
     if(sum.no_rate)notes.push(`Закрытых сегодня заказов, для статуса которых не задана ставка: ${sum.no_rate} — в зарплату они не вошли.`);
+    const sh=dcab.shift,ft=(sh&&sh.totals)||{};
+    const finBar=sh&&sh.finished_at?`<div class="dcab-done">
+        <div><b>✅ Работа закончена в ${esc(fmtDateTime(sh.finished_at).slice(-5))}</b>
+          <span>наличные ${dcabMoney(ft.cash)} · Kaspi Pay ${dcabMoney(ft.kaspi)} · зарплата ${dcabMoney(ft.salary)}</span></div>
+        <button class="btn ghost sm" id="dcabReopen">${office?'Открыть смену':'Продолжить работу'}</button></div>`:'';
     body=`<div id="dcabBody">
+      ${finBar}
       ${notes.length?`<div class="dcab-note">${notes.map(esc).join('<br>')}</div>`:''}
       <div class="dcab-filters">
         ${chip('all','Все',all.length)}${chip('new','Без статуса',nNew)}${chip('buyout','Выкуп',nBuy)}${chip('other','Другие статусы',all.length-nNew-nBuy)}
@@ -203,6 +228,8 @@ function dcabDraw(force){
   if(force)window.scrollTo(0,keepY);
   main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{dcabF.view=b.dataset.dcabv;dcabDraw(true);});
   if($('dcabRetry'))$('dcabRetry').onclick=()=>dcabLoad(true);
+  if($('dcabFinish'))$('dcabFinish').onclick=()=>dcabFinish(true);
+  if($('dcabReopen'))$('dcabReopen').onclick=()=>dcabFinish(false);
   if($('dcabCourier'))$('dcabCourier').onchange=e=>{dcabF.courier=e.target.value;dcab=null;dcabDraw(true);dcabLoad(true);};
   const q=$('dcabQ');
   if(q)q.oninput=()=>{dcabF.q=q.value;const list=main.querySelector('.dcab-list');const rows=dcabRows();
@@ -217,7 +244,7 @@ function dcabBindStatuses(){
   // адрес открывает приложение 2ГИС — той же функцией, что у заборщика (open2gis в js/02)
   document.querySelectorAll('#dcabBody [data-gis]').forEach(a=>a.onclick=e=>{e.preventDefault();e.stopPropagation();open2gis(a.dataset.gis);});
 }
-const DCAB_ERR={not_yours:'Этот заказ назначен другому курьеру',locked:'Статус прошлых дней меняет только офис',
+const DCAB_ERR={finished:'Вы закончили работу на сегодня — нажмите «Продолжить работу», чтобы менять статусы',not_yours:'Этот заказ назначен другому курьеру',locked:'Статус прошлых дней меняет только офис',
   bad_status:'Такого статуса курьера нет — обновите страницу',not_found:'Заказ не найден',auth:'Вход потерян — обновите страницу и войдите заново'};
 async function dcabSetStatus(sel){
   const id=sel.dataset.dcabst,v=sel.value||null;

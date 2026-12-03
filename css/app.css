@@ -3468,3 +3468,12 @@ a.dcab-addr:hover{text-decoration:underline}
 .dcab-call{font-weight:700}
 @media (max-width:760px){.dcab-call{min-height:44px;flex:1 1 auto;font-size:15px}}
 a.dcab-addr{cursor:pointer}
+/* Кабинет доставщика: цвет карточки по статусу, кнопка и полоса «Закончил работу» */
+.dcab-card.tone-green{background:#EAF7EC;border-color:#BFE3C5;border-left-color:#2f8f46}
+.dcab-card.tone-red{background:#FDECEA;border-color:#F3C2BC;border-left-color:#c0392b}
+.btn.dcab-finish{background:#2f8f46;border-color:#2f8f46;color:#fff;font-weight:700}
+.btn.dcab-finish:hover{background:#27793b;border-color:#27793b}
+.dcab-done{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;background:#EAF7EC;border:1px solid #BFE3C5;border-radius:12px;padding:10px 14px;margin-bottom:12px}
+.dcab-done b{display:block;color:#1f6a33}
+.dcab-done span{font-size:13px;color:#3d5a45}
+@media (max-width:760px){.btn.dcab-finish{width:100%;min-height:46px;font-size:16px}}
