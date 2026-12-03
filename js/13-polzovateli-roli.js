@@ -446,11 +446,15 @@ function staffKaspiHolder(profileId,courierKind){
   if(linkedOrder)return ['delivery_courier',linkedOrder.id];
   return null;
 }
-async function staffModal(id){
+/* КАРТОЧКА ОТКРЫВАЕТСЯ СРАЗУ, номер Kaspi подставляется следом (жалоба владельца 03.12.2026:
+   «нажимаю „Изменить" — открывается два окна»). Раньше карточка курьера ждала ответа сервера
+   взаиморасчётов (номер Kaspi) ДО показа: несколько секунд на экране ничего не менялось, человек
+   нажимал второй раз — и открывались две карточки. */
+function staffModal(id){
   const u=S.profiles.find(x=>x.id===id);if(!u)return;
   const kindNow=u.courier_kind||courierKindByRole(S.roles.find(r=>r.id===u.role_id));
   const holderNow=staffKaspiHolder(id,kindNow);
-  const kaspi=holderNow&&typeof settlementsKaspiPhone==='function'?await settlementsKaspiPhone(holderNow[0],holderNow[1]):'';
+  const kaspi='';
   showModal('Карточка сотрудника',`
     <div class="grid2">
       <div class="field full"><label>Email (логин)</label><input id="u_email" value="${esc(u.email||'')}"><span class="hint">Для входа по email. Если задан телефон — вход также по телефону.</span></div>
@@ -531,6 +535,19 @@ async function staffModal(id){
       toast(kaspiPhone?'Сохранено, номер Kaspi записан':'Сохранено');renderUsers();return true;});
   attachPhone('u_phone',u.phone);
   attachPhone('u_kaspi',kaspi);
+  // номер Kaspi приходит с сервера взаиморасчётов уже в открытую карточку; если человек успел
+  // начать вводить свой — не трогаем
+  const kEl=$('u_kaspi');
+  if(kEl&&holderNow&&typeof settlementsKaspiPhone==='function'){
+    kEl.dataset.forUser=id;kEl.setAttribute('placeholder','загружаем…');
+    settlementsKaspiPhone(holderNow[0],holderNow[1]).then(k=>{
+      const el=$('u_kaspi');
+      if(!el||el.dataset.forUser!==id)return;
+      el.setAttribute('placeholder','(___) ___-__-__');
+      if(el.dataset.phone||!k)return;
+      el.dataset.phone=phoneStored(k);el.value=el.dataset.phone?fmt10(el.dataset.phone):'';
+    }).catch(()=>{const el=$('u_kaspi');if(el&&el.dataset.forUser===id)el.setAttribute('placeholder','(___) ___-__-__');});
+  }
   const ur=$('u_role');const toggleUKind=()=>{const bt=(S.roles.find(r=>r.id===ur.value)||{}).base_type;
     $('u_kind_field').style.display=bt==='courier'?'':'none';
     if($('u_cno_field'))$('u_cno_field').style.display=(bt==='courier'&&$('u_kind')&&$('u_kind').value==='order')?'':'none';};
