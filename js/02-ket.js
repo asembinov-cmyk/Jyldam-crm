@@ -1593,6 +1593,7 @@ function pickupsTodayActive(){
   const today=(()=>{const d=new Date();const off=d.getTimezoneOffset();return new Date(d.getTime()-off*60000).toISOString().slice(0,10);})();
   return (S.pickups||[]).filter(p=>{
     if((p.pickup_date||'').slice(0,10)!==today)return false;
+    if(typeof pickupBarOnly==='function'&&pickupBarOnly()&&typeof pickupIsBaraholka==='function'&&!pickupIsBaraholka(p))return false;
     const st=statusObj(p.status_id);
     const nm=(st&&st.name||'').toLowerCase();
     if(!nm)return true; // без статуса — считаем как новую

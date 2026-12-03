@@ -85,7 +85,13 @@ function pickupOrdersLabel(rows){
   if(c.other)s+=` · другие ${fmt(c.other)}`;
   return s;
 }
+/* Сотрудник Барахолки (есть раздел заказов Барахолки и нет общих «Заказов»):
+   «Заявки на забор» для него — это вкладка Барахолки, чужие заявки не показываем. */
+function pickupBarOnly(){
+  return !isAdmin()&&typeof canMod==='function'&&canMod('baraholka')&&canMod('pickups')&&!canMod('orders');
+}
 function renderPickups(){
+  if(pickupBarOnly())pf.bar=true;
   if((!S.pickups||!S.pickups.length)&&S._heavyLoading&&!S._heavyLoaded){
     $('main').innerHTML='<div class="page-head"><div><h1>Заявки на забор</h1></div></div><div class="loading" style="padding:60px">Загружаем заявки…</div>';
     return;
@@ -102,7 +108,9 @@ function renderPickups(){
       sub:pf.bar?'Заявки на забор от партнёров Барахолки':'Карточки забора посылок из магазинов-партнёров',
       // «Заявки Барахолки» — над названием, как переключатель разделов в заказах.
       // Курьеру чужие партнёры не показываем: у него и так только свои заборы на сегодня.
-      lead:isCourier()?'':`<div class="orders-views"><button type="button" id="pkViewAll" class="${pf.bar?'':'on'}">Заявки</button><button type="button" id="pkViewBar" class="${pf.bar?'on':''}">Заявки Барахолки</button></div>`,
+      lead:isCourier()?'':(pickupBarOnly()
+        ?`<div class="orders-views"><button type="button" id="pkViewBar" class="on">Заявки Барахолки</button></div>`
+        :`<div class="orders-views"><button type="button" id="pkViewAll" class="${pf.bar?'':'on'}">Заявки</button><button type="button" id="pkViewBar" class="${pf.bar?'on':''}">Заявки Барахолки</button></div>`),
       actions:`${(typeof Notification!=='undefined'&&Notification.permission==='default')?'<button class="btn ghost" id="pkNotifyEnable">🔔 Включить уведомления</button>':''}${(can('pickups','create')&&!isCourier())?`<button class="btn primary" id="newPickup">＋ Создать карточку забора</button>`:''}`,
       // Главное число — заказы: заявка это обещание «у меня N заказов», и объём работы
       // считается в них, а не в карточках.
@@ -223,6 +231,7 @@ function pickupIsBaraholka(p,names){
   return !!key&&(names||pickupBarNameSet()).has(key);
 }
 function filteredPickups(opts){
+  if(pickupBarOnly())pf.bar=true;
   const skipStatus=!!(opts&&opts.skipStatus);
   const q=pf.q.toLowerCase().trim();
   const barNames=pf.bar?pickupBarNameSet():null;
