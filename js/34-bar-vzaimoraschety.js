@@ -487,6 +487,9 @@ function barSetOrderTable(orders) {
   }).join("");
   return `<table class="resp-table st2-table nested"><thead><tr><th>Заказ</th><th>Клиент</th><th>Период</th><th>Тариф</th><th>Состояние</th></tr></thead><tbody>${body}</tbody></table>`;
 }
+// 03.12.2026. Номер WhatsApp заблокировали и только что разблокировали.
+// Расшифровку по выставленному счёту не отправляем. Сам счёт выставляется как раньше.
+const BAR_NOTICE_PAUSED = true;
 function barSetKaspiBlock(bills, kassaName) {
   const phone = (v) => (typeof phoneDisplay === "function" ? phoneDisplay(v) : (v ? "+7" + v : "—"));
   const when = (v) => (v && typeof fmtDateTime === "function" ? fmtDateTime(v) : barSetDayLabel(String(v || "").slice(0, 10)));
@@ -501,7 +504,7 @@ function barSetKaspiBlock(bills, kassaName) {
     issued: String(i.created_at || "").slice(0, 10),
     paid: String(i.paid_at || "").slice(0, 10),
   }));
-  const canSend = barSetCanIssue();
+  const canSend = barSetCanIssue() && !BAR_NOTICE_PAUSED;
   const scope = "barset-kaspi";
   const spec = typeof ST_KASPI_FIND !== "undefined" ? ST_KASPI_FIND : { labels: ["Заказ"], text: ["order"], picks: [], dates: [] };
   const rows = typeof stSortRows === "function" ? stSortRows(typeof stSlice === "function" ? stSlice(view, spec, scope).shown : view, scope) : view;
@@ -963,8 +966,7 @@ async function barSetIssue(key) {
   if (done.length) {
     barSetCache = null;
     renderBarSettlements();
-    // расшифровки — по одной на счёт и по очереди: сервер пишет их в один чат
-    for (const r of done) await barSetNotice(r.kaspi_id, false);
+    // Расшифровка в WhatsApp остановлена (BAR_NOTICE_PAUSED): номер только что разблокировали.
   }
   const doneSum = done.reduce((s, r) => s + (Number(r.amount) || 0), 0);
   if (!failed) {
@@ -986,6 +988,7 @@ async function barSetIssue(key) {
    Сервер шлёт одну расшифровку на счёт; повтор — только кнопкой в списке счетов (force).
    Отказ счёт не трогает: он уже выставлен, и об этом сказано в сообщении. */
 async function barSetNotice(kaspiId, force) {
+  if (BAR_NOTICE_PAUSED) { if (typeof toast === "function") toast("Отправка расшифровки пока остановлена"); return; }
   if (!kaspiId || typeof callEdge !== "function") return;
   const say = (t) => { if (typeof toast === "function") toast(t); };
   let r = null;
