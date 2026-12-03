@@ -127,7 +127,13 @@ let sfRouteStep=0;                // шаг автоматической поп�
    Где этого нет, остаётся прежний путь через приложение (callRoute). */
 let sfSinks=[];                   // [{id,label,kind}] — что отдал телефон
 let sfSinkWeb=false;              // звук переключает страница
-let sfSilent=null;                // тихая вторая дорожка (см. sfAttachAudio)
+let sfSilent=null;                // вторая дорожка потока: через неё же идёт гудок ожидания (см. sfEarlyAudio)
+let sfToneOut=null;               // куда играть гудок у курьера: узел WebAudio, звук которого идёт в тот же <audio>
+let sfSinkWant=null;              // куда человек (или автомат) хочет звук
+let sfSinkReal='';                // куда звук идёт на самом деле — по отчёту приложения (сборка 1.2 (6))
+let sfSinkFix=0,sfSinkBusy=false,sfSinkT=null;
+const SF_SINK_FIX_MAX=4;          // сколько раз за звонок возвращаем звук на место, если телефон его увёл
+const SF_SINK_CHECK_MS=2600;      // телефон меняет выход примерно через 1,3 с после просьбы — судим позже
 function sfSinkKind(label){
   const s=String(label||'').toLowerCase().trim();
   if(/airpods|bluetooth|beats|buds|carplay|гарнитур|блютуз/.test(s))return 'bluetooth';
@@ -156,22 +162,81 @@ async function sfSinksLoad(){
 async function sfSinkTo(dev,why){
   const a=document.getElementById('sfAudio');
   if(!a||typeof a.setSinkId!=='function'||!dev)return false;
+  sfSinkWant=dev;
+  if(why!=='fix')sfSinkFix=0;
   try{
+    sfSinkBusy=true;
+    /* Просьба «тот же выход, что уже записан» телефоном не выполняется вовсе, а он мог увести звук
+       сам (первый живой звонок: трубка включилась и через 30 мс вернулась громкая связь). Поэтому
+       сначала уходим на другой выход и сразу возвращаемся. */
+    if(String(a.sinkId||'')===String(dev.id)){
+      const other=sfSinks.find(d=>d.id!==dev.id&&d.kind!==dev.kind);
+      if(other){try{await a.setSinkId(other.id);}catch(e){}}
+    }
     await a.setSinkId(dev.id);
     sfRoute={kind:dev.kind,speaker:dev.kind==='speaker',ok:true,web:true,label:dev.label};
-    sfDiag('sink',{why:why||'',kind:dev.kind,label:String(dev.label).slice(0,60),now:String(a.sinkId||'')===String(dev.id)});
+    sfDiag('sink',{why:why||'',kind:dev.kind,label:String(dev.label).slice(0,60),now:String(a.sinkId||'')===String(dev.id),fix:sfSinkFix});
     if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}
     return true;
   }catch(e){
     sfDiag('sink',{why:why||'',kind:dev.kind,err:String((e&&e.message)||e).slice(0,140)});
     return false;
+  }finally{
+    sfSinkBusy=false;
+    sfSinkCheckSoon();
   }
+}
+/* ПРОВЕРКА: дошёл ли звук туда, куда просили. Правду знает приложение (отчёт о смене выхода,
+   сборка 1.2 (6)); страница сама этого не видит. Разошлось — просим ещё раз, не больше
+   SF_SINK_FIX_MAX раз за звонок. Без отчётов приложения — одна повторная просьба вслепую. */
+function sfSinkCheckSoon(){
+  clearTimeout(sfSinkT);
+  sfSinkT=setTimeout(()=>{
+    sfSinkT=null;
+    if(!sfSession||!sfSinkWeb||!sfSinkWant||sfSinkBusy)return;
+    const want=sfSinkWant.kind;
+    if(want!=='receiver'&&want!=='speaker')return;
+    if(sfSinkReal?(sfSinkReal===want):(sfSinkFix>0))return;
+    if(sfSinkFix>=SF_SINK_FIX_MAX){sfDiag('sink',{why:'giveup',want,real:sfSinkReal});return;}
+    sfSinkFix++;
+    sfSinkTo(sfSinkWant,'fix');
+  },SF_SINK_CHECK_MS);
+}
+/* С НАЖАТИЯ «ПОЗВОНИТЬ» ЗВУК — В ТРУБКЕ (просьба владельца 03.12.2026). Гудок ожидания у курьера
+   играется не в общий выход WebAudio (он всегда громкая связь), а в дорожку, которая лежит в том
+   же <audio>, что и голос собеседника: один плеер — один выход. Дорожка остаётся в потоке и после
+   ответа (см. sfAttachAudio про две дорожки). */
+function sfEarlyAudio(){
+  const a=document.getElementById('sfAudio');
+  sfToneOut=null;sfSilent=null;
+  if(!sfCourier||!a||typeof a.setSinkId!=='function')return;
+  try{
+    if(!sfAudioCtx)sfAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(sfAudioCtx.state==='suspended')sfAudioCtx.resume().catch(()=>{});
+    const dest=sfAudioCtx.createMediaStreamDestination();
+    const t=dest.stream.getAudioTracks()[0];
+    if(!t)return;
+    sfToneOut=dest;sfSilent=t;
+    a.srcObject=new MediaStream([t]);
+    const p=a.play();if(p&&p.catch)p.catch(()=>{});
+  }catch(e){sfToneOut=null;sfSilent=null;}
+  // названия выходов телефон отдаёт, когда микрофон уже взят, — пробуем несколько раз
+  const s=sfSession;
+  [350,900,1800,3200,5000].forEach(ms=>setTimeout(async()=>{
+    if(sfSession!==s||!sfCall||sfSinkWant)return;
+    await sfSinksLoad();
+    if(sfSession!==s||!sfCall||sfSinkWant||!sfSinkWeb)return;
+    const r=sfSinks.find(d=>d.kind==='receiver');
+    if(r)sfSinkTo(r,'early');
+  },ms));
 }
 // после соединения: разговор — в трубку
 async function sfRouteInit(){
   await sfSinksLoad();
   if(sfCall!=='talk')return;
   if(sfSinkWeb){
+    // выход уже выбран при наборе (или человеком) — после ответа только перепроверяем
+    if(sfSinkWant){const w=sfSinks.find(d=>d.id===sfSinkWant.id)||sfSinkWant;await sfSinkTo(w,'talk');return;}
     const r=sfSinks.find(d=>d.kind==='receiver');
     if(!r||!(await sfSinkTo(r,'auto'))){
       if(!sfRoute){sfRoute={kind:'speaker',speaker:true,ok:true,web:true};if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}}
@@ -199,8 +264,18 @@ window.jyNativeCall=function(m){
   }
   if(m.route){
     sfDiag('route',m);
-    // звук ведёт страница — отчёт приложения про ЕГО звуковой сеанс к разговору не относится
-    if(sfSinkWeb)return;
+    sfSinkReal=String(m.route||'');
+    /* Звук ведёт страница. Отчёт приложения — единственная правда о том, куда он идёт на самом
+       деле (проверено живым звонком: выход в отчёте меняется вслед за setSinkId), поэтому подпись
+       на экране берётся из него, а расхождение с просьбой чинит sfSinkCheckSoon. */
+    if(sfSinkWeb){
+      if(sfRoute&&sfRoute.kind!==sfSinkReal&&!sfSinkBusy){
+        sfRoute={kind:sfSinkReal,speaker:sfSinkReal==='speaker',ok:true,web:true};
+        if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}
+      }
+      if(sfSinkWant&&sfSinkWant.kind!==sfSinkReal&&!sfSinkT&&!sfSinkBusy)sfSinkCheckSoon();
+      return;
+    }
     sfRoute={kind:String(m.route),speaker:m.route==='speaker',ok:m.ok!==false};
     // после соединения звук должен уйти в трубку: если простая просьба не помогла — пробуем с force
     if(sfRouteStep===1&&sfCall==='talk'){
@@ -216,8 +291,9 @@ window.jyNativeCall=function(m){
 // громкая связь ↔ трубка (только в сборке приложения, которая это умеет)
 function sfToggleSpeaker(){
   if(!sfSession)return;
-  const toSpeaker=!(sfRoute&&sfRoute.speaker);
+  let toSpeaker=!(sfRoute&&sfRoute.speaker);
   if(sfSinkWeb){
+    if(sfSinkWant&&(sfSinkWant.kind==='speaker'||sfSinkWant.kind==='receiver'))toSpeaker=sfSinkWant.kind!=='speaker';
     const d=sfSinks.find(x=>x.kind===(toSpeaker?'speaker':'receiver'));
     if(d)sfSinkTo(d,'toggle');
     else if(typeof toast==='function')toast('Телефон не показал '+(toSpeaker?'громкую связь':'разговорный динамик')+' — выберите в «Устройство»',4000);
@@ -239,7 +315,7 @@ function sfDialOrder(id,which,label){
   const hex=String(id||'').toLowerCase().replace(/[^0-9a-f]/g,'');
   if(hex.length!==32)return false;
   sfPeer=label||'Клиент';sfCall='out';sfNote='';sfProg=false;
-  sfRoute=null;sfRouteStep=0;sfSinks=[];sfSinkWeb=false;
+  sfRoute=null;sfRouteStep=0;sfSinks=[];sfSinkWeb=false;sfSinkWant=null;sfSinkReal='';sfSinkFix=0;clearTimeout(sfSinkT);sfSinkT=null;
   if(sfNativeCalls)sfNativeSend('callStart',{name:sfPeer,callkit:SF_NATIVE_CALLKIT,proximity:true});
   sfDiag('start',{which:+which===2?2:1});
   let s;
@@ -252,6 +328,7 @@ function sfDialOrder(id,which,label){
   }catch(e){sfCall='';sfNote='Не удалось начать звонок';if(sfNativeCalls)sfNativeSend('callEnd',{failed:true});sfRender();return false;}
   sfBindSession(s);
   sfAttachAudio(s.connection);
+  sfEarlyAudio();
   sfRender();
   return true;
 }
@@ -403,16 +480,20 @@ function sfAttachAudio(pc){
       /* У курьера к звуку собеседника добавляется вторая, тихая дорожка. В iPhone до исправления
          WebKit (июль 2026, ошибка 320087) setSinkId на потоке WebRTC с ОДНОЙ дорожкой отвечал
          «готово», а звук оставался на прежнем выходе; с двумя дорожками переключение работает. */
-      sfSilent=null;
       if(sfCourier&&typeof a.setSinkId==='function'){
         try{
-          if(!sfAudioCtx)sfAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
-          if(sfAudioCtx.state==='suspended')sfAudioCtx.resume().catch(()=>{});
-          const t=sfAudioCtx.createMediaStreamDestination().stream.getAudioTracks()[0];
-          if(t&&ev.track){sfSilent=t;st=new MediaStream([ev.track,t]);}
-        }catch(e){sfSilent=null;st=ev.streams[0];}
+          if(!sfSilent){
+            if(!sfAudioCtx)sfAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
+            if(sfAudioCtx.state==='suspended')sfAudioCtx.resume().catch(()=>{});
+            sfToneOut=sfAudioCtx.createMediaStreamDestination();
+            sfSilent=sfToneOut.stream.getAudioTracks()[0]||null;
+          }
+          if(sfSilent&&ev.track)st=new MediaStream([ev.track,sfSilent]);
+        }catch(e){st=ev.streams[0];}
       }
       a.srcObject=st;const p=a.play();if(p&&p.catch)p.catch(()=>{});
+      // новый поток в плеере телефон заводит на выходе по умолчанию — возвращаем выбранный
+      if(sfCourier&&sfSinkWant)sfSinkTo(sfSinkWant,'track');
     }
   });
 }
@@ -455,6 +536,7 @@ function sfBindSession(s){
     sfNote=wasTalk?'':('Звонок не состоялся: '+(SF_CAUSE_RU[cause]||cause||'нет соединения'));
     const a=document.getElementById('sfAudio');if(a)a.srcObject=null;
     if(sfSilent){try{sfSilent.stop();}catch(e){}sfSilent=null;}
+    sfToneOut=null;sfSinkWant=null;clearTimeout(sfSinkT);sfSinkT=null;
     sfRender();
   };
   s.on('ended',done);
@@ -546,9 +628,9 @@ function sfTone(kind){
     const osc=ctx.createOscillator(), gain=ctx.createGain();
     osc.frequency.value=kind==='ring'?480:425;
     gain.gain.value=0;
-    osc.connect(gain);gain.connect(ctx.destination);osc.start();
+    osc.connect(gain);gain.connect((sfCourier&&sfToneOut&&kind!=='ring')?sfToneOut:ctx.destination);osc.start();
     sfToneNodes={osc,gain};
-    const vol=kind==='ring'?0.18:0.07;
+    const vol=kind==='ring'?0.18:((sfCourier&&sfToneOut)?0.2:0.07);   // в трубке гудок тише громкой связи — даём больше
     // вызов: секунда звука, три тишины; гудок ожидания — как у обычной линии
     const on=1000, period=4000;
     const beat=()=>{
