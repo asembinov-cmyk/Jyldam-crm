@@ -293,7 +293,10 @@ function dcabCallBtns(o,pri){
     const one=(p,t,c)=>{const d=phoneStored(p);return d?`<a class="${c}" href="tel:+7${d}">${DC.phone} ${esc(t||phoneDisplay(p))}</a>`:'';};
     return (one(o.phone,'',cls)||`<span class="dc2-btn off">${DC.phone} Нет телефона</span>`)+(pri?one(o.phone2,'Доп. номер','dc2-btn'):'');
   }
-  const b=(w,t,c)=>`<a class="${c} dcab-call" href="tel:${dcabDial()}" data-dcabcall="${o.id}:${w}">${DC.phone} ${t}</a>`;
+  // курьеру включены «Звонки через приложение» — звонок идёт через интернет, см. dcabVoipCall
+  const b=dcabVoip()
+    ?(w,t,c)=>`<button type="button" class="${c}" data-dcabvoip="${o.id}:${w}">${DC.phone} ${t}</button>`
+    :(w,t,c)=>`<a class="${c} dcab-call" href="tel:${dcabDial()}" data-dcabcall="${o.id}:${w}">${DC.phone} ${t}</a>`;
   return (o.has_phone?b(1,'Позвонить',cls):`<span class="dc2-btn off">${DC.phone} Нет телефона</span>`)+(pri&&o.has_phone2?b(2,'Доп. номер','dc2-btn'):'');
 }
 // касание уже открыло набор номера; здесь только говорим станции, кого набрать этому курьеру
@@ -433,6 +436,7 @@ function dcabBindList(list){
   if(list._dcabBound)return;list._dcabBound=true;
   list.addEventListener('click',e=>{
     const t=e.target;
+    const voip=t.closest('[data-dcabvoip]');if(voip){dcabVoipCall(voip);return;}
     const call=t.closest('[data-dcabcall]');if(call){dcabCall(call);return;}           // ссылку не отменяем: набор открывает сам телефон
     const gis=t.closest('[data-gis]');if(gis){e.preventDefault();if(gis.dataset.gis)open2gis(gis.dataset.gis);return;}
     const pick=t.closest('[data-dcabpick]');if(pick){dcabSheetOpen(pick.dataset.dcabpick,'all');return;}
@@ -471,7 +475,7 @@ let dcabSumOk=false;             // галочка «Наличные перес
 function dcabOvClose(){
   dcabOv=null;dcabSheetClose();
   const el=$('dcabOv');if(el)el.remove();
-  dcabUnlock();
+  if(!dcabCallOn)dcabUnlock();
 }
 function dcabOvOpen(v){dcabOv=v;if(v.kind==='sum')dcabSumOk=false;dcabOvRender();}
 function dcabOvRender(){
@@ -485,6 +489,7 @@ function dcabOvRender(){
     el.addEventListener('click',e=>{
       const t=e.target;
       if(t===el||t.closest('[data-dcov="back"]')){dcabOvClose();return;}
+      const voip=t.closest('[data-dcabvoip]');if(voip){dcabVoipCall(voip);return;}
       const call=t.closest('[data-dcabcall]');if(call){dcabCall(call);return;}
       const gis=t.closest('[data-gis]');if(gis){e.preventDefault();if(gis.dataset.gis)open2gis(gis.dataset.gis);return;}
       const pick=t.closest('[data-dcabpick]');if(pick){dcabSheetOpen(pick.dataset.dcabpick,pick.dataset.mode||'all');return;}
@@ -566,9 +571,86 @@ function dcabSumHtml(){
   </div>`;
 }
 
+/* ---------- ЗВОНОК ИЗ ПРИЛОЖЕНИЯ ЧЕРЕЗ ИНТЕРНЕТ ----------
+   Курьеру с галочкой «Звонки через приложение» (profiles.app_calls) кнопка «Позвонить» набирает
+   не номер компании с сим-карты, а заказ через телефон CRM (sfDialOrder в js/24): разговор идёт
+   через интернет и нашу станцию, клиент видит номер компании, номер клиента в телефон не
+   попадает. Экран звонка — слой #dcabCall; за состоянием звонка он следит через window.sfHook
+   (его зовёт sfRender при каждой смене состояния). Остальные курьеры звонят по-прежнему. */
+DC.spk=dcSvg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>');
+DC.mic=dcSvg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>');
+DC.micoff=dcSvg('<path d="M15 10V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5M5.5 11a6.5 6.5 0 0 0 10.3 5.3M18.5 11c0 .8-.1 1.5-.4 2.2M12 17.5V21M4 4l16 16"/>');
+DC.hang=dcSvg('<path d="M3.5 14.5c5-4.6 12-4.6 17 0l-1.9 2.6a1.3 1.3 0 0 1-1.6.4l-2.6-1.2a1.3 1.3 0 0 1-.7-1.4l.3-1.6a8.6 8.6 0 0 0-4 0l.3 1.6a1.3 1.3 0 0 1-.7 1.4L7 17.5a1.3 1.3 0 0 1-1.6-.4L3.5 14.5z"/>');
+let dcabCallOn=false,dcabCallInfo=null,dcabCallCloseT=null;
+function dcabVoip(){return !dcabIsOffice()&&!!(S.me&&S.me.app_calls)&&typeof sfDialOrder==='function';}
+function dcabVoipCall(btn){
+  const [id,w]=String(btn.dataset.dcabvoip||'').split(':');
+  if(!id||dcabCallOn)return;
+  if(sfState!=='online'){
+    if(sfState==='connecting')toast('Телефон приложения подключается — попробуйте через пару секунд',4000);
+    else{toast('Нет связи с телефонией'+(sfErr?': '+sfErr:'')+'. Подключаемся заново…',5000);sfGoOnline();}
+    return;
+  }
+  if(sfSession){toast('Звонок уже идёт');return;}
+  const o=dcabOrderOf(id);
+  dcabCallInfo={name:(o&&o.client)||'Клиент',code:(o&&o.code)||'',ended:''};
+  if(!sfDialOrder(id,w,dcabCallInfo.name)){toast('Не удалось начать звонок — попробуйте ещё раз',4000);dcabCallInfo=null;return;}
+  clearTimeout(dcabCallCloseT);
+  dcabCallOn=true;dcabLock();dcabCallRender();
+}
+function dcabCallClose(){
+  clearTimeout(dcabCallCloseT);
+  dcabCallOn=false;dcabCallInfo=null;
+  const el=$('dcabCall');if(el)el.remove();
+  if(!dcabOv&&!dcabSheet)dcabUnlock();
+}
+function dcabCallRender(){
+  if(!dcabCallOn||!dcabCallInfo)return;
+  let el=$('dcabCall');
+  if(!el){
+    el=document.createElement('div');el.id='dcabCall';el.className='dc2-call';document.body.appendChild(el);
+    el.addEventListener('click',e=>{
+      const b=e.target.closest('[data-dccall]');if(!b)return;
+      const a=b.dataset.dccall;
+      if(a==='end'){if(sfSession)sfHangup();else dcabCallClose();}
+      else if(a==='mute')sfToggleMute();
+      else if(a==='spk')sfToggleSpeaker();
+    });
+    el.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+  }
+  const talk=sfCall==='talk',live=!!sfCall;
+  const st=talk?`<span id="sfDur">${sfDur()}</span>`:live?(sfProg?'Идёт вызов…':'Соединяем…'):esc(dcabCallInfo.ended||'Звонок завершён');
+  el.innerHTML=`<div class="dc2-call-top">
+      <div class="dc2-call-ava">${DC.phone}</div>
+      <h2>${esc(dcabCallInfo.name)}</h2>
+      <p>${dcabCallInfo.code?'Заказ #'+esc(dcabCallInfo.code):''}</p>
+      <div class="dc2-call-st${live?'':' end'}">${st}</div>
+      ${live&&!sfNativeCalls?'<div class="dc2-call-hint">Не сворачивайте приложение и не гасите экран — разговор прервётся</div>':''}
+    </div>
+    <div class="dc2-call-btns">
+      ${talk?`<button type="button" class="dc2-cbtn${sfMuted?' on':''}" data-dccall="mute"><i>${sfMuted?DC.micoff:DC.mic}</i>${sfMuted?'Микрофон выключен':'Микрофон'}</button>`:''}
+      ${talk&&sfNativeCalls&&sfRoute&&sfRoute.ok?`<button type="button" class="dc2-cbtn${sfRoute.speaker?' on':''}" data-dccall="spk"><i>${DC.spk}</i>${sfRoute.speaker?'Громкая связь':'Динамик'}</button>`:''}
+      <button type="button" class="dc2-cbtn end" data-dccall="end"><i>${DC.hang}</i>${live?'Завершить':'Закрыть'}</button>
+    </div>`;
+}
+// зовёт телефон CRM при каждой смене состояния звонка
+window.sfHook=function(){
+  if(!dcabCallOn||!dcabCallInfo)return;
+  if(!sfCall&&!sfSession){
+    if(!dcabCallInfo.ended){
+      dcabCallInfo.ended=sfNote||'Звонок завершён';
+      dcabCallRender();
+      clearTimeout(dcabCallCloseT);
+      dcabCallCloseT=setTimeout(dcabCallClose,sfNote?4000:1300);
+    }
+    return;
+  }
+  dcabCallRender();
+};
+
 /* ---------- выбор статуса: лист с крупными кнопками ---------- */
 let dcabSheet=null;              // {id, mode:'all'|'buyout'|'other', q}
-function dcabSheetClose(){dcabSheet=null;const el=$('dcabSheet');if(el)el.remove();if(!dcabOv)dcabUnlock();}
+function dcabSheetClose(){dcabSheet=null;const el=$('dcabSheet');if(el)el.remove();if(!dcabOv&&!dcabCallOn)dcabUnlock();}
 function dcabSheetStatuses(){
   let list=extraStatusList('courier');
   if(dcabSheet.mode==='buyout'){const b=list.filter(s=>s.buyout);if(b.length)list=b;}

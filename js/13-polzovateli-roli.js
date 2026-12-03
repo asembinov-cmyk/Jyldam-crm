@@ -466,7 +466,8 @@ async function staffModal(id){
         })()}</select>
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
       <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${isAdmin()?'':'disabled'}>
-        <span class="hint">Личный номер курьера по заказам — его вписывают заказу в «CPA трафике». Пусто — база поставит следующий свободный.</span></div>
+        <span class="hint">Личный номер курьера по заказам — его вписывают заказу в «CPA трафике». Пусто — база поставит следующий свободный.</span>
+        ${isAdmin()&&Object.prototype.hasOwnProperty.call(u,'app_calls')?`<label class="pom-paid" style="margin-top:10px"><input type="checkbox" id="u_appcalls" ${u.app_calls?'checked':''}> Звонки через приложение <span class="pom-paidhint">(курьер звонит клиенту из приложения через интернет, а не со своей сим-карты; без галочки — как раньше, через номер компании)</span></label>`:''}</div>
       ${isAdmin()?staffViewPrefsHtml(u):''}
     </div>`,
     async()=>{
@@ -503,6 +504,8 @@ async function staffModal(id){
         if(no){const hb=staffCourierNoBusy(no,id);if(hb){toast('Номер '+no+' уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
         if((no||null)!==(u.courier_no||null))row.courier_no=no||null;
       }
+      // звонки из приложения через интернет (db/113) — только курьеру по заказам, меняет администратор
+      if(isAdmin()&&$('u_appcalls'))row.app_calls=courier_kind==='order'&&!!$('u_appcalls').checked;
       if(isAdmin()&&$('u_vp')&&staffViewPrefsReady())row.view_prefs=staffViewPrefsRead();
       const u2=await dbUpdate('profiles',id,row);if(!u2)return false;Object.assign(u,u2);
       const kaspiPhone=phoneVal('u_kaspi');

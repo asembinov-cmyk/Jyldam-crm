@@ -48,6 +48,15 @@ function sfLsSet(k,v){try{v===null?localStorage.removeItem(k):localStorage.setIt
 async function sfBoot(){
   if(callPickupCourier())return;   // заборщик через станцию не звонит вовсе
   cbBoot();       // обратный звонок от права «Телефония» не зависит — он для курьеров
+  // курьер с галочкой «Звонки через приложение»: телефон без панели, сам выходит на линию
+  if(sfCourierWanted()){
+    if(sfCourier&&sfUA)return;
+    sfCourier=true;sfMount();
+    const r=document.getElementById('sfRoot');if(r)r.classList.add('sf-courier');
+    sfNativeSend('callCaps');
+    sfGoOnline();
+    return;
+  }
   if(sfOp||!S.me||!canMod('telephony'))return;
   try{
     const {data,error}=await sb.from('tel_operators').select('extension,webrtc_enabled').eq('user_id',S.me.id).maybeSingle();
@@ -60,13 +69,81 @@ async function sfBoot(){
   if(sfLsGet(SF_AUTO_KEY)==='1')sfGoOnline();
 }
 
+/* ЗВОНОК КУРЬЕРА ИЗ ПРИЛОЖЕНИЯ ЧЕРЕЗ ИНТЕРНЕТ (решение владельца 03.12.2026: «как в WhatsApp»).
+   Курьеру по заказам с галочкой «Звонки через приложение» (profiles.app_calls, db/113) мост
+   выдаёт свой внутренний номер — 2000 + номер курьера. Телефон у него работает БЕЗ ПАНЕЛИ:
+   выходит на линию сам при входе, набирает не номер, а ЗАКАЗ (sfDialOrder), экран звонка рисует
+   кабинет доставщика (js/41) — он следит за состоянием через window.sfHook.
+
+   НОМЕР КЛИЕНТА В ТЕЛЕФОН НЕ ПОПАДАЕТ: станции уходит «o» + 1|2 + id заказа, какой номер набрать,
+   она узнаёт у моста сама и проверяет, что заказ присвоен этому курьеру. Набрать с номера
+   курьера что-либо другое станция не даёт (контекст from-couriers).
+
+   ПОКА ЭТО ЗВОНОК ВНУТРИ СТРАНИЦЫ: он живёт, пока приложение на экране. Чтобы разговор шёл при
+   погашенном экране и звук шёл в трубку, нужна сборка приложения с системным звонком (CallKit) —
+   она сообщает о себе командой callCaps, см. sfNative. */
+let sfCourier=false;
+let sfProg=false;                 // станция ответила «вызываю» — у клиента звонит телефон
+
+/* СИСТЕМНЫЙ ЗВОНОК В ПРИЛОЖЕНИИ (CallKit). Сборка приложения, которая это умеет, отвечает на
+   команду callCaps: window.jyNativeCall({caps:true}). Тогда страница сообщает приложению о
+   начале, соединении и конце звонка (callStart / callConnected / callEnd), а приложение держит
+   разговор при погашенном экране, ведёт звук в трубку и показывает системный экран звонка.
+   Обратно приходят действия человека с системного экрана: {action:'end'} и {action:'mute',on}.
+   В браузере и в сборке без этих команд ничего не происходит — звонок идёт внутри страницы. */
+let sfNativeCalls=false;
+/* Что из умений сборки включено. Системный звонок (CallKit) пока ВЫКЛЮЧЕН: неизвестно, не глушит
+   ли он звук разговора, который ведёт окно WebKit, — это проверяется только на настоящем телефоне.
+   Включить — поставить true; новая сборка для этого не нужна. Фон и датчик приближения работают
+   и без него. */
+const SF_NATIVE_CALLKIT=false;
+let sfRoute=null;                 // куда идёт звук: {speaker, ok} — ответ приложения на callRoute
+function sfNativeSend(cmd,extra){
+  try{window.webkit.messageHandlers.jyldam.postMessage(Object.assign({cmd},extra||{}));return true;}catch(e){return false;}
+}
+window.jyNativeCall=function(m){
+  if(!m)return;
+  if(m.caps){sfNativeCalls=true;if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}return;}
+  if(m.route){sfRoute={speaker:m.route==='speaker',ok:m.ok!==false&&/playandrecord/i.test(String(m.category||''))};if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}return;}
+  if(m.action==='end'){sfHangup();return;}
+  if(m.action==='mute'&&sfSession&&sfCall==='talk'&&!!m.on!==sfMuted)sfToggleMute();
+};
+// громкая связь ↔ трубка (только в сборке приложения, которая это умеет)
+function sfToggleSpeaker(){
+  if(!sfNativeCalls||!sfSession)return;
+  sfNativeSend('callRoute',{speaker:!(sfRoute&&sfRoute.speaker)});
+}
+function sfCourierWanted(){
+  try{return !!(S.me&&S.me.app_calls&&S.me.courier_no!=null&&typeof isCourierBase==='function'&&isCourierBase());}catch(e){return false;}
+}
+function sfDialOrder(id,which,label){
+  if(sfState!=='online'||sfSession||!sfUA)return false;
+  const hex=String(id||'').toLowerCase().replace(/[^0-9a-f]/g,'');
+  if(hex.length!==32)return false;
+  sfPeer=label||'Клиент';sfCall='out';sfNote='';sfProg=false;
+  sfRoute=null;
+  if(sfNativeCalls)sfNativeSend('callStart',{name:sfPeer,callkit:SF_NATIVE_CALLKIT,proximity:true});
+  let s;
+  try{
+    s=sfUA.call('sip:o'+(+which===2?2:1)+hex+'@'+sfDomain,{
+      mediaConstraints:{audio:true,video:false},
+      pcConfig:SF_PC,
+      rtcOfferConstraints:{offerToReceiveAudio:true,offerToReceiveVideo:false},
+    });
+  }catch(e){sfCall='';sfNote='Не удалось начать звонок';if(sfNativeCalls)sfNativeSend('callEnd',{failed:true});sfRender();return false;}
+  sfBindSession(s);
+  sfAttachAudio(s.connection);
+  sfRender();
+  return true;
+}
+
 // Выход из CRM и закрытие вкладки: уходим с линии, иначе АТС до истечения регистрации
 // будет считать человека доступным и звонить в никуда.
 function sfShutdown(){
   sfStopTone();
   try{if(sfSession)sfSession.terminate();}catch(e){}
   try{if(sfUA)sfUA.stop();}catch(e){}
-  sfUA=null;sfSession=null;sfCall='';sfState='off';sfOp=null;
+  sfUA=null;sfSession=null;sfCall='';sfState='off';sfOp=null;sfCourier=false;
   const r=document.getElementById('sfRoot');if(r)r.remove();
 }
 window.addEventListener('pagehide',()=>{try{if(sfUA)sfUA.stop();}catch(e){}});
@@ -177,7 +254,7 @@ async function sfGoOnline(){
     sfUA=ua;
     ua.start();
     sfLsSet(SF_AUTO_KEY,'1');
-    sfMicWarm();
+    if(!sfCourier)sfMicWarm();      // курьера о микрофоне спросит первый звонок, а не вход в приложение
   }catch(e){
     sfState='error';
     sfErr=String(e&&e.message||e);
@@ -216,11 +293,16 @@ const SF_CAUSE_RU={
 
 function sfBindSession(s){
   sfSession=s;sfMuted=false;sfKeys=false;sfNote='';
-  s.on('progress',()=>{if(sfSession===s&&sfCall==='out'&&!sfToneNodes)sfTone('back');});
+  s.on('progress',()=>{
+    if(sfSession!==s||sfCall!=='out')return;
+    if(!sfToneNodes)sfTone('back');
+    if(!sfProg){sfProg=true;if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}}
+  });
   const talk=()=>{
     if(sfSession!==s||sfCall==='talk')return;
     sfStopTone();sfCall='talk';sfStart=Date.now();
     clearInterval(sfTimer);sfTimer=setInterval(sfTickTimer,1000);
+    if(sfCourier&&sfNativeCalls){sfNativeSend('callConnected');sfNativeSend('callRoute',{speaker:false});}   // разговор — в трубку
     sfRender();
   };
   s.on('accepted',talk);
@@ -229,7 +311,8 @@ function sfBindSession(s){
     if(sfSession!==s)return;
     sfStopTone();clearInterval(sfTimer);sfTimer=null;
     const wasTalk=sfCall==='talk';
-    sfSession=null;sfCall='';
+    sfSession=null;sfCall='';sfProg=false;
+    if(sfCourier&&sfNativeCalls)sfNativeSend('callEnd',{failed:!wasTalk});
     const cause=e&&e.cause;
     // После обычного разговора причину не пишем: «завершён» и так видно.
     sfNote=wasTalk?'':('Звонок не состоялся: '+(SF_CAUSE_RU[cause]||cause||'нет соединения'));
@@ -243,6 +326,7 @@ function sfBindSession(s){
 function sfOnSession(e){
   const s=e.session;
   if(e.originator!=='remote')return;             // исходящий привязываем в sfDial
+  if(sfCourier){try{s.terminate({status_code:486});}catch(x){}return;}   // курьеру в приложение никто не звонит
   if(sfSession){try{s.terminate({status_code:486});}catch(x){}return;}   // второй входящий — «занято»
   const ri=s.remote_identity||{};
   const num=(ri.uri&&ri.uri.user)||'';
@@ -405,6 +489,8 @@ function sfPanelHtml(){
 }
 
 function sfRender(){
+  // кабинет доставщика рисует свой экран звонка и узнаёт о каждой смене состояния отсюда
+  if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}
   const box=document.getElementById('sfBox');
   if(!box)return;
   // Поле номера может быть в фокусе: запоминаем набранное и каретку, чтобы перерисовка
