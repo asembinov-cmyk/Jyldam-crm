@@ -3423,7 +3423,7 @@ function orderCallsRows(o){
     const st=OCALL_STATUS[c.status];
     const parts=[who,esc(fmtDateTime(c.started_at)),OCALL_DIR[c.direction]||''];
     if(c.status==='answered')parts.push(ocallDur(c.talk_sec));
-    const note=[c.kind==='callback'?'через станцию, с мобильного':'',st||''].filter(Boolean).join(' · ');
+    const note=[c.kind==='callback'?'через станцию, с мобильного':c.kind==='through'?'курьер через номер компании':'',st||''].filter(Boolean).join(' · ');
     const rec=c.has_rec&&typeof telRecBtn==='function'?`<div class="ocall-rec">${telRecBtn(c.id)}</div>`:(c.status==='answered'?'<small>записи нет</small>':'');
     return ohistRow('📞',c.direction==='in'?'Звонил клиент':'Звонок клиенту',parts.filter(Boolean).join(' · ')+rec,note);
   }).join('');

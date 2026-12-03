@@ -131,11 +131,17 @@ function dcabPhone(p){
   const d=phoneStored(p);if(!d)return '';
   return `<a class="dcab-phone" href="tel:+7${d}">${esc(phoneDisplay(p))}</a>`;
 }
-/* НОМЕР КЛИЕНТА КУРЬЕРУ НЕ ПОКАЗЫВАЕТСЯ (решение владельца 03.12.2026). База отдаёт курьеру
-   только «номер есть / нет», а звонит он кнопкой через станцию: та набирает мобильный курьера
-   из его карточки сотрудника и соединяет с клиентом — клиент видит номер компании. Сам номер
-   мост берёт у базы своим ключом (courier_call_target), в браузер курьера он не попадает.
-   Офису в этом же кабинете номера видны, как в «CPA трафике». */
+/* НОМЕР КЛИЕНТА КУРЬЕРУ НЕ ПОКАЗЫВАЕТСЯ, ЗВОНИТ ОН «ЧЕРЕЗ НОМЕР КОМПАНИИ» (решения владельца
+   03.12.2026). База отдаёт курьеру только «номер есть / нет». Кнопка «Позвонить»:
+     1) мост (/api/call/through) проверяет, что заказ назначен этому курьеру, и кладёт в базу
+        станции запись «мобильный курьера → кого набрать» — на две минуты и на один звонок;
+     2) на телефоне курьера открывается набор номера КОМПАНИИ, он нажимает вызов;
+     3) станция по номеру звонящего находит запись и сразу набирает клиента.
+   Клиент видит номер компании, номер клиента в браузер курьера не попадает, разговор пишется.
+   Звонить нужно С ТОГО МОБИЛЬНОГО, что стоит в карточке сотрудника: станция узнаёт курьера по
+   номеру. Курьер тратит свои минуты на звонок до номера компании.
+   Первая версия (обратный звонок — станция сама звонила курьеру) осталась в мосте адресом
+   /api/call/callback, кабинет её больше не зовёт. Офису в этом же кабинете номера видны. */
 function dcabCallBtns(o){
   const b=(w,t)=>`<button type="button" class="btn sm dcab-call" data-dcabcall="${o.id}:${w}">📞 ${t}</button>`;
   return (o.has_phone?b(1,'Позвонить'):'<span class="dcab-addr none">телефон не указан</span>')+(o.has_phone2?b(2,'Доп. номер'):'');
@@ -143,19 +149,30 @@ function dcabCallBtns(o){
 async function dcabCall(btn){
   const [id,w]=String(btn.dataset.dcabcall||'').split(':');
   if(!id||btn.disabled)return;
-  btn.disabled=true;const was=btn.textContent;btn.textContent='Соединяем…';
-  // 8 секунд — столько же держит мост: двойное нажатие не должно поднять два звонка клиенту
-  setTimeout(()=>{btn.disabled=false;btn.textContent=was;},8000);
+  btn.disabled=true;const was=btn.textContent;btn.textContent='Готовим звонок…';
+  const back=()=>{btn.disabled=false;btn.textContent=was;};
   try{
     const {data:sess}=await sb.auth.getSession();
     const token=sess&&sess.session?sess.session.access_token:'';
-    const r=await fetch(SF_BRIDGE+'/api/call/callback',{method:'POST',
+    const r=await fetch(SF_BRIDGE+'/api/call/through',{method:'POST',
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
       body:JSON.stringify({inbound_id:id,which:+w===2?2:1})});
     const j=await r.json().catch(()=>({}));
-    if(!r.ok||!j.ok){toast((j&&j.message)||'Не получилось позвонить — попробуйте ещё раз',7000);return;}
-    toast(j.message||'Сейчас вам позвонит станция — возьмите трубку, и она соединит с клиентом',7000);
-  }catch(e){toast('Нет связи с сервером телефонии',5000);}
+    if(!r.ok||!j.ok||!j.dial){toast((j&&j.message)||'Не получилось подготовить звонок — попробуйте ещё раз',7000);back();return;}
+    // под кнопкой остаётся ссылка на тот же номер: если набор сам не открылся (компьютер, запрет
+    // браузера), по ней можно позвонить, пока запись на станции жива
+    const card=btn.closest('.dcab-card');
+    if(card){
+      card.querySelectorAll('.dcab-dial').forEach(x=>x.remove());
+      const a=document.createElement('a');a.className='dcab-dial';a.href='tel:'+j.dial;
+      a.textContent='Наберите '+j.dial+' — соединит с клиентом ('+(j.ttl?Math.round(j.ttl/60):2)+' мин)';
+      const row=btn.closest('.dcab-phones');if(row)row.insertAdjacentElement('afterend',a);
+      setTimeout(()=>{a.remove();},(j.ttl||120)*1000);
+    }
+    toast(j.message||'Звоните на номер компании — станция соединит с клиентом',7000);
+    setTimeout(back,3000);
+    window.location.href='tel:'+j.dial;
+  }catch(e){toast('Нет связи с сервером телефонии',5000);back();}
 }
 // рабочий день курьер закрыл кнопкой «Закончил работу» (courier_shifts, db/109)
 function dcabFinished(){return !!(dcab&&dcab.shift&&dcab.shift.finished_at);}
