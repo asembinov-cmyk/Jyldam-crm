@@ -280,7 +280,8 @@ function dirGrid(cfg){
   if(cfg.sort)filtered.sort(cfg.sort);
   // строка фильтров
   // cfg.rowNum — колонка с номером строки слева (просьба владельца 30.11.2026, грид партнёров).
-  // Номер считается по ВИДИМОМУ списку: применили фильтр — нумерация снова с единицы.
+  // Номер считается по ВИДИМОМУ списку, большее число сверху: в полном списке из 200
+  // первая строка — 200, после фильтра из 40 — 40. Снизу всегда 1.
   const numTh=cfg.rowNum?'<th class="dir-num">№</th>':'', numFilterTh=cfg.rowNum?'<th></th>':'';
   const filterRow=`<tr class="filter-row">${numFilterTh}${cfg.cols.map(c=>{
     if(c.filter==='select'){
@@ -302,7 +303,7 @@ function dirGrid(cfg){
     return `<th><input class="dir-filter" data-fk="${c.key}" placeholder="фильтр…" value="${esc(f[c.key]||'')}"></th>`;
   }).join('')}<th></th></tr>`;
   const head=`<tr>${numTh}${cfg.cols.map(c=>`<th>${esc(c.label)}</th>`).join('')}<th></th></tr>`;
-  const body=filtered.length?filtered.map((row,i)=>`<tr data-dirrow="${row.id}" style="cursor:pointer">${cfg.rowNum?`<td class="dir-num">${i+1}</td>`:''}${cfg.cols.map(c=>`<td>${c.cell?c.cell(row):esc(c.text?c.text(row):'')||'—'}</td>`).join('')}<td>${dirActions(row.id)}</td></tr>`).join('')
+  const body=filtered.length?filtered.map((row,i)=>`<tr data-dirrow="${row.id}" style="cursor:pointer">${cfg.rowNum?`<td class="dir-num">${filtered.length-i}</td>`:''}${cfg.cols.map(c=>`<td>${c.cell?c.cell(row):esc(c.text?c.text(row):'')||'—'}</td>`).join('')}<td>${dirActions(row.id)}</td></tr>`).join('')
     :`<tr><td colspan="${cfg.cols.length+1+(cfg.rowNum?1:0)}" style="text-align:center;color:var(--muted);padding:30px">Ничего не найдено</td></tr>`;
   const table=arr.length?`<div class="table-scroll"><table><thead>${head}${filterRow}</thead><tbody>${body}</tbody></table></div>`
     :`<div class="empty"><div class="big">${esc(cfg.emptyText||'Список пуст')}</div></div>`;
