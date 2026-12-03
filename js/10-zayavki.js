@@ -47,7 +47,7 @@ function defaultPickupDate(){
   const off=d.getTimezoneOffset();
   return new Date(d.getTime()-off*60000).toISOString().slice(0,10);
 }
-let pf={q:'',city:'',courier:'',sales:'',processor:'',status:'',dateFrom:localToday(),dateTo:localToday(),qr:false};
+let pf={q:'',city:'',courier:'',sales:'',processor:'',status:'',dateFrom:localToday(),dateTo:localToday(),qr:false,bar:false};
 let pickupsPage=1; // текущая страница пагинации заявок
 let pickupSort={col:'',dir:1}; // клик по «Заказов»: первый раз по возрастанию, повторный переворачивает
 let pickupsPerPage=50; // заявок на страницу
@@ -98,7 +98,11 @@ function renderPickups(){
   const collectedCount=list.filter(p=>isCollectedStatus(p.status_id)).length;
   const head=isCourier()?'Мои заборы':'Заявки на забор';
   $('main').innerHTML=`
-    ${moduleHead({title:head,sub:'Карточки забора посылок из магазинов-партнёров',
+    ${moduleHead({title:head,
+      sub:pf.bar?'Заявки на забор от партнёров Барахолки':'Карточки забора посылок из магазинов-партнёров',
+      // «Заявки Барахолки» — над названием, как переключатель разделов в заказах.
+      // Курьеру чужие партнёры не показываем: у него и так только свои заборы на сегодня.
+      lead:isCourier()?'':`<div class="orders-views"><button type="button" id="pkViewAll" class="${pf.bar?'':'on'}">Заявки</button><button type="button" id="pkViewBar" class="${pf.bar?'on':''}">Заявки Барахолки</button></div>`,
       actions:`${(typeof Notification!=='undefined'&&Notification.permission==='default')?'<button class="btn ghost" id="pkNotifyEnable">🔔 Включить уведомления</button>':''}${(can('pickups','create')&&!isCourier())?`<button class="btn primary" id="newPickup">＋ Создать карточку забора</button>`:''}`,
       // Главное число — заказы: заявка это обещание «у меня N заказов», и объём работы
       // считается в них, а не в карточках.
@@ -111,7 +115,7 @@ function renderPickups(){
       ],
       foot:'<div class="mhero-foot"><div class="mhero-statuses" id="pkStatusBar"></div></div>'})}
     <div class="panel">
-      <div class="panel-head pk-head"><h2>Карточки забора</h2><span class="count" id="pickupsCount">${list.length}</span><span class="count pk-orders" id="pickupsOrders">${esc(pickupOrdersLabel(list))}</span></div>
+      <div class="panel-head pk-head"><h2>${pf.bar?'Заявки Барахолки':'Карточки забора'}</h2><span class="count" id="pickupsCount">${list.length}</span><span class="count pk-orders" id="pickupsOrders">${esc(pickupOrdersLabel(list))}</span></div>
       <div class="filters" id="pfFilters">
         <input class="search" id="pfq" placeholder="Поиск: наименование, адрес, номер…" value="${esc(pf.q)}">
         ${isStaff()?`<select id="pfcity"><option value="">Все города</option>${S.cities.filter(c=>/алмат|астан|нур-?султан/i.test(c.name||'')).map(c=>`<option value="${c.id}" ${pf.city===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}
@@ -126,6 +130,8 @@ function renderPickups(){
       <div id="pickupTable"></div>
     </div>`;
   if($('newPickup'))$('newPickup').onclick=()=>pickupModal();
+  if($('pkViewAll'))$('pkViewAll').onclick=()=>{if(!pf.bar)return;pf.bar=false;pickupsPage=1;renderPickups();};
+  if($('pkViewBar'))$('pkViewBar').onclick=()=>{if(pf.bar)return;pf.bar=true;pickupsPage=1;renderPickups();};
   if($('pkQrStat'))$('pkQrStat').onclick=()=>{pf.qr=!pf.qr;pickupsPage=1;renderPickups();};
   if($('pkRoute'))$('pkRoute').onclick=buildCourierRoute;
   if($('pkNotifyEnable'))$('pkNotifyEnable').onclick=async()=>{
@@ -200,9 +206,26 @@ async function buildCourierRoute(){
     toast('Не удалось определить местоположение: '+(err&&err.message||'разрешите доступ к геолокации'));
   },{enableHighAccuracy:true,timeout:15000});
 }
+/* Партнёр Барахолки: карточка с is_baraholka, либо то же название на заявке.
+   Набор названий собираем один раз на проход фильтра, а не на каждую строку. */
+function pickupBarNameSet(){
+  const set=new Set();
+  (S.partners||[]).forEach(pt=>{if(pt&&pt.is_baraholka)set.add(pickupDayKey(pt.name));});
+  return set;
+}
+function pickupIsBaraholka(p,names){
+  if(!p)return false;
+  if(p.partner_id){
+    const pt=(S.partners||[]).find(x=>x.id===p.partner_id);
+    if(pt&&pt.is_baraholka)return true;
+  }
+  const key=pickupDayKey(p.name);
+  return !!key&&(names||pickupBarNameSet()).has(key);
+}
 function filteredPickups(opts){
   const skipStatus=!!(opts&&opts.skipStatus);
   const q=pf.q.toLowerCase().trim();
+  const barNames=pf.bar?pickupBarNameSet():null;
   const rows=visiblePickups().filter(p=>{
     if(pf.city&&p.city_id!==pf.city)return false;
     if(pf.courier&&p.courier_id!==pf.courier)return false;
@@ -218,6 +241,10 @@ function filteredPickups(opts){
       else if(pf.status&&p.status_id!==pf.status)return false;
     }
     if(pf.qr&&!p.partner_id)return false;
+    // «Заявки Барахолки»: партнёр с отметкой is_baraholka. У заявки менеджера и робота
+    // partner_id пуст (он значит «пришла по QR»), поэтому сверяем и название — тем же
+    // ключом, что и правило «одна заявка на партнёра в день».
+    if(pf.bar&&!pickupIsBaraholka(p,barNames))return false;
     const pd=(p.pickup_date||'').slice(0,10);
     if(pf.dateFrom&&(!pd||pd<pf.dateFrom))return false;
     if(pf.dateTo&&(!pd||pd>pf.dateTo))return false;
@@ -312,7 +339,7 @@ function drawPickups(){
   {const cnt=$('pickupsCount');if(cnt)cnt.textContent=allRows.length;}
   {const ord=$('pickupsOrders');if(ord)ord.textContent=pickupOrdersLabel(allRows);}
   removePickupsPager();
-  if(!allRows.length){el.innerHTML=`<div class="empty"><div class="big">Пока нет карточек</div>${isStaff()?'Нажмите «Создать карточку забора».':'Вам пока не назначены заборы.'}</div>`;return;}
+  if(!allRows.length){el.innerHTML=`<div class="empty"><div class="big">${pf.bar?'Заявок Барахолки нет':'Пока нет карточек'}</div>${pf.bar?'За выбранные даты нет заявок на забор от партнёров с отметкой «Барахолка».':(isStaff()?'Нажмите «Создать карточку забора».':'Вам пока не назначены заборы.')}</div>`;return;}
   if(isCourier()){drawCourierPickupCards(el,allRows);return;}
   const staff=isStaff();
   const mobile=isMobileView();
