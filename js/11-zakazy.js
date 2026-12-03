@@ -423,7 +423,7 @@ function askAddOrdersCount(onOk){
 // Окно: список заказов, созданных по заявке, с возможностью прикрепить фото к каждому
 async function pickupOrdersModal(pickupId){
   const p=S.pickups.find(x=>x.id===pickupId);if(!p)return;
-  const canEditPhoto=can('orders','edit')||isCourier();
+  const canEditPhoto=can('orders','edit')||isCourier()||(typeof barManagerOwnPickup==='function'&&barManagerOwnPickup(p));
   // АВТОСОЗДАНИЕ: при открытии формируем недостающие заказы по количеству из заявки
   const want=parseInt(p.orders||'0',10)||0;
   const have=ordersCountForPickup(pickupId);
