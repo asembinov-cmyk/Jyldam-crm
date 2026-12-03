@@ -94,31 +94,25 @@ function pickupOrdersLabel(rows){
 /* Сотрудник Барахолки (есть раздел заказов Барахолки и нет общих «Заказов»):
    «Заявки на забор» для него — это вкладка Барахолки, чужие заявки не показываем. */
 function pickupBarOnly(){
-  return !isAdmin()&&typeof canMod==='function'&&canMod('baraholka')&&canMod('pickups')&&!canMod('orders');
+  if(isAdmin()||typeof canMod!=='function')return false;
+  if(canMod('baraholka')&&canMod('pickups')&&!canMod('orders'))return true;
+  // Оператор с галочкой Барахолки: обычные заказы у него есть, а заявки на забор — только Барахолки.
+  return typeof worksBaraholka==='function'&&worksBaraholka()&&canMod('pickups')&&typeof roleGrants==='function'&&!roleGrants('pickups');
 }
-/* Заявку создаёт Оралбеков Нияз или менеджер Барахолки — в курьеры забора
-   попадают только менеджеры Барахолки и заборщик Мейрбек (+7 747 893 71 43).
-   У остальных сотрудников в списке весь справочник заборщиков. */
-const BAR_MANAGER_ROLE='Менеджер Барахолки';
+/* Заявку Барахолки создаёт её руководитель или сотрудник с галочкой Барахолки —
+   в курьеры забора попадают только такие сотрудники и заборщик Мейрбек
+   (+7 747 893 71 43). У остальных в списке весь справочник заборщиков. */
 const BAR_PICKUP_PHONE='7478937143';
-function barManagerRoleId(){
-  const r=(S.roles||[]).find(x=>(x.name||'')===BAR_MANAGER_ROLE);
-  return r?r.id:'';
-}
 function barPickupAllowCourier(c){
   if(!c)return false;
   if(phoneStored(c.phone)===BAR_PICKUP_PHONE)return true;
-  const roleId=barManagerRoleId();
-  if(!roleId||!c.account_id)return false;
+  if(!c.account_id)return false;
   const p=(S.profiles||[]).find(x=>x.id===c.account_id);
-  return !!(p&&p.role_id===roleId);
+  return !!(p&&p.works_baraholka);
 }
-function isBarManagerAccount(){
-  const roleId=barManagerRoleId();
-  return !!(roleId&&S.me&&S.me.role_id===roleId);
-}
-/* Менеджер Барахолки, которого назначили курьером этой заявки, фотографирует
-   её заказы так же, как заборщик. Чужие заявки и модуль «Заказы» ему не открываем. */
+function isBarManagerAccount(){return typeof worksBaraholka==='function'&&worksBaraholka();}
+/* Сотрудник с галочкой Барахолки, которого назначили курьером этой заявки,
+   фотографирует её заказы так же, как заборщик. */
 function barManagerOwnPickup(p){
   return !!(p&&isBarManagerAccount()&&p.courier_id&&myPickupCourierIds().includes(p.courier_id));
 }
@@ -138,11 +132,10 @@ function ensureBarPickupCrew(){
       if(!S.profiles||!S.profiles.length)S.profiles=await dbList('profiles',{order:'full_name'});
       if(!S.roles||!S.roles.length)S.roles=await dbList('roles',{order:'created_at',asc:true});
     }catch(e){return;}
-    const roleId=barManagerRoleId();
-    const managers=(S.profiles||[]).filter(p=>roleId&&p.role_id===roleId);
+    const managers=(S.profiles||[]).filter(p=>p&&p.works_baraholka);
     for(const m of managers){
       if((S.couriers||[]).some(c=>c.account_id===m.id))continue;
-      const u=await dbInsert('couriers',{fio:m.full_name||BAR_MANAGER_ROLE,phone:m.phone||'',account_id:m.id});
+      const u=await dbInsert('couriers',{fio:m.full_name||'Барахолка',phone:m.phone||'',account_id:m.id});
       if(u)S.couriers.push(u);
     }
   })();

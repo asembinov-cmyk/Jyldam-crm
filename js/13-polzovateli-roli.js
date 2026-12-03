@@ -101,7 +101,7 @@ function renderStaff(){
     if(!q)return true;
     // Один поиск по всей строке: искать телефон отдельным полем — лишнее движение,
     // а пять фильтров занимали в таблице целую строку.
-    if(normName([u.full_name,loginOf(u),u.position,roleOf(u)].join(' ')).includes(q))return true;
+    if(normName([u.full_name,loginOf(u),u.position,roleOf(u),u.works_baraholka?'барахолка':''].join(' ')).includes(q))return true;
     // Четыре цифры — уже осмысленный кусок номера; меньше даёт шум на весь список.
     if(qDigits.length>=4){
       const d=String(u.phone||'').replace(/\D/g,'')+' '+String(u.email||'').replace(/\D/g,'');
@@ -142,7 +142,7 @@ function renderStaff(){
         <td data-label="Должность">${u.position?esc(u.position):'<span class="st-dim">—</span>'}</td>
         <td data-label="Роль">${none
           ? '<span class="st-role bad" title="Роль не выбрана — сотрудник не увидит ни одного раздела">⚠ не задана</span>'
-          : `<span class="st-role ${bad?'bad':grp}" ${bad?'title="Роль названа именем сотрудника — похоже, её завели под одного человека по ошибке"':''}>${bad?'⚠ ':''}${esc(roleOf(u))}</span>`}</td>
+          : `<span class="st-role ${bad?'bad':grp}" ${bad?'title="Роль названа именем сотрудника — похоже, её завели под одного человека по ошибке"':''}>${bad?'⚠ ':''}${esc(roleOf(u))}</span>`}${u.works_baraholka?' <span class="st-role pickup" title="Заявки на забор, заказы и партнёры Барахолки">Барахолка</span>':''}</td>
         <td data-label="" class="cell-actions" onclick="event.stopPropagation()"><div class="st-more">
           <button class="st-more-btn" data-umore="${u.id}" title="Действия">⋯</button>
           <div class="st-menu">
@@ -316,6 +316,7 @@ function createStaffModal(){
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
       <div class="field" id="n_cno_field" style="display:none"><label>Номер курьера</label><input id="n_cno" inputmode="numeric" maxlength="6" value="${staffNextCourierNo()}">
         <span class="hint">Личный номер курьера по заказам. Подставлен следующий свободный — можно изменить.</span></div>
+      <div class="field full"><label class="pom-paid"><input type="checkbox" id="n_bar"> Работает по заявкам на забор, заказам и партнёрам Барахолки</label></div>
       <div class="field full"><span class="hint">Сотрудник входит по номеру телефона и паролю. Пароль задаёте вы и передаёте ему.</span></div>
     </div>`,
     async()=>{
@@ -366,6 +367,13 @@ function createStaffModal(){
           if(fixed)Object.assign(made,fixed);
         }
         madeNo=made&&made.courier_no?(' · номер курьера '+made.courier_no):'';
+      }
+      if($('n_bar')&&$('n_bar').checked){
+        const made=S.profiles.find(x=>staffDigits10(x.phone)===phone||staffDigits10(x.email)===phone);
+        if(made){
+          const fixed=await dbUpdate('profiles',made.id,{works_baraholka:true});
+          if(fixed)Object.assign(made,fixed);
+        }
       }
       toast('Сотрудник создан'+madeNo);renderUsers();return true;
     });
@@ -468,6 +476,8 @@ async function staffModal(id){
       <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${isAdmin()?'':'disabled'}>
         <span class="hint">Личный номер курьера по заказам — его вписывают заказу в «CPA трафике». Пусто — база поставит следующий свободный.</span>
         ${isAdmin()&&Object.prototype.hasOwnProperty.call(u,'app_calls')?`<label class="pom-paid" style="margin-top:10px"><input type="checkbox" id="u_appcalls" ${u.app_calls?'checked':''}> Звонки через приложение <span class="pom-paidhint">(курьер звонит клиенту из приложения через интернет, а не со своей сим-карты; без галочки — как раньше, через номер компании)</span></label>`:''}</div>
+      <div class="field full"><label class="pom-paid"><input type="checkbox" id="u_bar" ${u.works_baraholka?'checked':''}> Работает по заявкам на забор, заказам и партнёрам Барахолки</label>
+        <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
       ${isAdmin()?staffViewPrefsHtml(u):''}
     </div>`,
     async()=>{
@@ -496,7 +506,8 @@ async function staffModal(id){
         if(out.email)u.email=out.email;
       }
       const row={full_name:val('u_name').trim(),phone:newPhone,city_id:val('u_city')||null,
-        position:val('u_pos').trim(),role_id:roleId||null,role:legacy,courier_kind};
+        position:val('u_pos').trim(),role_id:roleId||null,role:legacy,courier_kind,
+        works_baraholka:!!($('u_bar')&&$('u_bar').checked)};
       // номер курьера по заказам меняет администратор; у остальных ролей поле не трогаем
       if(courier_kind==='order'&&isAdmin()&&$('u_cno')){
         const no=staffCourierNoVal('u_cno');

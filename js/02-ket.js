@@ -485,13 +485,39 @@ function computeMyPerms(){
     S.myPerms=Object.assign({},base,roleRow.perms||{});
     // гарантируем все модули
     ['pickups','orders','directories','users'].forEach(m=>{if(!S.myPerms[m])S.myPerms[m]=base[m];});
+    mergeBarWorkPerms();
     return;
   }
   // 2) fallback на старое текстовое поле role
   const base=(S.me.role==='admin')?'admin':(S.me.role==='courier')?'courier':'staff';
   S.myBaseType=base;
   S.myPerms=defaultPerms(base);
+  mergeBarWorkPerms();
 }
+/* Галочка в карточке сотрудника: работает по заявкам на забор, заказам и партнёрам
+   Барахолки. Роль при этом может быть обычной («Оператор оформление заказов») —
+   галочка добавляет только Барахолку и не открывает её остальным с той же ролью. */
+function worksBaraholka(){return !!(S.me&&S.me.works_baraholka);}
+function roleGrants(mod){
+  if(!S.me||!S.me.role_id)return false;
+  const role=(S.roles||[]).find(r=>r.id===S.me.role_id);
+  const p=role&&role.perms&&role.perms[mod];
+  return !!(p&&p.view);
+}
+function mergeBarWorkPerms(){
+  if(!worksBaraholka()||isAdminBase())return;
+  const extra={
+    pickups:{view:true,create:true,edit:true,delete:false},
+    baraholka:{view:true,create:true,edit:true,delete:true},
+    partners:{view:true,create:true,edit:true,delete:false},
+  };
+  Object.keys(extra).forEach(k=>{
+    const a=S.myPerms[k]||{}, b=extra[k];
+    S.myPerms[k]={view:!!(a.view||b.view),create:!!(a.create||b.create),edit:!!(a.edit||b.edit),delete:!!(a.delete||b.delete)};
+  });
+}
+/* Партнёры только Барахолки: галочка есть, а роль сама справочник партнёров не открывает. */
+function partnersBarOnly(){return !isAdminBase()&&worksBaraholka()&&!roleGrants('partners');}
 
 async function loadMe(session){
   const {data,error}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
