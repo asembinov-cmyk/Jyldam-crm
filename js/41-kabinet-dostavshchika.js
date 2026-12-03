@@ -24,7 +24,10 @@
      сотрудника; если его нет среди «Курьерских городов» — по городу заказа).
 
    Администратор и сотрудник с доступом к «CPA трафику» открывают кабинет любого курьера —
-   список «№ · имя» сверху. */
+   список «№ · имя» сверху.
+
+   ВИД — по макету владельца от 03.12.2026 (стили .dc2-* в css/app.css): описание экранов — у
+   блока «ВИД КАБИНЕТА ПО МАКЕТУ» ниже. */
 let dcab=null,dcabErr='',dcabBusy=false,dcabKey='',dcabAt=0,dcabTimer=null;
 let dcabF={view:'all',q:'',courier:null};
 let dcabCouriers=null;
@@ -72,8 +75,9 @@ function renderCourierCab(){
   }
   // один таймер на всё время: раз в полторы минуты подтягиваем свежее, пока раздел открыт и человек ничего не выбирает
   if(!dcabTimer)dcabTimer=setInterval(()=>{
-    if(S.tab!=='mydelivery'||document.hidden)return;
-    const a=document.activeElement;if(a&&a.closest&&a.closest('#dcabBody'))return;
+    if(S.tab!=='mydelivery'){if(dcabOv||dcabSheet)dcabOvClose();return;}
+    if(document.hidden||dcabSheet)return;
+    const a=document.activeElement;if(a&&a.matches&&a.matches('#dcabQ,#dcabShQ'))return;
     dcabLoad(true);
   },DCAB_FRESH_MS);
   dcabDraw();
@@ -193,9 +197,9 @@ function dcabRows(){
   const all=dcabSorted((dcab&&dcab.orders)||[]);
   const st=id=>(S.extraStatuses||[]).find(s=>s.id===id);
   let rows=all;
-  if(dcabF.view==='new')rows=rows.filter(o=>!o.status_id);
+  if(dcabF.view==='open')rows=rows.filter(o=>!o.closed);
   else if(dcabF.view==='buyout')rows=rows.filter(o=>{const s=st(o.status_id);return !!(s&&s.buyout);});
-  else if(dcabF.view==='other')rows=rows.filter(o=>{const s=st(o.status_id);return !!o.status_id&&!(s&&s.buyout);});
+  else if(dcabF.view==='other')rows=rows.filter(o=>{const s=st(o.status_id);return !(s&&s.buyout);});
   const q=dcabF.q.trim().toLowerCase();
   if(q){
     const qd=q.replace(/\D/g,'');
@@ -204,17 +208,40 @@ function dcabRows(){
   }
   return rows;
 }
-function dcabStatusOptions(sel){
-  const list=extraStatusList('courier');
-  const has=list.some(s=>s.id===sel);
-  return `<option value="">— статус не выбран —</option>`
-    +list.map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name||'')}</option>`).join('')
-    +(sel&&!has?`<option value="${esc(sel)}" selected>${esc(extraStatusName(sel)||'статус удалён')}</option>`:'');
-}
-function dcabPhone(p){
-  const d=phoneStored(p);if(!d)return '';
-  return `<a class="dcab-phone" href="tel:+7${d}">${esc(phoneDisplay(p))}</a>`;
-}
+/* ===== ВИД КАБИНЕТА ПО МАКЕТУ ВЛАДЕЛЬЦА (03.12.2026) =====
+   Четыре экрана:
+   1) список — шапка с «Закончил работу · готово N из M», синяя плашка, отборы, карточки;
+   2) экран заказа — по ДВОЙНОМУ нажатию на карточку: клиент, адрес, состав, внизу «Другой
+      статус» и «Выкуп»;
+   3) выбор статуса — лист с крупными кнопками вместо маленького списка. Статусы — ВСЕ из
+      справочника «Статус курьера» (их ведёт владелец), цвет точки — цвет статуса. «Выкуп»
+      открывает только статусы с отметкой «Считать выкупом»: каким способом оплатили, решает
+      курьер — от этого зависит касса;
+   4) «Итоги дня» — открывается кнопкой «Закончил работу»: сколько сдать, что осталось без
+      итогового статуса, «Завершить день».
+   Экраны 2 и 4 — слой #dcabOv поверх списка (список под ним не трогается, прокрутка остаётся),
+   лист статусов — #dcabSheet. Оба живут в <body> и убираются, когда человек ушёл из раздела. */
+const dcSvg=d=>'<svg class="dc2-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';
+const DC={
+  phone:dcSvg('<path d="M21.5 16.6v2.9a2 2 0 0 1-2.2 2 19.3 19.3 0 0 1-8.4-3 19 19 0 0 1-5.9-5.9 19.3 19.3 0 0 1-3-8.5A2 2 0 0 1 4 2h2.9a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.7a2 2 0 0 1-.5 2.1L7.9 9.8a16 16 0 0 0 6.3 6.3l1.3-1.2a2 2 0 0 1 2.1-.5c.8.3 1.7.6 2.7.7a2 2 0 0 1 1.2 1.5z"/>'),
+  map:dcSvg('<path d="M9 4 3 6.5V20l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4z"/><path d="M9 4v13.5M15 6.5V20"/>'),
+  pin:dcSvg('<path d="M12 21.5s7-6.2 7-11.8a7 7 0 0 0-14 0c0 5.6 7 11.8 7 11.8z"/><circle cx="12" cy="9.6" r="2.4"/>'),
+  down:dcSvg('<path d="m6 9 6 6 6-6"/>'),
+  check:dcSvg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  back:dcSvg('<path d="m15 5-7 7 7 7"/>'),
+  search:dcSvg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>'),
+  wa:dcSvg('<path d="M20.5 11.7a8.3 8.3 0 0 1-12.3 7.3L3.5 20.5 5 16a8.3 8.3 0 1 1 15.5-4.3z"/>'),
+  warn:dcSvg('<path d="M12 4 2.5 20h19L12 4z"/><path d="M12 10v4.5M12 17.3v.2"/>'),
+};
+const dcabSt=id=>(S.extraStatuses||[]).find(s=>s.id===id)||null;
+const dcabColor=s=>(s&&/^#[0-9a-f]{3,8}$/i.test(String(s.color||'')))?s.color:'#8a94a6';
+const dcabOrderOf=id=>((dcab&&dcab.orders)||[]).find(o=>o.id===id)||null;
+function dcabPlace(o){return [o.city,o.district,o.address].filter(x=>x&&String(x).trim()).join(', ');}
+function dcabShortName(n){const w=String(n||'').trim().split(/\s+/).filter(Boolean);return w.length>1?w[0]+' '+w[1][0].toUpperCase()+'.':(w[0]||'');}
+function dcabStName(o){const s=dcabSt(o.status_id);return s?(s.name||'—'):(o.status_id?'статус удалён':'Без статуса');}
+// дату доставки пишем, только когда она не сегодняшняя; у большинства заказов её нет вовсе
+function dcabWhen(o){return [o.day&&o.day!==(dcab&&dcab.today)?fmtDate(o.day):'',o.time||''].filter(Boolean).join(' ');}
+function dcabPl(n,f){n=Math.abs(+n||0);const a=n%10,b=n%100;return (a===1&&b!==11)?f[0]:(a>=2&&a<=4&&(b<12||b>14))?f[1]:f[2];}
 /* НОМЕР КЛИЕНТА КУРЬЕРУ НЕ ПОКАЗЫВАЕТСЯ, ЗВОНИТ ОН «ЧЕРЕЗ НОМЕР КОМПАНИИ» (решения владельца
    03.12.2026). База отдаёт курьеру только «номер есть / нет». Кнопка «Позвонить» — это ССЫЛКА
    tel: на номер КОМПАНИИ:
@@ -236,9 +263,15 @@ function dcabPhone(p){
    курьера по номеру. Офису в этом же кабинете номера клиентов видны. */
 const DCAB_DIAL_DEFAULT='+77719384630';
 function dcabDial(){return (typeof window.cbDial==='string'&&window.cbDial)||DCAB_DIAL_DEFAULT;}
-function dcabCallBtns(o){
-  const b=(w,t)=>`<a class="btn sm dcab-call" href="tel:${dcabDial()}" data-dcabcall="${o.id}:${w}">📞 ${t}</a>`;
-  return (o.has_phone?b(1,'Позвонить'):'<span class="dcab-addr none">телефон не указан</span>')+(o.has_phone2?b(2,'Доп. номер'):'');
+// кнопки звонка: курьеру — ссылка на номер компании (номер клиента ему не отдаётся), офису — сам номер
+function dcabCallBtns(o,pri){
+  const cls='dc2-btn'+(pri?' pri':'');
+  if(dcabIsOffice()){
+    const one=(p,t,c)=>{const d=phoneStored(p);return d?`<a class="${c}" href="tel:+7${d}">${DC.phone} ${esc(t||phoneDisplay(p))}</a>`:'';};
+    return (one(o.phone,'',cls)||`<span class="dc2-btn off">${DC.phone} Нет телефона</span>`)+(pri?one(o.phone2,'Доп. номер','dc2-btn'):'');
+  }
+  const b=(w,t,c)=>`<a class="${c} dcab-call" href="tel:${dcabDial()}" data-dcabcall="${o.id}:${w}">${DC.phone} ${t}</a>`;
+  return (o.has_phone?b(1,'Позвонить',cls):`<span class="dc2-btn off">${DC.phone} Нет телефона</span>`)+(pri&&o.has_phone2?b(2,'Доп. номер','dc2-btn'):'');
 }
 // касание уже открыло набор номера; здесь только говорим станции, кого набрать этому курьеру
 async function dcabCall(btn){
@@ -255,73 +288,74 @@ async function dcabCall(btn){
     if(!r.ok||!j.ok)toast('Не звоните — звонок не подготовлен: '+((j&&j.message)||'попробуйте ещё раз'),8000);
   }catch(e){toast('Не звоните — нет связи с сервером телефонии',6000);}
 }
-// рабочий день курьер закрыл кнопкой «Закончил работу» (courier_shifts, db/109)
+// рабочий день курьер закрыл кнопкой «Завершить день» на экране итогов (courier_shifts, db/109)
 function dcabFinished(){return !!(dcab&&dcab.shift&&dcab.shift.finished_at);}
 async function dcabFinish(finish){
-  const sum=(dcab&&dcab.summary)||{};
-  if(finish){
-    if(!confirm(`Закончить работу на сегодня?\n\nКасса наличные: ${dcabMoney(sum.cash)}\nKaspi Pay: ${dcabMoney(sum.kaspi)}\nЗарплата: ${dcabMoney(sum.salary)}\nЗаказов в работе осталось: ${sum.open!=null?sum.open:'—'}\n\nПосле этого статусы заказов менять нельзя, пока не нажмёте «Продолжить работу».`))return;
-  }
   let why='';
   try{
     const {data,error}=await sb.rpc('courier_cab_finish',{p_finish:!!finish,p_courier_no:dcabIsOffice()?(+dcabF.courier||null):null});
     if(error)why=dbErrText(error);else if(!data||!data.ok)why='Не получилось — попробуйте ещё раз';
   }catch(e){why=dbErrText(e);}
   toast(why||(finish?'Работа на сегодня закончена':'Смена снова открыта'),why?5000:2500);
+  if(!why&&finish)dcabOvClose();
   await dcabLoad(true);
 }
+// статус на карточке: кнопка во всю ширину, открывает лист выбора
+function dcabStBtn(o){
+  const lock=!o.can_edit||(dcabFinished()&&!dcabIsOffice());
+  return `<button type="button" class="dc2-st" data-dcabpick="${o.id}" ${lock?'disabled':''} style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i><b>${esc(dcabStName(o))}</b>${lock?'':DC.down}</button>`;
+}
 function dcabCard(o){
-  const s=(S.extraStatuses||[]).find(x=>x.id===o.status_id);
-  const place=[o.city,o.district,o.address].filter(x=>x&&String(x).trim()).join(', ');
-  // дату доставки пишем, только когда она не сегодняшняя; у большинства заказов её нет вовсе
-  const when=[o.day&&o.day!==(dcab&&dcab.today)?fmtDate(o.day):'',o.time||''].filter(Boolean).join(' ');
-  // цвет карточки — по отметке статуса «Цвет в кабинете» (extra_statuses.tone): зелёный — сделано, красный — отказ / нет товара
+  const place=dcabPlace(o),when=dcabWhen(o);
+  // цвет полосы — по отметке статуса «Цвет в кабинете» (extra_statuses.tone): зелёный — сделано, красный — отказ / нет товара
   const tone=o.tone==='green'||o.tone==='red'?' tone-'+o.tone:'';
-  const fin=dcabFinished()&&!dcabIsOffice();
-  return `<div class="dcab-card${o.status_id?' has-st':''}${s&&s.buyout?' is-buy':''}${tone}" data-dcabid="${o.id}">
-    <div class="dcab-top">
-      <span class="dcab-code">#${esc(o.code||'')}${typeof copyBtn==='function'?copyBtn(o.code):''}</span>
-      ${when?`<span class="dcab-when">${esc(when)}</span>`:''}
-      <span class="dcab-sum">${dcabMoney(o.amount)}</span>
+  return `<div class="dcab-card dc2-card${tone}" data-dcabid="${o.id}">
+    <div class="dc2-ctop">
       <span class="dcab-grip" title="Потяните, чтобы переставить">⠿</span>
+      <span class="dc2-code">#${esc(o.code||'')}${typeof copyBtn==='function'?copyBtn(o.code):''}</span>
+      <span class="dc2-amt"><b>${dcabMoney(o.amount)}</b><small>ЗП ${dcabMoney(o.rate||0)}</small></span>
     </div>
-    <div class="dcab-client">${esc(o.client||'Без имени')}</div>
-    <div class="dcab-phones">${dcabIsOffice()?(dcabPhone(o.phone)+(o.phone2?dcabPhone(o.phone2):'')):dcabCallBtns(o)}</div>
-    ${place?`<a class="dcab-addr" role="button" tabindex="0" data-gis="${esc(place)}">📍 ${esc(place)}</a>`:'<div class="dcab-addr none">адрес не указан</div>'}
-    ${o.goods?`<div class="dcab-goods"><b>Состав:</b> ${esc(o.goods)}</div>`:''}
-    ${o.comment?`<div class="dcab-comment">💬 ${esc(o.comment)}</div>`:''}
-    <div class="dcab-stline">
-      <select class="dcab-st" data-dcabst="${o.id}" ${o.can_edit&&!fin?'':'disabled'} style="${s?extraStatusStyle(s):''}">${dcabStatusOptions(o.status_id)}</select>
-      ${o.status_id&&o.today&&o.rate!=null?`<span class="dcab-rate">ЗП: ${dcabMoney(o.rate)}</span>`:''}
-    </div>
-    ${o.can_edit?'':'<div class="dcab-lock">Статус поставлен — изменить его может только офис</div>'}
+    <div class="dc2-name">${esc(o.client||'Без имени')}</div>
+    <div class="dc2-addr${place?'':' none'}">${DC.pin}<span>${esc(place||'адрес не указан')}</span></div>
+    ${o.goods?`<div class="dc2-goods"><b>Состав:</b> ${esc(o.goods)}</div>`:''}
+    ${when||o.comment?`<div class="dc2-meta">${when?`<span>🗓 доставка ${esc(when)}</span>`:''}${o.comment?`<span>💬 ${esc(o.comment)}</span>`:''}</div>`:''}
+    <div class="dc2-acts">${dcabCallBtns(o)}<button type="button" class="dc2-btn" data-gis="${esc(place)}" ${place?'':'disabled'}>${DC.map} Маршрут</button></div>
+    ${dcabStBtn(o)}
+    ${o.can_edit?'':'<div class="dc2-lock">Статус поставлен — изменить его может только офис</div>'}
   </div>`;
+}
+function dcabListHtml(rows,total){
+  return rows.length?rows.map(dcabCard).join('')
+    :`<div class="dc2-empty">${total?'По этому отбору заказов нет.':'Заказов в работе нет. Заказ появляется здесь, когда ему в «CPA трафике» вписан ваш номер курьера.'}</div>`;
 }
 
 function dcabDraw(force){
   const main=$('main');if(!main||S.tab!=='mydelivery')return;
   if(_dcabDrag)return;                                 // карточку несут пальцем — список не трогаем
   if(dcabIsOffice()&&dcabSub==='report')return;        // у офиса открыт «Отчёт» — список заказов не рисуем поверх
-  // человек выбирает статус или печатает в поиске — фоновая перерисовка подождёт
-  if(!force){const a=document.activeElement;if(a&&a.closest&&a.closest('#dcabBody')&&$('dcabBody'))return;}
+  // человек печатает в поиске — фоновая перерисовка подождёт
+  if(!force){const a=document.activeElement;if(a&&a.matches&&a.matches('#dcabQ'))return;}
   const office=dcabIsOffice();
-  const sum=(dcab&&dcab.summary)||{total:0,buyout:0,cash:0,kaspi:0,salary:0,with_status:0,no_rate:0};
+  const ready=!!(dcab&&!dcab.error);
+  const sum=(dcab&&dcab.summary)||{total:0,buyout:0,cash:0,kaspi:0,salary:0,with_status:0,no_rate:0,open:0};
   const pct=sum.total?Math.round(sum.buyout*100/sum.total):0;
-  const who=dcab&&!dcab.error?[`№ ${dcab.courier_no}`,dcab.name,dcab.city].filter(Boolean).join(' · '):'';
-  const cSel=office?`<select id="dcabCourier" style="max-width:260px">${(dcabCouriers||[]).map(c=>
+  const done=Math.max(0,(+sum.total||0)-(+sum.open||0));
+  const who=ready?[`№ ${dcab.courier_no}`,office?dcab.name:dcabShortName(dcab.name),dcab.city].filter(Boolean).join(' · '):'';
+  const cSel=office?`<select id="dcabCourier">${(dcabCouriers||[]).map(c=>
     `<option value="${c.no}" ${String(dcabF.courier)===String(c.no)?'selected':''}>№ ${c.no} · ${esc(c.name||'')}</option>`).join('')||'<option value="">курьеров с номером нет</option>'}</select>`:'';
-  const head=moduleHead({
-    title:office?'Кабинет доставщика':'Мои доставки',
-    sub:esc(who),
-    // «Закончил работу» — над статистикой: курьер закрывает свой рабочий день, итоги запоминаются
-    actions:cSel+(office?dcabSubSwitch('orders'):'')+((dcab&&!dcab.error&&!dcabFinished()&&!office)?'<button class="btn dcab-finish" id="dcabFinish">✅ Закончил работу</button>':''),
-    hero:{k:'Заказов',v:String(sum.total)},
-    stats:[
-      {v:pct+'<small>%</small>',k:`выкуп · ${sum.buyout} из ${sum.total}`,title:'Заказы, которым сегодня поставлен статус с отметкой «Считать выкупом», от всех заказов в списке'},
-      {v:dcabMoney(sum.cash),k:'касса наличные',title:'По статусам, поставленным сегодня'},
-      {v:dcabMoney(sum.kaspi),k:'Kaspi Pay',title:'По статусам, поставленным сегодня'},
-      {v:dcabMoney(sum.salary),k:'зарплата',title:'Сумма ставок за статусы, поставленные сегодня'},
-    ]});
+  const top=`<div class="dc2-top">
+      <div class="dc2-ttl"><h1>${office?'Кабинет доставщика':'Мои доставки'}</h1>${who?`<p>${esc(who)}</p>`:''}</div>
+      ${office?`<div class="dc2-office">${cSel}${dcabSubSwitch('orders')}</div>`:''}
+      ${ready&&!office&&!dcabFinished()?`<button type="button" class="dc2-fin" id="dcabFinish">${DC.check}<span><b>Закончил работу</b><small>готово ${done} из ${sum.total}</small></span></button>`:''}
+    </div>
+    <div class="dc2-hero">
+      <div class="dc2-hrow">
+        <div><span>Заказов</span><b>${sum.total}</b></div>
+        <div title="Заказы, которым сегодня поставлен статус с отметкой «Считать выкупом», от всех заказов в списке"><span>Выкуп</span><b>${pct}<small>%</small></b></div>
+        <div title="Сумма ставок за статусы, поставленные сегодня"><span>Зарплата</span><b>${dcabMoney(sum.salary)}</b></div>
+      </div>
+      <div class="dc2-hfoot"><span>Наличные <b>${dcabMoney(sum.cash)}</b></span><span>Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></span></div>
+    </div>`;
   let body='';
   if(dcabErr&&!dcab)body=`<div class="panel"><div class="empty" style="color:var(--rust)">Не удалось загрузить заказы: ${esc(dcabErr)}<br><br><button class="btn" id="dcabRetry">Повторить</button></div></div>`;
   else if(office&&!dcabF.courier)body=`<div class="panel"><div class="empty">${dcabCouriers===null?'Загружаем курьеров…':'Нет курьеров с номером. Номер курьера ставится в карточке сотрудника — курьеру по заказам.'}</div></div>`;
@@ -330,74 +364,237 @@ function dcabDraw(force){
   else if(dcab.error)body='<div class="panel"><div class="empty">Нет доступа к кабинету доставщика.</div></div>';
   else{
     const all=dcab.orders||[];
-    const st=id=>(S.extraStatuses||[]).find(s=>s.id===id);
-    const nNew=all.filter(o=>!o.status_id).length;
-    const nBuy=all.filter(o=>{const s=st(o.status_id);return !!(s&&s.buyout);}).length;
-    const chip=(k,t,n)=>`<button class="btn ghost sm${dcabF.view===k?' active':''}" data-dcabv="${k}">${t} · ${n}</button>`;
-    const rows=dcabRows();
+    if(!['all','open','buyout','other'].includes(dcabF.view))dcabF.view='all';
+    const nBuy=all.filter(o=>{const s=dcabSt(o.status_id);return !!(s&&s.buyout);}).length;
+    const nOpen=all.filter(o=>!o.closed).length;
+    const chip=(k,t,n)=>`<button type="button" class="dc2-chip${dcabF.view===k?' active':''}" data-dcabv="${k}">${t} <i>${n}</i></button>`;
     const notes=[];
     if(!dcab.city_ok)notes.push('Город курьера не найден среди «Курьерских городов» — ставка зарплаты берётся по городу заказа.');
     if(sum.no_rate)notes.push(`Закрытых сегодня заказов, для статуса которых не задана ставка: ${sum.no_rate} — в зарплату они не вошли.`);
     const sh=dcab.shift,ft=(sh&&sh.totals)||{};
-    const finBar=sh&&sh.finished_at?`<div class="dcab-done">
+    const finBar=sh&&sh.finished_at?`<div class="dc2-done">
         <div><b>✅ Работа закончена в ${esc(fmtDateTime(sh.finished_at).slice(-5))}</b>
           <span>наличные ${dcabMoney(ft.cash)} · Kaspi Pay ${dcabMoney(ft.kaspi)} · зарплата ${dcabMoney(ft.salary)}</span></div>
         <button class="btn ghost sm" id="dcabReopen">${office?'Открыть смену':'Продолжить работу'}</button></div>`:'';
     body=`<div id="dcabBody">
       ${finBar}
       ${notes.length?`<div class="dcab-note">${notes.map(esc).join('<br>')}</div>`:''}
-      <div class="dcab-filters">
-        ${chip('all','Все',all.length)}${chip('new','Без статуса',nNew)}${chip('buyout','Выкуп',nBuy)}${chip('other','Другие статусы',all.length-nNew-nBuy)}
-        <input type="search" id="dcabQ" placeholder="${office?'ID, имя, телефон, адрес':'ID, имя или адрес'}" value="${esc(dcabF.q)}">
-      </div>
-      ${rows.length?`<div class="dcab-list">${rows.map(dcabCard).join('')}</div>`
-        :`<div class="panel"><div class="empty">${all.length?'По этому отбору заказов нет.':'Заказов в работе нет. Заказ появляется здесь, когда ему в «CPA трафике» вписан ваш номер курьера.'}</div></div>`}
+      <div class="dc2-chips">${chip('all','Все',all.length)}${chip('open','В работе',nOpen)}${chip('buyout','Выкуп',nBuy)}${chip('other','Другие',all.length-nBuy)}</div>
+      <label class="dc2-search">${DC.search}<input type="search" id="dcabQ" placeholder="${office?'ID, имя, телефон, адрес':'ID, имя или адрес'}" value="${esc(dcabF.q)}"></label>
+      <div class="dcab-list">${dcabListHtml(dcabRows(),all.length)}</div>
     </div>`;
   }
   const keepY=window.scrollY;
-  main.innerHTML=`<div class="dcab-head">${head}</div>`+body;
+  main.innerHTML=`<div class="dc2">${top}${body}</div>`;
   if(force)window.scrollTo(0,keepY);
   main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{dcabF.view=b.dataset.dcabv;dcabDraw(true);});
   if($('dcabRetry'))$('dcabRetry').onclick=()=>dcabLoad(true);
-  main.querySelectorAll('[data-dcabsub]').forEach(b=>b.onclick=()=>{dcabSub=b.dataset.dcabsub;renderCourierCab();});
-  if($('dcabFinish'))$('dcabFinish').onclick=()=>dcabFinish(true);
+  main.querySelectorAll('[data-dcabsub]').forEach(b=>b.onclick=()=>{dcabSub=b.dataset.dcabsub;dcabOvClose();renderCourierCab();});
+  if($('dcabFinish'))$('dcabFinish').onclick=()=>dcabOvOpen({kind:'sum'});
   if($('dcabReopen'))$('dcabReopen').onclick=()=>dcabFinish(false);
-  if($('dcabCourier'))$('dcabCourier').onchange=e=>{dcabF.courier=e.target.value;dcab=null;dcabDraw(true);dcabLoad(true);};
-  const q=$('dcabQ');
-  if(q)q.oninput=()=>{dcabF.q=q.value;const list=main.querySelector('.dcab-list');const rows=dcabRows();
-    if(list)list.innerHTML=rows.map(dcabCard).join('')||'<div class="empty">Ничего не найдено.</div>';
-    else dcabDraw(true);
-    dcabBindStatuses();};
-  dcabBindStatuses();
+  if($('dcabCourier'))$('dcabCourier').onchange=e=>{dcabF.courier=e.target.value;dcab=null;dcabOvClose();dcabDraw(true);dcabLoad(true);};
+  const q=$('dcabQ'),list=main.querySelector('.dcab-list');
+  if(q)q.oninput=()=>{dcabF.q=q.value;if(list)list.innerHTML=dcabListHtml(dcabRows(),((dcab&&dcab.orders)||[]).length);};
+  dcabBindList(list);
+  dcabOvRender();
 }
-function dcabBindStatuses(){
-  document.querySelectorAll('#dcabBody [data-dcabst]').forEach(sel=>sel.onchange=()=>dcabSetStatus(sel));
-  document.querySelectorAll('#dcabBody [data-dcabcall]').forEach(btn=>btn.onclick=()=>dcabCall(btn));
-  dcabBindDrag(document.querySelector('#dcabBody .dcab-list'));
-  // адрес открывает приложение 2ГИС — той же функцией, что у заборщика (open2gis в js/02)
-  document.querySelectorAll('#dcabBody [data-gis]').forEach(a=>a.onclick=e=>{e.preventDefault();e.stopPropagation();open2gis(a.dataset.gis);});
+/* Обработчики списка — ОДИН раз на контейнер: карточки внутри перерисовываются при поиске.
+   ДВОЙНОЕ НАЖАТИЕ на карточку открывает экран заказа (просьба владельца). Считаем сами: два
+   нажатия на одну карточку за DCAB_DBL_MS — событие dblclick на iPhone не приходит. */
+const DCAB_DBL_MS=450;
+let dcabTap={id:'',at:0};
+function dcabBindList(list){
+  if(!list)return;
+  dcabBindDrag(list);
+  if(list._dcabBound)return;list._dcabBound=true;
+  list.addEventListener('click',e=>{
+    const t=e.target;
+    const call=t.closest('[data-dcabcall]');if(call){dcabCall(call);return;}           // ссылку не отменяем: набор открывает сам телефон
+    const gis=t.closest('[data-gis]');if(gis){e.preventDefault();if(gis.dataset.gis)open2gis(gis.dataset.gis);return;}
+    const pick=t.closest('[data-dcabpick]');if(pick){dcabSheetOpen(pick.dataset.dcabpick,'all');return;}
+    if(t.closest('button,a,input,select,textarea,.dcab-grip'))return;
+    const card=t.closest('.dcab-card');if(!card)return;
+    const id=card.dataset.dcabid,now=Date.now();
+    if(dcabTap.id===id&&now-dcabTap.at<DCAB_DBL_MS){dcabTap={id:'',at:0};dcabOvOpen({kind:'order',id});}
+    else dcabTap={id,at:now};
+  });
 }
-const DCAB_ERR={done:'Заказ уже отмечен доставленным — изменить статус может только офис',finished:'Вы закончили работу на сегодня — нажмите «Продолжить работу», чтобы менять статусы',not_yours:'Этот заказ назначен другому курьеру',locked:'Статус прошлых дней меняет только офис',
+
+/* ---------- слой поверх списка: экран заказа и «Итоги дня» ---------- */
+let dcabOv=null;                 // {kind:'order',id} | {kind:'sum'}
+let dcabSumOk=false;             // галочка «Наличные пересчитаны»
+function dcabOvClose(){
+  dcabOv=null;dcabSheetClose();
+  const el=$('dcabOv');if(el)el.remove();
+  document.body.classList.remove('dc2-lock');
+}
+function dcabOvOpen(v){dcabOv=v;if(v.kind==='sum')dcabSumOk=false;dcabOvRender();}
+function dcabOvRender(){
+  if(!dcabOv)return;
+  if(S.tab!=='mydelivery'||!dcab||dcab.error){dcabOvClose();return;}
+  const o=dcabOv.kind==='order'?dcabOrderOf(dcabOv.id):null;
+  if(dcabOv.kind==='order'&&!o){dcabOvClose();return;}        // заказ ушёл из списка (передали другому курьеру)
+  let el=$('dcabOv');
+  if(!el){
+    el=document.createElement('div');el.id='dcabOv';el.className='dc2-ov';document.body.appendChild(el);
+    el.addEventListener('click',e=>{
+      const t=e.target;
+      if(t===el||t.closest('[data-dcov="back"]')){dcabOvClose();return;}
+      const call=t.closest('[data-dcabcall]');if(call){dcabCall(call);return;}
+      const gis=t.closest('[data-gis]');if(gis){e.preventDefault();if(gis.dataset.gis)open2gis(gis.dataset.gis);return;}
+      const pick=t.closest('[data-dcabpick]');if(pick){dcabSheetOpen(pick.dataset.dcabpick,pick.dataset.mode||'all');return;}
+      if(t.closest('[data-dcov="finish"]')){const b=t.closest('[data-dcov="finish"]');if(b.disabled)return;b.disabled=true;dcabFinish(true);return;}
+      if(t.closest('[data-dcov="showopen"]')){dcabF.view='open';dcabF.q='';dcabOvClose();dcabDraw(true);window.scrollTo(0,0);}
+    });
+    el.addEventListener('change',e=>{
+      if(e.target&&e.target.id==='dcabSumOk'){dcabSumOk=!!e.target.checked;const b=el.querySelector('[data-dcov="finish"]');if(b)b.disabled=!dcabSumOk;}
+    });
+  }
+  document.body.classList.add('dc2-lock');
+  const sc=el.querySelector('.dc2-ovb'),keep=sc?sc.scrollTop:0;
+  el.innerHTML=o?dcabOrderHtml(o):dcabSumHtml();
+  const sc2=el.querySelector('.dc2-ovb');if(sc2&&keep)sc2.scrollTop=keep;
+}
+function dcabOrderHtml(o){
+  const office=dcabIsOffice(),place=dcabPlace(o),when=dcabWhen(o);
+  const fin=dcabFinished()&&!office;
+  const items=Array.isArray(o.items)&&o.items.length?o.items:null;
+  const wa=office&&phoneStored(o.phone)?`<a class="dc2-btn" href="https://wa.me/7${phoneStored(o.phone)}" target="_blank" rel="noopener">${DC.wa} WhatsApp</a>`:'';
+  const foot=fin?'<div class="dc2-locknote">Вы закончили работу на сегодня. Чтобы менять статусы, нажмите «Продолжить работу» в списке.</div>'
+    :!o.can_edit?'<div class="dc2-locknote">Заказ отмечен доставленным — изменить статус может только офис.</div>'
+    :`<button type="button" class="dc2-btn" data-dcabpick="${o.id}" data-mode="other">Другой статус ${DC.down}</button>
+      <button type="button" class="dc2-go" data-dcabpick="${o.id}" data-mode="buyout">${DC.check} Выкуп</button>`;
+  return `<div class="dc2-ovp" role="dialog" aria-label="Заказ ${esc(o.code||'')}">
+    <div class="dc2-ovh"><button type="button" class="dc2-back" data-dcov="back" aria-label="Назад">${DC.back}</button><b>Заказ #${esc(o.code||'')}</b>${typeof copyBtn==='function'?copyBtn(o.code):''}</div>
+    <div class="dc2-ovb">
+      <div class="dc2-orow"><span class="dc2-pill" style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i>${esc(dcabStName(o))}</span>
+        <span class="dc2-big">${dcabMoney(o.amount)}<small>ЗП ${dcabMoney(o.rate||0)}</small></span></div>
+      <div class="dc2-box"><div class="dc2-lbl">Клиент</div><div class="dc2-oname">${esc(o.client||'Без имени')}</div>
+        <div class="dc2-acts">${dcabCallBtns(o,true)}${wa}</div></div>
+      <div class="dc2-box"><div class="dc2-lbl">Адрес</div>
+        <div class="dc2-addr full${place?'':' none'}">${DC.pin}<span>${esc(place||'адрес не указан')}</span></div>
+        ${when?`<div class="dc2-meta"><span>🗓 доставка ${esc(when)}</span></div>`:''}
+        <button type="button" class="dc2-btn wide" data-gis="${esc(place)}" ${place?'':'disabled'}>${DC.map} Построить маршрут</button></div>
+      ${o.comment?`<div class="dc2-box"><div class="dc2-lbl">Комментарий</div><div style="font-size:15px;overflow-wrap:anywhere">${esc(o.comment)}</div></div>`:''}
+      <div class="dc2-box" style="gap:0"><div class="dc2-lbl" style="margin-bottom:10px">Состав заказа</div>
+        ${items?items.map(i=>`<div class="dc2-item"><span>${esc(i.name||'товар')}</span><b>×${+i.qty||1}</b></div>`).join('')
+          :`<div class="dc2-item${o.goods?'':' none'}"><span>${esc(o.goods||'состав не указан')}</span></div>`}</div>
+    </div>
+    <div class="dc2-ovf">${foot}</div>
+  </div>`;
+}
+function dcabSumHtml(){
+  const sum=(dcab&&dcab.summary)||{},all=(dcab&&dcab.orders)||[];
+  const total=+sum.total||0,buy=+sum.buyout||0,pct=total?Math.round(buy*100/total):0;
+  const open=all.filter(o=>!o.closed),by=new Map();
+  open.forEach(o=>{const n=dcabStName(o);by.set(n,(by.get(n)||0)+1);});
+  const names=[...by.entries()].sort((a,b)=>b[1]-a[1]);
+  const n=open.length,left=dcabPl(n,['остался','остались','осталось']);
+  const warn=!n?'':names.length===1
+    ?`${n} ${dcabPl(n,['заказ','заказа','заказов'])} ${left} в статусе «${names[0][0]}».`
+    :`${n} ${dcabPl(n,['заказ','заказа','заказов'])} ${left} без итогового статуса: ${names.slice(0,4).map(([k,c])=>k+' — '+c).join(', ')}${names.length>4?' и другие':''}.`;
+  const day=dcab.today?new Date(dcab.today+'T00:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long'}):'';
+  const who=[`№ ${dcab.courier_no}`,dcab.name,dcab.city,day].filter(Boolean).join(' · ');
+  const needCash=(+sum.cash||0)>0;
+  if(!needCash)dcabSumOk=true;
+  const notes=[];
+  if(sum.no_rate)notes.push(`Закрытых сегодня заказов без ставки: ${sum.no_rate} — в зарплату они не вошли.`);
+  return `<div class="dc2-ovp" role="dialog" aria-label="Итоги дня">
+    <div class="dc2-ovh"><button type="button" class="dc2-back" data-dcov="back" aria-label="Назад">${DC.back}</button><b>Итоги дня</b></div>
+    <div class="dc2-ovb">
+      <div class="dc2-ovsub">${esc(who)}</div>
+      <div class="dc2-tiles">
+        <div class="dc2-tile"><b>${total}</b><span>${dcabPl(total,['заказ','заказа','заказов'])}</span></div>
+        <div class="dc2-tile g"><b>${buy}</b><span>выкуп · ${pct}%</span></div>
+        <div class="dc2-tile"><b>${Math.max(0,total-buy)}</b><span>другие статусы</span></div>
+      </div>
+      ${warn?`<div class="dc2-warn">${DC.warn}<div>${esc(warn)} Поставьте итоговый статус перед завершением.<button type="button" data-dcov="showopen">Показать заказы</button></div></div>`:''}
+      <div class="dc2-box" style="gap:0"><div class="dc2-lbl" style="margin-bottom:10px">Касса</div>
+        <div class="dc2-kline"><span>Сдать наличными<small>в кассу компании</small></span><b>${dcabMoney(sum.cash)}</b></div>
+        <div class="dc2-kline"><span>Kaspi Pay<small>поступает на счёт</small></span><b>${dcabMoney(sum.kaspi)}</b></div>
+        <div class="dc2-kline g"><span>Ваша зарплата<small>за сегодня</small></span><b>${dcabMoney(sum.salary)}</b></div>
+      </div>
+      ${notes.length?`<div class="dcab-note" style="margin:0">${notes.map(esc).join('<br>')}</div>`:''}
+      ${needCash?`<label class="dc2-check"><input type="checkbox" id="dcabSumOk" ${dcabSumOk?'checked':''}> Наличные пересчитаны</label>`:''}
+    </div>
+    <div class="dc2-ovf"><button type="button" class="dc2-go" data-dcov="finish" ${dcabSumOk?'':'disabled'}>${DC.check} Завершить день</button></div>
+  </div>`;
+}
+
+/* ---------- выбор статуса: лист с крупными кнопками ---------- */
+let dcabSheet=null;              // {id, mode:'all'|'buyout'|'other', q}
+function dcabSheetClose(){dcabSheet=null;const el=$('dcabSheet');if(el)el.remove();if(!dcabOv)document.body.classList.remove('dc2-lock');}
+function dcabSheetStatuses(){
+  let list=extraStatusList('courier');
+  if(dcabSheet.mode==='buyout'){const b=list.filter(s=>s.buyout);if(b.length)list=b;}
+  else if(dcabSheet.mode==='other')list=list.filter(s=>!s.buyout);
+  const q=String(dcabSheet.q||'').trim().toLowerCase();
+  return q?list.filter(s=>String(s.name||'').toLowerCase().includes(q)):list;
+}
+const DCAB_PAY_RU={cash:'наличные',kaspi:'Kaspi Pay'};
+function dcabSheetListHtml(o){
+  const list=dcabSheetStatuses();
+  return list.map(s=>{const cur=s.id===o.status_id;
+    return `<button type="button" class="dc2-opt${cur?' cur':''}" data-dcabset="${s.id}" style="--c:${dcabColor(s)}"><i></i><span>${esc(s.name||'—')}</span>${s.buyout&&DCAB_PAY_RU[s.pay_kind]?`<small>${DCAB_PAY_RU[s.pay_kind]}</small>`:''}${cur?DC.check:''}</button>`;
+  }).join('')||'<div class="dc2-empty">Такого статуса нет.</div>';
+}
+function dcabSheetOpen(id,mode){
+  const o=dcabOrderOf(id);if(!o)return;
+  const office=dcabIsOffice();
+  if(dcabFinished()&&!office){toast(DCAB_ERR.finished,5000);return;}
+  if(!o.can_edit&&!office){toast(DCAB_ERR.done,5000);return;}
+  dcabSheet={id,mode:mode||'all',q:''};
+  let el=$('dcabSheet');if(el)el.remove();
+  el=document.createElement('div');el.id='dcabSheet';el.className='dc2-sh';document.body.appendChild(el);
+  document.body.classList.add('dc2-lock');
+  const many=dcabSheetStatuses().length>8;
+  el.innerHTML=`<div class="dc2-shp" role="dialog" aria-label="Статус заказа">
+    <div class="dc2-shh"><div class="dc2-grab"></div>
+      <h3>${dcabSheet.mode==='buyout'?'Выкуп · заказ':'Статус заказа'} #${esc(o.code||'')}</h3>
+      <p>${esc([o.client,dcabMoney(o.amount)].filter(Boolean).join(' · '))}${dcabSheet.mode==='buyout'?'<br>Выберите, как оплатил клиент.':''}</p>
+      ${many?'<input type="search" class="dc2-shq" id="dcabShQ" placeholder="Найти статус" autocomplete="off">':''}
+    </div>
+    <div class="dc2-shl">${dcabSheetListHtml(o)}</div>
+    <div class="dc2-shf">${office&&o.status_id?'<button type="button" class="rm" data-dcabset="">Снять статус</button>':''}<button type="button" data-dcsh="close">Отмена</button></div>
+  </div>`;
+  el.addEventListener('click',e=>{
+    const t=e.target;
+    if(t===el||t.closest('[data-dcsh="close"]')){dcabSheetClose();return;}
+    const b=t.closest('[data-dcabset]');if(b)dcabApplyStatus(id,b.dataset.dcabset||null);
+  });
+  const q=$('dcabShQ');
+  if(q)q.oninput=()=>{if(!dcabSheet)return;dcabSheet.q=q.value;const l=el.querySelector('.dc2-shl');const cur=dcabOrderOf(id);if(l&&cur)l.innerHTML=dcabSheetListHtml(cur);};
+  // текущий статус — в поле зрения
+  const cur=el.querySelector('.dc2-opt.cur');if(cur&&cur.scrollIntoView)cur.scrollIntoView({block:'center'});
+}
+const DCAB_ERR={done:'Заказ уже отмечен доставленным — изменить статус может только офис',finished:'Вы закончили работу на сегодня — нажмите «Продолжить работу», чтобы менять статусы',not_yours:'Этот заказ назначен не вам',locked:'Заказ закрыт в прошлые дни — изменить его статус может только офис',
   bad_status:'Такого статуса курьера нет — обновите страницу',not_found:'Заказ не найден',auth:'Вход потерян — обновите страницу и войдите заново'};
 // статус, после которого курьер заказ сам больше не меняет: выкуп или «зелёный» (то же правило в базе)
-function dcabLockingStatus(id){const s=(S.extraStatuses||[]).find(x=>x.id===id);return !!(s&&(s.buyout||s.tone==='green'));}
-async function dcabSetStatus(sel){
-  const id=sel.dataset.dcabst,v=sel.value||null;
+function dcabLockingStatus(id){const s=dcabSt(id);return !!(s&&(s.buyout||s.tone==='green'));}
+let dcabStBusy=false;
+async function dcabApplyStatus(id,v){
+  if(dcabStBusy)return;
+  const o=dcabOrderOf(id);
+  if(o&&(o.status_id||null)===(v||null)){dcabSheetClose();return;}
   if(v&&!dcabIsOffice()&&dcabLockingStatus(v)){
-    const o=((dcab&&dcab.orders)||[]).find(x=>x.id===id);
-    if(!confirm(`Поставить статус «${extraStatusName(v)}»?\n\nПосле этого изменить статус этого заказа сможет только офис.`)){sel.value=(o&&o.status_id)||'';return;}
+    if(!confirm(`Поставить статус «${extraStatusName(v)}»?\n\nПосле этого изменить статус этого заказа сможет только офис.`))return;
   }
-  sel.disabled=true;
+  dcabStBusy=true;dcabSheetClose();
   let why='';
   try{
     const {data,error}=await sb.rpc('courier_cab_set_status',{p_id:id,p_status:v});
     if(error)why=dbErrText(error);
     else if(!data||!data.ok)why=DCAB_ERR[data&&data.error]||'Статус не сохранён';
   }catch(e){why=dbErrText(e);}
+  dcabStBusy=false;
   if(why)toast(why,5000);else toast(v?'Статус сохранён':'Статус снят');
-  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   await dcabLoad(true);
 }
+// Escape закрывает лист, затем экран
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(dcabSheet)dcabSheetClose();else if(dcabOv)dcabOvClose();
+});
 
 /* ОТЧЁТ КУРЬЕРА-ДОСТАВЩИКА — вкладка `myreport` у курьера и «Отчёт» в «Кабинете доставщика» у
    офиса (просьба владельца 03.12.2026: «за каждый день ЗП, потом за месяц сколько вышло, сколько
