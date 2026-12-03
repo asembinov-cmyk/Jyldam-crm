@@ -3783,8 +3783,25 @@ function orderModal(id,readonly){
       // цену нового типа доставки берём по СТАНДАРТНОМУ тарифу, а не оставляем прежнюю: иначе у
       // почтового заказа «Оплачено отправителем» в долге оставалась курьерская цена заготовки.
       const nextPrice=deliveryChanged?deliveryTariffPrice(cardPartner()||{},row.delivery_id,row.size,val('o_weight'),typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(Object.assign({},o||{},{delivery_id:row.delivery_id}))):null;
+      /* ОТМЕТКУ «ОПЛАЧЕНО ОТПРАВИТЕЛЕМ» МОГЛИ ПОСТАВИТЬ, ПОКА КАРТОЧКА БЫЛА ОТКРЫТА (03.12.2026).
+         Живой случай: заборщик поставил галочку в заявке (в заказе 0, долг партнёра во
+         взаиморасчётах), а через 50 секунд менеджер сохранил карточку этого заказа, открытую ДО
+         того. Галочка в его форме стояла снятой, и сохранение сняло отметку: в заказе снова
+         сумма к оплате получателем, а долг партнёра остался — деньги взялись бы дважды.
+         Теперь, если человек галочку САМ не трогал, перед записью спрашиваем базу и берём то,
+         что стоит там сейчас. Тронул — пишется то, что он выбрал. */
+      let paidForced=null;
+      if(o&&id&&$('o_paidorder')){
+        const pc=$('o_paidorder');
+        if(pc.checked===(pc.dataset.openpaid==='1')){
+          try{
+            const {data:fr}=await sb.from('orders').select('paid_by_sender,order_sum_orig,sender_pay_via,order_sum,cost').eq('id',id).maybeSingle();
+            if(fr&&!!fr.paid_by_sender!==pc.checked){Object.assign(o,fr);paidForced=!!fr.paid_by_sender;}
+          }catch(e){console.warn('paid_by_sender check',e);}
+        }
+      }
       if($('o_paidorder')){
-        const paidNow=$('o_paidorder').checked;
+        const paidNow=paidForced!=null?paidForced:$('o_paidorder').checked;
         if(paidNow){
           // Получателю в базу пишется 0. Тариф, который видно в поле, уже лежит в
           // dataset.prevsum: при открытии карточки это order_sum_orig, при включении
@@ -3803,14 +3820,26 @@ function orderModal(id,readonly){
           else{row.order_sum_orig=(o.order_sum_orig!=null?o.order_sum_orig:0);}
           row.paid_by_sender=true;row.order_sum=0;row.cost=0;
           const viaEl=document.querySelector('input[name="o_payvia"]:checked');
+          if(paidForced){
+            // отметку поставил другой человек — кто платит, он выбрал там же; в форме этого выбора нет
+            if(viaEl)row.sender_pay_via=viaEl.value;
+            else if(o.sender_pay_via)row.sender_pay_via=o.sender_pay_via;
+            toast('Пока карточка была открыта, заказу поставили «Оплачено отправителем» — отметка сохранена',6000);
+          }else{
           if(!viaEl){
             const box=$('o_payvia');if(box)box.style.display='';
             toast('Выберите, кто платит: партнёр по своим условиям или курьер получил на Kaspi Gold');
             return false;
           }
           row.sender_pay_via=viaEl.value;
+          }
         }else{
           // если сняли галочку, а сумму вручную не меняли — вернём исходную
+          if(paidForced===false){
+            // отметку сняли, пока карточка была открыта: в форме сумма стоит нулём — берём ту, что в базе
+            row.order_sum=o.order_sum;row.cost=(o.cost!=null?o.cost:o.order_sum);
+            toast('Пока карточка была открыта, с заказа сняли «Оплачено отправителем» — сумма оставлена как в заказе',6000);
+          }
           if(o&&o.paid_by_sender){const back=(o.order_sum_orig!=null?o.order_sum_orig:0);
             if(val('o_sum')===''||parseFloat(val('o_sum'))===0){row.order_sum=back;row.cost=back;}}
           row.paid_by_sender=false;row.order_sum_orig=null;row.sender_pay_via=null;
@@ -4257,6 +4286,8 @@ function orderModal(id,readonly){
     // галочка «Оплачен заказ»: обнуляет поле суммы и блокирует его (исходная вернётся при снятии)
     const paidChk=$('o_paidorder');
     if(paidChk){
+      // как стояла галочка при открытии: по этому сохранение понимает, трогал ли её человек
+      paidChk.dataset.openpaid=d.paid_by_sender?'1':'';
       paidChk.dataset.prevsum=d.paid_by_sender
         ?String(d.order_sum_orig!=null&&d.order_sum_orig!==''?d.order_sum_orig:(d.order_sum!=null?d.order_sum:''))
         :(d.order_sum!=null&&d.order_sum!==''?String(d.order_sum):'');
