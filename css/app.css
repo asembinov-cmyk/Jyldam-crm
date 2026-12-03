@@ -3477,3 +3477,18 @@ a.dcab-addr{cursor:pointer}
 .dcab-done b{display:block;color:#1f6a33}
 .dcab-done span{font-size:13px;color:#3d5a45}
 @media (max-width:760px){.btn.dcab-finish{width:100%;min-height:46px;font-size:16px}}
+/* CPA трафик: заказ со статусом курьера «доставлен» (зелёная отметка статуса) — строка зелёная целиком */
+.inb2 #inboundTable tbody tr.inb-done td{background:#DFF3E3}
+.inb2 #inboundTable tbody tr.inb-done:hover td{background:#D3EDD8}
+.inb2 #inboundTable tbody tr.inb-done.is-sel td{background:#CFE9DC}
+@media (max-width:760px){#inboundTable tbody tr.inb-done{background:#DFF3E3}}
+/* Кабинет доставщика: стрелки ручного порядка и отчёт */
+.dcab-move{display:inline-flex;gap:4px;margin-left:2px}
+.dcab-move button{width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;line-height:1;cursor:pointer;color:#4a5568}
+.dcab-move button:disabled{opacity:.3;cursor:default}
+.dcab-sub{display:flex;gap:6px}
+.dcab-rep-nav{display:flex;align-items:center;gap:8px}
+.dcab-rep-nav b{min-width:130px;text-align:center}
+.dcab-rep td,.dcab-rep th{white-space:nowrap}
+.dcab-rep tr.today td{background:#F3F6FF;font-weight:600}
+@media (max-width:760px){.dcab-move button{width:38px;height:38px;font-size:16px}}

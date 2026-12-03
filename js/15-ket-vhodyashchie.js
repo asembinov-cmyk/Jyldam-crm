@@ -1386,7 +1386,9 @@ function drawInboundOrders(){
       ${rows.length?rows.map(o=>{
         // пустые ячейки («—») помечаются data-e — в сетке они серые; «⋯» в конце строки открывает
         // меню строки (открыть заказ, удалить) — inbRowMenu в js/37-cpa.js
-        return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}" style="cursor:pointer">
+        // статус курьера с зелёной отметкой (ОПЛ…, ВЫЕЗД ДВАЖДЫ…) — заказ доставлен: строка зелёная целиком
+        const _cs=o.courier_status_id&&(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
+        return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}${_cs&&_cs.tone==='green'?' inb-done':''}" style="cursor:pointer">
           ${selOn?`<td class="inb-chk" onclick="event.stopPropagation()"><input type="checkbox" class="inbChk" data-inbchk="${o.id}" ${inbSelected.has(o.id)?'checked':''}></td>`:''}
           ${inbColumnsInOrder().map(c=>c.cell(o)).join('').replace(/>—<\/td>/g,' data-e="1">—</td>')}
           <td data-label="" class="cell-actions inb-rowact"><button type="button" class="inb-more" data-inbmore="${o.id}" data-candel="${admin?1:''}" title="Действия с заказом">⋯</button></td>

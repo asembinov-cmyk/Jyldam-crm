@@ -28,6 +28,10 @@
 let dcab=null,dcabErr='',dcabBusy=false,dcabKey='',dcabAt=0,dcabTimer=null;
 let dcabF={view:'all',q:'',courier:null};
 let dcabCouriers=null;
+let dcabSub='orders';            // у офиса: 'orders' | 'report'
+function dcabSubSwitch(cur){
+  return `<div class="dcab-sub"><button class="btn ghost sm${cur==='orders'?' active':''}" data-dcabsub="orders">Заказы</button><button class="btn ghost sm${cur==='report'?' active':''}" data-dcabsub="report">Отчёт</button></div>`;
+}
 const DCAB_FRESH_MS=90000;
 
 function dcabIsCourier(){return typeof isCourierBase==='function'&&isCourierBase()&&!!S.me&&S.me.courier_no!=null;}
@@ -60,6 +64,8 @@ async function dcabLoadCouriers(){
 
 function renderCourierCab(){
   const main=$('main');if(!main)return;
+  // офис в «Кабинете доставщика» переключает «Заказы / Отчёт»; у курьера отчёт — отдельный пункт меню
+  if(dcabIsOffice()&&dcabSub==='report'){drepRender();return;}
   if(!dcabCanOpen()){
     main.innerHTML=`<div class="panel"><div class="empty">Кабинет доставщика открывается курьеру по заказам, у которого в карточке сотрудника есть номер курьера.</div></div>`;
     return;
@@ -75,8 +81,32 @@ function renderCourierCab(){
   dcabLoad();
 }
 
+/* РУЧНОЙ ПОРЯДОК ЗАКАЗОВ (просьба владельца 03.12.2026: «заказы можно было вручную менять
+   местами»). Стрелки ↑ ↓ в карточке меняют заказ местами с соседом. Порядок хранится в браузере
+   курьера (по номеру курьера), на другом устройстве он свой. Зелёные и закрытые заказы всё равно
+   стоят в конце списка: стрелки двигают заказ только внутри его части — рабочей или нижней. */
+const dcabBottom=o=>!!(o.closed||o.tone==='green');
+function dcabOrderKey(){return 'dcabOrder:'+((dcab&&dcab.courier_no)||'');}
+function dcabOrderGet(){try{const v=JSON.parse(localStorage.getItem(dcabOrderKey())||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
+function dcabSorted(all){
+  const saved=dcabOrderGet();if(!saved.length)return all;
+  const idx=new Map(saved.map((id,i)=>[id,i]));
+  return all.map((o,i)=>({o,i})).sort((a,b)=>(dcabBottom(a.o)-dcabBottom(b.o))
+    ||((idx.has(a.o.id)?idx.get(a.o.id):1e6+a.i)-(idx.has(b.o.id)?idx.get(b.o.id):1e6+b.i))).map(x=>x.o);
+}
+function dcabMove(id,dir){
+  const rows=dcabRows(),i=rows.findIndex(o=>o.id===id),j=i+dir;
+  if(i<0||j<0||j>=rows.length||dcabBottom(rows[i])!==dcabBottom(rows[j]))return;
+  const full=dcabSorted((dcab&&dcab.orders)||[]).map(o=>o.id);
+  const a=full.indexOf(rows[i].id),b=full.indexOf(rows[j].id);
+  if(a<0||b<0)return;
+  [full[a],full[b]]=[full[b],full[a]];
+  try{localStorage.setItem(dcabOrderKey(),JSON.stringify(full.slice(0,600)));}catch(e){}
+  dcabDraw(true);
+  const el=document.querySelector(`[data-dcabid="${id}"]`);if(el&&el.scrollIntoView)el.scrollIntoView({block:'nearest'});
+}
 function dcabRows(){
-  const all=(dcab&&dcab.orders)||[];
+  const all=dcabSorted((dcab&&dcab.orders)||[]);
   const st=id=>(S.extraStatuses||[]).find(s=>s.id===id);
   let rows=all;
   if(dcabF.view==='new')rows=rows.filter(o=>!o.status_id);
@@ -153,6 +183,7 @@ function dcabCard(o){
   return `<div class="dcab-card${o.status_id?' has-st':''}${s&&s.buyout?' is-buy':''}${tone}" data-dcabid="${o.id}">
     <div class="dcab-top">
       <span class="dcab-code">#${esc(o.code||'')}${typeof copyBtn==='function'?copyBtn(o.code):''}</span>
+      <span class="dcab-move"><button type="button" data-dcabmove="${o.id}:-1" title="Выше">↑</button><button type="button" data-dcabmove="${o.id}:1" title="Ниже">↓</button></span>
       ${when?`<span class="dcab-when">${esc(when)}</span>`:''}
       <span class="dcab-sum">${dcabMoney(o.amount)}</span>
     </div>
@@ -165,12 +196,13 @@ function dcabCard(o){
       <select class="dcab-st" data-dcabst="${o.id}" ${o.can_edit&&!fin?'':'disabled'} style="${s?extraStatusStyle(s):''}">${dcabStatusOptions(o.status_id)}</select>
       ${o.status_id&&o.today&&o.rate!=null?`<span class="dcab-rate">ЗП: ${dcabMoney(o.rate)}</span>`:''}
     </div>
-    ${o.can_edit?'':'<div class="dcab-lock">Статус прошлых дней меняет офис</div>'}
+    ${o.can_edit?'':'<div class="dcab-lock">Статус поставлен — изменить его может только офис</div>'}
   </div>`;
 }
 
 function dcabDraw(force){
   const main=$('main');if(!main||S.tab!=='mydelivery')return;
+  if(dcabIsOffice()&&dcabSub==='report')return;        // у офиса открыт «Отчёт» — список заказов не рисуем поверх
   // человек выбирает статус или печатает в поиске — фоновая перерисовка подождёт
   if(!force){const a=document.activeElement;if(a&&a.closest&&a.closest('#dcabBody')&&$('dcabBody'))return;}
   const office=dcabIsOffice();
@@ -183,7 +215,7 @@ function dcabDraw(force){
     title:office?'Кабинет доставщика':'Мои доставки',
     sub:esc(who),
     // «Закончил работу» — над статистикой: курьер закрывает свой рабочий день, итоги запоминаются
-    actions:cSel+((dcab&&!dcab.error&&!dcabFinished()&&!office)?'<button class="btn dcab-finish" id="dcabFinish">✅ Закончил работу</button>':''),
+    actions:cSel+(office?dcabSubSwitch('orders'):'')+((dcab&&!dcab.error&&!dcabFinished()&&!office)?'<button class="btn dcab-finish" id="dcabFinish">✅ Закончил работу</button>':''),
     hero:{k:'Заказов',v:String(sum.total)},
     stats:[
       {v:pct+'<small>%</small>',k:`выкуп · ${sum.buyout} из ${sum.total}`,title:'Заказы, которым сегодня поставлен статус с отметкой «Считать выкупом», от всех заказов в списке'},
@@ -228,6 +260,7 @@ function dcabDraw(force){
   if(force)window.scrollTo(0,keepY);
   main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{dcabF.view=b.dataset.dcabv;dcabDraw(true);});
   if($('dcabRetry'))$('dcabRetry').onclick=()=>dcabLoad(true);
+  main.querySelectorAll('[data-dcabsub]').forEach(b=>b.onclick=()=>{dcabSub=b.dataset.dcabsub;renderCourierCab();});
   if($('dcabFinish'))$('dcabFinish').onclick=()=>dcabFinish(true);
   if($('dcabReopen'))$('dcabReopen').onclick=()=>dcabFinish(false);
   if($('dcabCourier'))$('dcabCourier').onchange=e=>{dcabF.courier=e.target.value;dcab=null;dcabDraw(true);dcabLoad(true);};
@@ -241,13 +274,20 @@ function dcabDraw(force){
 function dcabBindStatuses(){
   document.querySelectorAll('#dcabBody [data-dcabst]').forEach(sel=>sel.onchange=()=>dcabSetStatus(sel));
   document.querySelectorAll('#dcabBody [data-dcabcall]').forEach(btn=>btn.onclick=()=>dcabCall(btn));
+  document.querySelectorAll('#dcabBody [data-dcabmove]').forEach(btn=>btn.onclick=()=>{const [id,d]=btn.dataset.dcabmove.split(':');dcabMove(id,+d);});
   // адрес открывает приложение 2ГИС — той же функцией, что у заборщика (open2gis в js/02)
   document.querySelectorAll('#dcabBody [data-gis]').forEach(a=>a.onclick=e=>{e.preventDefault();e.stopPropagation();open2gis(a.dataset.gis);});
 }
-const DCAB_ERR={finished:'Вы закончили работу на сегодня — нажмите «Продолжить работу», чтобы менять статусы',not_yours:'Этот заказ назначен другому курьеру',locked:'Статус прошлых дней меняет только офис',
+const DCAB_ERR={done:'Заказ уже отмечен доставленным — изменить статус может только офис',finished:'Вы закончили работу на сегодня — нажмите «Продолжить работу», чтобы менять статусы',not_yours:'Этот заказ назначен другому курьеру',locked:'Статус прошлых дней меняет только офис',
   bad_status:'Такого статуса курьера нет — обновите страницу',not_found:'Заказ не найден',auth:'Вход потерян — обновите страницу и войдите заново'};
+// статус, после которого курьер заказ сам больше не меняет: выкуп или «зелёный» (то же правило в базе)
+function dcabLockingStatus(id){const s=(S.extraStatuses||[]).find(x=>x.id===id);return !!(s&&(s.buyout||s.tone==='green'));}
 async function dcabSetStatus(sel){
   const id=sel.dataset.dcabst,v=sel.value||null;
+  if(v&&!dcabIsOffice()&&dcabLockingStatus(v)){
+    const o=((dcab&&dcab.orders)||[]).find(x=>x.id===id);
+    if(!confirm(`Поставить статус «${extraStatusName(v)}»?\n\nПосле этого изменить статус этого заказа сможет только офис.`)){sel.value=(o&&o.status_id)||'';return;}
+  }
   sel.disabled=true;
   let why='';
   try{
@@ -258,4 +298,106 @@ async function dcabSetStatus(sel){
   if(why)toast(why,5000);else toast(v?'Статус сохранён':'Статус снят');
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   await dcabLoad(true);
+}
+
+/* ОТЧЁТ КУРЬЕРА-ДОСТАВЩИКА — вкладка `myreport` у курьера и «Отчёт» в «Кабинете доставщика» у
+   офиса (просьба владельца 03.12.2026: «за каждый день ЗП, потом за месяц сколько вышло, сколько
+   заказов доставил, общее кол-во по дням… по дню, понедельно, чтобы он мог отслеживать»).
+
+   Считает база (courier_report, db/110) по НЫНЕШНЕМУ статусу курьера у заказа и по рабочему дню,
+   когда он поставлен (с 04:00 по Астане): закрыто, доставлено (выкуп), отказы, касса наличные и
+   Kaspi Pay, зарплата. Заказ, статус которого потом изменили, переходит в день последней смены.
+   Недели — с понедельника по воскресенье, складываются здесь из дней. */
+let drep=null,drepErr='',drepBusy=false,drepMonth='',drepKey='';
+const DREP_MONTHS=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+function drepMonthNow(){return localToday().slice(0,7);}
+function drepShift(ym,d){const [y,m]=ym.split('-').map(Number);const x=new Date(Date.UTC(y,m-1+d,1));return x.getUTCFullYear()+'-'+String(x.getUTCMonth()+1).padStart(2,'0');}
+function drepQueryKey(){return (drepMonth||drepMonthNow())+'|'+(dcabIsOffice()?(dcabF.courier||''):'me');}
+async function drepLoad(force){
+  if(drepBusy)return;
+  const key=drepQueryKey();
+  if(dcabIsOffice()&&!dcabF.courier){drep=null;drepKey=key;return;}
+  if(!force&&drep&&drepKey===key)return;
+  drepBusy=true;drepErr='';
+  try{
+    const {data,error}=await sb.rpc('courier_report',{p_month:(drepMonth||drepMonthNow())+'-01',p_courier_no:dcabIsOffice()?(+dcabF.courier||null):null});
+    if(error)throw error;
+    if(key!==drepQueryKey()){drepBusy=false;return drepLoad(true);}
+    drep=data||null;drepKey=key;
+  }catch(e){drepErr=dbErrText(e);drep=null;drepKey=key;}
+  drepBusy=false;
+  if(S.tab==='myreport'||(S.tab==='mydelivery'&&dcabSub==='report'))drepDraw();
+}
+function renderCourierReport(){
+  const main=$('main');if(!main)return;
+  if(!dcabCanOpen()){main.innerHTML='<div class="panel"><div class="empty">Отчёт открывается курьеру по заказам, у которого в карточке сотрудника есть номер курьера.</div></div>';return;}
+  drepRender();
+}
+function drepRender(){
+  if(!drepMonth)drepMonth=drepMonthNow();
+  drepDraw();
+  if(dcabIsOffice()&&dcabCouriers===null){dcabLoadCouriers().then(()=>{drepDraw();drepLoad();});return;}
+  drepLoad();
+}
+function drepWeekStart(day){        // понедельник недели, в которую входит день
+  const d=new Date(day+'T00:00:00Z');const wd=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-wd);return d.toISOString().slice(0,10);
+}
+function drepDraw(){
+  const main=$('main');if(!main)return;
+  if(!(S.tab==='myreport'||(S.tab==='mydelivery'&&dcabSub==='report')))return;
+  const office=dcabIsOffice();
+  const ym=drepMonth||drepMonthNow();
+  const [yy,mm]=ym.split('-').map(Number);
+  const days=(drep&&drep.days)||[];
+  const tot=days.reduce((a,d)=>{['closed','delivered','refused','cash','kaspi','salary'].forEach(k=>a[k]+=(+d[k]||0));return a;},{closed:0,delivered:0,refused:0,cash:0,kaspi:0,salary:0});
+  const pct=tot.closed?Math.round(tot.delivered*100/tot.closed):0;
+  const who=drep&&!drep.error?[`№ ${drep.courier_no}`,drep.name,drep.city].filter(Boolean).join(' · '):'';
+  const cSel=office?`<select id="dcabCourier" style="max-width:260px">${(dcabCouriers||[]).map(c=>
+    `<option value="${c.no}" ${String(dcabF.courier)===String(c.no)?'selected':''}>№ ${c.no} · ${esc(c.name||'')}</option>`).join('')||'<option value="">курьеров с номером нет</option>'}</select>`:'';
+  const nav=`<div class="dcab-rep-nav"><button class="btn ghost sm" id="drepPrev">‹</button><b>${DREP_MONTHS[mm-1]} ${yy}</b><button class="btn ghost sm" id="drepNext" ${ym>=drepMonthNow()?'disabled':''}>›</button></div>`;
+  const head=moduleHead({
+    title:office?'Кабинет доставщика':'Отчёт',
+    sub:esc(who),
+    actions:cSel+(office?dcabSubSwitch('report'):'')+nav,
+    hero:{k:'Зарплата · '+DREP_MONTHS[mm-1],v:dcabMoney(tot.salary)},
+    stats:[
+      {v:String(tot.delivered),k:'доставлено'},
+      {v:String(tot.refused),k:'отказов'},
+      {v:pct+'<small>%</small>',k:`выкуп · ${tot.delivered} из ${tot.closed}`,title:'Доставлено от закрытых заказов за месяц'},
+      {v:dcabMoney(tot.cash+tot.kaspi),k:'касса всего',title:`Наличные ${dcabMoney(tot.cash)} · Kaspi Pay ${dcabMoney(tot.kaspi)}`},
+    ]});
+  let body='';
+  if(drepErr)body=`<div class="panel"><div class="empty" style="color:var(--rust)">Не удалось загрузить отчёт: ${esc(drepErr)}<br><br><button class="btn" id="drepRetry">Повторить</button></div></div>`;
+  else if(office&&!dcabF.courier)body=`<div class="panel"><div class="empty">${dcabCouriers===null?'Загружаем курьеров…':'Нет курьеров с номером.'}</div></div>`;
+  else if(!drep)body='<div class="panel"><div class="empty">Загружаем отчёт…</div></div>';
+  else if(drep.error==='no_number')body='<div class="panel"><div class="empty">В вашей карточке сотрудника нет номера курьера.</div></div>';
+  else if(drep.error)body='<div class="panel"><div class="empty">Нет доступа к отчёту.</div></div>';
+  else{
+    const row=(label,d,cls)=>`<tr class="${cls||''}"><td data-label="${label[0]}">${label[1]}</td>
+      <td data-label="Закрыто заказов">${d.closed}</td><td data-label="Доставлено">${d.delivered}</td><td data-label="Отказов">${d.refused}</td>
+      <td data-label="Наличные">${dcabMoney(d.cash)}</td><td data-label="Kaspi Pay">${dcabMoney(d.kaspi)}</td>
+      <td data-label="Зарплата"><b>${dcabMoney(d.salary)}</b></td>${label[2]!=null?`<td data-label="Закончил работу">${label[2]}</td>`:''}</tr>`;
+    const dayRows=days.slice().reverse().map(d=>row(['День',esc(fmtDate(d.day)),d.finished_at?esc(fmtDateTime(d.finished_at).slice(-5)):'—'],d,d.day===drep.today?'today':'')).join('');
+    const weeks=new Map();
+    days.forEach(d=>{const w=drepWeekStart(d.day);const a=weeks.get(w)||{closed:0,delivered:0,refused:0,cash:0,kaspi:0,salary:0};
+      ['closed','delivered','refused','cash','kaspi','salary'].forEach(k=>a[k]+=(+d[k]||0));weeks.set(w,a);});
+    const weekRows=[...weeks.entries()].sort((a,b)=>a[0]<b[0]?1:-1).map(([w,a])=>{
+      const e=new Date(w+'T00:00:00Z');e.setUTCDate(e.getUTCDate()+6);
+      return row(['Неделя',esc(fmtDate(w).slice(0,5)+' – '+fmtDate(e.toISOString().slice(0,10)).slice(0,5)),null],a);}).join('');
+    const th=last=>`<thead><tr><th>${last?'День':'Неделя'}</th><th>Закрыто заказов</th><th>Доставлено</th><th>Отказов</th><th>Наличные</th><th>Kaspi Pay</th><th>Зарплата</th>${last?'<th>Закончил работу</th>':''}</tr></thead>`;
+    body=days.length?`
+      <div class="panel"><div class="panel-head"><h2>По дням</h2><span class="count">${days.length}</span></div>
+        <div class="table-scroll"><table class="resp-table dcab-rep">${th(true)}<tbody>${dayRows}</tbody>
+          <tfoot><tr class="ft-total"><td data-label="Итого">Итого за месяц</td><td data-label="Закрыто заказов">${tot.closed}</td><td data-label="Доставлено">${tot.delivered}</td><td data-label="Отказов">${tot.refused}</td><td data-label="Наличные">${dcabMoney(tot.cash)}</td><td data-label="Kaspi Pay">${dcabMoney(tot.kaspi)}</td><td data-label="Зарплата">${dcabMoney(tot.salary)}</td><td></td></tr></tfoot></table></div></div>
+      <div class="panel" style="margin-top:14px"><div class="panel-head"><h2>По неделям</h2><span class="count">${weeks.size}</span></div>
+        <div class="table-scroll"><table class="resp-table dcab-rep">${th(false)}<tbody>${weekRows}</tbody></table></div></div>
+      <div class="hint" style="padding:10px 4px">День — рабочий, с 04:00. Заказ считается в том дне, когда ему поставили нынешний статус. Учёт ведётся с 03.12.2026.</div>`
+      :`<div class="panel"><div class="empty">За ${DREP_MONTHS[mm-1]} ${yy} закрытых заказов нет.</div></div>`;
+  }
+  main.innerHTML=`<div class="dcab-head">${head}</div>`+body;
+  main.querySelectorAll('[data-dcabsub]').forEach(b=>b.onclick=()=>{dcabSub=b.dataset.dcabsub;renderCourierCab();});
+  if($('drepPrev'))$('drepPrev').onclick=()=>{drepMonth=drepShift(ym,-1);drep=null;drepDraw();drepLoad(true);};
+  if($('drepNext'))$('drepNext').onclick=()=>{if(ym>=drepMonthNow())return;drepMonth=drepShift(ym,1);drep=null;drepDraw();drepLoad(true);};
+  if($('drepRetry'))$('drepRetry').onclick=()=>drepLoad(true);
+  if($('dcabCourier'))$('dcabCourier').onchange=e=>{dcabF.courier=e.target.value;drep=null;dcab=null;drepDraw();drepLoad(true);};
 }

@@ -1707,11 +1707,20 @@ function buildNav(opts){
     // и прочие закрытые разделы администратору, и по ней курьер получил бы лишнее.
     const items=[];
     // курьер по заказам с номером курьера: его доставки из «CPA трафика» — первым пунктом (js/41)
-    if(S.me&&S.me.courier_no!=null)items.push({k:'mydelivery',label:'Мои доставки',icon:'courier'});
+    // У ДОСТАВЩИКА (есть номер курьера) — «Мои доставки» и «Отчёт» (js/41). «Мои заказы» ему не
+    // показываем (решение владельца 03.12.2026): заказы доставщика живут в «CPA трафике», и тот
+    // раздел у него всегда пуст.
+    const deliverer=!!(S.me&&S.me.courier_no!=null);
+    if(deliverer){
+      items.push({k:'mydelivery',label:'Мои доставки',icon:'courier'});
+      items.push({k:'myreport',label:'Отчёт',icon:'stats'});
+    }
     if(can('pickups','view'))items.push({k:'pickups',label:'Мои заборы',icon:'pickups'});
-    if(can('orders','view'))items.push({k:'orders',label:'Мои заказы',icon:'orders'});
-    else if(can('baraholka','view'))items.push({k:'baraholka',label:'Мои заказы',icon:'orders'});
-    else if(can('ket_orders','view'))items.push({k:'ket_orders',label:'Мои заказы',icon:'orders'});
+    if(!deliverer){
+      if(can('orders','view'))items.push({k:'orders',label:'Мои заказы',icon:'orders'});
+      else if(can('baraholka','view'))items.push({k:'baraholka',label:'Мои заказы',icon:'orders'});
+      else if(can('ket_orders','view'))items.push({k:'ket_orders',label:'Мои заказы',icon:'orders'});
+    }
     if(can('baraholka','view')&&can('settlements','view'))items.push({k:'barsettlements',label:'Взаиморасчёты барахолки',icon:'settlements'});
     const COURIER_EXTRA=[
       ['whatsapp','WhatsApp СЗК','whatsapp'],['greenapi','WhatsApp Ассистент приёма заявок','assistant'],['telephony','Телефония','phone'],
@@ -1802,11 +1811,14 @@ function buildBottomNav(){
   const el=$('bottomNav');if(!el)return;
   let items=[];
   if(isCourierBase()){
-    if(S.me&&S.me.courier_no!=null)items.push({k:'mydelivery',label:'Доставки',icon:'courier'});
+    const deliverer=!!(S.me&&S.me.courier_no!=null);
+    if(deliverer){items.push({k:'mydelivery',label:'Доставки',icon:'courier'});items.push({k:'myreport',label:'Отчёт',icon:'stats'});}
     if(can('pickups','view'))items.push({k:'pickups',label:'Заборы',icon:'pickups'});
-    if(can('orders','view'))items.push({k:'orders',label:'Заказы',icon:'orders'});
-    else if(can('baraholka','view'))items.push({k:'baraholka',label:'Заказы',icon:'orders'});
-    else if(can('ket_orders','view'))items.push({k:'ket_orders',label:'Заказы',icon:'orders'});
+    if(!deliverer){
+      if(can('orders','view'))items.push({k:'orders',label:'Заказы',icon:'orders'});
+      else if(can('baraholka','view'))items.push({k:'baraholka',label:'Заказы',icon:'orders'});
+      else if(can('ket_orders','view'))items.push({k:'ket_orders',label:'Заказы',icon:'orders'});
+    }
   }else{
     items.push({k:'dashboard',label:'Статистика',icon:'stats'});
     if(can('pickups','view'))items.push({k:'pickups',label:'Заборы',icon:'pickups'});
