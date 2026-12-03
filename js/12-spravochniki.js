@@ -33,7 +33,9 @@ const SET_ICO={
 const SET_GROUPS=[
   ['География',[['cities','Города','pin'],['districts','Районы','grid'],['courier_cities','Курьерские города','truck']]],
   ['Люди',[['couriers','Курьеры (заборщики)','user'],['order_couriers','Курьеры по заказам','user'],
-           ['sales','Менеджеры продаж','users'],['processors','Менеджеры-обработчики','users']]],
+           ['sales','Менеджеры продаж','users'],['processors','Менеджеры-обработчики','users'],
+           // кто, когда и откуда заходил в CRM — js/40-vhody.js, только администратору
+           ['logins','Входы сотрудников','users']]],
   // Отдельного пункта «Статусы Барахолки» больше нет: с 22.10.2026 в Барахолке видны ВСЕ
   // статусы (просьба владельца), и такой список слово в слово повторял бы общий.
   ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses_courier','Статус заказа JYLDAM','check'],['order_statuses_cpa','Статус заказа СРА к/с','check'],
@@ -104,7 +106,7 @@ function renderSettings(){
     xst_courier:()=>dirExtraStatuses('courier'),xst_check:()=>dirExtraStatuses('check'),xst_control:()=>dirExtraStatuses('control'),
     delivery:dirDelivery,courier_cities:dirCourierCities,post_ips:dirPostIp,warehouses:dirWarehouses,
     fin_kassa:dirFinanceKassa,fin_categories:dirFinanceCategories,fin_income_categories:dirFinanceIncomeCategories,fin_partners:dirFinancePartners,
-    maillabel:dirMailLabel,blanks:renderBlanks,apidocs:renderApiDocsSettings,pay:renderPayReminders,kaspi:renderKaspiSettings,robot:renderRobotSettings,courier_pay:()=>renderCourierPay(),
+    maillabel:dirMailLabel,blanks:renderBlanks,apidocs:renderApiDocsSettings,pay:renderPayReminders,kaspi:renderKaspiSettings,robot:renderRobotSettings,courier_pay:()=>renderCourierPay(),logins:()=>renderLoginEvents(),
     // ТОЛЬКО часть 'rest': автоответ рисует модуль «WhatsApp», и показывать его в двух
     // местах нельзя — два стоп-крана у одной машины это способ нажать не тот.
     wa:()=>renderWaSettings('dirContent','rest')};

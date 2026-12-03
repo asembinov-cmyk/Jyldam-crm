@@ -3418,3 +3418,9 @@ body.modal-open #inbHScroll{display:none!important}
 .cpay-wrap{cursor:grab}
 .cpay-wrap.dragging{cursor:grabbing;user-select:none}
 .cpay-wrap input{cursor:text}
+
+/* «Входы сотрудников» (js/40): вход не из Казахстана подсвечен */
+.lgn-table td{vertical-align:top}
+.lgn-table tr.lgn-foreign td{background:#FFF1EE}
+.lgn-table tr.lgn-foreign td:first-child{box-shadow:inset 3px 0 0 var(--rust)}
+.lgn-table .muted{color:var(--muted,#8a94a6)}

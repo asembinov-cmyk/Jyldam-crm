@@ -550,6 +550,9 @@ async function doLogin(){
   // в приложении: PIN-код для быстрого входа, если на этом телефоне он ещё не задан (js/36)
   if(typeof appLockAfterLogin==='function'){try{await appLockAfterLogin();}catch(e){console.warn('pin',e);}}
   await logAction('login','auth',{entity_label:S.me.full_name||S.me.email});
+  // вход с адресом и страной — для «Настройки» → «Входы сотрудников» (js/40). Ждём запись:
+  // следом enterApp пишет «открыл CRM», и база не задвоит его, только если вход уже записан.
+  if(typeof loginNote==='function'){try{await loginNote('login');}catch(e){}}
   await enterApp();
 }
 async function doLogout(){try{if(typeof sfShutdown==='function')sfShutdown();}catch(e){}await logAction('logout','auth',{entity_label:(S.me&&(S.me.full_name||S.me.email))||''});if(_autoRefreshTimer){clearInterval(_autoRefreshTimer);_autoRefreshTimer=null;}await sb.auth.signOut();S.me=null;clearNav();$('email').value='';_emailPrevRaw='';$('password').value='';showLogin();
@@ -808,6 +811,8 @@ async function refreshForTab(tab){
 }
 
 async function enterApp(){
+  // «открыл CRM» с уже выполненным входом — база сама пишет это не чаще раза в полчаса
+  if(typeof loginNote==='function')loginNote('open');
   $('loginScreen').style.display='none';
   $('appShell').style.display='block';
   $('uName').textContent=S.me.full_name||S.me.email;
