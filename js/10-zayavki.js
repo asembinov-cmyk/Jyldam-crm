@@ -47,6 +47,12 @@ function defaultPickupDate(){
   const off=d.getTimezoneOffset();
   return new Date(d.getTime()-off*60000).toISOString().slice(0,10);
 }
+// Заявка Барахолки создаётся на сегодня в любой час. «После 18:00 — завтра»
+// остаётся только у обычных заявок.
+function pickupFormDate(){
+  if(pf.bar||pickupBarOnly())return localToday();
+  return defaultPickupDate();
+}
 let pf={q:'',city:'',courier:'',sales:'',processor:'',status:'',dateFrom:localToday(),dateTo:localToday(),qr:false,bar:false};
 let pickupsPage=1; // текущая страница пагинации заявок
 let pickupSort={col:'',dir:1}; // клик по «Заказов»: первый раз по возрастанию, повторный переворачивает
@@ -106,6 +112,15 @@ function barPickupAllowCourier(c){
   if(!roleId||!c.account_id)return false;
   const p=(S.profiles||[]).find(x=>x.id===c.account_id);
   return !!(p&&p.role_id===roleId);
+}
+function isBarManagerAccount(){
+  const roleId=barManagerRoleId();
+  return !!(roleId&&S.me&&S.me.role_id===roleId);
+}
+/* Менеджер Барахолки, которого назначили курьером этой заявки, фотографирует
+   её заказы так же, как заборщик. Чужие заявки и модуль «Заказы» ему не открываем. */
+function barManagerOwnPickup(p){
+  return !!(p&&isBarManagerAccount()&&p.courier_id&&myPickupCourierIds().includes(p.courier_id));
 }
 function pickupCourierChoices(cid,keepId){
   const all=S.couriers||[];
@@ -436,7 +451,7 @@ function drawPickups(){
         <option value="">— нет —</option>${S.statuses.map(s=>`<option value="${s.id}" ${p.status_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
         <div class="status-time">${p.status_at?('изм.: '+fmtDateTime(p.status_at)):''} ${(p.status_history&&p.status_history.length)?`· <button class="link-btn" data-phist="${p.id}">история</button>`:''}</div></td>
       <td data-label="" class="cell-actions"><div class="row-actions">
-        ${can('orders','create')?`<button class="btn sm primary" data-pgen="${p.id}">Заказы${ordersCountForPickup(p.id)?` (${ordersCountForPickup(p.id)}/${p.orders||0})`:''}</button>`:''}
+        ${(can('orders','create')||barManagerOwnPickup(p))?`<button class="btn sm primary" data-pgen="${p.id}">${can('orders','create')?'Заказы':'Заказы и фото'}${ordersCountForPickup(p.id)?` (${ordersCountForPickup(p.id)}/${p.orders||0})`:''}</button>`:''}
         ${can('pickups','edit')?`<button class="btn sm ghost" data-pedit="${p.id}">Изменить</button>`:`<button class="btn sm ghost" data-pview="${p.id}">Открыть</button>`}
         ${can('pickups','delete')?`<button class="btn sm danger" data-pdel="${p.id}">Удалить</button>`:''}
       </div></td></tr>`).join('')}</tbody></table></div>`;
@@ -1220,7 +1235,7 @@ function pickupPartnerFromName(nm){
 }
 function pickupModal(id,readonly){
   const p=id?S.pickups.find(x=>x.id===id):null;
-  const today=defaultPickupDate();
+  const today=pickupFormDate();
   const base=p||{pickup_date:today,city_id:'',name:'',address:'',phone:'',district_id:'',courier_id:'',orders:'',sales_id:'',processor_id:'',give_packets:false,give_invoices:false,pack_size:'',status_id:(S.statuses[0]?S.statuses[0].id:'')};
   const ro=readonly||!can("pickups","edit");
   // если есть несохранённый черновик для этой заявки — подставляем его (только при редактировании)
