@@ -973,9 +973,15 @@ function dirExtraStatuses(kind){
       {key:'name',label:'Статус',filter:'text',text:s=>s.name||'',
         cell:s=>`<span class="status-badge ro" style="${extraStatusStyle(s)}">${esc(s.name||'—')}</span>`},
       {key:'sort',label:'Порядок',filter:'none',text:s=>s.sort==null?'':String(s.sort)},
+      // признаки для кабинета доставщика (js/41, db/107) — только у статусов курьера
+      ...(kind==='courier'&&extraPayReady()?[
+        {key:'buyout',label:'Выкуп',filter:'none',text:s=>s.buyout?'да':'—'},
+        {key:'pay',label:'Касса',filter:'none',text:s=>s.pay_kind==='cash'?'наличные':s.pay_kind==='kaspi'?'Kaspi Pay':'—'}]:[]),
       {key:'cnt',label:'Заказов (в загруженных)',filter:'none',text:s=>String(cnt(s))},
     ]});
 }
+// колонки «выкуп» и «касса» у статусов курьера (db/107) — поля шлём, только когда они есть в базе
+function extraPayReady(){return (S.extraStatuses||[]).some(s=>Object.prototype.hasOwnProperty.call(s,'buyout'));}
 function extraStatusModal(id){
   const s=id?(S.extraStatuses||[]).find(x=>x.id===id):{name:'',color:'#3a7d44',kind:dirExtraKind};
   if(!s)return;
@@ -985,12 +991,20 @@ function extraStatusModal(id){
     <div class="field"><label>Название статуса</label><input id="xs_name" value="${esc(s.name||'')}"></div>
     <div class="field"><label>Порядок в списке</label><input id="xs_sort" type="number" inputmode="numeric" step="1" value="${s.sort!=null?esc(s.sort):nextSort()}">
       <span class="hint">Меньше число — выше в списке.</span></div>
-    <div class="field"><label>Цвет метки</label><input type="color" id="xs_color" value="${esc(s.color||'#3a7d44')}" style="height:44px;padding:4px;cursor:pointer"></div>`,
+    <div class="field"><label>Цвет метки</label><input type="color" id="xs_color" value="${esc(s.color||'#3a7d44')}" style="height:44px;padding:4px;cursor:pointer"></div>
+    ${kind==='courier'&&extraPayReady()?`
+    <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_buyout" ${s.buyout?'checked':''}> Считать выкупом <span class="pom-paidhint">(заказ с этим статусом идёт в процент выкупа в кабинете доставщика)</span></label>
+    <div class="field"><label>Касса</label><select id="xs_pay">
+      <option value="">— сумма заказа в кассу не идёт —</option>
+      <option value="cash" ${s.pay_kind==='cash'?'selected':''}>Наличные</option>
+      <option value="kaspi" ${s.pay_kind==='kaspi'?'selected':''}>Kaspi Pay</option></select>
+      <span class="hint">В какую кассу курьера идёт сумма заказа с этим статусом.</span></div>`:''}`,
     async()=>{
       const name=val('xs_name').trim();if(!name){toast('Укажите название');return false;}
       if(extraStatusList(kind).some(x=>x.id!==id&&String(x.name||'').trim().toLowerCase()===name.toLowerCase())){toast('Такой статус в этом списке уже есть');return false;}
       const sr=parseInt(String(val('xs_sort')).trim(),10);
       const row={name,color:val('xs_color')||'#3a7d44',sort:isNaN(sr)?0:sr,kind};
+      if($('xs_buyout')){row.buyout=!!$('xs_buyout').checked;row.pay_kind=val('xs_pay')||null;}
       if(id){const u=await dbUpdate('extra_statuses',id,row);if(!u)return false;Object.assign(S.extraStatuses.find(x=>x.id===id),u);}
       else{const u=await dbInsert('extra_statuses',row);if(!u)return false;(S.extraStatuses=S.extraStatuses||[]).push(u);}
       toast('Сохранено');renderSettings();return true;});

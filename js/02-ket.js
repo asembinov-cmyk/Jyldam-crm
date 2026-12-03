@@ -1654,6 +1654,8 @@ function buildNav(opts){
     // Барахолка и CPA-трафик (раньше «SPA трафик») ушли из меню: оба открываются
     // кнопками наверху раздела «Заказы». Ключи вкладок и права не менялись.
     if(canMod('intercity'))delivery.push({k:'intercity',label:'Отправки межгород',icon:'intercity'});
+    // кабинет курьера-доставщика глазами офиса (js/41): заказы любого курьера по его номеру
+    if(isAdmin()||canMod('ket_orders'))delivery.push({k:'mydelivery',label:'Кабинет доставщика',icon:'courier'});
     if(delivery.length)groups.push({title:'Доставка',items:delivery});
 
     // раздел «Деньги»
@@ -1699,6 +1701,8 @@ function buildNav(opts){
     // Берём только ЯВНОЕ право (S.myPerms), без запасной карты fb: та отдаёт «Межгород»
     // и прочие закрытые разделы администратору, и по ней курьер получил бы лишнее.
     const items=[];
+    // курьер по заказам с номером курьера: его доставки из «CPA трафика» — первым пунктом (js/41)
+    if(S.me&&S.me.courier_no!=null)items.push({k:'mydelivery',label:'Мои доставки',icon:'courier'});
     if(can('pickups','view'))items.push({k:'pickups',label:'Мои заборы',icon:'pickups'});
     if(can('orders','view'))items.push({k:'orders',label:'Мои заказы',icon:'orders'});
     else if(can('baraholka','view'))items.push({k:'baraholka',label:'Мои заказы',icon:'orders'});
@@ -1793,6 +1797,7 @@ function buildBottomNav(){
   const el=$('bottomNav');if(!el)return;
   let items=[];
   if(isCourierBase()){
+    if(S.me&&S.me.courier_no!=null)items.push({k:'mydelivery',label:'Доставки',icon:'courier'});
     if(can('pickups','view'))items.push({k:'pickups',label:'Заборы',icon:'pickups'});
     if(can('orders','view'))items.push({k:'orders',label:'Заказы',icon:'orders'});
     else if(can('baraholka','view'))items.push({k:'baraholka',label:'Заказы',icon:'orders'});

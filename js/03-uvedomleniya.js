@@ -1012,6 +1012,7 @@ function render(){
   else if(S.tab==='whatsapp')renderWhatsapp();
   else if(S.tab==='greenapi')renderGreen();
   else if(S.tab==='telephony')renderTelephony();
+  else if(S.tab==='mydelivery')renderCourierCab();
   else if(S.tab==='sales')renderSalesDesk();
   _lastTab=S.tab;
 }
