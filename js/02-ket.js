@@ -828,6 +828,10 @@ async function enterApp(){
   // свою память не делит со старой и должна открыться именно на выбранном пункте.
   const urlTab=tabFromLocation();
   if(urlTab)S.tab=urlTab;
+  // Курьер-доставщик (есть номер курьера) при входе попадает в «Мои доставки» (js/41), а не в
+  // «Мои заказы»: тот раздел у доставщиков пуст, а адрес ?tab=orders и запомненная вкладка
+  // остаются от прежнего пользователя этого браузера. Другой раздел из адреса не трогаем.
+  if(isCourierBase()&&S.me&&S.me.courier_no!=null&&(!urlTab||urlTab==='orders'))S.tab='mydelivery';
   try{ buildNav(); }catch(e){ console.error('buildNav',e); }
   try{ writeTabUrl(S.tab); }catch(e){}
   try{ render(); }catch(e){
