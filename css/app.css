@@ -3467,3 +3467,4 @@ a.dcab-addr:hover{text-decoration:underline}
 }
 .dcab-call{font-weight:700}
 @media (max-width:760px){.dcab-call{min-height:44px;flex:1 1 auto;font-size:15px}}
+a.dcab-addr{cursor:pointer}

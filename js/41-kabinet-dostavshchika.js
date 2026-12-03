@@ -3,9 +3,15 @@
    выкупа по определённым статусам, общая касса налички / Kaspi Pay и его ЗП; снизу заказы»).
 
    ЧЬИ ЗАКАЗЫ. Заказы «CPA трафика» (inbound_orders), которым в поле «Номер курьера» вписан
-   номер этого курьера (profiles.courier_no). Заказ попадает в день по ДАТЕ ДОСТАВКИ; заказ без
-   даты доставки виден в «Сегодня», с датой в будущем — в «Предстоящих». Номер курьера
-   сравнивается как ЧИСЛО: «001», «01» и «1» — один курьер (inb_courier_num в базе).
+   номера этого курьера (profiles.courier_no). Номер сравнивается как ЧИСЛО: «001», «01» и «1» —
+   один курьер (inb_courier_num в базе).
+
+   ЧТО В СПИСКЕ (с 03.12.2026 кнопок периода нет — их убрал владелец; db/108). Все заказы
+   курьера, которые ещё НЕ ЗАКРЫТЫ, плюс закрытые СЕГОДНЯ. Закрывает заказ статус курьера с
+   отметкой «Заказ закрыт» (extra_statuses.closed); «сегодня» — рабочий день с 04:00 по Астане,
+   считается по времени, когда поставлен статус (inbound_orders.courier_status_at), а не по дате
+   доставки: у большинства заказов её нет. Касса, выкуп и зарплата наверху — за сегодня.
+   Назначенный курьеру заказ сам встаёт в статус «УТОЧНИТЬ» (триггер inb_courier_auto).
 
    КУРЬЕР ТАБЛИЦУ ЗАКАЗОВ НЕ ЧИТАЕТ: всё отдаёт функция базы courier_cab (только его заказы и
    итоги), статус курьера ставит courier_cab_set_status — она проверяет, что заказ его, и не
@@ -20,7 +26,7 @@
    Администратор и сотрудник с доступом к «CPA трафику» открывают кабинет любого курьера —
    список «№ · имя» сверху. */
 let dcab=null,dcabErr='',dcabBusy=false,dcabKey='',dcabAt=0,dcabTimer=null;
-let dcabF={period:'today',view:'all',q:'',courier:null};
+let dcabF={view:'all',q:'',courier:null};
 let dcabCouriers=null;
 const DCAB_FRESH_MS=90000;
 
@@ -29,17 +35,7 @@ function dcabIsOffice(){return typeof isStaff==='function'&&isStaff()&&(isAdmin(
 function dcabCanOpen(){return dcabIsCourier()||dcabIsOffice();}
 const dcabMoney=n=>Math.round(+n||0).toLocaleString('ru-RU')+' ₸';
 
-function dcabRange(){
-  const today=localToday();
-  if(dcabF.period==='yesterday'){const y=localDaysAgo(1);return [y,y];}
-  // предстоящие: заказы с датой доставки с завтрашнего дня (на 60 дней вперёд)
-  if(dcabF.period==='next')return [localDaysAgo(-1),localDaysAgo(-60)];
-  if(dcabF.period==='week')return [localDaysAgo(6),today];
-  if(dcabF.period==='month')return [today.slice(0,8)+'01',today];
-  return [today,today];
-}
-const DCAB_PERIODS=[['today','Сегодня'],['next','Предстоящие'],['yesterday','Вчера'],['week','7 дней'],['month','Месяц']];
-function dcabQueryKey(){const r=dcabRange();return r[0]+'|'+r[1]+'|'+(dcabIsOffice()?(dcabF.courier||''):'me');}
+function dcabQueryKey(){return dcabIsOffice()?(dcabF.courier||''):'me';}
 
 async function dcabLoad(force){
   if(dcabBusy)return;
@@ -47,11 +43,10 @@ async function dcabLoad(force){
   if(dcabIsOffice()&&!dcabF.courier){dcab=null;dcabKey=key;return;}
   if(!force&&dcab&&dcabKey===key&&Date.now()-dcabAt<DCAB_FRESH_MS)return;
   dcabBusy=true;dcabErr='';
-  const r=dcabRange();
   try{
-    const {data,error}=await sb.rpc('courier_cab',{p_from:r[0],p_to:r[1],p_courier_no:dcabIsOffice()?(+dcabF.courier||null):null});
+    const {data,error}=await sb.rpc('courier_cab',{p_from:null,p_to:null,p_courier_no:dcabIsOffice()?(+dcabF.courier||null):null});
     if(error)throw error;
-    if(key!==dcabQueryKey()){dcabBusy=false;return dcabLoad(true);}       // пока грузили, сменили период или курьера
+    if(key!==dcabQueryKey()){dcabBusy=false;return dcabLoad(true);}       // пока грузили, выбрали другого курьера
     dcab=data||null;dcabKey=key;dcabAt=Date.now();
   }catch(e){dcabErr=dbErrText(e);if(dcabKey!==key){dcab=null;dcabKey=key;}}
   dcabBusy=false;
@@ -135,9 +130,8 @@ async function dcabCall(btn){
 function dcabCard(o){
   const s=(S.extraStatuses||[]).find(x=>x.id===o.status_id);
   const place=[o.city,o.district,o.address].filter(x=>x&&String(x).trim()).join(', ');
-  const map=place?`https://2gis.kz/search/${encodeURIComponent(place)}`:'';
-  const multi=dcabF.period==='week'||dcabF.period==='month'||dcabF.period==='next';
-  const when=[multi&&o.day?fmtDate(o.day):'',o.time||''].filter(Boolean).join(' ')||(o.day?'':'без даты доставки');
+  // дату доставки пишем, только когда она не сегодняшняя; у большинства заказов её нет вовсе
+  const when=[o.day&&o.day!==(dcab&&dcab.today)?fmtDate(o.day):'',o.time||''].filter(Boolean).join(' ');
   return `<div class="dcab-card${o.status_id?' has-st':''}${s&&s.buyout?' is-buy':''}" data-dcabid="${o.id}">
     <div class="dcab-top">
       <span class="dcab-code">#${esc(o.code||'')}${typeof copyBtn==='function'?copyBtn(o.code):''}</span>
@@ -146,12 +140,12 @@ function dcabCard(o){
     </div>
     <div class="dcab-client">${esc(o.client||'Без имени')}</div>
     <div class="dcab-phones">${dcabIsOffice()?(dcabPhone(o.phone)+(o.phone2?dcabPhone(o.phone2):'')):dcabCallBtns(o)}</div>
-    ${place?`<a class="dcab-addr" href="${esc(map)}" target="_blank" rel="noopener">📍 ${esc(place)}</a>`:'<div class="dcab-addr none">адрес не указан</div>'}
+    ${place?`<a class="dcab-addr" role="button" tabindex="0" data-gis="${esc(place)}">📍 ${esc(place)}</a>`:'<div class="dcab-addr none">адрес не указан</div>'}
     ${o.goods?`<div class="dcab-goods"><b>Состав:</b> ${esc(o.goods)}</div>`:''}
     ${o.comment?`<div class="dcab-comment">💬 ${esc(o.comment)}</div>`:''}
     <div class="dcab-stline">
       <select class="dcab-st" data-dcabst="${o.id}" ${o.can_edit?'':'disabled'} style="${s?extraStatusStyle(s):''}">${dcabStatusOptions(o.status_id)}</select>
-      ${o.status_id?`<span class="dcab-rate">${o.rate!=null?'ЗП: '+dcabMoney(o.rate):'ставка не задана'}</span>`:''}
+      ${o.status_id&&o.today&&o.rate!=null?`<span class="dcab-rate">ЗП: ${dcabMoney(o.rate)}</span>`:''}
     </div>
     ${o.can_edit?'':'<div class="dcab-lock">Статус прошлых дней меняет офис</div>'}
   </div>`;
@@ -170,14 +164,13 @@ function dcabDraw(force){
   const head=moduleHead({
     title:office?'Кабинет доставщика':'Мои доставки',
     sub:esc(who),
-    actions:`${cSel}<div class="dcab-periods">${DCAB_PERIODS.map(([k,t])=>`<button class="btn ghost sm${dcabF.period===k?' active':''}" data-dcabp="${k}">${t}</button>`).join('')}
-      <button class="btn ghost sm dcab-reload" id="dcabReload" title="Обновить">🔄</button></div>`,
-    hero:{k:'Заказов · '+DCAB_PERIODS.find(p=>p[0]===dcabF.period)[1].toLowerCase(),v:String(sum.total)},
+    actions:cSel,
+    hero:{k:'Заказов',v:String(sum.total)},
     stats:[
-      {v:pct+'<small>%</small>',k:`выкуп · ${sum.buyout} из ${sum.total}`,title:'Заказы со статусом, отмеченным «Считать выкупом», от всех заказов периода'},
-      {v:dcabMoney(sum.cash),k:'касса наличные'},
-      {v:dcabMoney(sum.kaspi),k:'Kaspi Pay'},
-      {v:dcabMoney(sum.salary),k:'зарплата',title:'Сумма ставок за проставленные статусы'},
+      {v:pct+'<small>%</small>',k:`выкуп · ${sum.buyout} из ${sum.total}`,title:'Заказы, которым сегодня поставлен статус с отметкой «Считать выкупом», от всех заказов в списке'},
+      {v:dcabMoney(sum.cash),k:'касса наличные',title:'По статусам, поставленным сегодня'},
+      {v:dcabMoney(sum.kaspi),k:'Kaspi Pay',title:'По статусам, поставленным сегодня'},
+      {v:dcabMoney(sum.salary),k:'зарплата',title:'Сумма ставок за статусы, поставленные сегодня'},
     ]});
   let body='';
   if(dcabErr&&!dcab)body=`<div class="panel"><div class="empty" style="color:var(--rust)">Не удалось загрузить заказы: ${esc(dcabErr)}<br><br><button class="btn" id="dcabRetry">Повторить</button></div></div>`;
@@ -194,7 +187,7 @@ function dcabDraw(force){
     const rows=dcabRows();
     const notes=[];
     if(!dcab.city_ok)notes.push('Город курьера не найден среди «Курьерских городов» — ставка зарплаты берётся по городу заказа.');
-    if(sum.no_rate)notes.push(`Заказов со статусом без ставки: ${sum.no_rate} — в зарплату они не вошли.`);
+    if(sum.no_rate)notes.push(`Закрытых сегодня заказов, для статуса которых не задана ставка: ${sum.no_rate} — в зарплату они не вошли.`);
     body=`<div id="dcabBody">
       ${notes.length?`<div class="dcab-note">${notes.map(esc).join('<br>')}</div>`:''}
       <div class="dcab-filters">
@@ -202,15 +195,13 @@ function dcabDraw(force){
         <input type="search" id="dcabQ" placeholder="${office?'ID, имя, телефон, адрес':'ID, имя или адрес'}" value="${esc(dcabF.q)}">
       </div>
       ${rows.length?`<div class="dcab-list">${rows.map(dcabCard).join('')}</div>`
-        :`<div class="panel"><div class="empty">${all.length?'По этому отбору заказов нет.':'За этот период заказов нет. Заказ появляется здесь, когда ему в «CPA трафике» вписан ваш номер курьера.'}</div></div>`}
+        :`<div class="panel"><div class="empty">${all.length?'По этому отбору заказов нет.':'Заказов в работе нет. Заказ появляется здесь, когда ему в «CPA трафике» вписан ваш номер курьера.'}</div></div>`}
     </div>`;
   }
   const keepY=window.scrollY;
   main.innerHTML=`<div class="dcab-head">${head}</div>`+body;
   if(force)window.scrollTo(0,keepY);
-  main.querySelectorAll('[data-dcabp]').forEach(b=>b.onclick=()=>{dcabF.period=b.dataset.dcabp;dcabDraw(true);dcabLoad(true);});
   main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{dcabF.view=b.dataset.dcabv;dcabDraw(true);});
-  if($('dcabReload'))$('dcabReload').onclick=()=>dcabLoad(true);
   if($('dcabRetry'))$('dcabRetry').onclick=()=>dcabLoad(true);
   if($('dcabCourier'))$('dcabCourier').onchange=e=>{dcabF.courier=e.target.value;dcab=null;dcabDraw(true);dcabLoad(true);};
   const q=$('dcabQ');
@@ -223,6 +214,8 @@ function dcabDraw(force){
 function dcabBindStatuses(){
   document.querySelectorAll('#dcabBody [data-dcabst]').forEach(sel=>sel.onchange=()=>dcabSetStatus(sel));
   document.querySelectorAll('#dcabBody [data-dcabcall]').forEach(btn=>btn.onclick=()=>dcabCall(btn));
+  // адрес открывает приложение 2ГИС — той же функцией, что у заборщика (open2gis в js/02)
+  document.querySelectorAll('#dcabBody [data-gis]').forEach(a=>a.onclick=e=>{e.preventDefault();e.stopPropagation();open2gis(a.dataset.gis);});
 }
 const DCAB_ERR={not_yours:'Этот заказ назначен другому курьеру',locked:'Статус прошлых дней меняет только офис',
   bad_status:'Такого статуса курьера нет — обновите страницу',not_found:'Заказ не найден',auth:'Вход потерян — обновите страницу и войдите заново'};
