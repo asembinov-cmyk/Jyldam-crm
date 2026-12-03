@@ -81,10 +81,18 @@ function renderCourierCab(){
   dcabLoad();
 }
 
-/* РУЧНОЙ ПОРЯДОК ЗАКАЗОВ (просьба владельца 03.12.2026: «заказы можно было вручную менять
-   местами»). Стрелки ↑ ↓ в карточке меняют заказ местами с соседом. Порядок хранится в браузере
-   курьера (по номеру курьера), на другом устройстве он свой. Зелёные и закрытые заказы всё равно
-   стоят в конце списка: стрелки двигают заказ только внутри его части — рабочей или нижней. */
+/* РУЧНОЙ ПОРЯДОК ЗАКАЗОВ — ПЕРЕТАСКИВАНИЕМ, КАК У ЗАБОРЩИКА (просьба владельца 03.12.2026: «не
+   стрелками, а как у заборщика: зажимал на заказ и мог менять местами»). Первая версия была со
+   стрелками ↑ ↓ и прожила час.
+
+   Жестов два, как в заявках заборщика (js/10): за ручку «⠿» карточка берётся сразу (и мышью на
+   компьютере), за саму карточку — после удержания DCAB_HOLD_MS; сдвиг пальца раньше — это
+   прокрутка списка. Карточка отрывается (position:fixed) и едет под пальцем, на её месте остаётся
+   гнездо той же высоты; у края экрана список подкручивается сам.
+
+   Порядок хранится в браузере курьера (по номеру курьера), на другом устройстве он свой. Зелёные
+   и закрытые заказы всё равно стоят в конце: после отпускания список перерисовывается, и карточка,
+   перенесённая в чужую часть, возвращается к своим. */
 const dcabBottom=o=>!!(o.closed||o.tone==='green');
 function dcabOrderKey(){return 'dcabOrder:'+((dcab&&dcab.courier_no)||'');}
 function dcabOrderGet(){try{const v=JSON.parse(localStorage.getItem(dcabOrderKey())||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
@@ -94,16 +102,92 @@ function dcabSorted(all){
   return all.map((o,i)=>({o,i})).sort((a,b)=>(dcabBottom(a.o)-dcabBottom(b.o))
     ||((idx.has(a.o.id)?idx.get(a.o.id):1e6+a.i)-(idx.has(b.o.id)?idx.get(b.o.id):1e6+b.i))).map(x=>x.o);
 }
-function dcabMove(id,dir){
-  const rows=dcabRows(),i=rows.findIndex(o=>o.id===id),j=i+dir;
-  if(i<0||j<0||j>=rows.length||dcabBottom(rows[i])!==dcabBottom(rows[j]))return;
+// Сохранить порядок по тому, как карточки стоят на экране. При поиске или отборе на экране только
+// часть заказов — их новый порядок раскладываем по тем же местам полного списка.
+function dcabOrderSaveFromDom(box){
+  const vis=[...box.querySelectorAll('.dcab-card')].map(c=>c.dataset.dcabid);
   const full=dcabSorted((dcab&&dcab.orders)||[]).map(o=>o.id);
-  const a=full.indexOf(rows[i].id),b=full.indexOf(rows[j].id);
-  if(a<0||b<0)return;
-  [full[a],full[b]]=[full[b],full[a]];
+  const set=new Set(vis);
+  const slots=full.map((id,i)=>set.has(id)?i:-1).filter(i=>i>=0);
+  vis.forEach((id,k)=>{if(slots[k]!=null)full[slots[k]]=id;});
   try{localStorage.setItem(dcabOrderKey(),JSON.stringify(full.slice(0,600)));}catch(e){}
-  dcabDraw(true);
-  const el=document.querySelector(`[data-dcabid="${id}"]`);if(el&&el.scrollIntoView)el.scrollIntoView({block:'nearest'});
+}
+const DCAB_HOLD_MS=320,DCAB_MOVE_CANCEL=10,DCAB_EDGE=90,DCAB_SCROLL_STEP=12;
+let _dcabDrag=null;
+function dcabBindDrag(box){
+  if(!box||box._dcabDragBound)return;box._dcabDragBound=true;
+  let hold=null,startX=0,startY=0,cand=null,autoTimer=null,lastX=0,lastY=0;
+  const interactive=t=>!!(t&&t.closest&&t.closest('button,select,input,textarea,a'));
+  const cardOf=t=>(t&&t.closest)?t.closest('.dcab-card'):null;
+  const stop=()=>{if(hold){clearTimeout(hold);hold=null;}if(autoTimer){clearInterval(autoTimer);autoTimer=null;}cand=null;};
+  const unstyle=card=>{card.style.position=card.style.left=card.style.top=card.style.width=card.style.zIndex='';card.classList.remove('dcab-drag');box.classList.remove('dcab-dragging');};
+  const abort=()=>{stop();if(!_dcabDrag)return;const {card,ph}=_dcabDrag;_dcabDrag=null;if(ph)ph.remove();unstyle(card);};
+  const moveOver=(x,y)=>{
+    const d=_dcabDrag;if(!d)return;
+    lastX=x;lastY=y;
+    d.card.style.top=(y-d.grabDY)+'px';d.card.style.left=(x-d.grabDX)+'px';
+    const over=cardOf(document.elementFromPoint(x,y));
+    if(!over||over===d.card||over.parentNode!==box)return;
+    const r=over.getBoundingClientRect();
+    // на компьютере карточки стоят в несколько колонок — там решает половина по ширине
+    const cols=r.width<box.clientWidth*0.75;
+    const before=cols?(x<r.left+r.width/2):(y<r.top+r.height/2);
+    box.insertBefore(d.ph,before?over:over.nextSibling);
+  };
+  const autoScroll=()=>{
+    if(!_dcabDrag)return;
+    if(!document.body.contains(_dcabDrag.card)){abort();return;}
+    const dir=lastY<DCAB_EDGE?-1:(lastY>window.innerHeight-DCAB_EDGE?1:0);
+    if(!dir)return;
+    window.scrollBy(0,dir*DCAB_SCROLL_STEP);moveOver(lastX,lastY);
+  };
+  const begin=(card,gx,gy)=>{
+    const r=card.getBoundingClientRect();
+    const ph=document.createElement('div');ph.className='dcab-ph';ph.style.height=r.height+'px';
+    box.insertBefore(ph,card);
+    card.style.position='fixed';card.style.left=r.left+'px';card.style.top=r.top+'px';card.style.width=r.width+'px';card.style.zIndex='9000';
+    _dcabDrag={card,ph,grabDX:(gx==null?r.width/2:gx-r.left),grabDY:(gy==null?r.height/2:gy-r.top)};
+    card.classList.add('dcab-drag');box.classList.add('dcab-dragging');
+    if(navigator.vibrate){try{navigator.vibrate(25);}catch(e){}}
+    autoTimer=setInterval(autoScroll,16);
+  };
+  const finish=()=>{
+    stop();
+    if(!_dcabDrag)return;
+    if(!document.body.contains(_dcabDrag.card)){abort();return;}
+    const {card,ph}=_dcabDrag;_dcabDrag=null;
+    if(ph&&ph.parentNode===box)box.insertBefore(card,ph);
+    if(ph)ph.remove();
+    unstyle(card);
+    dcabOrderSaveFromDom(box);
+    dcabDraw(true);          // зелёные и закрытые возвращаются в конец — список сразу показывает правду
+  };
+  box.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1)return;
+    const t=e.touches[0];const card=cardOf(e.target);if(!card)return;
+    startX=lastX=t.clientX;startY=lastY=t.clientY;
+    if(e.target.closest('.dcab-grip')){begin(card,t.clientX,t.clientY);return;}
+    if(interactive(e.target))return;
+    cand=card;
+    hold=setTimeout(()=>{hold=null;if(cand)begin(cand,startX,startY);},DCAB_HOLD_MS);
+  },{passive:true});
+  // passive:false обязателен: пока карточка поднята, прокрутку страницы надо отменять
+  box.addEventListener('touchmove',e=>{
+    const t=e.touches[0];if(!t)return;
+    if(_dcabDrag){e.preventDefault();moveOver(t.clientX,t.clientY);return;}
+    if(hold&&(Math.abs(t.clientY-startY)>DCAB_MOVE_CANCEL||Math.abs(t.clientX-startX)>DCAB_MOVE_CANCEL)){clearTimeout(hold);hold=null;cand=null;}
+  },{passive:false});
+  box.addEventListener('touchend',finish);
+  box.addEventListener('touchcancel',finish);
+  // мышью — только за ручку: удержание на компьютере мешало бы выделять текст
+  box.addEventListener('mousedown',e=>{
+    if(e.button!==0||!e.target.closest('.dcab-grip'))return;
+    const card=cardOf(e.target);if(!card)return;
+    e.preventDefault();begin(card,e.clientX,e.clientY);
+    const mm=ev=>moveOver(ev.clientX,ev.clientY);
+    const mu=()=>{document.removeEventListener('mousemove',mm);document.removeEventListener('mouseup',mu);finish();};
+    document.addEventListener('mousemove',mm);document.addEventListener('mouseup',mu);
+  });
 }
 function dcabRows(){
   const all=dcabSorted((dcab&&dcab.orders)||[]);
@@ -200,9 +284,9 @@ function dcabCard(o){
   return `<div class="dcab-card${o.status_id?' has-st':''}${s&&s.buyout?' is-buy':''}${tone}" data-dcabid="${o.id}">
     <div class="dcab-top">
       <span class="dcab-code">#${esc(o.code||'')}${typeof copyBtn==='function'?copyBtn(o.code):''}</span>
-      <span class="dcab-move"><button type="button" data-dcabmove="${o.id}:-1" title="Выше">↑</button><button type="button" data-dcabmove="${o.id}:1" title="Ниже">↓</button></span>
       ${when?`<span class="dcab-when">${esc(when)}</span>`:''}
       <span class="dcab-sum">${dcabMoney(o.amount)}</span>
+      <span class="dcab-grip" title="Потяните, чтобы переставить">⠿</span>
     </div>
     <div class="dcab-client">${esc(o.client||'Без имени')}</div>
     <div class="dcab-phones">${dcabIsOffice()?(dcabPhone(o.phone)+(o.phone2?dcabPhone(o.phone2):'')):dcabCallBtns(o)}</div>
@@ -219,6 +303,7 @@ function dcabCard(o){
 
 function dcabDraw(force){
   const main=$('main');if(!main||S.tab!=='mydelivery')return;
+  if(_dcabDrag)return;                                 // карточку несут пальцем — список не трогаем
   if(dcabIsOffice()&&dcabSub==='report')return;        // у офиса открыт «Отчёт» — список заказов не рисуем поверх
   // человек выбирает статус или печатает в поиске — фоновая перерисовка подождёт
   if(!force){const a=document.activeElement;if(a&&a.closest&&a.closest('#dcabBody')&&$('dcabBody'))return;}
@@ -291,7 +376,7 @@ function dcabDraw(force){
 function dcabBindStatuses(){
   document.querySelectorAll('#dcabBody [data-dcabst]').forEach(sel=>sel.onchange=()=>dcabSetStatus(sel));
   document.querySelectorAll('#dcabBody [data-dcabcall]').forEach(btn=>btn.onclick=()=>dcabCall(btn));
-  document.querySelectorAll('#dcabBody [data-dcabmove]').forEach(btn=>btn.onclick=()=>{const [id,d]=btn.dataset.dcabmove.split(':');dcabMove(id,+d);});
+  dcabBindDrag(document.querySelector('#dcabBody .dcab-list'));
   // адрес открывает приложение 2ГИС — той же функцией, что у заборщика (open2gis в js/02)
   document.querySelectorAll('#dcabBody [data-gis]').forEach(a=>a.onclick=e=>{e.preventDefault();e.stopPropagation();open2gis(a.dataset.gis);});
 }
