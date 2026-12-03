@@ -444,7 +444,7 @@ async function sfMicWarm(){
     stream.getTracks().forEach(t=>{try{t.stop();}catch(e){}});
   }catch(e){sfMicAsked=false;}     // отказали или микрофона нет — спросит сам звонок, как раньше
 }
-async function sfGoOnline(){
+async function sfGoOnline(manual){
   if(sfState==='connecting'||sfState==='online')return;
   sfState='connecting';sfErr='';sfRender();
   try{
@@ -479,7 +479,11 @@ async function sfGoOnline(){
     sfUA=ua;
     ua.start();
     sfLsSet(SF_AUTO_KEY,'1');
-    if(!sfCourier)sfMicWarm();      // курьера о микрофоне спросит первый звонок, а не вход в приложение
+    /* Микрофон заранее спрашиваем ТОЛЬКО когда человек сам нажал «выйти на линию». При возврате
+       на линию после обновления страницы — нет: Safari на компьютере разрешение между загрузками
+       не помнит, и вопрос выскакивал на каждое обновление сайта (жалоба владельца 03.12.2026).
+       Курьера о микрофоне спрашивает первый звонок, а не вход в приложение. */
+    if(!sfCourier&&manual===true)sfMicWarm();
   }catch(e){
     sfState='error';
     sfErr=String(e&&e.message||e);
@@ -781,7 +785,7 @@ document.addEventListener('click',e=>{
   const a=b.dataset.sf;
   if(a==='toggle'){sfOpen=!sfOpen;sfRender();if(sfOpen){const i=document.getElementById('sfNum');if(i)i.focus();}}
   else if(a==='close'){sfOpen=false;sfRender();}
-  else if(a==='on')sfGoOnline();
+  else if(a==='on')sfGoOnline(true);
   else if(a==='off')sfGoOffline();
   else if(a==='dial'){const i=document.getElementById('sfNum');sfDial(i?i.value:sfNum);}
   else if(a==='answer')sfAnswer();
