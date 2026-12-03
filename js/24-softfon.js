@@ -97,21 +97,59 @@ let sfNativeCalls=false;
    Включить — поставить true; новая сборка для этого не нужна. Фон и датчик приближения работают
    и без него. */
 const SF_NATIVE_CALLKIT=false;
-let sfRoute=null;                 // куда идёт звук: {speaker, ok} — ответ приложения на callRoute
+let sfRoute=null;                 // куда идёт звук: {kind:'receiver'|'speaker'|'bluetooth'|'headphones'|…, speaker, ok}
+let sfNativeInfo={build:'',picker:false};
 function sfNativeSend(cmd,extra){
   try{window.webkit.messageHandlers.jyldam.postMessage(Object.assign({cmd},extra||{}));return true;}catch(e){return false;}
 }
+/* ДИАГНОСТИКА: короткие события звонка уходят на сервер телефонии (мост, /api/call/diag) и
+   ложатся в его журнал. Как звук ведёт себя в телефоне — куда идёт, пережил ли разговор
+   сворачивание приложения — иначе узнать неоткуда. Номеров клиентов в событиях нет. */
+function sfDiag(ev,d){
+  if(!sfCourier)return;
+  (async()=>{
+    try{
+      const {data}=await sb.auth.getSession();
+      const token=data&&data.session&&data.session.access_token;if(!token)return;
+      fetch(SF_BRIDGE+'/api/call/diag',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+        body:JSON.stringify({ev,d:Object.assign({t:Date.now()%1000000,native:sfNativeCalls?(sfNativeInfo.build||'да'):'нет',vis:document.hidden?'hidden':'visible'},d||{})})}).catch(()=>{});
+    }catch(e){}
+  })();
+}
+document.addEventListener('visibilitychange',()=>{if(sfCourier&&sfSession)sfDiag(document.hidden?'hidden':'visible',{call:sfCall,dur:sfCall==='talk'?sfDur():''});});
+let sfRouteStep=0;                // шаг автоматической попытки увести звук в трубку после соединения
 window.jyNativeCall=function(m){
   if(!m)return;
-  if(m.caps){sfNativeCalls=true;if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}return;}
-  if(m.route){sfRoute={speaker:m.route==='speaker',ok:m.ok!==false&&/playandrecord/i.test(String(m.category||''))};if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}return;}
+  if(m.caps){
+    sfNativeCalls=true;sfNativeInfo={build:String(m.build||''),picker:!!m.picker};
+    sfDiag('caps',{build:m.build,picker:!!m.picker});
+    if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}
+    return;
+  }
+  if(m.route){
+    sfRoute={kind:String(m.route),speaker:m.route==='speaker',ok:m.ok!==false};
+    sfDiag('route',m);
+    // после соединения звук должен уйти в трубку: если простая просьба не помогла — пробуем с force
+    if(sfRouteStep===1&&sfCall==='talk'){
+      sfRouteStep=2;
+      if(m.route==='speaker')setTimeout(()=>{if(sfCall==='talk'&&sfRoute&&sfRoute.speaker)sfNativeSend('callRoute',{mode:'receiver',force:true,speaker:false});},500);
+    }
+    if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}
+    return;
+  }
   if(m.action==='end'){sfHangup();return;}
   if(m.action==='mute'&&sfSession&&sfCall==='talk'&&!!m.on!==sfMuted)sfToggleMute();
 };
 // громкая связь ↔ трубка (только в сборке приложения, которая это умеет)
 function sfToggleSpeaker(){
   if(!sfNativeCalls||!sfSession)return;
-  sfNativeSend('callRoute',{speaker:!(sfRoute&&sfRoute.speaker)});
+  const toSpeaker=!(sfRoute&&sfRoute.speaker);
+  sfNativeSend('callRoute',{mode:toSpeaker?'speaker':'receiver',force:true,speaker:toSpeaker});
+}
+// системное окно выбора: телефон, динамик, наушники, гарнитура (умеет сборка с 1.2 (6))
+function sfPickRoute(){
+  if(!sfNativeCalls||!sfSession||!sfNativeInfo.picker)return;
+  sfNativeSend('callRoute',{mode:'picker'});
 }
 function sfCourierWanted(){
   try{return !!(S.me&&S.me.app_calls&&S.me.courier_no!=null&&typeof isCourierBase==='function'&&isCourierBase());}catch(e){return false;}
@@ -121,8 +159,9 @@ function sfDialOrder(id,which,label){
   const hex=String(id||'').toLowerCase().replace(/[^0-9a-f]/g,'');
   if(hex.length!==32)return false;
   sfPeer=label||'Клиент';sfCall='out';sfNote='';sfProg=false;
-  sfRoute=null;
+  sfRoute=null;sfRouteStep=0;
   if(sfNativeCalls)sfNativeSend('callStart',{name:sfPeer,callkit:SF_NATIVE_CALLKIT,proximity:true});
+  sfDiag('start',{which:+which===2?2:1});
   let s;
   try{
     s=sfUA.call('sip:o'+(+which===2?2:1)+hex+'@'+sfDomain,{
@@ -302,7 +341,9 @@ function sfBindSession(s){
     if(sfSession!==s||sfCall==='talk')return;
     sfStopTone();sfCall='talk';sfStart=Date.now();
     clearInterval(sfTimer);sfTimer=setInterval(sfTickTimer,1000);
-    if(sfCourier&&sfNativeCalls){sfNativeSend('callConnected');sfNativeSend('callRoute',{speaker:false});}   // разговор — в трубку
+    if(sfCourier)sfDiag('talk',{});
+    // разговор — в трубку: сначала простая просьба, ответ приложения решает, нужна ли вторая (jyNativeCall)
+    if(sfCourier&&sfNativeCalls){sfNativeSend('callConnected');sfRouteStep=1;sfNativeSend('callRoute',{mode:'receiver',force:false,speaker:false});}
     sfRender();
   };
   s.on('accepted',talk);
@@ -312,6 +353,7 @@ function sfBindSession(s){
     sfStopTone();clearInterval(sfTimer);sfTimer=null;
     const wasTalk=sfCall==='talk';
     sfSession=null;sfCall='';sfProg=false;
+    if(sfCourier)sfDiag('end',{talk:wasTalk,cause:String((e&&e.cause)||''),dur:wasTalk?sfDur():''});
     if(sfCourier&&sfNativeCalls)sfNativeSend('callEnd',{failed:!wasTalk});
     const cause=e&&e.cause;
     // После обычного разговора причину не пишем: «завершён» и так видно.

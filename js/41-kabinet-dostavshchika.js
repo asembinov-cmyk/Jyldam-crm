@@ -578,14 +578,21 @@ function dcabSumHtml(){
    попадает. Экран звонка — слой #dcabCall; за состоянием звонка он следит через window.sfHook
    (его зовёт sfRender при каждой смене состояния). Остальные курьеры звонят по-прежнему. */
 DC.spk=dcSvg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>');
+DC.dev=dcSvg('<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4.5" height="7" rx="1.6"/><rect x="16.5" y="13" width="4.5" height="7" rx="1.6"/>');
 DC.mic=dcSvg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>');
 DC.micoff=dcSvg('<path d="M15 10V6a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 4.6 2.5M5.5 11a6.5 6.5 0 0 0 10.3 5.3M18.5 11c0 .8-.1 1.5-.4 2.2M12 17.5V21M4 4l16 16"/>');
 DC.hang=dcSvg('<path d="M3.5 14.5c5-4.6 12-4.6 17 0l-1.9 2.6a1.3 1.3 0 0 1-1.6.4l-2.6-1.2a1.3 1.3 0 0 1-.7-1.4l.3-1.6a8.6 8.6 0 0 0-4 0l.3 1.6a1.3 1.3 0 0 1-.7 1.4L7 17.5a1.3 1.3 0 0 1-1.6-.4L3.5 14.5z"/>');
-let dcabCallOn=false,dcabCallInfo=null,dcabCallCloseT=null;
+/* СВЕРНУТЬ РАЗГОВОР (просьба владельца 03.12.2026). Кнопка «Свернуть» убирает экран звонка и
+   оставляет наверху маленькую плашку «● Имя · 0:45»: кабинетом можно пользоваться дальше — менять
+   статусы, смотреть заказ, строить маршрут. Нажатие на плашку возвращает экран звонка. Из самого
+   приложения тоже можно выйти (2ГИС, другие программы): в сборке 1.2 разговор продолжается в фоне. */
+let dcabCallOn=false,dcabCallInfo=null,dcabCallCloseT=null,dcabCallMin=false;
+const DCAB_ROUTE_RU={receiver:'в трубке',speaker:'на громкой связи',bluetooth:'в гарнитуре',headphones:'в наушниках'};
 function dcabVoip(){return !dcabIsOffice()&&!!(S.me&&S.me.app_calls)&&typeof sfDialOrder==='function';}
 function dcabVoipCall(btn){
   const [id,w]=String(btn.dataset.dcabvoip||'').split(':');
-  if(!id||dcabCallOn)return;
+  if(!id)return;
+  if(dcabCallOn){if(dcabCallMin)dcabCallRestore();return;}
   if(sfState!=='online'){
     if(sfState==='connecting')toast('Телефон приложения подключается — попробуйте через пару секунд',4000);
     else{toast('Нет связи с телефонией'+(sfErr?': '+sfErr:'')+'. Подключаемся заново…',5000);sfGoOnline();}
@@ -596,16 +603,41 @@ function dcabVoipCall(btn){
   dcabCallInfo={name:(o&&o.client)||'Клиент',code:(o&&o.code)||'',ended:''};
   if(!sfDialOrder(id,w,dcabCallInfo.name)){toast('Не удалось начать звонок — попробуйте ещё раз',4000);dcabCallInfo=null;return;}
   clearTimeout(dcabCallCloseT);
-  dcabCallOn=true;dcabLock();dcabCallRender();
+  dcabCallOn=true;dcabCallMin=false;dcabLock();dcabCallRender();
 }
 function dcabCallClose(){
   clearTimeout(dcabCallCloseT);
-  dcabCallOn=false;dcabCallInfo=null;
+  dcabCallOn=false;dcabCallMin=false;dcabCallInfo=null;
+  const el=$('dcabCall');if(el)el.remove();
+  const mini=$('dcabCallMini');if(mini)mini.remove();
+  if(!dcabOv&&!dcabSheet)dcabUnlock();
+}
+function dcabCallMinimize(){
+  if(!dcabCallOn||!sfCall)return;
+  dcabCallMin=true;
   const el=$('dcabCall');if(el)el.remove();
   if(!dcabOv&&!dcabSheet)dcabUnlock();
+  dcabCallRender();
+}
+function dcabCallRestore(){
+  if(!dcabCallOn)return;
+  dcabCallMin=false;
+  const mini=$('dcabCallMini');if(mini)mini.remove();
+  dcabLock();dcabCallRender();
 }
 function dcabCallRender(){
   if(!dcabCallOn||!dcabCallInfo)return;
+  const talk=sfCall==='talk',live=!!sfCall;
+  // свёрнут: только плашка наверху
+  if(dcabCallMin){
+    let m=$('dcabCallMini');
+    if(!m){
+      m=document.createElement('button');m.type='button';m.id='dcabCallMini';m.className='dc2-callmini';document.body.appendChild(m);
+      m.addEventListener('click',dcabCallRestore);
+    }
+    m.innerHTML=`<i></i><b>${esc(dcabShortName(dcabCallInfo.name)||'Клиент')}</b><span>${talk?`<span id="sfDur">${sfDur()}</span>`:(sfProg?'вызов…':'соединяем…')}</span>`;
+    return;
+  }
   let el=$('dcabCall');
   if(!el){
     el=document.createElement('div');el.id='dcabCall';el.className='dc2-call';document.body.appendChild(el);
@@ -615,21 +647,26 @@ function dcabCallRender(){
       if(a==='end'){if(sfSession)sfHangup();else dcabCallClose();}
       else if(a==='mute')sfToggleMute();
       else if(a==='spk')sfToggleSpeaker();
+      else if(a==='pick')sfPickRoute();
+      else if(a==='min')dcabCallMinimize();
     });
     el.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
   }
-  const talk=sfCall==='talk',live=!!sfCall;
   const st=talk?`<span id="sfDur">${sfDur()}</span>`:live?(sfProg?'Идёт вызов…':'Соединяем…'):esc(dcabCallInfo.ended||'Звонок завершён');
-  el.innerHTML=`<div class="dc2-call-top">
+  const where=talk&&sfNativeCalls&&sfRoute&&DCAB_ROUTE_RU[sfRoute.kind]?`<div class="dc2-call-route">Звук ${DCAB_ROUTE_RU[sfRoute.kind]}</div>`:'';
+  el.innerHTML=`${live?`<button type="button" class="dc2-call-min" data-dccall="min" aria-label="Свернуть">${DC.down}<span>Свернуть</span></button>`:''}
+    <div class="dc2-call-top">
       <div class="dc2-call-ava">${DC.phone}</div>
       <h2>${esc(dcabCallInfo.name)}</h2>
       <p>${dcabCallInfo.code?'Заказ #'+esc(dcabCallInfo.code):''}</p>
       <div class="dc2-call-st${live?'':' end'}">${st}</div>
+      ${where}
       ${live&&!sfNativeCalls?'<div class="dc2-call-hint">Не сворачивайте приложение и не гасите экран — разговор прервётся</div>':''}
     </div>
     <div class="dc2-call-btns">
       ${talk?`<button type="button" class="dc2-cbtn${sfMuted?' on':''}" data-dccall="mute"><i>${sfMuted?DC.micoff:DC.mic}</i>${sfMuted?'Микрофон выключен':'Микрофон'}</button>`:''}
-      ${talk&&sfNativeCalls&&sfRoute&&sfRoute.ok?`<button type="button" class="dc2-cbtn${sfRoute.speaker?' on':''}" data-dccall="spk"><i>${DC.spk}</i>${sfRoute.speaker?'Громкая связь':'Динамик'}</button>`:''}
+      ${talk&&sfNativeCalls?`<button type="button" class="dc2-cbtn${sfRoute&&sfRoute.speaker?' on':''}" data-dccall="spk"><i>${DC.spk}</i>${sfRoute&&sfRoute.speaker?'Громкая связь':'Динамик'}</button>`:''}
+      ${talk&&sfNativeCalls&&sfNativeInfo.picker?`<button type="button" class="dc2-cbtn" data-dccall="pick"><i>${DC.dev}</i>Устройство</button>`:''}
       <button type="button" class="dc2-cbtn end" data-dccall="end"><i>${DC.hang}</i>${live?'Завершить':'Закрыть'}</button>
     </div>`;
 }
@@ -639,6 +676,7 @@ window.sfHook=function(){
   if(!sfCall&&!sfSession){
     if(!dcabCallInfo.ended){
       dcabCallInfo.ended=sfNote||'Звонок завершён';
+      if(dcabCallMin){toast(dcabCallInfo.ended,sfNote?5000:2500);dcabCallClose();return;}   // свёрнут — плашку убираем, итог тостом
       dcabCallRender();
       clearTimeout(dcabCallCloseT);
       dcabCallCloseT=setTimeout(dcabCallClose,sfNote?4000:1300);
