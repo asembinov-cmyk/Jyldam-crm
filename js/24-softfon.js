@@ -122,6 +122,26 @@ async function sfFetchCreds(){
   return a.j;
 }
 
+/* МИКРОФОН СПРАШИВАЕМ ПРИ ВЫХОДЕ НА ЛИНИЮ, А НЕ В МОМЕНТ ЗВОНКА (просьба владельца 03.12.2026:
+   «когда через CRM звонишь — „Разрешить" не спрашивай, пусть сразу звонит»). Вопрос «Разрешить
+   микрофон?» задаёт браузер, убрать его сайт не может. Но Safari, ответив один раз, в пределах
+   открытой страницы больше не спрашивает — поэтому берём микрофон на долю секунды сразу при
+   выходе на линию и тут же отпускаем: звонок потом начинается без вопроса. Там, где доступ уже
+   дан навсегда (Chrome, Safari с настройкой сайта «Разрешить»), не делаем ничего. */
+let sfMicAsked=false;
+async function sfMicWarm(){
+  const md=navigator.mediaDevices;
+  if(sfMicAsked||sfSession||!md||!md.getUserMedia)return;
+  sfMicAsked=true;
+  try{
+    if(navigator.permissions&&navigator.permissions.query){
+      const st=await navigator.permissions.query({name:'microphone'}).catch(()=>null);
+      if(st&&st.state==='granted')return;
+    }
+    const stream=await md.getUserMedia({audio:true,video:false});
+    stream.getTracks().forEach(t=>{try{t.stop();}catch(e){}});
+  }catch(e){sfMicAsked=false;}     // отказали или микрофона нет — спросит сам звонок, как раньше
+}
 async function sfGoOnline(){
   if(sfState==='connecting'||sfState==='online')return;
   sfState='connecting';sfErr='';sfRender();
@@ -157,6 +177,7 @@ async function sfGoOnline(){
     sfUA=ua;
     ua.start();
     sfLsSet(SF_AUTO_KEY,'1');
+    sfMicWarm();
   }catch(e){
     sfState='error';
     sfErr=String(e&&e.message||e);
