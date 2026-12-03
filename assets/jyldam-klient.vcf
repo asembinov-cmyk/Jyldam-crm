@@ -1,0 +1,8 @@
+BEGIN:VCARD
+VERSION:3.0
+N:;Клиент Jyldam;;;
+FN:Клиент Jyldam
+ORG:Jyldam Logistics
+TEL;TYPE=WORK,VOICE:+77719384630
+NOTE:Звонок клиенту через станцию Jyldam: нажмите «Позвонить» в приложении и звоните на этот номер.
+END:VCARD

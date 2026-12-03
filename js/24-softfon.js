@@ -447,6 +447,8 @@ async function cbBoot(){
     const r=await fetch(SF_BRIDGE+'/api/call/status');
     const j=await r.json();
     cbReady=!!(j&&j.callback);
+    // номер компании для звонка курьера «через номер компании» (кабинет доставщика, js/41)
+    window.cbDial=(j&&typeof j.through==='string'&&/^\+7\d{10}$/.test(j.through))?j.through:'';
   }catch(e){cbReady=false;}
   // Карточки уже нарисованы без кнопки — перерисуем, если линия есть и человек не занят.
   if(cbReady&&typeof render==='function'&&typeof canAutoRefresh==='function'&&canAutoRefresh())render();

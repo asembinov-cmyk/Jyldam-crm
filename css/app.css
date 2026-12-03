@@ -3502,3 +3502,5 @@ a.dcab-addr{cursor:pointer}
 .dcab-ph{border:2px dashed #B8C2D6;border-radius:14px;background:#F3F5FB;min-height:60px}
 .dcab-card.dcab-drag{box-shadow:0 14px 34px rgba(20,30,60,.28);transform:scale(1.02);opacity:.97;pointer-events:none}
 .dcab-list.dcab-dragging{cursor:grabbing}
+a.dcab-call{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.dcab-vcf{display:block;margin:16px 0 4px;text-align:center;font-size:13px;color:#4a5568;text-decoration:underline}

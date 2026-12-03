@@ -216,47 +216,45 @@ function dcabPhone(p){
   return `<a class="dcab-phone" href="tel:+7${d}">${esc(phoneDisplay(p))}</a>`;
 }
 /* НОМЕР КЛИЕНТА КУРЬЕРУ НЕ ПОКАЗЫВАЕТСЯ, ЗВОНИТ ОН «ЧЕРЕЗ НОМЕР КОМПАНИИ» (решения владельца
-   03.12.2026). База отдаёт курьеру только «номер есть / нет». Кнопка «Позвонить»:
-     1) мост (/api/call/through) проверяет, что заказ назначен этому курьеру, и кладёт в базу
-        станции запись «мобильный курьера → кого набрать» — на две минуты и на один звонок;
-     2) на телефоне курьера открывается набор номера КОМПАНИИ, он нажимает вызов;
+   03.12.2026). База отдаёт курьеру только «номер есть / нет». Кнопка «Позвонить» — это ССЫЛКА
+   tel: на номер КОМПАНИИ:
+     1) касание открывает набор номера самим телефоном (ссылка, а не код страницы);
+     2) в ту же секунду кабинет зовёт мост (/api/call/through): он проверяет, что заказ назначен
+        этому курьеру, и кладёт в базу станции запись «мобильный курьера → кого набрать» — на две
+        минуты и на один звонок;
      3) станция по номеру звонящего находит запись и сразу набирает клиента.
    Клиент видит номер компании, номер клиента в браузер курьера не попадает, разговор пишется.
-   Звонить нужно С ТОГО МОБИЛЬНОГО, что стоит в карточке сотрудника: станция узнаёт курьера по
-   номеру. Курьер тратит свои минуты на звонок до номера компании.
-   Первая версия (обратный звонок — станция сама звонила курьеру) осталась в мосте адресом
-   /api/call/callback, кабинет её больше не зовёт. Офису в этом же кабинете номера видны. */
+
+   ПОЧЕМУ ССЫЛКА, А НЕ location.href ПОСЛЕ ОТВЕТА МОСТА. Первая версия ждала ответ моста и потом
+   открывала tel: из кода. Safari на iPhone такой набор «не по касанию» пропускает один раз, а
+   дальше блокирует («сайту запрещено автоматически начинать звонок») — владелец нажал пять раз,
+   до станции дошёл один звонок, страница «залагала». Запрос мосту успевает раньше звонка: набор
+   и соединение занимают секунды, запрос — доли секунды.
+
+   Никаких надписей с номером на экране нет (просьба владельца). Чтобы и телефон вместо цифр
+   показывал имя, номер станции сохраняют в контакты — файл assets/jyldam-klient.vcf, ссылка внизу
+   списка. Звонить нужно С ТОГО МОБИЛЬНОГО, что стоит в карточке сотрудника: станция узнаёт
+   курьера по номеру. Офису в этом же кабинете номера клиентов видны. */
+const DCAB_DIAL_DEFAULT='+77719384630';
+function dcabDial(){return (typeof window.cbDial==='string'&&window.cbDial)||DCAB_DIAL_DEFAULT;}
 function dcabCallBtns(o){
-  const b=(w,t)=>`<button type="button" class="btn sm dcab-call" data-dcabcall="${o.id}:${w}">📞 ${t}</button>`;
+  const b=(w,t)=>`<a class="btn sm dcab-call" href="tel:${dcabDial()}" data-dcabcall="${o.id}:${w}">📞 ${t}</a>`;
   return (o.has_phone?b(1,'Позвонить'):'<span class="dcab-addr none">телефон не указан</span>')+(o.has_phone2?b(2,'Доп. номер'):'');
 }
+// касание уже открыло набор номера; здесь только говорим станции, кого набрать этому курьеру
 async function dcabCall(btn){
   const [id,w]=String(btn.dataset.dcabcall||'').split(':');
-  if(!id||btn.disabled)return;
-  btn.disabled=true;const was=btn.textContent;btn.textContent='Готовим звонок…';
-  const back=()=>{btn.disabled=false;btn.textContent=was;};
+  if(!id)return;
   try{
     const {data:sess}=await sb.auth.getSession();
     const token=sess&&sess.session?sess.session.access_token:'';
-    const r=await fetch(SF_BRIDGE+'/api/call/through',{method:'POST',
+    const r=await fetch(SF_BRIDGE+'/api/call/through',{method:'POST',keepalive:true,
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
       body:JSON.stringify({inbound_id:id,which:+w===2?2:1})});
     const j=await r.json().catch(()=>({}));
-    if(!r.ok||!j.ok||!j.dial){toast((j&&j.message)||'Не получилось подготовить звонок — попробуйте ещё раз',7000);back();return;}
-    // под кнопкой остаётся ссылка на тот же номер: если набор сам не открылся (компьютер, запрет
-    // браузера), по ней можно позвонить, пока запись на станции жива
-    const card=btn.closest('.dcab-card');
-    if(card){
-      card.querySelectorAll('.dcab-dial').forEach(x=>x.remove());
-      const a=document.createElement('a');a.className='dcab-dial';a.href='tel:'+j.dial;
-      a.textContent='Наберите '+j.dial+' — соединит с клиентом ('+(j.ttl?Math.round(j.ttl/60):2)+' мин)';
-      const row=btn.closest('.dcab-phones');if(row)row.insertAdjacentElement('afterend',a);
-      setTimeout(()=>{a.remove();},(j.ttl||120)*1000);
-    }
-    toast(j.message||'Звоните на номер компании — станция соединит с клиентом',7000);
-    setTimeout(back,3000);
-    window.location.href='tel:'+j.dial;
-  }catch(e){toast('Нет связи с сервером телефонии',5000);back();}
+    // молчим, когда всё хорошо; говорим только если станция клиента НЕ наберёт
+    if(!r.ok||!j.ok)toast('Не звоните — звонок не подготовлен: '+((j&&j.message)||'попробуйте ещё раз'),8000);
+  }catch(e){toast('Не звоните — нет связи с сервером телефонии',6000);}
 }
 // рабочий день курьер закрыл кнопкой «Закончил работу» (courier_shifts, db/109)
 function dcabFinished(){return !!(dcab&&dcab.shift&&dcab.shift.finished_at);}
@@ -355,6 +353,7 @@ function dcabDraw(force){
       </div>
       ${rows.length?`<div class="dcab-list">${rows.map(dcabCard).join('')}</div>`
         :`<div class="panel"><div class="empty">${all.length?'По этому отбору заказов нет.':'Заказов в работе нет. Заказ появляется здесь, когда ему в «CPA трафике» вписан ваш номер курьера.'}</div></div>`}
+      ${!office&&rows.length?`<a class="dcab-vcf" href="assets/jyldam-klient.vcf">📇 Сохранить контакт «Клиент Jyldam» — тогда при звонке вместо номера будет имя</a>`:''}
     </div>`;
   }
   const keepY=window.scrollY;
