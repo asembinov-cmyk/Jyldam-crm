@@ -111,7 +111,7 @@ function sfDiag(ev,d){
     try{
       const {data}=await sb.auth.getSession();
       const token=data&&data.session&&data.session.access_token;if(!token)return;
-      fetch(SF_BRIDGE+'/api/call/diag',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+      fetch(SF_BRIDGE+'/api/call/diag',{method:'POST',keepalive:(ev==='end'||ev==='hidden'),headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
         body:JSON.stringify({ev,d:Object.assign({t:Date.now()%1000000,native:sfNativeCalls?(sfNativeInfo.build||'да'):'нет',vis:document.hidden?'hidden':'visible'},d||{})})}).catch(()=>{});
     }catch(e){}
   })();
@@ -128,13 +128,12 @@ let sfRouteStep=0;                // шаг автоматической поп�
 let sfSinks=[];                   // [{id,label,kind}] — что отдал телефон
 let sfSinkWeb=false;              // звук переключает страница
 let sfSilent=null;                // вторая дорожка потока: через неё же идёт гудок ожидания (см. sfEarlyAudio)
-let sfToneOut=null;               // куда играть гудок у курьера: узел WebAudio, звук которого идёт в тот же <audio>
 let sfSinkWant=null;              // куда человек (или автомат) хочет звук
 let sfSinkReal='';                // куда звук идёт на самом деле — по отчёту приложения (сборка 1.2 (6))
 let sfSinkFix=0,sfSinkBusy=false,sfSinkT=null,sfSinkAt=0;
-let sfToneKeep=null;              // генератор гудка курьера: запущен на весь звонок
+let sfRingOn=false;               // гудок ожидания курьера идёт плеером sfRingEl, а не WebAudio
 let sfSessType=false;             // вид звукового сеанса закрепили мы — после звонка вернуть «авто»
-const SF_SINK_FIX_MAX=6;          // сколько раз подряд возвращаем звук на место, если телефон его увёл
+const SF_SINK_FIX_MAX=3;          // сколько раз подряд возвращаем звук на место, если телефон его увёл
 const SF_SINK_SETTLE_MS=2200;     // телефон меняет выход примерно через 1,3 с после просьбы — раньше не судим
 function sfSinkKind(label){
   const s=String(label||'').toLowerCase().trim();
@@ -185,6 +184,8 @@ async function sfSinkTo(dev,why){
       if(other){try{await a.setSinkId(other.id);}catch(e){}}
     }
     await a.setSinkId(dev.id);
+    const r=document.getElementById('sfRingEl');
+    if(r&&typeof r.setSinkId==='function'){try{await r.setSinkId(dev.id);}catch(e){}}
     sfDiag('sink',{why:why||'',kind:dev.kind,label:String(dev.label).slice(0,60),now:String(a.sinkId||'')===String(dev.id),fix:sfSinkFix,real:sfSinkReal});
     return true;
   }catch(e){
@@ -211,38 +212,53 @@ function sfSinkOnReal(real){
     sfSinkTo(sfSinkWant,'fix');
   },wait);
 }
-/* С НАЖАТИЯ «ПОЗВОНИТЬ» ЗВУК — В ТРУБКЕ (просьба владельца 03.12.2026). Гудок ожидания у курьера
-   играется не в общий выход WebAudio (он всегда громкая связь), а в дорожку, которая лежит в том
-   же <audio>, что и голос собеседника. Генератор гудка запускается ОДИН раз, при наборе, и молчит
-   до конца звонка: гудок — это только громкость. Запуск и остановка генератора посреди звонка
-   заставляли телефон вернуть громкую связь. */
+/* С НАЖАТИЯ «ПОЗВОНИТЬ» ЗВУК — В ТРУБКЕ (просьба владельца 03.12.2026).
+   У КУРЬЕРА В ЗВОНКЕ НЕТ WebAudio ВОВСЕ. Три живых звонка подряд телефон то и дело сам возвращал
+   громкую связь: у WebAudio свой вывод, выбрать ему трубку нельзя, и два звучащих источника с
+   разными выходами спорили за один динамик телефона. Теперь всё, что звучит, — два плеера
+   <audio>, и обоим задан один выход:
+     sfAudio  — голос собеседника (вторая дорожка потока — выключенная копия первой, см. sfAttachAudio);
+     sfRingEl — гудок ожидания: короткая запись (секунда тона, три тишины) по кругу. Она запускается
+                беззвучно прямо в нажатии «Позвонить» и дальше только включает и выключает звук. */
+let sfRingUrlV='';
+function sfRingUrl(){
+  if(sfRingUrlV)return sfRingUrlV;
+  const sr=8000,n=sr*4,buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+  const ws=(o,t)=>{for(let k=0;k<t.length;k++)v.setUint8(o+k,t.charCodeAt(k));};
+  ws(0,'RIFF');v.setUint32(4,36+n*2,true);ws(8,'WAVE');ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,n*2,true);
+  for(let k=0;k<n;k++){
+    const t=k/sr;let a=0;
+    if(t<1){const env=Math.min(1,t/0.02,(1-t)/0.02);a=Math.sin(2*Math.PI*425*t)*0.3*env;}
+    v.setInt16(44+k*2,Math.round(a*32767),true);
+  }
+  sfRingUrlV=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+  return sfRingUrlV;
+}
 function sfEarlyAudio(){
-  const a=document.getElementById('sfAudio');
-  sfToneOut=null;sfSilent=null;sfToneKeep=null;
+  const a=document.getElementById('sfAudio'),r=document.getElementById('sfRingEl');
+  sfSilent=null;sfRingOn=false;
   if(!sfCourier||!a||typeof a.setSinkId!=='function')return;
+  sfRingOn=!!r;
+  // WebAudio на время звонка останавливаем: он мог остаться от прежних гудков
+  try{if(sfAudioCtx&&sfAudioCtx.state==='running')sfAudioCtx.suspend().catch(()=>{});}catch(e){}
   // вид звукового сеанса закрепляем на время звонка: при «авто» телефон меняет его на ходу
   try{if(navigator.audioSession&&navigator.audioSession.type==='auto'){navigator.audioSession.type='play-and-record';sfSessType=true;}}catch(e){}
-  try{
-    if(!sfAudioCtx)sfAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
-    if(sfAudioCtx.state==='suspended')sfAudioCtx.resume().catch(()=>{});
-    const dest=sfAudioCtx.createMediaStreamDestination();
-    const t=dest.stream.getAudioTracks()[0];
-    if(!t)return;
-    const osc=sfAudioCtx.createOscillator(),gain=sfAudioCtx.createGain();
-    osc.frequency.value=425;gain.gain.value=0;osc.connect(gain);gain.connect(dest);osc.start();
-    sfToneKeep={osc,gain};
-    sfToneOut=dest;sfSilent=t;
-    a.srcObject=new MediaStream([t]);
-    const p=a.play();if(p&&p.catch)p.catch(()=>{});
-  }catch(e){sfToneOut=null;sfSilent=null;sfToneKeep=null;}
+  if(r){
+    try{
+      if(!r.getAttribute('src'))r.src=sfRingUrl();
+      r.loop=true;r.muted=true;r.currentTime=0;
+      const p=r.play();if(p&&p.catch)p.catch(()=>{});
+    }catch(e){sfRingOn=false;}
+  }
   // названия выходов телефон отдаёт, когда микрофон уже взят, — пробуем несколько раз
   const s=sfSession;
-  [350,900,1800,3200,5000].forEach(ms=>setTimeout(async()=>{
+  [250,600,1100,1800,3000,5000].forEach(ms=>setTimeout(async()=>{
     if(sfSession!==s||!sfCall||sfSinkWant)return;
     await sfSinksLoad();
     if(sfSession!==s||!sfCall||sfSinkWant||!sfSinkWeb)return;
-    const r=sfSinks.find(d=>d.kind==='receiver');
-    if(r)sfSinkTo(r,'early');
+    const d=sfSinks.find(x=>x.kind==='receiver');
+    if(d)sfSinkTo(d,'early');
   },ms));
 }
 // после соединения: разговор — в трубку
@@ -368,7 +384,7 @@ function sfMount(){
   if(document.getElementById('sfRoot'))return;
   const r=document.createElement('div');
   r.id='sfRoot';
-  r.innerHTML='<audio id="sfAudio" autoplay playsinline></audio><div id="sfBox"></div>';
+  r.innerHTML='<audio id="sfAudio" autoplay playsinline></audio><audio id="sfRingEl" loop playsinline preload="auto"></audio><div id="sfBox"></div>';
   document.body.appendChild(r);
   sfRender();
 }
@@ -491,16 +507,12 @@ function sfAttachAudio(pc){
       /* У курьера к звуку собеседника добавляется вторая, тихая дорожка. В iPhone до исправления
          WebKit (июль 2026, ошибка 320087) setSinkId на потоке WebRTC с ОДНОЙ дорожкой отвечал
          «готово», а звук оставался на прежнем выходе; с двумя дорожками переключение работает. */
-      if(sfCourier&&typeof a.setSinkId==='function'){
+      if(sfCourier&&typeof a.setSinkId==='function'&&ev.track){
         try{
-          if(!sfSilent){
-            if(!sfAudioCtx)sfAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
-            if(sfAudioCtx.state==='suspended')sfAudioCtx.resume().catch(()=>{});
-            sfToneOut=sfAudioCtx.createMediaStreamDestination();
-            sfSilent=sfToneOut.stream.getAudioTracks()[0]||null;
-          }
-          if(sfSilent&&ev.track)st=new MediaStream([ev.track,sfSilent]);
-        }catch(e){st=ev.streams[0];}
+          if(sfSilent){try{sfSilent.stop();}catch(e){}}
+          sfSilent=ev.track.clone();sfSilent.enabled=false;      // выключенная копия: в потоке две дорожки, звучит одна
+          st=new MediaStream([ev.track,sfSilent]);
+        }catch(e){sfSilent=null;st=ev.streams[0];}
       }
       a.srcObject=st;const p=a.play();if(p&&p.catch)p.catch(()=>{});
       // если телефон при смене потока увёл звук на громкую связь — об этом скажет отчёт приложения (sfSinkOnReal)
@@ -546,9 +558,9 @@ function sfBindSession(s){
     sfNote=wasTalk?'':('Звонок не состоялся: '+(SF_CAUSE_RU[cause]||cause||'нет соединения'));
     const a=document.getElementById('sfAudio');if(a)a.srcObject=null;
     if(sfSilent){try{sfSilent.stop();}catch(e){}sfSilent=null;}
-    if(sfToneKeep){try{sfToneKeep.osc.stop();sfToneKeep.osc.disconnect();sfToneKeep.gain.disconnect();}catch(e){}sfToneKeep=null;}
+    if(sfRingOn){const r=document.getElementById('sfRingEl');if(r){try{r.muted=true;r.pause();}catch(e){}}sfRingOn=false;}
     if(sfSessType){try{navigator.audioSession.type='auto';}catch(e){}sfSessType=false;}
-    sfToneOut=null;sfSinkWant=null;clearTimeout(sfSinkT);sfSinkT=null;
+    sfSinkWant=null;clearTimeout(sfSinkT);sfSinkT=null;
     sfRender();
   };
   s.on('ended',done);
@@ -633,20 +645,14 @@ function sfTickTimer(){const el=document.getElementById('sfDur');if(el)el.textCo
    (после перезагрузки с автовозвратом на линию) — тогда остаётся мигающая кнопка. */
 function sfTone(kind){
   sfStopTone();
-  // у курьера генератор уже работает (sfEarlyAudio) — гудок только открывает громкость
-  if(sfCourier&&sfToneKeep&&kind!=='ring'){
-    try{
-      const ctx=sfAudioCtx,gain=sfToneKeep.gain;
-      sfToneNodes={keep:true,gain};
-      const beat=()=>{
-        if(!sfToneNodes||!sfToneNodes.keep)return;
-        gain.gain.setValueAtTime(0.2,ctx.currentTime);
-        gain.gain.setValueAtTime(0,ctx.currentTime+1);
-      };
-      beat();
-      sfToneTimer=setInterval(beat,4000);
-    }catch(e){}
-    return;
+  // у курьера гудок — запись в плеере sfRingEl, она уже крутится беззвучно (sfEarlyAudio)
+  if(sfCourier&&sfRingOn&&kind!=='ring'){
+    const r=document.getElementById('sfRingEl');
+    if(r){
+      try{r.currentTime=0;r.muted=false;if(r.paused){const p=r.play();if(p&&p.catch)p.catch(()=>{});}}catch(e){}
+      sfToneNodes={ring:true};
+      return;
+    }
   }
   try{
     if(!sfAudioCtx)sfAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
@@ -671,8 +677,8 @@ function sfTone(kind){
 }
 function sfStopTone(){
   clearInterval(sfToneTimer);sfToneTimer=null;
-  if(sfToneNodes&&sfToneNodes.keep){
-    try{sfToneNodes.gain.gain.cancelScheduledValues(sfAudioCtx.currentTime);sfToneNodes.gain.gain.setValueAtTime(0,sfAudioCtx.currentTime);}catch(e){}
+  if(sfToneNodes&&sfToneNodes.ring){
+    const r=document.getElementById('sfRingEl');if(r){try{r.muted=true;}catch(e){}}
     sfToneNodes=null;return;
   }
   if(sfToneNodes){try{sfToneNodes.osc.stop();sfToneNodes.osc.disconnect();sfToneNodes.gain.disconnect();}catch(e){}sfToneNodes=null;}
