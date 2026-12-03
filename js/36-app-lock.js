@@ -21,12 +21,18 @@
    Точки подключения: appLockBoot — в bootApp (js/07) до загрузки данных, appLockAfterLogin —
    в doLogin (js/02) после удачного входа паролем. */
 
+/* ЗАМОК ВЫКЛЮЧЕН 03.12.2026 (решение владельца: «в приложении убери PIN-код и Face ID, не надо —
+   у кого-то сохраняет, у кого-то нет»). Вход в приложение — снова только номер и пароль, сессия
+   живёт как в браузере. Код оставлен: вернуть замок — поставить true. При выключенном замке
+   сохранённые на телефоне PIN-коды стираются (alInit), чтобы после возможного включения никого
+   не встретил забытый старый PIN. */
+const APP_LOCK_ON = false;
 const APP_LOCK_AWAY_MS = 15 * 60 * 1000;   // сколько можно отсутствовать без повторного PIN
 const APP_LOCK_TRIES = 5;                  // неверных попыток до выхода из аккаунта
 const APP_PIN_LEN = 4;
 
 function alInApp(){ return document.documentElement.classList.contains('app-ios'); }
-function alCan(){ return alInApp() && !!(window.crypto && crypto.subtle); }
+function alCan(){ return APP_LOCK_ON && alInApp() && !!(window.crypto && crypto.subtle); }
 function alGet(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }
 function alSet(k, v){ try{ if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){} }
 function alSGet(k){ try{ return sessionStorage.getItem(k) || ''; }catch(e){ return ''; } }
@@ -332,6 +338,19 @@ document.addEventListener('visibilitychange', () => {
 /* Запуск: спросить у приложения, есть ли Face ID; показать сообщение после выхода по PIN. */
 (function alInit(){
   const run = () => {
+    if(!APP_LOCK_ON){
+      // замок выключен: убираем с телефона всё, что он хранил
+      try{
+        const drop = [];
+        for(let i = 0; i < localStorage.length; i++){
+          const k = localStorage.key(i) || '';
+          if(/^(appPin|appPinTries|appBio|appPinAsked):/.test(k)) drop.push(k);
+        }
+        drop.forEach(k => localStorage.removeItem(k));
+        sessionStorage.removeItem('alToLogin'); sessionStorage.removeItem('alForgot');
+      }catch(e){}
+      return;
+    }
     if(!alInApp()) return;
     alNative('bioStatus');
     const msg = alSGet('alMsg');

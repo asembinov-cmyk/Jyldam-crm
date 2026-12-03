@@ -35,7 +35,7 @@ let dcabSub='orders';            // у офиса: 'orders' | 'report'
 function dcabSubSwitch(cur){
   return `<div class="dcab-sub"><button class="btn ghost sm${cur==='orders'?' active':''}" data-dcabsub="orders">Заказы</button><button class="btn ghost sm${cur==='report'?' active':''}" data-dcabsub="report">Отчёт</button></div>`;
 }
-const DCAB_FRESH_MS=90000;
+const DCAB_FRESH_MS=45000;
 
 function dcabIsCourier(){return typeof isCourierBase==='function'&&isCourierBase()&&!!S.me&&S.me.courier_no!=null;}
 function dcabIsOffice(){return typeof isStaff==='function'&&isStaff()&&(isAdmin()||canMod('ket_orders'));}
@@ -44,21 +44,44 @@ const dcabMoney=n=>Math.round(+n||0).toLocaleString('ru-RU')+' ₸';
 
 function dcabQueryKey(){return dcabIsOffice()?(dcabF.courier||''):'me';}
 
+/* ЗАГРУЗКА НЕ ДОЛЖНА ЗАВИСАТЬ. Приложение на телефоне уходит в фон на время звонка и 2ГИС, и
+   запрос, начатый перед этим, может не ответить никогда: прежний флаг «идёт загрузка» тогда
+   оставался навсегда, и кабинет переставал обновляться до перезапуска. Теперь у запроса предел
+   DCAB_LOAD_MAX_MS, у каждой загрузки свой номер (ответ устаревшей не рисуется), а просьба
+   перечитать, пришедшая во время загрузки, выполняется сразу после неё. */
+const DCAB_LOAD_MAX_MS=12000;
+let dcabGen=0,dcabBusyAt=0,dcabAgain=false;
 async function dcabLoad(force){
-  if(dcabBusy)return;
+  if(dcabBusy&&Date.now()-dcabBusyAt<DCAB_LOAD_MAX_MS+2000){if(force)dcabAgain=true;return;}
   const key=dcabQueryKey();
   if(dcabIsOffice()&&!dcabF.courier){dcab=null;dcabKey=key;return;}
   if(!force&&dcab&&dcabKey===key&&Date.now()-dcabAt<DCAB_FRESH_MS)return;
-  dcabBusy=true;dcabErr='';
+  const gen=++dcabGen;
+  dcabBusy=true;dcabBusyAt=Date.now();dcabErr='';dcabAgain=false;
+  const ctl=typeof AbortController==='function'?new AbortController():null;
+  const tm=setTimeout(()=>{try{if(ctl)ctl.abort();}catch(e){}},DCAB_LOAD_MAX_MS);
   try{
-    const {data,error}=await sb.rpc('courier_cab',{p_from:null,p_to:null,p_courier_no:dcabIsOffice()?(+dcabF.courier||null):null});
+    let q=sb.rpc('courier_cab',{p_from:null,p_to:null,p_courier_no:dcabIsOffice()?(+dcabF.courier||null):null});
+    if(ctl&&q&&typeof q.abortSignal==='function')q=q.abortSignal(ctl.signal);
+    const {data,error}=await q;
+    if(gen!==dcabGen)return;                      // пока ждали, началась более свежая загрузка
     if(error)throw error;
-    if(key!==dcabQueryKey()){dcabBusy=false;return dcabLoad(true);}       // пока грузили, выбрали другого курьера
-    dcab=data||null;dcabKey=key;dcabAt=Date.now();
-  }catch(e){dcabErr=dbErrText(e);if(dcabKey!==key){dcab=null;dcabKey=key;}}
+    if(key!==dcabQueryKey())dcabAgain=true;       // пока грузили, выбрали другого курьера
+    else{dcab=data||null;dcabKey=key;dcabAt=Date.now();}
+  }catch(e){
+    if(gen!==dcabGen)return;
+    dcabErr=/abort/i.test(String(e&&(e.name||e.message)||''))?'нет ответа от сервера':dbErrText(e);
+    if(dcabKey!==key){dcab=null;dcabKey=key;}
+  }finally{clearTimeout(tm);}
   dcabBusy=false;
+  if(dcabAgain){dcabAgain=false;return dcabLoad(true);}
   if(S.tab==='mydelivery')dcabDraw(true);
 }
+// вернулись в приложение (после звонка, 2ГИС, блокировки экрана) — сразу перечитываем заказы
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||S.tab!=='mydelivery'||!dcabCanOpen())return;
+  if(Date.now()-dcabAt>15000)dcabLoad(true);
+});
 async function dcabLoadCouriers(){
   try{const {data,error}=await sb.rpc('jyldam_courier_numbers');if(error)throw error;dcabCouriers=data||[];}
   catch(e){dcabCouriers=[];}
@@ -309,7 +332,8 @@ function dcabCard(o){
   const place=dcabPlace(o),when=dcabWhen(o);
   // цвет полосы — по отметке статуса «Цвет в кабинете» (extra_statuses.tone): зелёный — сделано, красный — отказ / нет товара
   const tone=o.tone==='green'||o.tone==='red'?' tone-'+o.tone:'';
-  return `<div class="dcab-card dc2-card${tone}" data-dcabid="${o.id}">
+  const flash=dcabFlash.id===o.id&&Date.now()<dcabFlash.until?' dc2-flash':'';
+  return `<div class="dcab-card dc2-card${tone}${flash}" data-dcabid="${o.id}">
     <div class="dc2-ctop">
       <span class="dcab-grip" title="Потяните, чтобы переставить">⠿</span>
       <span class="dc2-code">#${esc(o.code||'')}${typeof copyBtn==='function'?copyBtn(o.code):''}</span>
@@ -379,14 +403,14 @@ function dcabDraw(force){
     body=`<div id="dcabBody">
       ${finBar}
       ${notes.length?`<div class="dcab-note">${notes.map(esc).join('<br>')}</div>`:''}
-      <div class="dc2-chips">${chip('all','Все',all.length)}${chip('open','В работе',nOpen)}${chip('buyout','Выкуп',nBuy)}${chip('other','Другие',all.length-nBuy)}</div>
+      <div class="dc2-chips">${chip('all','Все',all.length)}${chip('buyout','Выкуп',nBuy)}${chip('other','Другие',all.length-nBuy)}${dcabF.view==='open'?`<button type="button" class="dc2-chip active" data-dcabv="all">Без итогового статуса <i>${nOpen}</i> ✕</button>`:''}</div>
       <label class="dc2-search">${DC.search}<input type="search" id="dcabQ" placeholder="${office?'ID, имя, телефон, адрес':'ID, имя или адрес'}" value="${esc(dcabF.q)}"></label>
       <div class="dcab-list">${dcabListHtml(dcabRows(),all.length)}</div>
     </div>`;
   }
   const keepY=window.scrollY;
   main.innerHTML=`<div class="dc2">${top}${body}</div>`;
-  if(force)window.scrollTo(0,keepY);
+  if(force&&dcabLockY==null)window.scrollTo(0,keepY);
   main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{dcabF.view=b.dataset.dcabv;dcabDraw(true);});
   if($('dcabRetry'))$('dcabRetry').onclick=()=>dcabLoad(true);
   main.querySelectorAll('[data-dcabsub]').forEach(b=>b.onclick=()=>{dcabSub=b.dataset.dcabsub;dcabOvClose();renderCourierCab();});
@@ -420,13 +444,34 @@ function dcabBindList(list){
   });
 }
 
+/* ПРОКРУТКА СТРАНИЦЫ ПОД СЛОЕМ. На iPhone `overflow:hidden` у body страницу не держит: палец на
+   листе статусов прокручивал список ПОД ним, и после выбора статуса на экране оказывались другие
+   заказы — со старыми статусами. Со стороны это выглядело как «статус не сохранился» (жалоба
+   владельца 03.12.2026; найдено в симуляторе). Поэтому страницу закрепляем по-настоящему:
+   body становится position:fixed со сдвигом на текущую прокрутку, а при закрытии возвращается. */
+let dcabLockY=null;
+function dcabLock(){
+  if(dcabLockY!=null)return;
+  dcabLockY=window.scrollY||0;
+  const b=document.body;
+  b.style.position='fixed';b.style.top=(-dcabLockY)+'px';b.style.left='0';b.style.right='0';b.style.width='100%';
+  b.classList.add('dc2-lock');
+}
+function dcabUnlock(){
+  if(dcabLockY==null)return;
+  const y=dcabLockY;dcabLockY=null;
+  const b=document.body;
+  b.style.position=b.style.top=b.style.left=b.style.right=b.style.width='';
+  b.classList.remove('dc2-lock');
+  window.scrollTo(0,y);
+}
 /* ---------- слой поверх списка: экран заказа и «Итоги дня» ---------- */
 let dcabOv=null;                 // {kind:'order',id} | {kind:'sum'}
 let dcabSumOk=false;             // галочка «Наличные пересчитаны»
 function dcabOvClose(){
   dcabOv=null;dcabSheetClose();
   const el=$('dcabOv');if(el)el.remove();
-  document.body.classList.remove('dc2-lock');
+  dcabUnlock();
 }
 function dcabOvOpen(v){dcabOv=v;if(v.kind==='sum')dcabSumOk=false;dcabOvRender();}
 function dcabOvRender(){
@@ -450,7 +495,7 @@ function dcabOvRender(){
       if(e.target&&e.target.id==='dcabSumOk'){dcabSumOk=!!e.target.checked;const b=el.querySelector('[data-dcov="finish"]');if(b)b.disabled=!dcabSumOk;}
     });
   }
-  document.body.classList.add('dc2-lock');
+  dcabLock();
   const sc=el.querySelector('.dc2-ovb'),keep=sc?sc.scrollTop:0;
   el.innerHTML=o?dcabOrderHtml(o):dcabSumHtml();
   const sc2=el.querySelector('.dc2-ovb');if(sc2&&keep)sc2.scrollTop=keep;
@@ -523,7 +568,7 @@ function dcabSumHtml(){
 
 /* ---------- выбор статуса: лист с крупными кнопками ---------- */
 let dcabSheet=null;              // {id, mode:'all'|'buyout'|'other', q}
-function dcabSheetClose(){dcabSheet=null;const el=$('dcabSheet');if(el)el.remove();if(!dcabOv)document.body.classList.remove('dc2-lock');}
+function dcabSheetClose(){dcabSheet=null;const el=$('dcabSheet');if(el)el.remove();if(!dcabOv)dcabUnlock();}
 function dcabSheetStatuses(){
   let list=extraStatusList('courier');
   if(dcabSheet.mode==='buyout'){const b=list.filter(s=>s.buyout);if(b.length)list=b;}
@@ -546,7 +591,9 @@ function dcabSheetOpen(id,mode){
   dcabSheet={id,mode:mode||'all',q:''};
   let el=$('dcabSheet');if(el)el.remove();
   el=document.createElement('div');el.id='dcabSheet';el.className='dc2-sh';document.body.appendChild(el);
-  document.body.classList.add('dc2-lock');
+  dcabLock();
+  // палец по затемнению вокруг листа ничего не прокручивает
+  el.addEventListener('touchmove',e=>{if(e.target===el)e.preventDefault();},{passive:false});
   const many=dcabSheetStatuses().length>8;
   el.innerHTML=`<div class="dc2-shp" role="dialog" aria-label="Статус заказа">
     <div class="dc2-shh"><div class="dc2-grab"></div>
@@ -571,23 +618,46 @@ const DCAB_ERR={done:'Заказ уже отмечен доставленным 
   bad_status:'Такого статуса курьера нет — обновите страницу',not_found:'Заказ не найден',auth:'Вход потерян — обновите страницу и войдите заново'};
 // статус, после которого курьер заказ сам больше не меняет: выкуп или «зелёный» (то же правило в базе)
 function dcabLockingStatus(id){const s=dcabSt(id);return !!(s&&(s.buyout||s.tone==='green'));}
-let dcabStBusy=false;
+/* СТАТУС МЕНЯЕТСЯ НА ЭКРАНЕ СРАЗУ, сервер — следом. Карточка получает новый статус в памяти и
+   перерисовывается в ту же секунду (с короткой подсветкой), запись в базу идёт после; не
+   записалось — прежний статус возвращается, и причина названа. Итоги наверху (касса, выкуп,
+   зарплата) приходят с сервера следующей загрузкой, через долю секунды. */
+const DCAB_ST_MAX_MS=12000;
+let dcabStBusy=false,dcabStBusyAt=0;
+let dcabFlash={id:'',until:0};
 async function dcabApplyStatus(id,v){
-  if(dcabStBusy)return;
+  if(dcabStBusy&&Date.now()-dcabStBusyAt<DCAB_ST_MAX_MS+2000)return;
   const o=dcabOrderOf(id);
   if(o&&(o.status_id||null)===(v||null)){dcabSheetClose();return;}
   if(v&&!dcabIsOffice()&&dcabLockingStatus(v)){
     if(!confirm(`Поставить статус «${extraStatusName(v)}»?\n\nПосле этого изменить статус этого заказа сможет только офис.`))return;
   }
-  dcabStBusy=true;dcabSheetClose();
+  dcabStBusy=true;dcabStBusyAt=Date.now();dcabSheetClose();
+  const prev=o?{status_id:o.status_id,closed:o.closed,tone:o.tone,can_edit:o.can_edit,rate:o.rate,today:o.today}:null;
+  if(o){
+    const st=dcabSt(v);
+    o.status_id=v||null;o.closed=!!(st&&st.closed);o.tone=st?(st.tone||null):null;o.today=!!v;
+    o.rate=v&&dcab&&dcab.rates&&dcab.rates[v]!=null?+dcab.rates[v]:null;
+    if(!dcabIsOffice())o.can_edit=!(st&&(st.buyout||st.tone==='green'));
+    dcabFlash={id,until:Date.now()+2600};
+    dcabDraw(true);
+  }
   let why='';
+  const ctl=typeof AbortController==='function'?new AbortController():null;
+  const tm=setTimeout(()=>{try{if(ctl)ctl.abort();}catch(e){}},DCAB_ST_MAX_MS);
   try{
-    const {data,error}=await sb.rpc('courier_cab_set_status',{p_id:id,p_status:v});
+    let q=sb.rpc('courier_cab_set_status',{p_id:id,p_status:v});
+    if(ctl&&q&&typeof q.abortSignal==='function')q=q.abortSignal(ctl.signal);
+    const {data,error}=await q;
     if(error)why=dbErrText(error);
     else if(!data||!data.ok)why=DCAB_ERR[data&&data.error]||'Статус не сохранён';
-  }catch(e){why=dbErrText(e);}
+  }catch(e){why=/abort/i.test(String(e&&(e.name||e.message)||''))?'Нет связи — статус не сохранён, попробуйте ещё раз':dbErrText(e);}
+  finally{clearTimeout(tm);}
   dcabStBusy=false;
-  if(why)toast(why,5000);else toast(v?'Статус сохранён':'Статус снят');
+  if(why){
+    if(o&&prev){Object.assign(o,prev);dcabFlash={id:'',until:0};dcabDraw(true);}
+    toast(why,6000);
+  }else toast(v?'Статус сохранён':'Статус снят');
   await dcabLoad(true);
 }
 // Escape закрывает лист, затем экран

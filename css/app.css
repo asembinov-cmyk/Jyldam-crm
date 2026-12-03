@@ -3510,7 +3510,7 @@ body.modal-open #inbHScroll{display:none!important}
 .dcab-card.dcab-drag{box-shadow:0 14px 34px rgba(20,30,60,.28);transform:scale(1.02);opacity:.97;pointer-events:none}
 .dcab-list.dcab-dragging{cursor:grabbing}
 /* экран заказа и «Итоги дня» — поверх списка */
-body.dc2-lock{overflow:hidden}
+body.dc2-lock{overflow:hidden;overscroll-behavior:none}
 body.dc2-lock .toast{z-index:10050}
 body.dc2-lock #sfRoot{display:none}
 .dc2-ov{position:fixed;inset:0;z-index:9500;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center}
@@ -3564,7 +3564,10 @@ body.dc2-lock #sfRoot{display:none}
 .dc2-grab{width:48px;height:5px;border-radius:3px;background:#D5DBE7;margin:0 auto 12px;display:none}
 .dc2-shh h3{font-family:'Fraunces',serif;font-weight:700;font-size:21px;margin:0;line-height:1.2}
 .dc2-shh p{margin:6px 0 0;font-size:13.5px;color:#6b7488;overflow-wrap:anywhere}
-.dc2-shq{margin:10px 0 0;height:44px;width:100%;border:1px solid var(--line);border-radius:12px;padding:0 12px;font:inherit;font-size:16px}
+.dc2-shq{margin:10px 0 0;height:44px;width:100%;border:1px solid var(--line);border-radius:12px;padding:0 12px;font:inherit;font-size:16px;background:#fff;color:var(--ink);-webkit-appearance:none;appearance:none;box-sizing:border-box}
+.dc2-card.dc2-flash{animation:dc2flash 2.4s ease-out}
+@keyframes dc2flash{0%{box-shadow:0 0 0 3px rgba(37,70,201,.55),0 2px 10px rgba(22,33,58,.05)}100%{box-shadow:0 0 0 3px rgba(37,70,201,0),0 2px 10px rgba(22,33,58,.05)}}
+@media (prefers-reduced-motion:reduce){.dc2-card.dc2-flash{animation:none}}
 .dc2-shl{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 18px 6px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
 .dc2-opt{--c:#8a94a6;flex:0 0 auto;display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 16px;border:1.5px solid #E1E6F0;border-radius:14px;background:#fff;font:inherit;font-size:17px;font-weight:700;color:var(--ink);cursor:pointer;text-align:left}
 .dc2-opt span{flex:1;min-width:0;overflow-wrap:anywhere}
