@@ -37,7 +37,7 @@ function dcabSubSwitch(cur){
 }
 const DCAB_FRESH_MS=45000;
 
-function dcabIsCourier(){return typeof isCourierBase==='function'&&isCourierBase()&&!!S.me&&S.me.courier_no!=null;}
+function dcabIsCourier(){return typeof isCourierBase==='function'&&isCourierBase()&&typeof isOrderDeliverer==='function'&&isOrderDeliverer();}
 function dcabIsOffice(){return typeof isStaff==='function'&&isStaff()&&(isAdmin()||canMod('ket_orders'));}
 function dcabCanOpen(){return dcabIsCourier()||dcabIsOffice();}
 const dcabMoney=n=>Math.round(+n||0).toLocaleString('ru-RU')+' ₸';

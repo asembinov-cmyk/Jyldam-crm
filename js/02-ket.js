@@ -854,10 +854,10 @@ async function enterApp(){
   // свою память не делит со старой и должна открыться именно на выбранном пункте.
   const urlTab=tabFromLocation();
   if(urlTab)S.tab=urlTab;
-  // Курьер-доставщик (есть номер курьера) при входе попадает в «Мои доставки» (js/41), а не в
+  // Курьер-доставщик (номер есть и это не заборщик) при входе попадает в «Мои доставки» (js/41), а не в
   // «Мои заказы»: тот раздел у доставщиков пуст, а адрес ?tab=orders и запомненная вкладка
   // остаются от прежнего пользователя этого браузера. Другой раздел из адреса не трогаем.
-  if(isCourierBase()&&S.me&&S.me.courier_no!=null&&(!urlTab||urlTab==='orders'))S.tab='mydelivery';
+  if(isCourierBase()&&isOrderDeliverer()&&(!urlTab||urlTab==='orders'))S.tab='mydelivery';
   try{ buildNav(); }catch(e){ console.error('buildNav',e); }
   try{ writeTabUrl(S.tab); }catch(e){}
   try{ render(); }catch(e){
@@ -1487,6 +1487,17 @@ function canMod(key){
 // базовый тип роли — для серверной логики и правила "вижу только своё"
 const isAdminBase=()=>S.myBaseType==='admin';
 const isCourierBase=()=>S.myBaseType==='courier';
+// Доставщик — курьер с личным номером, и это не заборщик. Номер теперь есть и у заборщика
+// (внутренний телефон 2000 + номер), поэтому одного номера мало: иначе заборщик
+// открывал бы «Мои доставки» вместо своих заборов.
+function isOrderDeliverer(p){
+  p=p||S.me;
+  if(!p||p.courier_no==null||p.courier_no==='')return false;
+  if(p.courier_kind==='pickup')return false;
+  if(p.courier_kind==='order')return true;
+  const r=(S.roles||[]).find(x=>x.id===p.role_id);
+  return !/заборщ/i.test((r&&r.name)||'');
+}
 // совместимость со старым кодом:
 const isAdmin=()=>isAdminBase();
 const isCourier=()=>isCourierBase();
@@ -1733,10 +1744,10 @@ function buildNav(opts){
     // и прочие закрытые разделы администратору, и по ней курьер получил бы лишнее.
     const items=[];
     // курьер по заказам с номером курьера: его доставки из «CPA трафика» — первым пунктом (js/41)
-    // У ДОСТАВЩИКА (есть номер курьера) — «Мои доставки» и «Отчёт» (js/41). «Мои заказы» ему не
+    // У ДОСТАВЩИКА (номер есть и это не заборщик) — «Мои доставки» и «Отчёт» (js/41). «Мои заказы» ему не
     // показываем (решение владельца 03.12.2026): заказы доставщика живут в «CPA трафике», и тот
     // раздел у него всегда пуст.
-    const deliverer=!!(S.me&&S.me.courier_no!=null);
+    const deliverer=isOrderDeliverer();
     if(deliverer){
       items.push({k:'mydelivery',label:'Мои доставки',icon:'courier'});
       items.push({k:'myreport',label:'Отчёт',icon:'stats'});
@@ -1837,7 +1848,7 @@ function buildBottomNav(){
   const el=$('bottomNav');if(!el)return;
   let items=[];
   if(isCourierBase()){
-    const deliverer=!!(S.me&&S.me.courier_no!=null);
+    const deliverer=isOrderDeliverer();
     if(deliverer){items.push({k:'mydelivery',label:'Доставки',icon:'courier'});items.push({k:'myreport',label:'Отчёт',icon:'stats'});}
     if(can('pickups','view'))items.push({k:'pickups',label:'Заборы',icon:'pickups'});
     if(!deliverer){

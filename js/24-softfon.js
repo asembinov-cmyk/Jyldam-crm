@@ -46,7 +46,9 @@ function sfLsSet(k,v){try{v===null?localStorage.removeItem(k):localStorage.setIt
 
 // Зовётся из enterApp после входа. Курьеру и складу кнопка не рисуется вовсе.
 async function sfBoot(){
-  if(callPickupCourier())return;   // заборщик через станцию не звонит вовсе
+  // Заборщик без галочки через станцию не звонит. С галочкой «Звонки через приложение»
+  // у него свой внутренний номер, и телефон CRM включается так же, как у доставщика.
+  if(callPickupCourier()&&!sfCourierWanted())return;
   cbBoot();       // обратный звонок от права «Телефония» не зависит — он для курьеров
   // курьер с галочкой «Звонки через приложение»: телефон без панели, сам выходит на линию
   if(sfCourierWanted()){
