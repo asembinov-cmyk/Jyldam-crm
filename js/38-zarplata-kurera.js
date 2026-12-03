@@ -62,6 +62,8 @@ function cpayDraw(){
     return;
   }
   const canEdit=canEditDir();
+  // после сохранения таблица рисуется заново — место прокрутки оставляем прежним
+  const oldWrap=box.querySelector('.cpay-wrap'),keepX=oldWrap?oldWrap.scrollLeft:0,keepY=oldWrap?oldWrap.scrollTop:0;
   const cities=(S.courier_cities||[]).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru'));
   const sts=extraStatusList('courier');
   const dis=canEdit?'':'disabled';
@@ -82,6 +84,7 @@ function cpayDraw(){
       :'<div class="empty">Городов нет: добавьте их в «Настройках» → «Курьерские города».</div>'}
   </div>`;
   if($('cpayGoSt'))$('cpayGoSt').onclick=()=>{S.dir='xst_courier';renderSettings();};
+  cpayScrollBind(box.querySelector('.cpay-wrap'),keepX,keepY);
   if(!canEdit)return;
   box.querySelectorAll('[data-cpay]').forEach(inp=>{
     inp.oninput=()=>{cpayPut(inp.dataset.cpay,inp.value);inp.classList.toggle('changed',cpayDraft.has(inp.dataset.cpay));cpaySaveLabel();};
@@ -136,4 +139,27 @@ async function cpaySave(){
   logAction('update','courier_pay_rates',{entity_label:`Зарплата курьера: изменено ставок — ${rows.length}`});
   toast(`Ставки сохранены: ${rows.length}`);
   cpayDraw();
+}
+
+/* ПРОКРУТКА ТАБЛИЦЫ МЫШЬЮ (жалоба владельца 03.12.2026: «вправо не двигается у кого не ноутбук»).
+   Ползунок теперь виден всегда (css), а ещё таблицу можно тянуть: зажали мышь на заголовке, названии
+   города или между полями — и повели. В полях ввода перетаскивание не работает: там выделяют текст. */
+function cpayScrollBind(wrap,x,y){
+  if(!wrap)return;
+  if(x)wrap.scrollLeft=x;
+  if(y)wrap.scrollTop=y;
+  let drag=null;
+  wrap.addEventListener('mousedown',e=>{
+    if(e.button!==0||e.target.closest('input,button,select,a'))return;
+    // нажали на саму полосу прокрутки — ею и двигают, перетаскивание не начинаем
+    const r=wrap.getBoundingClientRect();
+    if(e.clientX>r.left+wrap.clientWidth||e.clientY>r.top+wrap.clientHeight)return;
+    drag={x:e.clientX,y:e.clientY,sl:wrap.scrollLeft,st:wrap.scrollTop};
+    wrap.classList.add('dragging');e.preventDefault();
+  });
+  const move=e=>{if(!drag)return;wrap.scrollLeft=drag.sl-(e.clientX-drag.x);wrap.scrollTop=drag.st-(e.clientY-drag.y);};
+  const up=()=>{if(!drag)return;drag=null;wrap.classList.remove('dragging');};
+  wrap.addEventListener('mousemove',move);
+  wrap.addEventListener('mouseup',up);
+  wrap.addEventListener('mouseleave',up);
 }

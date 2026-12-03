@@ -3400,3 +3400,20 @@ body.modal-open #inbHScroll{display:none!important}
   .inb2 .inbf-sep{display:none}
   .inb2 .inb-datebtns #inbclear{margin-left:0}
 }
+
+/* «Зарплата курьера»: ПОЛЗУНОК ПРОКРУТКИ ВИДЕН ВСЕГДА (жалоба владельца 03.12.2026: «вправо не двигается
+   у кого не ноутбук»). На macOS полоса прокрутки прячется, пока не начнёшь листать тачпадом, а мышью с
+   колесом вбок не пролистать вовсе — ухватиться было не за что. Своя полоса (::-webkit-scrollbar) в
+   Chrome и Safari не прячется никогда; высота таблицы подогнана под экран, чтобы нижний ползунок не
+   уезжал за край. */
+.cpay-wrap{max-height:max(320px,calc(100vh - 330px));overflow:auto}
+.cpay-wrap::-webkit-scrollbar{width:14px;height:16px}
+.cpay-wrap::-webkit-scrollbar-track{background:#E9EDF8}
+.cpay-wrap::-webkit-scrollbar-thumb{background:#8F9BC2;border-radius:9px;border:3px solid #E9EDF8;min-width:60px;min-height:60px}
+.cpay-wrap::-webkit-scrollbar-thumb:hover{background:#5E6A94}
+.cpay-wrap::-webkit-scrollbar-corner{background:#E9EDF8}
+@supports not selector(::-webkit-scrollbar){.cpay-wrap{scrollbar-width:auto;scrollbar-color:#8F9BC2 #E9EDF8}}
+@media (max-width:760px){.cpay-wrap{max-height:72vh}}
+.cpay-wrap{cursor:grab}
+.cpay-wrap.dragging{cursor:grabbing;user-select:none}
+.cpay-wrap input{cursor:text}
