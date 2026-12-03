@@ -909,7 +909,8 @@ function inbCourierNoCell(o){
    сотрудников читает только тот, у кого право «Сотрудники», поэтому номера с именами отдаёт
    отдельная функция базы; спрашиваем её раз в пять минут. */
 let _inbCourierDir=[],_inbCourierDirAt=0,_inbCourierDirBusy=false;
-function inbCourierName(no){const n=String(no||'').trim();if(!n)return '';const c=_inbCourierDir.find(x=>String(x.no)===n);return c?c.name:'';}
+// номер сравниваем как число: «001» и «1» — один курьер (так же считает кабинет доставщика, db/107)
+function inbCourierName(no){const n=String(no||'').trim();if(!n)return '';const k=/^\d{1,7}$/.test(n)?String(parseInt(n,10)):n;const c=_inbCourierDir.find(x=>String(x.no)===k);return c?c.name:'';}
 // подсказки при вводе: номера курьеров и номера, уже стоящие у заказов в памяти
 function inbCourierNos(){
   const out=new Set(_inbCourierDir.map(c=>String(c.no)));

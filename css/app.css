@@ -3458,8 +3458,8 @@ a.dcab-addr:hover{text-decoration:underline}
 .dcab-periods{display:flex;gap:6px;flex-wrap:nowrap}
 .dcab-head .mhs b{white-space:nowrap}
 @media (max-width:760px){
-  .dcab-periods{width:100%}
-  .dcab-periods .btn{flex:1 1 0;min-width:0;padding-left:4px;padding-right:4px;width:auto}
+  .dcab-periods{width:100%;flex-wrap:wrap}
+  .dcab-periods .btn{flex:1 1 auto;min-width:0;padding-left:10px;padding-right:10px;width:auto}
   .dcab-periods .dcab-reload{flex:0 0 48px}
   .dcab-head .mhero-stats{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;width:100%}
   .dcab-head .mhs{border-left:0;padding-left:0;text-align:left;min-width:0}

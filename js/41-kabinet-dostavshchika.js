@@ -4,7 +4,8 @@
 
    ЧЬИ ЗАКАЗЫ. Заказы «CPA трафика» (inbound_orders), которым в поле «Номер курьера» вписан
    номер этого курьера (profiles.courier_no). Заказ попадает в день по ДАТЕ ДОСТАВКИ; заказ без
-   даты доставки виден в «Сегодня».
+   даты доставки виден в «Сегодня», с датой в будущем — в «Предстоящих». Номер курьера
+   сравнивается как ЧИСЛО: «001», «01» и «1» — один курьер (inb_courier_num в базе).
 
    КУРЬЕР ТАБЛИЦУ ЗАКАЗОВ НЕ ЧИТАЕТ: всё отдаёт функция базы courier_cab (только его заказы и
    итоги), статус курьера ставит courier_cab_set_status — она проверяет, что заказ его, и не
@@ -31,11 +32,13 @@ const dcabMoney=n=>Math.round(+n||0).toLocaleString('ru-RU')+' ₸';
 function dcabRange(){
   const today=localToday();
   if(dcabF.period==='yesterday'){const y=localDaysAgo(1);return [y,y];}
+  // предстоящие: заказы с датой доставки с завтрашнего дня (на 60 дней вперёд)
+  if(dcabF.period==='next')return [localDaysAgo(-1),localDaysAgo(-60)];
   if(dcabF.period==='week')return [localDaysAgo(6),today];
   if(dcabF.period==='month')return [today.slice(0,8)+'01',today];
   return [today,today];
 }
-const DCAB_PERIODS=[['today','Сегодня'],['yesterday','Вчера'],['week','7 дней'],['month','Месяц']];
+const DCAB_PERIODS=[['today','Сегодня'],['next','Предстоящие'],['yesterday','Вчера'],['week','7 дней'],['month','Месяц']];
 function dcabQueryKey(){const r=dcabRange();return r[0]+'|'+r[1]+'|'+(dcabIsOffice()?(dcabF.courier||''):'me');}
 
 async function dcabLoad(force){
@@ -107,7 +110,7 @@ function dcabCard(o){
   const s=(S.extraStatuses||[]).find(x=>x.id===o.status_id);
   const place=[o.city,o.district,o.address].filter(x=>x&&String(x).trim()).join(', ');
   const map=place?`https://2gis.kz/search/${encodeURIComponent(place)}`:'';
-  const multi=dcabF.period==='week'||dcabF.period==='month';
+  const multi=dcabF.period==='week'||dcabF.period==='month'||dcabF.period==='next';
   const when=[multi&&o.day?fmtDate(o.day):'',o.time||''].filter(Boolean).join(' ')||(o.day?'':'без даты доставки');
   return `<div class="dcab-card${o.status_id?' has-st':''}${s&&s.buyout?' is-buy':''}" data-dcabid="${o.id}">
     <div class="dcab-top">
