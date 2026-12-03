@@ -2504,7 +2504,11 @@ async function exportOrdersToExcel(){
       'Партнёр':o.partner_id?partnerName(o.partner_id):'',
       'Оплачено отправителем':o.paid_by_sender?'да':'нет',
     };
-    if(staff)row['Стоимость (₸)']=orderSum(o)||'';
+    // У заказа «Оплачено отправителем» в сумме заказа стоит 0 (получатель не платит), а цена
+    // доставки лежит в order_sum_orig. В реестр пишем её (просьба владельца 03.12.2026):
+    // иначе у таких заказов колонка пустая, и по файлу не видно, сколько должен партнёр.
+    // Кто платит, видно по соседней колонке «Оплачено отправителем».
+    if(staff)row['Стоимость (₸)']=orderSum(o)||(o.paid_by_sender?(+o.order_sum_orig||0):0)||'';
     return row;
   });
   const ws=XLSX.utils.json_to_sheet(data);
