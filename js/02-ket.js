@@ -801,6 +801,8 @@ async function refreshForTab(tab){
       }catch(e){}
       // заказы уже загружены при входе — перезагружаем только если их нет
       if(!S.orders||!S.orders.length){try{S.orders=await dbList('orders',{order:'created_at',asc:false});}catch(e){}}
+    }else if(tab==='sales'){
+      if(typeof loadSalesLeads==='function')await loadSalesLeads();
     }
   }catch(e){console.error('refresh',e);}
 }
@@ -1661,6 +1663,7 @@ function buildNav(opts){
 
     const partnerItems=[];
     if(canMod('partners'))partnerItems.push({k:'partners',label:'Партнёры',icon:'partners'});
+    if(typeof salesHead==='function'&&salesHead())partnerItems.push({k:'sales',label:'Отдел продаж',icon:'handshake'});
     if(partnerItems.length)groups.push({title:'Партнёры',items:partnerItems});
     const histItems=[];
     if(canMod('history'))histItems.push({k:'history',label:'История изменений',icon:'history'});
