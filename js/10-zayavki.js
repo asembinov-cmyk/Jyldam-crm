@@ -90,8 +90,62 @@ function pickupOrdersLabel(rows){
 function pickupBarOnly(){
   return !isAdmin()&&typeof canMod==='function'&&canMod('baraholka')&&canMod('pickups')&&!canMod('orders');
 }
+/* Заявку создаёт Оралбеков Нияз или менеджер Барахолки — в курьеры забора
+   попадают только менеджеры Барахолки и заборщик Мейрбек (+7 747 893 71 43).
+   У остальных сотрудников в списке весь справочник заборщиков. */
+const BAR_MANAGER_ROLE='Менеджер Барахолки';
+const BAR_PICKUP_PHONE='7478937143';
+function barManagerRoleId(){
+  const r=(S.roles||[]).find(x=>(x.name||'')===BAR_MANAGER_ROLE);
+  return r?r.id:'';
+}
+function barPickupAllowCourier(c){
+  if(!c)return false;
+  if(phoneStored(c.phone)===BAR_PICKUP_PHONE)return true;
+  const roleId=barManagerRoleId();
+  if(!roleId||!c.account_id)return false;
+  const p=(S.profiles||[]).find(x=>x.id===c.account_id);
+  return !!(p&&p.role_id===roleId);
+}
+function pickupCourierChoices(cid,keepId){
+  const all=S.couriers||[];
+  const list=pickupBarOnly()
+    ?all.filter(c=>barPickupAllowCourier(c)||(keepId&&c.id===keepId))
+    :all.filter(x=>!cid||x.city_id===cid||(keepId&&x.id===keepId));
+  return list.slice().sort((a,b)=>(a.fio||'').localeCompare(b.fio||''));
+}
+let barCrewPromise=null;
+function ensureBarPickupCrew(){
+  if(!pickupBarOnly())return Promise.resolve();
+  if(barCrewPromise)return barCrewPromise;
+  barCrewPromise=(async()=>{
+    try{
+      if(!S.profiles||!S.profiles.length)S.profiles=await dbList('profiles',{order:'full_name'});
+      if(!S.roles||!S.roles.length)S.roles=await dbList('roles',{order:'created_at',asc:true});
+    }catch(e){return;}
+    const roleId=barManagerRoleId();
+    const managers=(S.profiles||[]).filter(p=>roleId&&p.role_id===roleId);
+    for(const m of managers){
+      if((S.couriers||[]).some(c=>c.account_id===m.id))continue;
+      const u=await dbInsert('couriers',{fio:m.full_name||BAR_MANAGER_ROLE,phone:m.phone||'',account_id:m.id});
+      if(u)S.couriers.push(u);
+    }
+  })();
+  return barCrewPromise;
+}
+function fillPickupCourierSelect(keepId){
+  const sel=$('m_courier');if(!sel)return;
+  const cid=$('m_city')?$('m_city').value:'';
+  const keep=keepId||sel.value||'';
+  sel.innerHTML='<option value="">— выберите курьера —</option>'+pickupCourierChoices(cid,keep).map(x=>`<option value="${x.id}" ${x.id===keep?'selected':''}>${esc(x.fio)}</option>`).join('');
+}
 function renderPickups(){
   if(pickupBarOnly())pf.bar=true;
+  if(pickupBarOnly()&&!barCrewPromise){
+    ensureBarPickupCrew().then(()=>{
+      if($('pickupTable')||$('pkViewBar'))renderPickups();
+    }).catch(()=>{});
+  }
   if((!S.pickups||!S.pickups.length)&&S._heavyLoading&&!S._heavyLoaded){
     $('main').innerHTML='<div class="page-head"><div><h1>Заявки на забор</h1></div></div><div class="loading" style="padding:60px">Загружаем заявки…</div>';
     return;
@@ -127,7 +181,7 @@ function renderPickups(){
       <div class="filters" id="pfFilters">
         <input class="search" id="pfq" placeholder="Поиск: наименование, адрес, номер…" value="${esc(pf.q)}">
         ${isStaff()?`<select id="pfcity"><option value="">Все города</option>${S.cities.filter(c=>/алмат|астан|нур-?султан/i.test(c.name||'')).map(c=>`<option value="${c.id}" ${pf.city===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`:''}
-        ${isStaff()?`<select id="pfcourier"><option value="">Все курьеры</option>${S.couriers.map(c=>`<option value="${c.id}" ${pf.courier===c.id?'selected':''}>${esc(c.fio)}</option>`).join('')}</select>`:''}
+        ${isStaff()?`<select id="pfcourier"><option value="">Все курьеры</option>${pickupCourierChoices('').map(c=>`<option value="${c.id}" ${pf.courier===c.id?'selected':''}>${esc(c.fio)}</option>`).join('')}</select>`:''}
         <select id="pfstatus"><option value="">Все статусы</option>${isStaff()?`<option value="-nocourier" ${pf.status==='-nocourier'?'selected':''}>— курьер не назначен —</option>`:''}${S.statuses.map(s=>`<option value="${s.id}" ${pf.status===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
         ${isStaff()?`<span class="pf-dates"><label class="date-field"><span>Дата с</span><input type="date" id="pfdatefrom" value="${esc(pf.dateFrom)}"></label>
         <label class="date-field"><span>Дата по</span><input type="date" id="pfdateto" value="${esc(pf.dateTo)}"></label></span>
@@ -1174,10 +1228,10 @@ function pickupModal(id,readonly){
   const d=draft?Object.assign({},base,draft):base;
   const hasDraft=!!draft;
   const dOpts=cid=>S.districts.filter(x=>!cid||x.city_id===cid);
-  const cOpts=cid=>S.couriers.filter(x=>!cid||x.city_id===cid);
+  const cOpts=(cid,keepId)=>pickupCourierChoices(cid,keepId);
   const dis=ro?'disabled':'';
   // Новая карточка на вкладке «Барахолка» без города и района: их там не заполняют.
-  // Курьера при этом можно выбрать любого — список не сужается по городу.
+  // Ниязу и менеджеру Барахолки курьер — только своя группа, остальным список не сужается по городу.
   const barNew=!id&&(pf.bar||pickupBarOnly());
   showModal(id?(ro?'Карточка забора':'Карточка забора'):'Новая карточка забора',`
     ${hasDraft?'<div style="background:#fdf3d6;border:1px solid #e3cf9c;color:#8a5a12;border-radius:10px;padding:9px 12px;margin-bottom:14px;font-size:13px">📝 Восстановлены несохранённые данные. Нажмите «Сохранить», чтобы записать их, или измените.</div>':''}
@@ -1189,7 +1243,7 @@ function pickupModal(id,readonly){
       <div class="field full" id="m_delivery_addr_field" style="${isFizlicoName(d.name)?'':'display:none'}"><label>Адрес доставки <span style="color:var(--muted);font-weight:400;font-size:11px">(куда везём — подставится в заказы из этой заявки)</span></label><input id="m_delivery_addr" value="${esc(d.delivery_address||'')}" ${dis}></div>
       <div class="field"><label>Номер телефона</label><input id="m_phone" inputmode="numeric" ${dis}></div>
       ${barNew?'':`<div class="field"><label>Район</label><select id="m_district" ${dis}><option value="">—</option>${dOpts(d.city_id).map(x=>`<option value="${x.id}" ${d.district_id===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>`}
-      <div class="field"><label>Курьер <span style="color:var(--rust)">*</span></label><select id="m_courier" ${dis}><option value="">— выберите курьера —</option>${cOpts(barNew?'':d.city_id).map(x=>`<option value="${x.id}" ${d.courier_id===x.id?'selected':''}>${esc(x.fio)}</option>`).join('')}</select></div>
+      <div class="field"><label>Курьер <span style="color:var(--rust)">*</span></label><select id="m_courier" ${dis}><option value="">— выберите курьера —</option>${cOpts(barNew?'':d.city_id,d.courier_id).map(x=>`<option value="${x.id}" ${d.courier_id===x.id?'selected':''}>${esc(x.fio)}</option>`).join('')}</select></div>
       <div class="field"><label>Менеджер по продажам</label><select id="m_sales" ${dis}><option value="">—</option>${S.sales.map(s=>`<option value="${s.id}" ${d.sales_id===s.id?'selected':''}>${esc(s.fio)}</option>`).join('')}</select></div>
       <div class="field"><label>Обработчик</label><select id="m_proc" ${dis}><option value="">—</option>${S.processors.map(s=>`<option value="${s.id}" ${d.processor_id===s.id?'selected':''}>${esc(s.fio)}</option>`).join('')}</select></div>
       <div class="field">
@@ -1267,6 +1321,7 @@ function pickupModal(id,readonly){
       toast('Поля очищены');
     }});
   attachPhone('m_phone',d.phone);
+  if(pickupBarOnly())ensureBarPickupCrew().then(()=>fillPickupCourierSelect(d.courier_id)).catch(()=>{});
   // если справочник партнёров ещё не успел прогрузиться на момент открытия формы (например, окно
   // открыли сразу после входа) — список поиска остался бы пустым и сам не обновился без перезагрузки
   // страницы. Подстраховка: подгружаем партнёров в фоне и обновляем список поиска на лету.
@@ -1298,7 +1353,8 @@ function pickupModal(id,readonly){
     if(cs)cs.onchange=()=>{const cid=cs.value;
       const dist=$('m_district');
       if(dist)dist.innerHTML='<option value="">—</option>'+dOpts(cid).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
-      $('m_courier').innerHTML='<option value="">— выберите курьера —</option>'+cOpts(cid).map(x=>`<option value="${x.id}">${esc(x.fio)}</option>`).join('');saveDraft();};
+      const keep=$('m_courier').value;
+      $('m_courier').innerHTML='<option value="">— выберите курьера —</option>'+cOpts(cid,keep).map(x=>`<option value="${x.id}" ${x.id===keep?'selected':''}>${esc(x.fio)}</option>`).join('');saveDraft();};
     $('m_name').onchange=e=>{const pt=(pf.bar||pickupBarOnly())?pickupPartnerFromName(e.target.value):findPartnerByNameLoose(e.target.value);if(pt){
       if(pt.address)$('m_address').value=pt.address;
       if(pt.phone){const el=$('m_phone');el.dataset.phone=phoneStored(pt.phone);el.value=fmt10(phoneStored(pt.phone));}
