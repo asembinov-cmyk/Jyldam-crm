@@ -3574,6 +3574,9 @@ body.dc2-lock #sfRoot{display:none}
 .dc2-cbtn.end i{background:#E5484D}
 .dc2-cbtn .dc2-i{width:30px;height:30px}
 .dc2-call-route{margin-top:10px;font-size:13.5px;opacity:.8}
+.dc2-call-pick{margin:14px auto 0;display:flex;flex-direction:column;gap:8px;width:min(300px,86vw)}
+.dc2-call-pick button{border:0;border-radius:14px;padding:13px 16px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.dc2-call-pick button.on{background:#fff;color:#16213a;font-weight:600}
 .dc2-call-min{position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top,0px));display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px 0 10px;border:0;border-radius:22px;background:rgba(255,255,255,.14);color:#fff;font:inherit;font-size:14.5px;font-weight:600;cursor:pointer}
 .dc2-call-min .dc2-i{width:20px;height:20px}
 .dc2-call-btns{flex-wrap:nowrap;width:100%;max-width:420px}

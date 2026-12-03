@@ -586,8 +586,9 @@ DC.hang=dcSvg('<path d="M3.5 14.5c5-4.6 12-4.6 17 0l-1.9 2.6a1.3 1.3 0 0 1-1.6.4
    оставляет наверху маленькую плашку «● Имя · 0:45»: кабинетом можно пользоваться дальше — менять
    статусы, смотреть заказ, строить маршрут. Нажатие на плашку возвращает экран звонка. Из самого
    приложения тоже можно выйти (2ГИС, другие программы): в сборке 1.2 разговор продолжается в фоне. */
-let dcabCallOn=false,dcabCallInfo=null,dcabCallCloseT=null,dcabCallMin=false;
+let dcabCallOn=false,dcabCallInfo=null,dcabCallCloseT=null,dcabCallMin=false,dcabCallPick=false;
 const DCAB_ROUTE_RU={receiver:'в трубке',speaker:'на громкой связи',bluetooth:'в гарнитуре',headphones:'в наушниках'};
+const DCAB_SINK_RU={receiver:'Телефон (трубка)',speaker:'Громкая связь',bluetooth:'Гарнитура',headphones:'Наушники'};
 function dcabVoip(){return !dcabIsOffice()&&!!(S.me&&S.me.app_calls)&&typeof sfDialOrder==='function';}
 function dcabVoipCall(btn){
   const [id,w]=String(btn.dataset.dcabvoip||'').split(':');
@@ -647,13 +648,19 @@ function dcabCallRender(){
       if(a==='end'){if(sfSession)sfHangup();else dcabCallClose();}
       else if(a==='mute')sfToggleMute();
       else if(a==='spk')sfToggleSpeaker();
-      else if(a==='pick')sfPickRoute();
+      else if(a==='pick'){if(sfSinkWeb){dcabCallPick=!dcabCallPick;dcabCallRender();}else sfPickRoute();}
+      else if(a.indexOf('sink:')===0){dcabCallPick=false;sfSinkPick(a.slice(5));dcabCallRender();}
       else if(a==='min')dcabCallMinimize();
     });
     el.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
   }
   const st=talk?`<span id="sfDur">${sfDur()}</span>`:live?(sfProg?'Идёт вызов…':'Соединяем…'):esc(dcabCallInfo.ended||'Звонок завершён');
-  const where=talk&&sfNativeCalls&&sfRoute&&DCAB_ROUTE_RU[sfRoute.kind]?`<div class="dc2-call-route">Звук ${DCAB_ROUTE_RU[sfRoute.kind]}</div>`:'';
+  const routeOn=talk&&(sfSinkWeb||sfNativeCalls);
+  const where=routeOn&&sfRoute?(DCAB_ROUTE_RU[sfRoute.kind]?`<div class="dc2-call-route">Звук ${DCAB_ROUTE_RU[sfRoute.kind]}</div>`
+    :(sfRoute.label?`<div class="dc2-call-route">Звук: ${esc(sfRoute.label)}</div>`:'')):'';
+  if(!talk||!sfSinkWeb)dcabCallPick=false;
+  // список устройств вывода, как их называет сам телефон
+  const pick=dcabCallPick?`<div class="dc2-call-pick">${sfSinks.map((d,i)=>`<button type="button" data-dccall="sink:${i}" class="${sfRoute&&sfRoute.label===d.label&&sfRoute.kind===d.kind?'on':''}">${esc(d.label||DCAB_SINK_RU[d.kind]||'Устройство '+(i+1))}</button>`).join('')}</div>`:'';
   el.innerHTML=`${live?`<button type="button" class="dc2-call-min" data-dccall="min" aria-label="Свернуть">${DC.down}<span>Свернуть</span></button>`:''}
     <div class="dc2-call-top">
       <div class="dc2-call-ava">${DC.phone}</div>
@@ -661,12 +668,13 @@ function dcabCallRender(){
       <p>${dcabCallInfo.code?'Заказ #'+esc(dcabCallInfo.code):''}</p>
       <div class="dc2-call-st${live?'':' end'}">${st}</div>
       ${where}
+      ${pick}
       ${live&&!sfNativeCalls?'<div class="dc2-call-hint">Не сворачивайте приложение и не гасите экран — разговор прервётся</div>':''}
     </div>
     <div class="dc2-call-btns">
       ${talk?`<button type="button" class="dc2-cbtn${sfMuted?' on':''}" data-dccall="mute"><i>${sfMuted?DC.micoff:DC.mic}</i>${sfMuted?'Микрофон выключен':'Микрофон'}</button>`:''}
-      ${talk&&sfNativeCalls?`<button type="button" class="dc2-cbtn${sfRoute&&sfRoute.speaker?' on':''}" data-dccall="spk"><i>${DC.spk}</i>${sfRoute&&sfRoute.speaker?'Громкая связь':'Динамик'}</button>`:''}
-      ${talk&&sfNativeCalls&&sfNativeInfo.picker?`<button type="button" class="dc2-cbtn" data-dccall="pick"><i>${DC.dev}</i>Устройство</button>`:''}
+      ${routeOn?`<button type="button" class="dc2-cbtn${sfRoute&&sfRoute.speaker?' on':''}" data-dccall="spk"><i>${DC.spk}</i>${sfRoute&&sfRoute.speaker?'Громкая связь':'Динамик'}</button>`:''}
+      ${talk&&(sfSinkWeb||(sfNativeCalls&&sfNativeInfo.picker))?`<button type="button" class="dc2-cbtn${dcabCallPick?' on':''}" data-dccall="pick"><i>${DC.dev}</i>Устройство</button>`:''}
       <button type="button" class="dc2-cbtn end" data-dccall="end"><i>${DC.hang}</i>${live?'Завершить':'Закрыть'}</button>
     </div>`;
 }

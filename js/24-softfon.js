@@ -118,6 +118,77 @@ function sfDiag(ev,d){
 }
 document.addEventListener('visibilitychange',()=>{if(sfCourier&&sfSession)sfDiag(document.hidden?'hidden':'visible',{call:sfCall,dur:sfCall==='talk'?sfDur():''});});
 let sfRouteStep=0;                // шаг автоматической попытки увести звук в трубку после соединения
+
+/* ВЫВОД ЗВУКА ВЫБИРАЕТ СТРАНИЦА (03.12.2026). Первый живой звонок показал: разговор ведёт
+   служебный процесс WebKit со своим звуковым сеансом (у приложения в это время категория
+   SoloAmbient), поэтому команды приложения «в трубку» до него не доходят. Свежие iPhone отдают
+   странице список устройств вывода (enumerateDevices → audiooutput) и умеют setSinkId — тогда
+   трубку, громкую связь и гарнитуру переключает сама страница, без участия приложения.
+   Где этого нет, остаётся прежний путь через приложение (callRoute). */
+let sfSinks=[];                   // [{id,label,kind}] — что отдал телефон
+let sfSinkWeb=false;              // звук переключает страница
+let sfSilent=null;                // тихая вторая дорожка (см. sfAttachAudio)
+function sfSinkKind(label){
+  const s=String(label||'').toLowerCase().trim();
+  if(/airpods|bluetooth|beats|buds|carplay|гарнитур|блютуз/.test(s))return 'bluetooth';
+  if(/headphone|headset|наушник/.test(s))return 'headphones';
+  if(/speaker|громк|динамик/.test(s))return 'speaker';
+  if(/receiver|earpiece|handset|при[её]мник|трубк|разговор/.test(s)||/^(iphone|телефон)$/.test(s))return 'receiver';
+  return 'other';
+}
+async function sfSinksLoad(){
+  const a=document.getElementById('sfAudio');
+  const can=!!(a&&typeof a.setSinkId==='function');
+  try{
+    const list=await navigator.mediaDevices.enumerateDevices();
+    sfSinks=list.filter(d=>d.kind==='audiooutput').map(d=>({id:d.deviceId,label:d.label||'',kind:sfSinkKind(d.label)}));
+    // разговорный динамик не узнали по названию, но устройств два и одно из них — громкая связь
+    if(!sfSinks.some(d=>d.kind==='receiver')){
+      const rest=sfSinks.filter(d=>d.kind==='other'&&d.id&&d.id!=='default');
+      if(rest.length===1&&sfSinks.some(d=>d.kind==='speaker'))rest[0].kind='receiver';
+    }
+    sfSinkWeb=can&&sfSinks.length>1;
+    sfDiag('sinks',{n:sfSinks.length,labels:sfSinks.map(s=>s.label+'='+s.kind).join(' | ').slice(0,320),setSinkId:can,
+      select:!!(navigator.mediaDevices&&navigator.mediaDevices.selectAudioOutput),asess:String((navigator.audioSession&&navigator.audioSession.type)||''),
+      sink:a?String(a.sinkId||''):'',two:!!sfSilent});
+  }catch(e){sfSinks=[];sfSinkWeb=false;sfDiag('sinks',{err:String((e&&e.message)||e).slice(0,140),setSinkId:can});}
+}
+async function sfSinkTo(dev,why){
+  const a=document.getElementById('sfAudio');
+  if(!a||typeof a.setSinkId!=='function'||!dev)return false;
+  try{
+    await a.setSinkId(dev.id);
+    sfRoute={kind:dev.kind,speaker:dev.kind==='speaker',ok:true,web:true,label:dev.label};
+    sfDiag('sink',{why:why||'',kind:dev.kind,label:String(dev.label).slice(0,60),now:String(a.sinkId||'')===String(dev.id)});
+    if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}
+    return true;
+  }catch(e){
+    sfDiag('sink',{why:why||'',kind:dev.kind,err:String((e&&e.message)||e).slice(0,140)});
+    return false;
+  }
+}
+// после соединения: разговор — в трубку
+async function sfRouteInit(){
+  await sfSinksLoad();
+  if(sfCall!=='talk')return;
+  if(sfSinkWeb){
+    const r=sfSinks.find(d=>d.kind==='receiver');
+    if(!r||!(await sfSinkTo(r,'auto'))){
+      if(!sfRoute){sfRoute={kind:'speaker',speaker:true,ok:true,web:true};if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}}
+    }
+    return;
+  }
+  if(sfNativeCalls){sfRouteStep=1;sfNativeSend('callRoute',{mode:'receiver',force:false,speaker:false});}
+}
+// кнопка «Устройство» в режиме страницы: выбрать вывод из списка телефона
+function sfSinkPick(i){const d=sfSinks[+i];if(d&&sfSession)sfSinkTo(d,'pick');}
+try{
+  if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',()=>{
+    if(!sfCourier||sfCall!=='talk')return;
+    // подключили или сняли гарнитуру посреди разговора — список перечитываем
+    sfSinksLoad().then(()=>{if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}});
+  });
+}catch(e){}
 window.jyNativeCall=function(m){
   if(!m)return;
   if(m.caps){
@@ -127,8 +198,10 @@ window.jyNativeCall=function(m){
     return;
   }
   if(m.route){
-    sfRoute={kind:String(m.route),speaker:m.route==='speaker',ok:m.ok!==false};
     sfDiag('route',m);
+    // звук ведёт страница — отчёт приложения про ЕГО звуковой сеанс к разговору не относится
+    if(sfSinkWeb)return;
+    sfRoute={kind:String(m.route),speaker:m.route==='speaker',ok:m.ok!==false};
     // после соединения звук должен уйти в трубку: если простая просьба не помогла — пробуем с force
     if(sfRouteStep===1&&sfCall==='talk'){
       sfRouteStep=2;
@@ -142,8 +215,15 @@ window.jyNativeCall=function(m){
 };
 // громкая связь ↔ трубка (только в сборке приложения, которая это умеет)
 function sfToggleSpeaker(){
-  if(!sfNativeCalls||!sfSession)return;
+  if(!sfSession)return;
   const toSpeaker=!(sfRoute&&sfRoute.speaker);
+  if(sfSinkWeb){
+    const d=sfSinks.find(x=>x.kind===(toSpeaker?'speaker':'receiver'));
+    if(d)sfSinkTo(d,'toggle');
+    else if(typeof toast==='function')toast('Телефон не показал '+(toSpeaker?'громкую связь':'разговорный динамик')+' — выберите в «Устройство»',4000);
+    return;
+  }
+  if(!sfNativeCalls)return;
   sfNativeSend('callRoute',{mode:toSpeaker?'speaker':'receiver',force:true,speaker:toSpeaker});
 }
 // системное окно выбора: телефон, динамик, наушники, гарнитура (умеет сборка с 1.2 (6))
@@ -159,7 +239,7 @@ function sfDialOrder(id,which,label){
   const hex=String(id||'').toLowerCase().replace(/[^0-9a-f]/g,'');
   if(hex.length!==32)return false;
   sfPeer=label||'Клиент';sfCall='out';sfNote='';sfProg=false;
-  sfRoute=null;sfRouteStep=0;
+  sfRoute=null;sfRouteStep=0;sfSinks=[];sfSinkWeb=false;
   if(sfNativeCalls)sfNativeSend('callStart',{name:sfPeer,callkit:SF_NATIVE_CALLKIT,proximity:true});
   sfDiag('start',{which:+which===2?2:1});
   let s;
@@ -318,7 +398,22 @@ function sfAttachAudio(pc){
   if(!pc)return;
   pc.addEventListener('track',ev=>{
     const a=document.getElementById('sfAudio');
-    if(a&&ev.streams&&ev.streams[0]){a.srcObject=ev.streams[0];const p=a.play();if(p&&p.catch)p.catch(()=>{});}
+    if(a&&ev.streams&&ev.streams[0]){
+      let st=ev.streams[0];
+      /* У курьера к звуку собеседника добавляется вторая, тихая дорожка. В iPhone до исправления
+         WebKit (июль 2026, ошибка 320087) setSinkId на потоке WebRTC с ОДНОЙ дорожкой отвечал
+         «готово», а звук оставался на прежнем выходе; с двумя дорожками переключение работает. */
+      sfSilent=null;
+      if(sfCourier&&typeof a.setSinkId==='function'){
+        try{
+          if(!sfAudioCtx)sfAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
+          if(sfAudioCtx.state==='suspended')sfAudioCtx.resume().catch(()=>{});
+          const t=sfAudioCtx.createMediaStreamDestination().stream.getAudioTracks()[0];
+          if(t&&ev.track){sfSilent=t;st=new MediaStream([ev.track,t]);}
+        }catch(e){sfSilent=null;st=ev.streams[0];}
+      }
+      a.srcObject=st;const p=a.play();if(p&&p.catch)p.catch(()=>{});
+    }
   });
 }
 
@@ -342,8 +437,8 @@ function sfBindSession(s){
     sfStopTone();sfCall='talk';sfStart=Date.now();
     clearInterval(sfTimer);sfTimer=setInterval(sfTickTimer,1000);
     if(sfCourier)sfDiag('talk',{});
-    // разговор — в трубку: сначала простая просьба, ответ приложения решает, нужна ли вторая (jyNativeCall)
-    if(sfCourier&&sfNativeCalls){sfNativeSend('callConnected');sfRouteStep=1;sfNativeSend('callRoute',{mode:'receiver',force:false,speaker:false});}
+    // разговор — в трубку: sfRouteInit — страницей, если телефон умеет, иначе просьбой к приложению
+    if(sfCourier){if(sfNativeCalls)sfNativeSend('callConnected');sfRouteInit();}
     sfRender();
   };
   s.on('accepted',talk);
@@ -359,6 +454,7 @@ function sfBindSession(s){
     // После обычного разговора причину не пишем: «завершён» и так видно.
     sfNote=wasTalk?'':('Звонок не состоялся: '+(SF_CAUSE_RU[cause]||cause||'нет соединения'));
     const a=document.getElementById('sfAudio');if(a)a.srcObject=null;
+    if(sfSilent){try{sfSilent.stop();}catch(e){}sfSilent=null;}
     sfRender();
   };
   s.on('ended',done);
