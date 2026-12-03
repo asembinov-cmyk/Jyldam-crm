@@ -979,7 +979,10 @@ function dirExtraStatuses(kind){
         {key:'buyout',label:'Выкуп',filter:'none',text:s=>s.buyout?'да':'—'},
         {key:'pay',label:'Касса',filter:'none',text:s=>s.pay_kind==='cash'?'наличные':s.pay_kind==='kaspi'?'Kaspi Pay':'—'},
         {key:'closed',label:'Закрывает заказ',filter:'none',text:s=>s.closed?'да':'—'},
-        {key:'tone',label:'Цвет в кабинете',filter:'none',text:s=>s.tone==='green'?'зелёный':s.tone==='red'?'красный':'—'}]:[]),
+        {key:'tone',label:'Цвет в кабинете',filter:'none',text:s=>s.tone==='green'?'зелёный':s.tone==='red'?'красный':'—'},
+        // db/111: клиент перезванивает на номер компании — станция отдаёт звонок курьеру заказа
+        ...((S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'call_courier'))?[
+          {key:'route',label:'Звонок клиента',filter:'none',text:s=>s.call_courier?'курьеру':'—'}]:[])]:[]),
       {key:'cnt',label:'Заказов (в загруженных)',filter:'none',text:s=>String(cnt(s))},
     ]});
 }
@@ -1006,7 +1009,8 @@ function extraStatusModal(id){
       <option value="">— обычная —</option>
       <option value="green" ${s.tone==='green'?'selected':''}>Зелёная — уходит в конец списка</option>
       <option value="red" ${s.tone==='red'?'selected':''}>Красная</option></select></div>`:''}
-    <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_closed" ${s.closed?'checked':''}> Заказ закрыт <span class="pom-paidhint">(с этим статусом заказ на следующий день уходит из списка курьера; с остальными остаётся у него в работе)</span></label>`:''}`,
+    <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_closed" ${s.closed?'checked':''}> Заказ закрыт <span class="pom-paidhint">(с этим статусом заказ на следующий день уходит из списка курьера; с остальными остаётся у него в работе)</span></label>
+    ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'call_courier'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_route" ${s.call_courier?'checked':''}> Звонок клиента — курьеру <span class="pom-paidhint">(клиент перезванивает на номер компании: пока заказ в этом статусе, звонок идёт курьеру заказа на мобильный; не ответил — операторам)</span></label>`:''}`:''}`,
     async()=>{
       const name=val('xs_name').trim();if(!name){toast('Укажите название');return false;}
       if(extraStatusList(kind).some(x=>x.id!==id&&String(x.name||'').trim().toLowerCase()===name.toLowerCase())){toast('Такой статус в этом списке уже есть');return false;}
@@ -1015,6 +1019,7 @@ function extraStatusModal(id){
       if($('xs_buyout')){row.buyout=!!$('xs_buyout').checked;row.pay_kind=val('xs_pay')||null;}
       if($('xs_closed'))row.closed=!!$('xs_closed').checked;
       if($('xs_tone'))row.tone=val('xs_tone')||null;
+      if($('xs_route'))row.call_courier=!!$('xs_route').checked;
       if(id){const u=await dbUpdate('extra_statuses',id,row);if(!u)return false;Object.assign(S.extraStatuses.find(x=>x.id===id),u);}
       else{const u=await dbInsert('extra_statuses',row);if(!u)return false;(S.extraStatuses=S.extraStatuses||[]).push(u);}
       toast('Сохранено');renderSettings();return true;});
