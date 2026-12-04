@@ -163,6 +163,17 @@ async function profitCostDelete(id){
    она берётся из карточки сотрудника — поле «Зарплата» (таблица staff_salaries, db/117).
    Поменяли оклад в карточке — блок показывает новую сумму. */
 let profitSalaries=null, profitSalaryMap=null, profitSalErr='', profitSalBusy=false, profitSalAt=0;
+let profitSalMonth='';        // ГГГГ-ММ, по умолчанию текущий
+let profitSalMonthRows=null;  // {profile_id: запись staff_salary_months} за выбранный месяц; null — не грузили
+let profitSalMonthBusy=false;
+async function profitSalMonthLoad(){
+  if(profitSalMonthBusy)return;profitSalMonthBusy=true;
+  const m=profitSalMonth||localToday().slice(0,7);
+  try{const {data,error}=await sb.from('staff_salary_months').select('profile_id,mode,total,rate,orders').eq('month',m);
+    profitSalMonthRows={};if(!error)(data||[]).forEach(r=>profitSalMonthRows[r.profile_id]=r);}
+  catch(e){profitSalMonthRows={};}
+  profitSalMonthBusy=false;if(S.tab==='profit')renderProfit();
+}
 
 async function profitSalLoad(){
   if(profitSalBusy)return;
@@ -180,7 +191,12 @@ async function profitSalLoad(){
 }
 function profitStaffName(id){const p=(S.profiles||[]).find(x=>x.id===id);return p?(p.full_name||p.email||'—'):'сотрудник удалён';}
 function profitStaffPos(id){const p=(S.profiles||[]).find(x=>x.id===id);if(!p)return '';const r=(S.roles||[]).find(x=>x.id===p.role_id);return p.position||(r?r.name:'');}
-function profitSalOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
+function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
+// ЗП за выбранный месяц: запись месяца из карточки, а если её нет — постоянный оклад
+function profitSalOf(id){const r=profitSalMonthRows&&profitSalMonthRows[id];return r?(+r.total||0):profitOkladOf(id);}
+function profitSalSrc(id){const r=profitSalMonthRows&&profitSalMonthRows[id];
+  if(r)return r.mode==='per_order'?`тариф ${profitMoney(r.rate)} × ${(+r.orders||0).toLocaleString('ru-RU')} зак.`:'вручную за месяц';
+  return profitOkladOf(id)?'постоянный оклад':'';}
 
 function profitSalHtml(){
   if(profitSalaries===null)return '<div class="loading" style="padding:30px">Загружаем…</div>';
@@ -196,16 +212,17 @@ function profitSalHtml(){
   profitSalaries.forEach(r=>{const a=profitSalOf(r.profile_id);all+=a;if(tot[r.kind]!=null)tot[r.kind]+=a;});
   const zero=profitSalaries.filter(r=>!profitSalOf(r.profile_id)).length;
   return `<div class="table-scroll"><table class="resp-table"><thead><tr>
-      <th>Сотрудник</th><th>Должность / роль</th><th>Тип</th><th>Зарплата в месяц</th><th></th></tr></thead><tbody>
+      <th>Сотрудник</th><th>Должность / роль</th><th>Тип</th><th>ЗП за месяц</th><th>Откуда</th><th></th></tr></thead><tbody>
     ${profitSalaries.map(r=>{const a=profitSalOf(r.profile_id);return `<tr>
       <td data-label="Сотрудник">${esc(profitStaffName(r.profile_id))}</td>
       <td data-label="Должность">${esc(profitStaffPos(r.profile_id)||'—')}</td>
       <td data-label="Тип"><span class="pill">${esc(profitKindName(r.kind))}</span></td>
-      <td data-label="Зарплата в месяц" style="font-weight:600">${a?profitMoney(a):'<span class="muted" style="font-weight:400">не указана в карточке</span>'}</td>
+      <td data-label="ЗП за месяц" style="font-weight:600">${a?profitMoney(a):'<span class="muted" style="font-weight:400">не указана в карточке</span>'}</td>
+      <td data-label="Откуда" class="muted" style="font-size:12px">${esc(profitSalSrc(r.profile_id)||'—')}</td>
       <td data-label="" style="white-space:nowrap"><button class="btn ghost" data-psedit="${esc(r.id)}">Изменить</button> <button class="btn ghost" data-psdel="${esc(r.id)}" style="color:#c0392b">Удалить</button></td>
     </tr>`;}).join('')}
     </tbody></table></div>
-    ${zero?`<p class="muted" style="font-size:12px;margin:8px 0 0">У ${zero} сотр. зарплата в карточке не указана — впишите её в «Сотрудники» → карточка → «Зарплата (оклад в месяц)».</p>`:''}
+    ${zero?`<p class="muted" style="font-size:12px;margin:8px 0 0">У ${zero} сотр. зарплата в карточке не указана — впишите её в «Сотрудники» → карточка → блок «ЗП» (за месяц или постоянный оклад).</p>`:''}
     <div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:12px;font-size:14px">
       ${PROFIT_COST_KINDS.filter(([k])=>tot[k]).map(([k,l])=>`<div>${l}: <b>${profitMoney(tot[k])}</b></div>`).join('')}
       <div>Итого зарплат: <b>${profitMoney(all)}</b></div>
@@ -224,7 +241,7 @@ function profitSalModal(id){
       ${ed?`<option value="${esc(ed.profile_id)}">${esc(profitStaffName(ed.profile_id))}</option>`:`<option value="">— выберите —</option>${staff.map(p=>`<option value="${p.id}">${esc(p.full_name||p.email||'—')}${profitSalOf(p.id)?' · '+profitMoney(profitSalOf(p.id)):''}</option>`).join('')}`}
     </select></div>
     <div class="field"><label>Зарплата в месяц (из карточки сотрудника)</label><div id="ps_sum" style="font-weight:600;padding:6px 0">—</div>
-      <div class="muted" style="font-size:12px">Сумма берётся из карточки сотрудника и меняется там: «Сотрудники» → карточка → «Зарплата (оклад в месяц)».</div></div>
+      <div class="muted" style="font-size:12px">Сумма берётся из карточки сотрудника и меняется там: «Сотрудники» → карточка → блок «ЗП».</div></div>
     <div class="field"><label>Тип *</label><select id="ps_kind">
       ${PROFIT_COST_KINDS.map(([k,l])=>`<option value="${k}" ${sel((ed&&ed.kind)||'common',k)}>${l}</option>`).join('')}
     </select></div>`,async()=>{
@@ -244,7 +261,7 @@ function profitSalModal(id){
   },{saveLabel:ed?'Сохранить':'Добавить'});
   const paint=()=>{const v=$('ps_staff').value,el=$('ps_sum');if(!el)return;
     if(!v){el.textContent='—';return;}
-    const a=profitSalOf(v);el.innerHTML=a?esc(profitMoney(a)):'<span class="muted" style="font-weight:400">в карточке не указана — впишите в «Сотрудники»</span>';};
+    const a=profitSalOf(v);el.innerHTML=a?esc(profitMoney(a)):'<span class="muted" style="font-weight:400">за этот месяц в карточке не указана — впишите в «Сотрудники»</span>';};
   $('ps_staff').onchange=paint;paint();
 }
 
@@ -264,6 +281,7 @@ function renderProfit(){
   if(profitCosts===null||(profitCostsErr&&Date.now()-profitCostsAt>5000))profitCostsLoad();
   if(!profitVol&&!profitVolBusy&&(profitCosts||[]).some(c=>c.calc_mode==='per_order'))profitVolLoad();
   if(profitSalaries===null||(profitSalErr&&Date.now()-profitSalAt>5000))profitSalLoad();
+  if(profitSalMonthRows===null&&!profitSalMonthBusy)profitSalMonthLoad();
   $('main').innerHTML=`
     ${moduleHead({title:'Прибыль',sub:'Только для администратора'})}
     <div class="panel" style="padding:16px;margin-top:14px">
@@ -275,7 +293,8 @@ function renderProfit(){
     </div>
     <div class="panel" style="padding:16px;margin-top:14px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
-        <h3 style="margin:0">Зарплаты</h3>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Зарплаты</h3>
+          <select id="prSalMonth" style="width:auto">${(typeof zpMonthList==='function'?zpMonthList():[localToday().slice(0,7)]).map(m=>`<option value="${m}" ${m===(profitSalMonth||localToday().slice(0,7))?'selected':''}>${typeof zpMonthName==='function'?zpMonthName(m):m}</option>`).join('')}</select></div>
         <button class="btn primary" id="prSalAdd" ${profitSalErr?'disabled':''}>＋ Добавить зарплату</button>
       </div>
       ${profitSalHtml()}
@@ -285,6 +304,7 @@ function renderProfit(){
   const rt=$('prRetry');if(rt)rt.onclick=()=>{rt.disabled=true;profitCostsLoad();};
   $('main').querySelectorAll('[data-prf]').forEach(b=>b.onclick=()=>{profitKindFilter=b.dataset.prf;renderProfit();});
   $('main').querySelectorAll('[data-prdel]').forEach(b=>b.onclick=()=>profitCostDelete(b.dataset.prdel));
+  const sm=$('prSalMonth');if(sm)sm.onchange=()=>{profitSalMonth=sm.value;profitSalMonthRows=null;renderProfit();};
   const sa=$('prSalAdd');if(sa)sa.onclick=()=>profitSalModal();
   const sr=$('prSalRetry');if(sr)sr.onclick=()=>{sr.disabled=true;profitSalLoad();};
   $('main').querySelectorAll('[data-psedit]').forEach(b=>b.onclick=()=>profitSalModal(b.dataset.psedit));
