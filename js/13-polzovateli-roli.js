@@ -490,12 +490,13 @@ const ZP_MODES=[['manual','Полученная ЗП вручную'],['per_orde
 function zpHasRate(m){return m==='per_order'||m==='salary_rate'||m==='salary_rate_diff';}
 // расшифровка записи ЗП одной строкой (карточка сотрудника и «Прибыль»)
 function zpCalcText(r,sep){if(!r||r.mode==='manual'||!r.mode)return 'вручную';
-  const n=x=>(+x||0).toLocaleString('ru-RU'),out=[];
-  if(r.mode!=='per_order')out.push('оклад '+zpMoney(r.base));
-  if(r.rate!=null)out.push('заказы '+zpMoney(r.rate)+' × '+n(r.orders));
-  if(r.rate_cs!=null)out.push('К/С '+zpMoney(r.rate_cs)+' × '+n(r.orders_cs));
-  if(r.mode==='salary_rate_diff'){if(r.rate_diff!=null)out.push('разница '+zpMoney(r.rate_diff)+' × '+n(r.orders_diff));else if(r.diff!=null)out.push('разница '+zpMoney(r.diff));}
-  return out.join(sep||' + ')||'тариф';}
+  // итог по каждой части, без формулы: «оклад 400 000 ₸ + заказы 279 550 ₸ + разница 615 010 ₸»; нулевые части не пишем
+  const out=[],add=(t,v)=>{if(v)out.push(t+' '+zpMoney(v));};
+  if(r.mode!=='per_order')add('оклад',+r.base||0);
+  if(r.rate!=null)add('заказы',(+r.rate||0)*(+r.orders||0));
+  if(r.rate_cs!=null)add('К/С',(+r.rate_cs||0)*(+r.orders_cs||0));
+  if(r.mode==='salary_rate_diff')add('разница',r.rate_diff!=null?(+r.rate_diff||0)*(+r.orders_diff||0):(+r.diff||0));
+  return out.join(sep||' + ')||'0 ₸';}
 function staffZpHtml(){
   const cur=localToday().slice(0,7);
   return `<div class="field full" id="u_zp" style="border:1px solid var(--line,#e3e6ee);border-radius:12px;padding:12px">
