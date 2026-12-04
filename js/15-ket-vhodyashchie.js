@@ -1086,12 +1086,13 @@ const INB_COLUMNS=[
   // С вечера 01.12.2026 колонка ОДНА: у курьерского заказа в ней статусы набора «СРА к/с»,
   // у почтового — набора «Почта». Отдельной колонки «Статус Почта» больше нет.
   // СТАТУСЫ KET ПОД ТЕМИ ЖЕ НАЗВАНИЯМИ, ЧТО В ПАНЕЛИ KET (просьба владельца 04.12.2026, «чтобы не путались»):
-  // «Статус отправки» (send_status) и «Статус посылки» (status_kz). Их ставит KET, у нас они только показываются
-  // (привозит ket-sync); наш статус — колонка «Статус заказа СРА к/с» рядом. Нажатие на заголовок — список с галочками.
+  // «Статус отправки» (send_status) и «Статус посылки» (status_kz). Их ставит KET (привозит ket-sync), и их же
+  // можно поменять у нас в ячейке (inbKetCell, js/37); наш статус — колонка «Статус заказа СРА к/с» рядом.
+  // Нажатие на заголовок — список с галочками.
   {key:'send_status',label:'Статус отправки',text:o=>o.send_status==null||o.send_status===''?'':ketSendLabel(o.send_status),
-    cell:o=>`<td data-label="Статус отправки">${esc(ketSendLabel(o.send_status))}</td>`},
+    cell:o=>typeof inbKetCell==='function'?inbKetCell('send_status',o):`<td data-label="Статус отправки">${esc(ketSendLabel(o.send_status))}</td>`},
   {key:'status_kz',label:'Статус посылки',text:o=>o.status_kz==null||o.status_kz===''?'':ketKzLabel(o.status_kz),
-    cell:o=>`<td data-label="Статус посылки">${esc(ketKzLabel(o.status_kz))}</td>`},
+    cell:o=>typeof inbKetCell==='function'?inbKetCell('status_kz',o):`<td data-label="Статус посылки">${esc(ketKzLabel(o.status_kz))}</td>`},
   {key:'jy_status',label:'Статус заказа СРА к/с',text:o=>inbOrderStatusName(o),cell:o=>inbOrderStatusCell(o)},
   // Статусы курьера, проверки и контроля — наши справочники (extra_statuses, db/93), меняются в гриде.
   // Номер курьера — кому заказ отдан в доставку (inbound_orders.courier_no).

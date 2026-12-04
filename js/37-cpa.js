@@ -1145,9 +1145,66 @@ function inbLazyMake(cell){
     sel.dataset.xkind=kind;sel.title=EXTRA_STATUS_KINDS[kind]+': изменить';
     sel.innerHTML=extraStatusOptions(kind,extraStatusEff(kind,o)||'');
     sel.onchange=()=>extraStatusSet(sel,'inbound_orders',o,'Заказ CPA '+(o.code||o.external_id||''));
+  }else if(lz.indexOf('k:')===0){
+    // статусы KET («Статус отправки», «Статус посылки»): пустого пункта нет — стереть статус нельзя, только сменить
+    const field=lz.slice(2),d=field==='send_status'?KET_SEND_STATUS:KET_STATUS_KZ;
+    const cur=o[field]==null?'':String(o[field]);
+    sel.title=(field==='send_status'?'Статус отправки':'Статус посылки')+': изменить';
+    sel.innerHTML=(cur===''||!d[cur]?`<option value="${esc(cur)}" selected>${cur===''?'— нет —':'код '+esc(cur)}</option>`:'')
+      +Object.keys(d).map(c=>`<option value="${esc(c)}" ${c===cur?'selected':''}>${esc(d[c])}</option>`).join('');
+    sel.onchange=()=>inbKetCellChange(sel,o,field);
   }else return null;
   cell.appendChild(sel);
   return sel;
+}
+/* СТАТУСЫ KET МОЖНО МЕНЯТЬ В ЯЧЕЙКЕ (просьба владельца 04.12.2026): «Статус отправки» и «Статус посылки».
+   Это правка У НАС — в KET она не уходит (метода обновления у KET нет), и синхронизация вернёт значение KET,
+   когда заказ в KET в следующий раз изменится («кто прав — последнее изменение», как у статуса курьера).
+   Сменили «Статус отправки» — наш «Статус заказа» встаёт сам по таблице ket_send_order_map (триггер базы
+   inbound_orders_send_manual, db/127): ответ запроса приносит новый статус заказа и время «отправлен в нас. пункт». */
+function inbKetCell(field,o){
+  const label=field==='send_status'?'Статус отправки':'Статус посылки';
+  const v=o[field]==null?'':String(o[field]);
+  const txt=field==='send_status'?ketSendLabel(o[field]):ketKzLabel(o[field]);
+  if(!inbCanEdit())return `<td data-label="${label}">${esc(txt)}</td>`;
+  return `<td data-label="${label}"><div class="status-cell inb-lz" data-lz="k:${field}" title="${label}: изменить"><span class="inb-cellval${v===''?' is-empty':''}">${v===''?'— нет —':esc(txt)}</span></div></td>`;
+}
+async function inbKetCellChange(sel,o,field){
+  const old=o[field]==null?'':String(o[field]),next=sel.value;
+  if(next===old||next==='')return;
+  const label=field==='send_status'?'Статус отправки':'Статус посылки';
+  const nm=c=>c===''?'—':(field==='send_status'?ketSendLabel(c):ketKzLabel(c));
+  sel.disabled=true;
+  let row=null,err='';
+  // .select — чтобы отличить запись от молчаливого отказа правила доступа и забрать статус заказа, который поставила база
+  try{const r=await sb.from('inbound_orders').update({[field]:next}).eq('id',o.id).select('id,send_status,status_kz,order_status_id,sent_to_city_at');
+    if(r.error)err=dbErrText(r.error);else row=(r.data||[])[0]||null;}
+  catch(e){err=dbErrText(e);}
+  sel.disabled=false;
+  if(!row){sel.value=old;toast(label+': не сохранено'+(err?' — '+err:' — нет прав или заказ удалён'));return;}
+  const oldSt=o.order_status_id||null;
+  o[field]=row[field]==null?next:row[field];
+  const v=sel.parentElement.querySelector('.inb-cellval');
+  if(v){v.textContent=nm(String(o[field]));v.classList.remove('is-empty');}
+  const changes=[{field,label,old:nm(old),new:nm(String(o[field]))}];
+  const tr=sel.closest('tr');
+  // база могла сменить наш статус заказа — показываем его в соседней ячейке без перерисовки таблицы
+  if((row.order_status_id||null)!==oldSt){
+    o.order_status_id=row.order_status_id||null;
+    const so=(o.order_status_id&&orderStatusObj(o.order_status_id))||{};
+    const cell=tr&&tr.querySelector('[data-label="Статус заказа СРА к/с"]');
+    const badge=cell&&cell.querySelector('.status-badge');
+    if(badge){badge.textContent=o.order_status_id?(so.name||'—'):'— нет —';if(typeof inbStatusBadgeStyle==='function')badge.style.cssText=inbStatusBadgeStyle(so);}
+    const os=cell&&cell.querySelector('select');if(os)os.remove();     // список соберётся заново с новым выбранным
+    changes.push({field:'order_status_id',label:'Статус заказа',old:(orderStatusObj(oldSt)||{}).name||'—',new:so.name||'—'});
+  }
+  if(row.sent_to_city_at!==undefined&&row.sent_to_city_at!==o.sent_to_city_at){
+    o.sent_to_city_at=row.sent_to_city_at;
+    const c2=tr&&tr.querySelector('[data-label="Отправлен в нас. пункт получателя"]');
+    if(c2)c2.textContent=o.sent_to_city_at?fmtDateTime(o.sent_to_city_at):'—';
+  }
+  logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||''),changes});
+  toast(label+' обновлён'+(changes.length>1?' · статус заказа: '+changes[1].new:''));
 }
 async function inbDistrictChange(sel,o){
   const old=o.district_id||null,next=sel.value||null;
