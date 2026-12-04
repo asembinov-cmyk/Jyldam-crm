@@ -285,6 +285,10 @@ function staffViewPrefsHtml(u){
     const cur=vp[mod]||{},st=new Set(Array.isArray(cur.st)?cur.st:[]),hide=new Set(Array.isArray(cur.hide)?cur.hide:[]);
     const sts=orderStatusesSorted(S.orderStatuses||[]).filter(s=>kindsOf[mod].includes(statusKind(s)));
     const chk=(val,label,on,attr)=>`<label class="vp-chk"><input type="checkbox" ${attr}="${esc(val)}" ${on?'checked':''}><span>${label}</span></label>`;
+    // в CPA статуса заказа на экране нет (INB_ORDER_STATUS_ON) — остаются только фильтры
+    if(mod==='cpa'&&!INB_ORDER_STATUS_ON)return `<div class="vp-col" data-vpmod="${mod}"><h5>${title}</h5>
+      <div class="vp-sub">Фильтры, которые показываются</div>
+      <div class="vp-list">${VIEW_FILTERS[mod].map(([k,l])=>chk(k,esc(l),!hide.has(k),'data-vpf')).join('')}</div></div>`;
     return `<div class="vp-col" data-vpmod="${mod}"><h5>${title}</h5>
       <div class="vp-sub">Статусы, которые видит <button type="button" class="vp-link" data-vpall="1">отметить все</button> · <button type="button" class="vp-link" data-vpall="0">снять все</button></div>
       <div class="vp-list">${kindsOf[mod].map(k=>{const part=sts.filter(s=>statusKind(s)===k);if(!part.length)return '';

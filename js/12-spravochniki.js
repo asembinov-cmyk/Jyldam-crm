@@ -38,7 +38,7 @@ const SET_GROUPS=[
            ['logins','Входы сотрудников','users']]],
   // Отдельного пункта «Статусы Барахолки» больше нет: с 22.10.2026 в Барахолке видны ВСЕ
   // статусы (просьба владельца), и такой список слово в слово повторял бы общий.
-  ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses_courier','Статус заказа JYLDAM','check'],['order_statuses_cpa','Статус заказа СРА к/с','check'],
+  ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses_courier','Статус заказа JYLDAM','check'],...(INB_ORDER_STATUS_ON?[['order_statuses_cpa','Статус заказа СРА к/с','check']]:[]),
                      ['order_statuses','Статус заказа — общие','check'],['xst_courier','Статус курьера','check'],['xst_check','Статус проверки','check'],['xst_control','Статус контроля','check'],
                      ['delivery','Тип доставки','bag']]],
   ['Партнёры и склады',[['post_ips','ИП для Почты','box'],['warehouses','Склады отправки','house']]],

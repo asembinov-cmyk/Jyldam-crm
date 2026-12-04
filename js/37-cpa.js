@@ -325,9 +325,9 @@ function inbCardModal(id){
       Эти поля отправитель больше не перезаписывает.${ro?'':' <a href="#" id="ic_reset">Вернуть данные отправителя</a>'}</div>`:''}
     <h4 class="inbc-h">Статусы</h4>
     <div class="inbc-stgrid">
-      <div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
+      ${INB_ORDER_STATUS_ON?`<div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
         ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`
-        :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>
+        :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>`:''}
       ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${ro
         ?`<b>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
         :`<select id="ic_x${k}">${extraStatusOptions(k,extraStatusEff(k,o)||'')}</select>`}</div>`).join('')}
@@ -1196,7 +1196,7 @@ async function inbKetCellChange(sel,o,field){
     const badge=cell&&cell.querySelector('.status-badge');
     if(badge){badge.textContent=o.order_status_id?(so.name||'—'):'— нет —';if(typeof inbStatusBadgeStyle==='function')badge.style.cssText=inbStatusBadgeStyle(so);}
     const os=cell&&cell.querySelector('select');if(os)os.remove();     // список соберётся заново с новым выбранным
-    changes.push({field:'order_status_id',label:'Статус заказа',old:(orderStatusObj(oldSt)||{}).name||'—',new:so.name||'—'});
+    if(INB_ORDER_STATUS_ON)changes.push({field:'order_status_id',label:'Статус заказа',old:(orderStatusObj(oldSt)||{}).name||'—',new:so.name||'—'});
   }
   if(row.sent_to_city_at!==undefined&&row.sent_to_city_at!==o.sent_to_city_at){
     o.sent_to_city_at=row.sent_to_city_at;
@@ -1204,7 +1204,7 @@ async function inbKetCellChange(sel,o,field){
     if(c2)c2.textContent=o.sent_to_city_at?fmtDateTime(o.sent_to_city_at):'—';
   }
   logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||''),changes});
-  toast(label+' обновлён'+(changes.length>1?' · статус заказа: '+changes[1].new:''));
+  toast(label+' обновлён'+(INB_ORDER_STATUS_ON&&changes.length>1?' · статус заказа: '+changes[1].new:''));
 }
 async function inbDistrictChange(sel,o){
   const old=o.district_id||null,next=sel.value||null;
@@ -1360,9 +1360,9 @@ function inbBulkStatusModal(){
   const ov=showModal('Изменить статус',`
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
     <div class="field"><label>Какой статус меняем</label><select id="inbBsWhat">
-      <option value="order">Статус заказа СРА к/с</option>
+      ${INB_ORDER_STATUS_ON?'<option value="order">Статус заказа СРА к/с</option>':''}
       ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<option value="${k}">${EXTRA_STATUS_KINDS[k]}</option>`).join('')}</select></div>
-    <div class="field"><label>Новый статус</label><select id="inbBsVal">${inbBulkStatusOptions('order')}</select>
+    <div class="field"><label>Новый статус</label><select id="inbBsVal">${inbBulkStatusOptions(INB_ORDER_STATUS_ON?'order':Object.keys(EXTRA_STATUS_KINDS)[0])}</select>
       <div class="hint" id="inbBsHint" style="margin:6px 0 0"></div></div>`,
     ()=>inbBulkStatusApply(ids),{mid:true});
   const what=ov.querySelector('#inbBsWhat'),valSel=ov.querySelector('#inbBsVal'),hint=ov.querySelector('#inbBsHint');
@@ -1486,6 +1486,7 @@ function inbHistoryHtml(o,events,calls){
     events.forEach(e=>{
       const who=`<b>${esc(e.actor||'—')}</b> · ${esc(fmtDateTime(e.at))}`;
       if(e.field==='created'){created=true;rows.push(ohistRow('＋','Заказ добавлен',who));return;}
+      if(e.field==='order_status_id'&&!INB_ORDER_STATUS_ON)return;     // статуса заказа в разделе нет — и строк о нём тоже
       const label=INB_HIST_RU[e.field]||INB_FIELD_RU[e.field]||e.field;
       rows.push(ohistRow(INB_HIST_ICO[e.field]||'✎',esc(label),
         `${esc(inbHistVal(e.field,e.old_val))} → <b>${esc(inbHistVal(e.field,e.new_val))}</b>`,who));

@@ -330,7 +330,7 @@ async function inboundApplyFilterChange(){
    строка — фильтра нет, поэтому прежние проверки «выбран ли статус» и сброс работают как раньше).
    Выбран хотя бы один — заказы показываются ЗА ВСЕ ДАТЫ добавления (inboundQueryDateBounds):
    спрашивают «что сейчас в этом статусе», а не «что добавили сегодня». Даты, заданные руками, главнее. */
-function inbOrderStatusPicked(){return String(inbFilter.orderStatus||'').split(',').map(x=>x.trim()).filter(Boolean);}
+function inbOrderStatusPicked(){if(!INB_ORDER_STATUS_ON)return [];return String(inbFilter.orderStatus||'').split(',').map(x=>x.trim()).filter(Boolean);}
 // все id статусов с выбранными названиями: у курьерского и почтового набора названия повторяются
 function inbOrderStatusIds(){const out=new Set();inbOrderStatusPicked().forEach(id=>orderStatusFilterIds(id,false,'',{spa:true}).forEach(x=>out.add(x)));return [...out];}
 // СТАТУСЫ KET в фильтрах («Статус отправки» — inbFilter.status, «Статус посылки» — inbFilter.statusKz):
@@ -603,7 +603,7 @@ function filteredInbound(){
     if(inbFilter.status&&!inbKetPicked('status').includes(String(o.send_status==null?'':o.send_status)))return false;
     if(inbFilter.callStatus&&String(o.call_status||'')!==inbFilter.callStatus)return false;
     if(inbFilter.statusKz&&!inbKetPicked('statusKz').includes(String(o.status_kz==null?'':o.status_kz)))return false;
-    if(inbFilter.orderStatus&&!inbOrderStatusIds().includes(o.order_status_id))return false;
+    if(INB_ORDER_STATUS_ON&&inbFilter.orderStatus&&!inbOrderStatusIds().includes(o.order_status_id))return false;
     const cd=(o.created_at||'').slice(0,10);
     if(inbFilter.dateFrom&&(!cd||cd<inbFilter.dateFrom))return false;
     if(inbFilter.dateTo&&(!cd||cd>inbFilter.dateTo))return false;
@@ -846,7 +846,7 @@ function statusDocsModal(){
     ${docsOurStatusTable('courier')}
 
     <h3 class="calc-h">3. Статус заказа СРА к/с</h3>
-    ${docsOurStatusTable('cpa')}
+    ${INB_ORDER_STATUS_ON?docsOurStatusTable('cpa'):'<p>С 04.12.2026 в «CPA трафике» этого статуса на экране нет: там остались статусы KET — «Статус отправки» и «Статус посылки», их меняют прямо в ячейке.</p>'}
 
     <h3 class="calc-h">4. Статус заказа Почта</h3>
     ${docsOurStatusTable('post')}
@@ -857,10 +857,10 @@ function statusDocsModal(){
     <h3 class="calc-h">6. Где статусы видны и как меняются</h3>
     <p><b>В гриде «Заказов»</b> статус заказа стоит в ОДНОЙ колонке — «Статус заказа JYLDAM»: у курьерского заказа в ней статусы набора JYLDAM к/с, у почтового — набора «Почта». Отдельной колонки «Статус почты» нет. Статус меняется прямо в строке. В фильтре над таблицей наборы слиты в один список, одноимённые статусы («Новый», «Отказ») стоят в нём один раз и отбирают и курьерские, и почтовые заказы.</p>
     <p><b>«Статус заборщика»</b> — соседняя колонка: это статус заявки на забор, из которой заказ (справочник «Статус забора»: новая, в пути, забрал посылки, отменена). Его ставит заборщик в своей заявке, он один на все заказы заявки, поэтому в гриде заказов он только показывается. У заказа, созданного не из заявки, и у заказов Барахолки его нет.</p>
-    <p><b>В «CPA трафике»</b> так же: одна колонка «Статус заказа СРА к/с» — у курьерского заказа статусы набора СРА к/с, у почтового — набора «Почта».</p>
+    ${INB_ORDER_STATUS_ON?`<p><b>В «CPA трафике»</b> так же: одна колонка «Статус заказа СРА к/с» — у курьерского заказа статусы набора СРА к/с, у почтового — набора «Почта».</p>`:'<p><b>В «CPA трафике»</b> своего статуса заказа нет — только «Статус отправки» и «Статус посылки» (статусы KET), статус курьера, проверки и контроля.</p>'}
     <p><b>В карточке заказа</b> список статусов подстраивается под тип доставки. Пока тип не выбран, показаны оба набора.</p>
-    <p><b>В «СРА трафике»</b> наш статус стоит рядом со статусами KET и от них не зависит: статусы KET присылает KET, наш ставит сотрудник с правом «CPA трафик → редактирование».</p>
-    <p><b>Новый статус</b> добавляется в «Настройках» → «Статусы и типы». Списков три: «Статус заказа JYLDAM» (статусы курьерских заказов «Заказов» и почтовые), «Статус заказа СРА к/с» (статусы курьерских заказов «CPA трафика» и те же почтовые) и «общие». Отдельного списка «Почта» нет: почтовый статус — одна строка, видная в обоих списках. В карточке статуса поле «Для каких заказов» задаёт, каким заказам он предлагается; место в списке задаёт «Порядок».</p>
+    ${INB_ORDER_STATUS_ON?`<p><b>В «СРА трафике»</b> наш статус стоит рядом со статусами KET и от них не зависит: статусы KET присылает KET, наш ставит сотрудник с правом «CPA трафик → редактирование».</p>`:''}
+    <p><b>Новый статус</b> добавляется в «Настройках» → «Статусы и типы». ${INB_ORDER_STATUS_ON?'Списков три: «Статус заказа JYLDAM» (статусы курьерских заказов «Заказов» и почтовые), «Статус заказа СРА к/с» (статусы курьерских заказов «CPA трафика» и те же почтовые) и «общие». Отдельного списка «Почта» нет: почтовый статус — одна строка, видная в обоих списках.':'Списков два: «Статус заказа JYLDAM» (статусы курьерских заказов «Заказов» и почтовые) и «общие». Отдельного списка «Почта» нет.'} В карточке статуса поле «Для каких заказов» задаёт, каким заказам он предлагается; место в списке задаёт «Порядок».</p>
 
     <h3 class="calc-h">7. Что ставится автоматически</h3>
     <p><b>«Новый» ставится сам</b> в двух случаях. Заборщик поставил заявке статус «Забрал посылки» — её заказы получают «Новый»: курьерские из набора JYLDAM к/с, почтовые из набора «Почта». Заказ пришёл по интеграции — «Новый» стоит сразу при создании. Ставится он только поверх начального статуса (пусто или «Получено от отправителя»); статус, выбранный дальше по списку, не трогается. Вернуть заказ из «Нового» в «Получено от отправителя» нельзя. Сменили тип доставки — «Новый» переходит в набор нового типа.</p>
@@ -979,9 +979,9 @@ function ketDocsModal(){
     ${ketDocsStatusTable(KET_SEND_STATUS)}
     <p><b>6.3. Статус посылки KET</b> — <code>status_kz</code></p>
     ${ketDocsStatusTable(KET_STATUS_KZ)}
-    <p><b>6.4. Наш статус заказа</b> — у курьерских набор «СРА к/с», у почтовых — «Почта». В гриде это две колонки и два фильтра; статус меняется прямо в строке (право «CPA трафик → редактирование»). Полные списки — в документе «Статусы заказов». В KET наш статус не передаётся.</p>
+    ${INB_ORDER_STATUS_ON?`<p><b>6.4. Наш статус заказа</b> — у курьерских набор «СРА к/с», у почтовых — «Почта». В гриде это две колонки и два фильтра; статус меняется прямо в строке (право «CPA трафик → редактирование»). Полные списки — в документе «Статусы заказов». В KET наш статус не передаётся.</p>
     <p style="margin-top:8px"><b>Статус заказа СРА к/с:</b></p>
-    ${docsOurStatusTable('cpa')}
+    ${docsOurStatusTable('cpa')}`:'<p><b>6.4. Статусы KET меняются у нас</b> — «Статус отправки» и «Статус посылки» можно сменить прямо в ячейке грида (право «CPA трафик → редактирование»). В KET правка не уходит; когда заказ изменится в KET, синхронизация привезёт его значение. Своего статуса заказа в разделе нет.</p>'}
 
     <h4 style="margin:14px 0 4px">7. Привязка товаров</h4>
     <p>KET присылает только техническое название товара. У товара на складе в поле «Тех. название KET» может стоять несколько названий через запятую. Сопоставление идёт без учёта регистра и среди всех названий товара; товар берётся, только если название есть <b>ровно у одного</b> товара. С 4 декабря 2026 товар ищется по паре <b>«номер партнёра у KET + тех название»</b>: одно и то же название у разных партнёров означает разные товары. Номер приходит в заказе (поле staff_id), у партнёра он записан в «Партнёры» → «CPA трафик» → «Номер партнёра у KET». Если номер записан за партнёром, заказу подбираются только его товары; если номер ни за кем не записан — сначала товары партнёров без номера, затем все. Привязаны все позиции — заказ «привязан», иначе «требует привязки».</p>
@@ -1093,7 +1093,8 @@ const INB_COLUMNS=[
     cell:o=>typeof inbKetCell==='function'?inbKetCell('send_status',o):`<td data-label="Статус отправки">${esc(ketSendLabel(o.send_status))}</td>`},
   {key:'status_kz',label:'Статус посылки',text:o=>o.status_kz==null||o.status_kz===''?'':ketKzLabel(o.status_kz),
     cell:o=>typeof inbKetCell==='function'?inbKetCell('status_kz',o):`<td data-label="Статус посылки">${esc(ketKzLabel(o.status_kz))}</td>`},
-  {key:'jy_status',label:'Статус заказа СРА к/с',text:o=>inbOrderStatusName(o),cell:o=>inbOrderStatusCell(o)},
+  // наш «Статус заказа СРА к/с» с экрана убран 04.12.2026 (INB_ORDER_STATUS_ON, js/01)
+  ...(INB_ORDER_STATUS_ON?[{key:'jy_status',label:'Статус заказа СРА к/с',text:o=>inbOrderStatusName(o),cell:o=>inbOrderStatusCell(o)}]:[]),
   // Статусы курьера, проверки и контроля — наши справочники (extra_statuses, db/93), меняются в гриде.
   // Номер курьера — кому заказ отдан в доставку (inbound_orders.courier_no).
   {key:'courier_status',label:'Статус курьера',text:o=>extraStatusName(o.courier_status_id),cell:o=>typeof inbXCell==='function'?inbXCell('courier',o):extraStatusCell('courier',o,'data-inbx',false)},
@@ -1350,7 +1351,7 @@ function drawInboundOrders(){
         <select id="inbdelivery"><option value="">Все типы доставки</option>
           <option value="courier" ${inbFilter.delivery==='courier'?'selected':''}>Курьерская</option>
           <option value="mail" ${inbFilter.delivery==='mail'?'selected':''}>Почтовая</option></select>
-        <button type="button" id="inborderstatus" class="inbf-pick${inbOrderStatusPicked().length?' on':''}" title="Наш статус заказа: курьерские и почтовые вместе. Можно отметить несколько; заказы показываются за все даты">${esc(typeof inbOrderStatusLabel==='function'?inbOrderStatusLabel():'Статус заказа СРА к/с: все')}</button>
+${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pick${inbOrderStatusPicked().length?' on':''}" title="Наш статус заказа: курьерские и почтовые вместе. Можно отметить несколько; заказы показываются за все даты">${esc(typeof inbOrderStatusLabel==='function'?inbOrderStatusLabel():'Статус заказа СРА к/с: все')}</button>`:''}
         <button type="button" id="inbsendstatus" class="inbf-pick${inbKetPicked('status').length?' on':''}" title="Статус отправки — тот же, что в панели KET. Можно отметить несколько; заказы показываются за все даты">${esc(typeof inbKetStatusLabel==='function'?inbKetStatusLabel('status'):'Статус отправки: все')}</button>
         <button type="button" id="inbkzstatus" class="inbf-pick${inbKetPicked('statusKz').length?' on':''}" title="Статус посылки — тот же, что в панели KET. Можно отметить несколько; заказы показываются за все даты">${esc(typeof inbKetStatusLabel==='function'?inbKetStatusLabel('statusKz'):'Статус посылки: все')}</button>
         <select id="inbcourierstatus" title="Статус курьера (справочник в «Настройках»)">${extraStatusOptions('courier',inbFilter.courierStatus==='-none'?'':inbFilter.courierStatus,'Статус курьера: все')}<option value="-none" ${inbFilter.courierStatus==='-none'?'selected':''}>— без статуса курьера —</option></select>

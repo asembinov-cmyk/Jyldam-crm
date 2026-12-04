@@ -363,18 +363,27 @@ async function userPrefsLoad(){
     _userPrefs=(!error&&data&&data.prefs&&typeof data.prefs==='object')?data.prefs:{};
   }catch(e){_userPrefs={};}
 }
+/* «СТАТУС ЗАКАЗА СРА к/с» В «CPA ТРАФИКЕ» УБРАН С ЭКРАНА (решение владельца 04.12.2026): в разделе остались
+   статусы KET — «Статус отправки» и «Статус посылки», их теперь меняют прямо в ячейке. Колонки, фильтра, поля в
+   карточке, пункта в «Изменить статус», списка в «Настройках» и галочек в карточке сотрудника нет.
+   Поле inbound_orders.order_status_id и правила базы остались: по нему ставится время «Отправлен в нас. пункт
+   получателя». Вернуть на экран — true. */
+const INB_ORDER_STATUS_ON=false;
 const VIEW_FILTERS={
   orders:[['status','Статус заказа'],['pickStatus','Статус заборщика'],['cstatus','Статус курьера'],['delivery','Тип доставки'],
     ['partner','Партнёр'],['pickupCity','Город забора'],['destCity','Город получения'],['manager','Менеджер'],
     ['missing','Заполненность'],['paid','Оплата'],['payer','Кто оплачивает'],['pickDates','Даты забора'],['delDates','Даты доставки']],
   cpa:[['partner','Партнёр'],['delivery','Тип доставки'],['orderStatus','Статус заказа'],['sendStatus','Статус отправки'],['kzStatus','Статус посылки'],['courierStatus','Статус курьера'],
-    ['courierNo','Номер курьера'],['addDates','Даты добавления'],['delDates','Даты доставки'],['payDates','Даты оплаты']],
+    ['courierNo','Номер курьера'],['addDates','Даты добавления'],['delDates','Даты доставки'],['payDates','Даты оплаты']]
+    .filter(f=>INB_ORDER_STATUS_ON||f[0]!=='orderStatus'),
 };
 function viewPrefs(mod){
   const me=S.me||{};
   const admin=me.role==='admin'||S.myBaseType==='admin';
   const p=(!admin&&me.view_prefs&&me.view_prefs[mod])||{};
-  return {st:Array.isArray(p.st)&&p.st.length?new Set(p.st):null,hide:new Set(Array.isArray(p.hide)?p.hide:[])};
+  // в CPA статуса заказа на экране нет — и ограничения по нему тоже (иначе заказы прятались бы без объяснения)
+  const stOn=mod!=='cpa'||INB_ORDER_STATUS_ON;
+  return {st:stOn&&Array.isArray(p.st)&&p.st.length?new Set(p.st):null,hide:new Set(Array.isArray(p.hide)?p.hide:[])};
 }
 function viewStatusOk(mod,statusId){const v=viewPrefs(mod);return !v.st||v.st.has(statusId||'none');}
 /* <option>-ы для списка статусов. Когда в одном списке оказались два набора (тип доставки
