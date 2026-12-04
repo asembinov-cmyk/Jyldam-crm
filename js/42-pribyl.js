@@ -180,7 +180,7 @@ async function profitSalMonthLoad(){
       profitSalMonth=(data&&data[0]&&data[0].month)||cur;}catch(e){profitSalMonth=localToday().slice(0,7);}
   }
   const m=profitSalMonth;
-  try{const {data,error}=await sb.from('staff_salary_months').select('profile_id,position,mode,total,rate,orders,rate_cs,orders_cs,base,diff').eq('month',m);
+  try{const {data,error}=await sb.from('staff_salary_months').select('profile_id,position,mode,total,rate,orders,rate_cs,orders_cs,base,diff,rate_diff,orders_diff').eq('month',m);
     // у сотрудника на нескольких должностях записей за месяц несколько — по одной на должность
     profitSalMonthRows={};if(!error)(data||[]).forEach(r=>(profitSalMonthRows[r.profile_id]=profitSalMonthRows[r.profile_id]||[]).push(r));}
   catch(e){profitSalMonthRows={};}
