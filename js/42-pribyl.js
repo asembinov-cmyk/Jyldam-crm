@@ -286,20 +286,22 @@ function renderProfit(){
   if(profitSalMonthRows===null&&!profitSalMonthBusy)profitSalMonthLoad();
   $('main').innerHTML=`
     ${moduleHead({title:'Прибыль',sub:'Только для администратора'})}
-    <div class="panel" style="padding:16px;margin-top:14px">
+    <div class="prf-two">
+    <div class="panel" style="padding:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
         <h3 style="margin:0">Постоянные расходы</h3>
         <button class="btn primary" id="prAdd" ${profitCostsErr?'disabled':''}>＋ Создать расход</button>
       </div>
       ${profitCostsHtml()}
     </div>
-    <div class="panel" style="padding:16px;margin-top:14px">
+    <div class="panel" style="padding:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Зарплаты</h3>
           <select id="prSalMonth" style="width:auto">${(typeof zpMonthList==='function'?zpMonthList():[localToday().slice(0,7)]).map(m=>`<option value="${m}" ${m===(profitSalMonth||localToday().slice(0,7))?'selected':''}>${typeof zpMonthName==='function'?zpMonthName(m):m}</option>`).join('')}</select></div>
         <button class="btn primary" id="prSalAdd" ${profitSalErr?'disabled':''}>＋ Добавить зарплату</button>
       </div>
       ${profitSalHtml()}
+    </div>
     </div>`;
   const add=$('prAdd');if(add)add.onclick=()=>profitCostModal();
   $('main').querySelectorAll('[data-predit]').forEach(b=>b.onclick=()=>profitCostModal(b.dataset.predit));
