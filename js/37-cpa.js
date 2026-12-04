@@ -1600,11 +1600,17 @@ async function inbPartBarLoad(k){
   const box=document.getElementById('inbPartBar');
   if(box&&inbPartBar.key===k)box.innerHTML=inbPartBarInner();
 }
-document.addEventListener('click',e=>{
+// Нажатие на плашку партнёра — фильтр «Партнёр» напрямую, без выпадающего списка: плашка сразу
+// подсвечивается, пока база отбирает заказы — тост; потом список перерисовывается.
+document.addEventListener('click',async e=>{
   const el=e.target.closest&&e.target.closest('[data-inbpb]');if(!el||!el.closest('#inbPartBar'))return;
-  e.preventDefault();
-  const id=el.getAttribute('data-inbpb');const sel=document.getElementById('inbpartner');
+  e.preventDefault();e.stopPropagation();
+  const id=el.getAttribute('data-inbpb')||'';
   const v=id&&inbFilter.partner!==id?id:'';
-  if(sel&&sel.onchange){sel.value=v;sel.onchange({target:sel});}
-  else{inbFilter.partner=v;if(typeof render==='function')render();}
-});
+  inbFilter.partner=v;
+  const sel=document.getElementById('inbpartner');if(sel)sel.value=v;
+  document.querySelectorAll('#inbPartBar .inbpb-chip').forEach(c=>c.classList.toggle('on',!!v&&c.getAttribute('data-inbpb')===v));
+  if(typeof toast==='function')toast(v?'Отбираем заказы партнёра…':'Фильтр партнёра снят');
+  try{await inboundApplyFilterChange();}catch(err){console.error('inbPartBar',err);}
+  if(S.tab==='ket_orders')drawInboundOrders();
+},true);
