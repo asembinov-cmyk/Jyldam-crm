@@ -141,7 +141,10 @@ function renderStaff(){
         <tr><th class="dir-num">№</th><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th>${deptOn?'<th>Отдел</th>':''}<th>Должность</th><th>Роль</th><th></th></tr>
       </thead>
       <tbody>${rows.length?rows.map((u,i)=>{
-        const canPass=can('users','edit')&&(isAdmin()||(S.roles.find(r=>r.id===u.role_id)||{}).base_type==='courier');
+        // пароль меняет администратор; обладатель «Сотрудники → редактирование» — только курьерам;
+        // старший отдела — сотрудникам своего отдела (deptHeadCanPass, js/43). Право проверяет сервер (set-password)
+        const canPass=(can('users','edit')&&(isAdmin()||(S.roles.find(r=>r.id===u.role_id)||{}).base_type==='courier'))
+          ||(typeof deptHeadCanPass==='function'&&deptHeadCanPass(u));
         const canDel=can('users','delete')&&u.id!==S.me.id;
         const nm=u.full_name||u.email||'—';
         const grp=staffRoleGroup(u), bad=roleLooksWrong(u), none=!roleOf(u);
@@ -443,11 +446,16 @@ function staffPosFromRole(roleSel,posInp){
   posInp.value=r.name;posInp.dataset.auto=r.name;
 }
 // модалка смены пароля сотрудника
+// id — id сотрудника из S.profiles ИЛИ сам сотрудник объектом {id, full_name, phone, email, _head}:
+// так окно открывает раздел «Мой отдел» старшего отдела (js/43), у которого списка S.profiles может не быть
 function changePassModal(id){
-  const u=S.profiles.find(x=>x.id===id);if(!u)return;
-  const targetIsCourier=(S.roles.find(r=>r.id===u.role_id)||{}).base_type==='courier';
-  if(!isAdmin()&&!targetIsCourier){toast('Менять пароль можно только курьерам');return;}
-  const login=u.phone?phoneDisplay(u.phone):((u.email&&!u.email.endsWith('@jyldam.local'))?u.email:'(нет)');
+  const u=(id&&typeof id==='object')?id:(S.profiles||[]).find(x=>x.id===id);if(!u)return;
+  const targetIsCourier=((S.roles||[]).find(r=>r.id===u.role_id)||{}).base_type==='courier';
+  const headOk=!!u._head||(typeof deptHeadCanPass==='function'&&deptHeadCanPass(u));
+  if(!isAdmin()&&!targetIsCourier&&!headOk){toast('Менять пароль можно только курьерам и сотрудникам своего отдела');return;}
+  // логин без поля «Телефон» живёт в адресе <10 цифр>@jyldam.local — показываем его номером, а не «(нет)»
+  const mLogin=String(u.email||'').match(/^(\d{10})@jyldam\.local$/);
+  const login=u.phone?phoneDisplay(u.phone):(mLogin?phoneDisplay(mLogin[1]):((u.email&&!u.email.endsWith('@jyldam.local'))?u.email:'(нет)'));
   showModal(`Пароль · ${esc(u.full_name||login)}`,`
     <div class="grid2">
       <div class="field full"><label>Логин (телефон)</label><input value="${esc(login)}" readonly></div>

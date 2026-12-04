@@ -538,8 +538,11 @@ async function loadMe(session){
   // свой порядок и ширина колонок гридов — по аккаунту (user_prefs, js/01-yadro.js); читаем вместе с ролями
   const prefsP=(data&&typeof userPrefsLoad==='function')?userPrefsLoad():null;
   // справочник ролей нужен для вычисления прав
+  // отделы, где сотрудник — старший (js/43): от этого зависит пункт меню «Мой отдел»
+  const headP=(data&&typeof deptHeadLoad==='function')?deptHeadLoad():null;
   S.roles=await dbList('roles',{order:'created_at',asc:true});
   if(prefsP)await prefsP;
+  if(headP)await headP;
   computeMyPerms();
 }
 // Общий текст отказа: показывается и при входе, и при восстановлении сессии.
@@ -1730,6 +1733,8 @@ function buildNav(opts){
 
     const team=[];
     if(canMod('users'))team.push({k:'users',label:'Сотрудники',icon:'users'});
+    // старший отдела: список своих сотрудников и смена пароля (js/43) — права «Сотрудники» у него может не быть
+    if(typeof deptIsHead==='function'&&deptIsHead())team.push({k:'mydept',label:'Мой отдел',icon:'users'});
     // Телефония — журнал звонков и операторы; звонки пишет сервер АТС.
     if(canMod('telephony'))team.push({k:'telephony',label:'Телефония',icon:'phone'});
     if(canMod('settings'))team.push({k:'settings',label:'Настройки',icon:'settings'});
@@ -1775,6 +1780,7 @@ function buildNav(opts){
       const p=S.myPerms&&S.myPerms[k];
       if(p&&p.view)items.push({k,label,icon});
     });
+    if(typeof deptIsHead==='function'&&deptIsHead())items.push({k:'mydept',label:'Мой отдел',icon:'users'});
     groups.push({title:'',items});
   }
   // собрать список активных ключей для проверки текущей вкладки

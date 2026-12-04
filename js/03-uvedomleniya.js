@@ -999,6 +999,7 @@ function render(){
   else if(S.tab==='partners')renderPartnersPage();
   else if(S.tab==='settings')renderSettings();
   else if(S.tab==='users')renderUsers();
+  else if(S.tab==='mydept'){if(typeof renderMyDept==='function')renderMyDept();}
   else if(S.tab==='history')renderHistory();
   else if(S.tab==='notify')renderNotify();
   else if(S.tab==='cash')renderCash();
