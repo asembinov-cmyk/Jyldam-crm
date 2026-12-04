@@ -1,5 +1,5 @@
 /* ================= МОДУЛЬ: ЗАКАЗЫ ================= */
-let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
+let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
@@ -85,6 +85,7 @@ const ORDER_STATUS_COL_LABEL={'':'Статус заказа JYLDAM',courier:'С�
 function ordersStatusColLabel(c){
   if(c==='pickup')return ORDER_STATUS_COL_LABEL.pickup;
   if(c==='cstatus')return EXTRA_STATUS_KINDS.courier;
+  if(c==='cno')return 'Курьер';
   return ordersMode==='baraholka'?'Статус заказа':ORDER_STATUS_COL_LABEL[''];
 }
 // набор статусов раздела для ФИЛЬТРА: «Курьерская» — JYLDAM к/с, «Почтовая» — «Почта», общий грид — оба
@@ -96,7 +97,118 @@ function ordersStatusColsAll(){
   const i=cols.indexOf('post');
   const out=i<0?cols.concat(['pickup']):cols.slice(0,i).concat(['pickup'],cols.slice(i));
   // «Статус курьера» (02.12.2026, db/93) — последней из колонок статусов; в Барахолке её нет
-  return orderCourierStatusReady()?out.concat(['cstatus']):out;
+  const o2=orderCourierStatusReady()?out.concat(['cstatus']):out;
+  // «Курьер» (05.12.2026, db/136) — курьер-доставщик заказа, как в «CPA трафике»; в Барахолке его нет
+  return orderCourierNoReady()?o2.concat(['cno']):o2;
+}
+/* КУРЬЕР-ДОСТАВЩИК В «ЗАКАЗАХ» (просьба владельца 05.12.2026: «в заказы добавь номер курьера, такую же логику
+   как СРА, чтобы она могла присваивать заказы на этих курьеров через действие»). В заказ пишется НОМЕР курьера
+   (orders.courier_no — тот же profiles.courier_no, что в inbound_orders), на экране — имя. Назначенный заказ
+   появляется у курьера в «Моих доставках» (courier_cab видит и orders), статус курьера база ставит «УТОЧНИТЬ»
+   (триггер orders_courier_auto — та же функция, что у CPA). Список курьеров и подписи — общие с CPA
+   (inbCourierSelectOptions / inbCourierLabel / inbCourierKey в js/37). Назначают: ячейка грида, фильтр,
+   «Действие» → «Назначить курьера». Это НЕ «Курьер по заказам» из карточки (order_courier_id) — тот список
+   другой (order_couriers) и к кабинету доставщика отношения не имеет. */
+function orderCourierNoReady(){return (S.orders||[]).some(o=>o&&Object.prototype.hasOwnProperty.call(o,'courier_no'));}
+function orderCourierText(no){const n=String(no||'').trim();if(!n)return '';return typeof inbCourierLabel==='function'?inbCourierLabel(n):('№ '+n);}
+function orderCourierBadge(no){const t=orderCourierText(no);
+  return `<span class="status-badge" style="color:${t?'inherit':'var(--muted)'};background:transparent;border-color:var(--line)">${t?esc(t):'— не назначен —'}</span>`;}
+function orderCourierNoCell(o){
+  const edit=canOrder('edit')&&isStaff()&&typeof inbCourierSelectOptions==='function';
+  // список в ячейке ЛЕНИВЫЙ: создаётся при наведении или касании (ordersCourierBind) — иначе на большой
+  // странице в разметке лежали бы тысячи пунктов, как было в CPA
+  return `<td data-label="Курьер" class="td-xstatus"><div class="status-cell${edit?' ocno-lz':''}" ${edit?`data-ocno="${o.id}" onclick="event.stopPropagation()" title="Курьер-доставщик: назначить"`:''}>${orderCourierBadge(o.courier_no)}</div></td>`;
+}
+function ordersCourierMake(c){
+  if(!c||c.querySelector('select'))return c?c.querySelector('select'):null;
+  const o=(S.orders||[]).find(x=>x.id===c.dataset.ocno);if(!o)return null;
+  const sel=document.createElement('select');sel.className='status-overlay';
+  sel.innerHTML=inbCourierSelectOptions(o.courier_no);
+  sel.onchange=()=>orderCourierNoSet(sel,o);
+  c.appendChild(sel);return sel;
+}
+function ordersCourierBind(el){
+  ordersCourierDirEnsure();
+  if(!el||el._cnoBound)return;el._cnoBound=true;
+  const make=e=>{const c=e.target&&e.target.closest&&e.target.closest('.ocno-lz');if(c)ordersCourierMake(c);};
+  el.addEventListener('pointerover',make,{passive:true});
+  el.addEventListener('touchstart',make,{passive:true});
+  el.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('.ocno-lz');
+    if(!c||e.target.tagName==='SELECT'||e.target.tagName==='OPTION')return;
+    const sel=ordersCourierMake(c);if(!sel)return;
+    try{if(typeof sel.showPicker==='function')sel.showPicker();else sel.focus();}catch(_){try{sel.focus();}catch(__){}}});
+}
+// имена курьеров грузит общая с CPA функция (раз в пять минут); когда пришли — дописываем их в уже нарисованное
+let _ordCnoAsked=0;
+function ordersCourierDirEnsure(){
+  if(typeof inbCourierDirLoad!=='function'||Date.now()-_ordCnoAsked<300000)return;
+  _ordCnoAsked=Date.now();
+  Promise.resolve(inbCourierDirLoad()).then(()=>{
+    document.querySelectorAll('#orderTable .ocno-lz').forEach(c=>{
+      const o=(S.orders||[]).find(x=>x.id===c.dataset.ocno);if(!o)return;
+      const b=c.querySelector('.status-badge');if(b)b.outerHTML=orderCourierBadge(o.courier_no);
+      const sl=c.querySelector('select');if(sl)sl.innerHTML=inbCourierSelectOptions(o.courier_no);});
+    const f=$('ofcno');if(f)f.innerHTML=ordersCourierFilterOptions();
+  }).catch(()=>{});
+}
+function ordersCourierFilterOptions(){
+  const cur=of.cno==='-'?'':of.cno;
+  return `<option value="">Курьер: все</option><option value="-" ${of.cno==='-'?'selected':''}>— курьер не назначен —</option>`
+    +(typeof inbCourierSelectOptions==='function'?inbCourierSelectOptions(cur,'').replace(/^<option value="">[^<]*<\/option>/,''):'');
+}
+async function orderCourierNoSet(sel,o){
+  const key=v=>typeof inbCourierKey==='function'?inbCourierKey(v):String(v||'').trim();
+  const old=String(o.courier_no||'').trim(),next=String(sel.value||'').trim();
+  if(key(old)===key(next))return;
+  sel.disabled=true;let r=null,err='';
+  try{r=await sb.from('orders').update({courier_no:next||null}).eq('id',o.id).select('id,courier_no,courier_status_id,courier_status_at');}
+  catch(e){err=dbErrText(e);}
+  sel.disabled=false;
+  const row=r&&!r.error&&(r.data||[])[0];
+  if(!row){toast('Курьер: не сохранено — '+(err||(r&&r.error?dbErrText(r.error):'нет прав или заказ удалён')),6000);sel.value=old;return;}
+  Object.assign(o,row);
+  logAction('update','orders',{entity_id:o.id,entity_label:orderLabel(o),
+    changes:[{field:'courier_no',label:'Курьер',old:orderCourierText(old)||'—',new:orderCourierText(next)||'—'}]});
+  toast(next?('Заказ назначен курьеру: '+orderCourierText(next)):'Курьер снят');
+  drawOrders();       // статус курьера в строке сменила база («УТОЧНИТЬ») — перерисовываем таблицу
+}
+/* «НАЗНАЧИТЬ КУРЬЕРА» отмеченным заказам — одним запросом на двести заказов. По умолчанию только курьерским:
+   доставщик возит курьерскую доставку, почтовый заказ в его кабинете был бы ошибкой. */
+async function ordersAssignCourierModal(){
+  const rows=ketSelRows();
+  if(!rows.length){toast('Сначала отметьте заказы галочками');return;}
+  if(typeof inbCourierSelectOptions!=='function'){toast('Список курьеров не загрузился — обновите страницу');return;}
+  if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
+  const cour=rows.filter(o=>o.delivery_id&&isCourierDelivery(o.delivery_id)).length;
+  showModal('Назначить курьера',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${rows.length}</b>, из них курьерских: <b>${cour}</b>.</p>
+    <div class="field"><label>Курьер-доставщик</label><select id="ordCnoSel">${inbCourierSelectOptions('','— снять курьера —')}</select></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px">
+      <input type="checkbox" id="ordCnoCourOnly" checked> только курьерским заказам</label>
+    <div class="hint">Заказ появится у курьера в приложении, в «Моих доставках», со статусом курьера «УТОЧНИТЬ». Прежний курьер у отмеченных заказов заменяется. В списке — курьеры-доставщики с номером курьера из «Сотрудников».</div>`,
+    async()=>{
+      const no=String($('ordCnoSel').value||'').trim();
+      const courOnly=$('ordCnoCourOnly').checked;
+      const ids=rows.filter(o=>!courOnly||(o.delivery_id&&isCourierDelivery(o.delivery_id))).map(o=>o.id);
+      if(!ids.length){toast('Среди отмеченных нет курьерских заказов');return false;}
+      if(!no&&!confirm('Снять курьера у отмеченных заказов ('+ids.length+')?'))return false;
+      let done=0,fail='';
+      const got=new Map();
+      for(let i=0;i<ids.length;i+=200){
+        let r;
+        try{r=await sb.from('orders').update({courier_no:no||null}).in('id',ids.slice(i,i+200)).select('id,courier_no,courier_status_id,courier_status_at');}
+        catch(e){fail=dbErrText(e);break;}
+        if(r.error){fail=dbErrText(r.error);break;}
+        (r.data||[]).forEach(x=>got.set(x.id,x));
+        done+=(r.data||[]).length;
+      }
+      (S.orders||[]).forEach(o=>{const x=got.get(o.id);if(x)Object.assign(o,x);});
+      if(done)logAction('update','orders',{entity_label:`Курьер «${no?orderCourierText(no):'снят'}» — заказов ${done}`,meta:{count:done,courier_no:no||null}});
+      drawOrders();
+      if(fail){showInfo('Назначено не всем',`<div class="hint">Назначено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+      toast(done?(no?`Курьеру ${orderCourierText(no)} назначено заказов: ${done}`:`Курьер снят: ${done}`)+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён — нет прав или заказы удалены',6000);
+      return true;
+    },{mid:true});
 }
 // колонка orders.courier_status_id есть в загруженных заказах (или заказов в памяти ещё нет)
 function orderCourierStatusReady(){
@@ -133,6 +245,7 @@ function orderStatusCells(o,cols,barGrid,pkMap){
   const own=orderStatusCellList(o,cols,barGrid);
   return ordersStatusColsAll().map(c=>c==='pickup'?orderPickupStatusCell(o,pkMap)
     :c==='cstatus'?extraStatusCell('courier',o,'data-ocstatus',canOrder('edit'))
+    :c==='cno'?orderCourierNoCell(o)
     :(own[cols.indexOf(c)]||'')).join('');
 }
 function orderStatusCellList(o,cols,barGrid){
@@ -170,7 +283,9 @@ function orderCardStatusesInner(d,statusId,deliveryId,bar){
   }
   const cs=d&&d.courier_status_id?extraStatusObj(d.courier_status_id):null;
   const csHtml=cs?`<span class="status-badge ro" style="${extraStatusStyle(cs)}">${esc(cs.name||'—')}</span>`:'<span class="ocst-na">— нет —</span>';
-  return row(ORDER_STATUS_COL_LABEL[''],own)+row(ORDER_STATUS_COL_LABEL.pickup,pk)+row(EXTRA_STATUS_KINDS.courier,csHtml);
+  // курьер-доставщик (orders.courier_no): только показ — назначают в гриде или через «Действие»
+  const cnoHtml=orderCourierNoReady()?row('Курьер',d&&d.courier_no?esc(orderCourierText(d.courier_no)):'<span class="ocst-na">— не назначен —</span>'):'';
+  return row(ORDER_STATUS_COL_LABEL[''],own)+row(ORDER_STATUS_COL_LABEL.pickup,pk)+row(EXTRA_STATUS_KINDS.courier,csHtml)+cnoHtml;
 }
 function orderCardStatusesHtml(d,bar){
   if(!d||!d.id)return '';
@@ -970,6 +1085,7 @@ function renderOrders(mode){
               ?`<span class="act-note">по фильтру статуса доступна одна рассылка — чтобы не перепутать</span>`:''}
             ${(canOrder('create')&&isStaff())?'<button type="button" class="act-item" id="kazpostAssignSel">📮 Присвоить трек-номер</button>':''}
             ${(canOrder('edit')&&isStaff())?'<button type="button" class="act-item" id="ordersAssignIp">🏷 Присвоить ИП</button>':''}
+            ${(canOrder('edit')&&isStaff()&&!bar&&orderCourierNoReady())?'<button type="button" class="act-item" id="ordersAssignCourier">🚚 Назначить курьера</button>':''}
             ${(typeof robotCanQueue==='function'&&robotCanQueue())?'<button type="button" class="act-item" id="ordersRobot">🤖 Робот-обзвон</button>':''}
             ${(isStaff()&&(bar||!ordersMode))?'<button type="button" class="act-item" id="ordersTrackDup">🔁 Дубль — повторы трек-кода</button>':''}
             ${canOrder('delete')?'<button type="button" class="act-item act-danger" id="ordersDelSel">🗑 Удалить выделенные</button>':''}
@@ -979,6 +1095,8 @@ function renderOrders(mode){
         <div class="of-grid">
         ${ordersStatusColsAll().map(c=>c==='pickup'
           ?`<select id="ofpickstatus" title="Статус заявки на забор, из которой заказ"><option value="">Статус заборщика: все</option>${(S.statuses||[]).map(s=>`<option value="${s.id}" ${of.pickStatus===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`
+          :c==='cno'
+          ?`<select id="ofcno" title="Курьер-доставщик, которому назначен заказ">${ordersCourierFilterOptions()}</select>`
           :c==='cstatus'
           ?`<select id="ofcstatus" title="Статус курьера (справочник в «Настройках»)">${extraStatusOptions('courier',of.cstatus==='-none'?'':of.cstatus,'Статус курьера: все')}<option value="-none" ${of.cstatus==='-none'?'selected':''}>— без статуса курьера —</option></select>`
           :`<select id="ofstatus" title="Статус заказа: одноимённые статусы курьерских и почтовых заказов отбираются вместе">${orderStatusFilterOptions(of.status,bar,ordersStatusFilterKind(),null,ordersStatusColLabel('')+': все')}</select>`).join('')}
@@ -1129,6 +1247,7 @@ function renderOrders(mode){
     renderOrders(ordersMode);
   };
   if($('ordersAssignIp'))$('ordersAssignIp').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersAssignIpModal();};
+  if($('ordersAssignCourier'))$('ordersAssignCourier').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersAssignCourierModal();};
   if($('kazpostAssignSel'))$('kazpostAssignSel').onclick=async()=>{
     if(actMenu){actMenu.style.display='none';if(actBtn)actBtn.classList.remove('active');}   // кнопка теперь в меню «Действие»
     let list,source;
@@ -1358,6 +1477,7 @@ function renderOrders(mode){
   if($('ofstatuspost'))$('ofstatuspost').onchange=e=>{of.statusPost=e.target.value;drawOrdersResetFull();};
   if($('ofpickstatus'))$('ofpickstatus').onchange=e=>{of.pickStatus=e.target.value;drawOrdersReset();};
   if($('ofcstatus'))$('ofcstatus').onchange=e=>{of.cstatus=e.target.value;drawOrdersReset();};
+  if($('ofcno'))$('ofcno').onchange=e=>{of.cno=e.target.value;drawOrdersReset();};
   if($('ofdelivery'))$('ofdelivery').onchange=e=>{of.delivery=e.target.value;drawOrdersReset();};
   if($('ofpartner'))$('ofpartner').oninput=e=>{
     // Раньше требовалось точное совпадение с названием целиком: набрал часть — список
@@ -1571,7 +1691,7 @@ function ordersScopedList(){
 /* ФИЛЬТРЫ, СКРЫТЫЕ СОТРУДНИКУ (карточка сотрудника → «Что видит…»). Скрытый фильтр ещё и
    СБРАСЫВАЕТСЯ: оставленное в памяти значение продолжало бы отсекать заказы, а поля, которым
    его видно, на экране уже нет. [ключ, id элементов, поля состояния of] */
-const ORDERS_HIDE_MAP={status:[['ofstatus'],['status']],pickStatus:[['ofpickstatus'],['pickStatus']],cstatus:[['ofcstatus'],['cstatus']],
+const ORDERS_HIDE_MAP={status:[['ofstatus'],['status']],pickStatus:[['ofpickstatus'],['pickStatus']],cstatus:[['ofcstatus'],['cstatus']],cno:[['ofcno'],['cno']],
   delivery:[['ofdelivery'],['delivery']],partner:[['ofpartner'],['partnerQ']],pickupCity:[['ofpickupcity'],['pickupCity']],
   destCity:[['ofdestcity'],['destCity']],manager:[['ofsales','ofcreator'],['sales','creator']],missing:[['ofmissing'],['missing']],
   paid:[['ofpaid'],['paidBySender']],payer:[['ofpayer'],['payer']],pickDates:[['ofpickfrom'],['pickFrom','pickTo']],delDates:[['ofdelfrom'],['delFrom','delTo']]};
@@ -1616,10 +1736,13 @@ function filteredOrders(){
   const pickSt=ordersMode==='baraholka'?'':of.pickStatus;
   const pkMapF=pickSt?new Map((S.pickups||[]).map(p=>[p.id,p])):null;
   const cSt=ordersMode==='baraholka'?'':of.cstatus;   // статус курьера; «-none» — без статуса
+  const cNo=ordersMode==='baraholka'?'':String(of.cno||'');   // курьер-доставщик; «-» — не назначен
+  const cnoKey=v=>typeof inbCourierKey==='function'?inbCourierKey(v):String(v||'').trim();
   return ordersDateScopedList().filter(o=>{
     if(stAct.length&&!stAct.includes(o.status_id))return false;
     if(pickSt&&orderPickupStatusId(o,pkMapF)!==pickSt)return false;
     if(cSt&&(cSt==='-none'?!!o.courier_status_id:o.courier_status_id!==cSt))return false;
+    if(cNo&&(cNo==='-'?!!String(o.courier_no||'').trim():cnoKey(o.courier_no)!==cnoKey(cNo)))return false;
     if(!ordersMode&&of.delivery&&o.delivery_id!==of.delivery)return false;
     // Партнёр: по части названия, без учёта регистра. Сверяем с тем же названием,
     // что показано в гриде (своё поле заказа, а если пусто — отправитель): у заказов,
@@ -2510,6 +2633,7 @@ async function exportOrdersToExcel(){
       'Откуда забрали (физ. лицо)':o.fizlico_pickup_address||'',
       'Статус':o.status_id?((orderStatusObj(o.status_id)||{}).name||''):'',
       'Статус курьера':extraStatusName(o.courier_status_id),
+      'Курьер':orderCourierText(o.courier_no),
       'Трек-код':o.track||'',
       'Индекс':o.index||'',
       'Партнёр':o.partner_id?partnerName(o.partner_id):'',
@@ -2717,6 +2841,7 @@ function drawOrders(){
     if(e.target.closest('button,select,input,a'))return;
     orderModal(tr.dataset.orow,!canOrder('edit'));
   });
+  ordersCourierBind(el);     // курьер-доставщик: ленивый список в ячейке
   // статус курьера — свой справочник и своё поле заказа (js/01-yadro.js, extraStatusSet)
   el.querySelectorAll('[data-ocstatus]').forEach(sel=>sel.onchange=()=>{
     const o=S.orders.find(x=>x.id===sel.dataset.ocstatus);if(o)extraStatusSet(sel,'orders',o,orderLabel(o));});

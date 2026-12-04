@@ -2169,7 +2169,9 @@ function inbPartBarHtml(){
   if(typeof inbBulkOn==='function'&&inbBulkOn())return '';
   if(typeof inbSearchAllDates==='function'&&inbSearchAllDates()&&!inbFilter.dateFrom&&!inbFilter.dateTo)return '';
   const k=inbPartBarKey();
-  if(inbPartBar.key!==k||Date.now()-inbPartBar.at>60000)inbPartBarLoad(k);
+  // за всё время (дата не выбрана — так раздел открывается с 05.12.2026) разбивка считается несколько секунд:
+  // перечитываем её раз в десять минут, а не раз в минуту
+  if(inbPartBar.key!==k||Date.now()-inbPartBar.at>(k==='|'?600000:60000))inbPartBarLoad(k);
   return `<div class="inbpb" id="inbPartBar">${inbPartBarInner()}</div>`;
 }
 async function inbPartBarLoad(k){
