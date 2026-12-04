@@ -348,6 +348,7 @@ async function profitSalDelete(id){
    раздела бывает разной высоты. На узком экране (блоки друг под другом) не ограничиваем. */
 function profitFitHeight(){
   const el=document.querySelector('.prf-two');if(!el)return;
+  el.style.removeProperty('--prf-h');return; // с 04.12.2026 блоки по высоте содержимого
   if(window.innerWidth<=1100){el.style.removeProperty('--prf-h');return;}
   const top=el.getBoundingClientRect().top+window.scrollY;
   el.style.setProperty('--prf-h',Math.max(360,window.innerHeight-top-24)+'px');

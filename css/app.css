@@ -3678,13 +3678,7 @@ body.dc2-lock #sfRoot{display:none}
 .prf-filters #prSalPos{min-width:200px;max-width:100%}
 .prf-month{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
 
-/* «Прибыль»: обе колонки во всё окно, прокрутка внутри таблиц */
-@media(min-width:1101px){
-  .prf-two>.panel{height:var(--prf-h,auto);display:flex;flex-direction:column;overflow:hidden}
-  .prf-two>.panel>*{flex:0 0 auto}
-  .prf-two>.panel>.table-scroll{flex:1 1 auto;min-height:0;overflow:auto}
-  .prf-two>.panel>.table-scroll thead th{position:sticky;top:0;z-index:1}
-}
+/* «Прибыль»: блоки по высоте содержимого, страница прокручивается целиком (04.12.2026) */
 
 .prf-ib{font:inherit;font-size:14px;width:32px;height:32px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);cursor:pointer;margin-left:4px;vertical-align:middle}
 .prf-ib:hover{border-color:var(--ink)}
