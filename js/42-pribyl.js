@@ -209,6 +209,18 @@ function profitSalSrc(id){const r=profitSalMonthRows&&profitSalMonthRows[id];
   if(r)return r.mode==='per_order'?`тариф ${profitMoney(r.rate)} × ${(+r.orders||0).toLocaleString('ru-RU')} зак.`:'вручную за месяц';
   return profitOkladOf(id)?'постоянный оклад':'';}
 
+/* Карточки по должностям над блоками (просьба владельца 04.12.2026): должность, сколько
+   сотрудников и сумма ЗП за месяц, выбранный в «Зарплатах». Нажатие — фильтр «Зарплат». */
+function profitPosCardsHtml(){
+  if(!profitSalaries||!profitSalaries.length||profitSalErr)return '';
+  const g={};
+  profitSalaries.forEach(r=>{const p=profitStaffPos(r.profile_id)||'';(g[p]=g[p]||{n:0,s:0});g[p].n++;g[p].s+=profitSalOf(r.profile_id);});
+  const list=Object.entries(g).sort((a,b)=>b[1].s-a[1].s||a[0].localeCompare(b[0],'ru'));
+  return `<div class="prf-pos">${list.map(([p,v])=>{const k=p||'-';return `<button class="prf-pos-card${profitSalPos===k?' on':''}" data-prpos="${esc(k)}" title="Показать в «Зарплатах»">
+    <span class="prf-pos-name">${esc(p||'Без должности')}</span>
+    <b>${profitMoney(v.s)}</b><span class="muted">${v.n} сотр.</span></button>`;}).join('')}</div>`;
+}
+
 function profitSalHtml(){
   if(profitSalaries===null)return '<div class="loading" style="padding:30px">Загружаем…</div>';
   if(profitSalErr){
@@ -335,6 +347,7 @@ function renderProfit(){
   if(profitSalMonthRows===null&&!profitSalMonthBusy)profitSalMonthLoad();
   $('main').innerHTML=`
     ${moduleHead({title:'Прибыль',sub:'Только для администратора'})}
+    ${profitPosCardsHtml()}
     <div class="prf-two">
     <div class="panel" style="padding:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
@@ -367,6 +380,7 @@ function renderProfit(){
     else if(profitSalSort.dir===(k==='sum'?-1:1))profitSalSort.dir*=-1;
     else profitSalSort={k:'',dir:1};                                       // третий щелчок — как было
     renderProfit();});
+  $('main').querySelectorAll('[data-prpos]').forEach(b=>b.onclick=()=>{profitSalPos=profitSalPos===b.dataset.prpos?'':b.dataset.prpos;renderProfit();});
   const sa=$('prSalAdd');if(sa)sa.onclick=()=>profitSalModal();
   const sr=$('prSalRetry');if(sr)sr.onclick=()=>{sr.disabled=true;profitSalLoad();};
   $('main').querySelectorAll('[data-psstaff]').forEach(a=>a.onclick=e=>{e.preventDefault();if(typeof staffModal==='function')staffModal(a.dataset.psstaff);});
