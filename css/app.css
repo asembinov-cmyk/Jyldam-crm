@@ -3675,6 +3675,9 @@ body.dc2-lock #sfRoot{display:none}
 
 /* «Прибыль» → «Зарплаты»: фильтры в общем стиле .filters, но внутри панели — без своей подложки и рамки */
 .prf-filters{padding:0 0 12px;border-bottom:0;background:transparent}
+/* города в «Зарплатах»: кнопки, Астана и Алматы первыми */
+.prf-cities{display:flex;flex-wrap:wrap;gap:6px;padding:0 0 10px}
+.prf-cities .btn{padding:6px 12px;font-size:13px}
 .prf-filters #prSalPos{min-width:200px;max-width:100%}
 .prf-month{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
 

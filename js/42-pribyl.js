@@ -260,7 +260,8 @@ function profitSalHtml(){
   if(profitSalPos&&!posList.includes(profitSalPos==='-'?'':profitSalPos))profitSalPos='';
   const q=profitSalQ.trim().toLowerCase(),qd=q.replace(/\D/g,'');
   // фильтр по городу сотрудника (просьба владельца 04.12.2026); варианты — из самих сотрудников списка
-  const cityIds=[...new Set(profitSalaries.map(r=>profitStaffCityId(r.profile_id)))].sort((a,b)=>(!a)-(!b)||profitCityName(a).localeCompare(profitCityName(b),'ru'));
+  const cityRank=c=>!c?9:/^астана/i.test(profitCityName(c))?0:/^алматы/i.test(profitCityName(c))?1:2;
+  const cityIds=[...new Set(profitSalaries.map(r=>profitStaffCityId(r.profile_id)))].sort((a,b)=>cityRank(a)-cityRank(b)||profitCityName(a).localeCompare(profitCityName(b),'ru'));
   if(profitSalCity&&!cityIds.includes(profitSalCity==='-'?'':profitSalCity))profitSalCity='';
   const rowsAll=profitSalaries;
   const rows=rowsAll.filter(r=>{
@@ -276,12 +277,12 @@ function profitSalHtml(){
     rows.sort((a,b)=>{const x=val(a),y=val(b);return profitSalSort.dir*(typeof x==='number'?x-y:String(x).localeCompare(String(y),'ru'));});
   }
   const filtered=rows.length!==rowsAll.length;
-  const filtersHtml=`<div class="filters prf-filters">
+  const cityChip=(v,l,n)=>`<button class="btn ${profitSalCity===v?'primary':'ghost'}" data-prcity="${esc(v)}">${esc(l)} · ${n}</button>`;
+  const cityHtml=`<div class="prf-cities">${cityChip('','Все города',rowsAll.length)}${cityIds.map(c=>cityChip(c||'-',c?profitCityName(c):'Город не указан',rowsAll.filter(r=>profitStaffCityId(r.profile_id)===c).length)).join('')}</div>`;
+  const filtersHtml=cityHtml+`<div class="filters prf-filters">
       <input id="prSalQ" class="search" placeholder="🔍 Поиск по ФИО или сумме" value="${esc(profitSalQ)}">
       <select id="prSalPos"><option value="">Все должности (${posList.filter(Boolean).length}) · ${rowsAll.length} сотр.</option>
         ${posList.map(p=>{const v=p||'-';const n=rowsAll.filter(r=>profitCityOk(r)&&posOf(r).includes(p)).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
-      <select id="prSalCity"><option value="">Все города · ${rowsAll.length} сотр.</option>
-        ${cityIds.map(c=>{const v=c||'-';const n=rowsAll.filter(r=>profitStaffCityId(r.profile_id)===c).length;return `<option value="${esc(v)}" ${profitSalCity===v?'selected':''}>${esc(c?profitCityName(c):'— город не указан —')} · ${n} сотр.</option>`;}).join('')}</select>
       ${filtered?'<button class="filters-btn" id="prSalReset">✕ Сброс</button>':''}
     </div>`;
   const zero=rows.filter(r=>!profitSalOf(r.profile_id)).length;
@@ -402,7 +403,7 @@ function renderProfit(){
   const sm=$('prSalMonth');if(sm)sm.onchange=()=>{profitSalMonth=sm.value;profitSalMonthRows=null;renderProfit();};
   const sq=$('prSalQ');if(sq)sq.oninput=()=>{profitSalQ=sq.value;const c=sq.selectionStart;renderProfit();const n=$('prSalQ');if(n){n.focus();n.setSelectionRange(c,c);}};
   const sp=$('prSalPos');if(sp)sp.onchange=()=>{profitSalPos=sp.value;renderProfit();};
-  const sc=$('prSalCity');if(sc)sc.onchange=()=>{profitSalCity=sc.value;renderProfit();};
+  $('main').querySelectorAll('[data-prcity]').forEach(b=>b.onclick=()=>{profitSalCity=b.dataset.prcity;renderProfit();});
   const sx=$('prSalReset');if(sx)sx.onclick=()=>{profitSalPos='';profitSalCity='';profitSalQ='';renderProfit();};
   $('main').querySelectorAll('[data-pssort]').forEach(th=>th.onclick=()=>{const k=th.dataset.pssort;
     if(profitSalSort.k!==k)profitSalSort={k,dir:k==='sum'?-1:1};          // сумма — сначала большие
