@@ -3730,10 +3730,32 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .prf-dept-row td{background:#eef1fa;font-size:13px;padding-top:7px;padding-bottom:7px}
 .prf-dept-row td span{margin-left:10px;color:var(--muted);font-size:12px}
 .dp-list{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 0;overscroll-behavior:contain}
-.dp-row{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;font-size:14px}
+.dp-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px;font-size:14px}
+.dp-row label{display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;min-width:0}
+.dp-row select{font:inherit;font-size:12.5px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;flex:none}
 .dp-row:hover{background:#f5f7fc}
 .dp-row input{width:18px;height:18px;flex:none}
 .dp-other{font-size:11px;color:#b06a28;margin-left:6px}
 .dp-pos{color:#2747d8;font-weight:600}
 @media(max-width:760px){.prf-dept-row td{display:block}.dp-row{min-height:44px}}
 .prf-split{display:inline-block;font-size:10px;color:#2747d8;background:#e9edfb;border-radius:8px;padding:1px 6px;margin-left:4px;white-space:nowrap}
+/* СОТРУДНИКИ С КОЛОНКОЙ «ОТДЕЛ» (04.12.2026). Ширины колонок этой таблицы заданы ПО НОМЕРУ колонки
+   (#staffTable th:nth-child, table-layout:fixed) и рассчитаны на семь. С «Отделом» колонок восемь: 46 px от кнопки «⋯»
+   доставались «Роли», роль вылезала из ячейки, а кнопка с «Изменить / Удалить» уезжала за край.
+   Таблица с отделом получает класс has-dept и свои ширины. Меняете набор колонок — правьте ширины здесь. */
+@media(min-width:761px){
+  #staffTable table.has-dept th:nth-child(2),#staffTable table.has-dept td:nth-child(2){width:21%}
+  #staffTable table.has-dept th:nth-child(3),#staffTable table.has-dept td:nth-child(3){width:14%}
+  #staffTable table.has-dept th:nth-child(4),#staffTable table.has-dept td:nth-child(4){width:9%}
+  #staffTable table.has-dept th:nth-child(5),#staffTable table.has-dept td:nth-child(5){width:17%}
+  #staffTable table.has-dept th:nth-child(6),#staffTable table.has-dept td:nth-child(6){width:16%}
+  #staffTable table.has-dept th:nth-child(7),#staffTable table.has-dept td:nth-child(7){width:auto}
+  #staffTable table.has-dept th:nth-child(8),#staffTable table.has-dept td:nth-child(8){width:46px}
+  #staffTable table.has-dept td:nth-child(7) .st-role{white-space:normal;margin:1px 0}
+  /* кнопка «⋯» прилипает к правому краю: видна, даже если таблица шире окна */
+  .staff-tbl th:last-child,.staff-tbl td.cell-actions{position:sticky;right:0;z-index:2}
+  #staffTable td.cell-actions{padding-left:0;padding-right:2px;text-align:center}
+  .staff-tbl td.cell-actions{background:var(--card,#fff)}
+  .staff-tbl .st-row.st-admin td.cell-actions{background:#fdf8ec}
+  .staff-tbl .st-row.st-bad td.cell-actions{background:#fdf1ef}
+}

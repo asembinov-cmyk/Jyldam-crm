@@ -36,9 +36,22 @@ function deptOfPos(profileId,pos){const p=(S.profiles||[]).find(x=>x.id===profil
   const v=p.dept_by_position&&typeof p.dept_by_position==='object'?p.dept_by_position[pp]:null;
   if(v==='-')return '';
   return v&&deptAll().some(d=>d.id===v)?v:main;}
-// все отделы сотрудника по его должностям (без повторов; '' — есть должность без отдела)
+/* ОКЛАД В ОДНОМ ОТДЕЛЕ, ПРОЦЕНТЫ В ДРУГОМ (просьба владельца 04.12.2026, поздний вечер). У должности может быть
+   отдельный отдел для «процентов» — всего, что в записи ЗП сверх оклада (тариф за заказы, CPA заказы, разница).
+   profiles.pct_dept_by_position: {должность: id отдела}; записи нет — проценты там же, где оклад. */
+function deptPctReady(){return (S.profiles||[]).some(p=>p&&Object.prototype.hasOwnProperty.call(p,'pct_dept_by_position'));}
+// отдел процентов должности, если он задан и ОТЛИЧАЕТСЯ от отдела оклада; иначе ''
+function deptPctOfPos(profileId,pos){const p=(S.profiles||[]).find(x=>x.id===profileId);if(!p)return '';
+  const m=p.pct_dept_by_position&&typeof p.pct_dept_by_position==='object'?p.pct_dept_by_position:null;if(!m)return '';
+  const v=m[String(pos||'').trim()];
+  return v&&deptAll().some(d=>d.id===v)&&v!==deptOfPos(profileId,pos)?v:'';}
+// все отделы сотрудника по его должностям, включая отделы процентов (без повторов; '' — есть должность без отдела)
 function deptsOfProfile(profileId){const p=(S.profiles||[]).find(x=>x.id===profileId);if(!p)return [''];
-  return [...new Set(deptPositions(p).map(pos=>deptOfPos(profileId,pos)))];}
+  const out=new Set();deptPositions(p).forEach(pos=>{out.add(deptOfPos(profileId,pos));const c=deptPctOfPos(profileId,pos);if(c)out.add(c);});
+  return [...out];}
+// что из ЗП должности относится к отделу: 'all' — всё, 'base' — только оклад, 'pct' — только проценты, '' — ничего
+function deptShareOf(profileId,pos,id){const m=deptOfPos(profileId,pos),c=deptPctOfPos(profileId,pos);
+  return m===id?(c?'base':'all'):(c===id?'pct':'');}
 function deptInDept(profileId,id){return deptsOfProfile(profileId).includes(id);}
 function deptCount(id){return (S.profiles||[]).filter(p=>deptInDept(p.id,id)).length;}
 
@@ -81,9 +94,11 @@ function renderDepts(){
       <p class="staff-hint">Отдел выбирается в карточке сотрудника или здесь — кнопкой «Сотрудники» в строке отдела можно отметить сразу нескольких. Сотрудник с несколькими должностями может числиться в разных отделах: у каждой его должности своя строка. По отделам группируются зарплаты в разделе «Прибыль».</p>
       <div class="table-scroll"><table class="resp-table"><thead><tr>
         <th class="dir-num">№</th><th>Отдел</th><th>Сотрудников</th><th>Кто в отделе</th><th></th></tr></thead><tbody>
-      ${rows.length?rows.map((d,i)=>{const staff=(S.profiles||[]).filter(p=>deptInDept(p.id,d.id)).map(p=>{const ps=deptPositions(p),mine=ps.filter(x=>deptOfPos(p.id,x)===d.id);
-          // у сотрудника из нескольких отделов называем должность, по которой он здесь
-          return (p.full_name||p.email||'—')+(mine.length<ps.length?' ('+mine.join(', ')+')':'');}).sort((a,b)=>a.localeCompare(b,'ru'));
+      ${rows.length?rows.map((d,i)=>{const staff=(S.profiles||[]).filter(p=>deptInDept(p.id,d.id)).map(p=>{const ps=deptPositions(p);
+          // у сотрудника из нескольких отделов называем, чем он здесь: должностью и/или только окладом / только процентами
+          const mine=ps.map(x=>[x,deptShareOf(p.id,x,d.id)]).filter(x=>x[1]);
+          const note=mine.map(([x,sh])=>[(mine.length<ps.length||ps.length>1)?x:'',sh==='base'?'оклад':sh==='pct'?'проценты':''].filter(Boolean).join(' · ')).filter(Boolean).join(', ');
+          return (p.full_name||p.email||'—')+(note?' ('+note+')':'');}).sort((a,b)=>a.localeCompare(b,'ru'));
         return `<tr data-deptrow="${esc(d.id)}">
           <td class="dir-num" data-label="№">${i+1}</td>
           <td data-label="Отдел"><b>${esc(d.name)}</b></td>
@@ -130,68 +145,80 @@ function deptModal(id){
 // СОТРУДНИКИ ОТДЕЛА — список с галочками: отметили — в отделе, сняли — не в нём.
 // По одному через карточки полсотни человек не разложить. У сотрудника с несколькими
 // должностями СТРОКА НА КАЖДУЮ ДОЛЖНОСТЬ: одна его должность может быть здесь, другая — в другом отделе.
+// У отмеченной строки справа выбор, ЧТО относится к отделу: вся ЗП, только оклад или только проценты —
+// так человек числится в двух отделах, и его ЗП в «Прибыли» делится между ними.
 function deptStaffModal(id){
   const d=deptAll().find(x=>x.id===id);if(!d)return;
   const all=[...(S.profiles||[])].sort((a,b)=>(a.full_name||a.email||'').localeCompare(b.full_name||b.email||'','ru'));
-  const multi=deptPosReady();
-  // строки окна: {p, pos, main} — основная должность или дополнительная
+  const multi=deptPosReady(), pctOn=deptPctReady();
+  // строки окна: {p, pos, main — основная должность, m — отдел оклада сейчас, c — отдел процентов сейчас, share — доля в этом отделе}
   const units=[];
   all.forEach(p=>{const ps=multi?deptPositions(p):[String(p.position||'').trim()];
-    ps.forEach((pos,k)=>units.push({p,pos,main:k===0,many:ps.length>1,cur:multi?deptOfPos(p.id,pos):deptOf(p.id)}));});
-  const row=(u,i)=>{const other=u.cur&&u.cur!==id?deptName(u.cur):'';
-    return `<label class="dp-row" data-dpname="${esc(((u.p.full_name||'')+' '+(u.pos||'')).toLowerCase())}">
-      <input type="checkbox" data-dpchk="${i}" ${u.cur===id?'checked':''}>
-      <span><b>${esc(u.p.full_name||u.p.email||'—')}</b>${u.pos?` <span class="${u.many?'dp-pos':'muted'}">· ${esc(u.pos)}</span>`:''}${other?` <span class="dp-other">сейчас: ${esc(other)}</span>`:''}</span></label>`;};
+    ps.forEach((pos,k)=>{const m=multi?deptOfPos(p.id,pos):deptOf(p.id),c=pctOn?deptPctOfPos(p.id,pos):'';
+      units.push({p,pos,main:k===0,many:ps.length>1,m,c,share:m===id?(c?'base':'all'):(c===id?'pct':'')});});});
+  const row=(u,i)=>{
+    const now=[u.m&&u.m!==id?(u.c?'оклад: ':'')+deptName(u.m):'',u.c&&u.c!==id?'проценты: '+deptName(u.c):''].filter(Boolean).join(' · ');
+    return `<div class="dp-row" data-dpname="${esc(((u.p.full_name||'')+' '+(u.pos||'')).toLowerCase())}">
+      <label><input type="checkbox" data-dpchk="${i}" ${u.share?'checked':''}>
+      <span><b>${esc(u.p.full_name||u.p.email||'—')}</b>${u.pos?` <span class="${u.many?'dp-pos':'muted'}">· ${esc(u.pos)}</span>`:''}${now?` <span class="dp-other">сейчас: ${esc(now)}</span>`:''}</span></label>
+      ${pctOn?`<select data-dpshare="${i}" title="Что из зарплаты относится к этому отделу" ${u.share?'':'hidden'}>
+        <option value="all" ${u.share==='all'?'selected':''}>вся ЗП</option>
+        <option value="base" ${u.share==='base'?'selected':''}>только оклад</option>
+        <option value="pct" ${u.share==='pct'?'selected':''}>только проценты</option></select>`:''}</div>`;};
   showModal('Сотрудники отдела «'+d.name+'»',`
     <div class="field"><input id="dp_q" class="search" placeholder="🔍 Поиск по ФИО или должности"></div>
     <div class="muted" id="dp_cnt" style="font-size:12px;margin:6px 0"></div>
     <div class="dp-list">${units.map(row).join('')||'<span class="muted">Сотрудников нет</span>'}</div>
-    <span class="hint">Отмеченная строка переходит в этот отдел — в том числе из другого. У сотрудника с несколькими должностями отмечайте только те должности, по которым он работает в этом отделе. Дополнительные должности задаются в карточке сотрудника.</span>`,
+    <span class="hint">${pctOn?'Справа от отмеченного сотрудника — что из его зарплаты относится к этому отделу. «Только проценты»: оклад остаётся в прежнем отделе, а тариф за заказы и разница считаются здесь — человек числится в обоих отделах. «Вся ЗП» переводит сотрудника сюда целиком. ':'Отмеченная строка переходит в этот отдел — в том числе из другого. '}У сотрудника с несколькими должностями строка на каждую должность.</span>`,
     async()=>{
       const chk=i=>{const c=document.querySelector('[data-dpchk="'+i+'"]');return !!(c&&c.checked);};
-      // по каждому сотруднику считаем, каким должен стать отдел основной должности и исключения по остальным
-      const byP=new Map();units.forEach((u,i)=>{if(!byP.has(u.p.id))byP.set(u.p.id,[]);byP.get(u.p.id).push({...u,on:chk(i)});});
+      const shr=i=>{const e=document.querySelector('[data-dpshare="'+i+'"]');return e?e.value:'all';};
+      // по каждому сотруднику заново собираем, где оклад и где проценты каждой его должности, и из этого — поля карточки
+      const byP=new Map();units.forEach((u,i)=>{if(!byP.has(u.p.id))byP.set(u.p.id,[]);byP.get(u.p.id).push({...u,want:chk(i)?shr(i):''});});
       const patches=[];let added=0,removed=0;
-      byP.forEach((list,pid)=>{const p=list[0].p,mainU=list.find(u=>u.main);
-        const oldMain=p.department_id||null;
-        let newMain=oldMain;
-        if(mainU.on&&mainU.cur!==id){newMain=id;added++;}else if(!mainU.on&&mainU.cur===id){newMain=null;removed++;}
-        const map=Object.assign({},p.dept_by_position&&typeof p.dept_by_position==='object'?p.dept_by_position:{});
-        let mapChanged=false;
-        list.filter(u=>!u.main).forEach(u=>{
-          if(u.on){if(u.cur!==id)added++;
-            // в этом отделе: совпало с основной — исключение не нужно
-            if(newMain===id){if(map[u.pos]!==undefined){delete map[u.pos];mapChanged=true;}}
-            else if(map[u.pos]!==id){map[u.pos]=id;mapChanged=true;}}
-          else if(u.cur===id){removed++;
-            // сняли: если основная остаётся здесь — нужна явная отметка «без отдела», иначе должность просто идёт за основной
-            if(newMain===id){if(map[u.pos]!=='-'){map[u.pos]='-';mapChanged=true;}}
-            else if(map[u.pos]!==undefined){delete map[u.pos];mapChanged=true;}}
-          else if(newMain!==oldMain&&map[u.pos]===undefined&&(u.cur||null)!==newMain){
-            // должность шла за основной и была НЕ здесь; основная переехала — оставляем должность где была
-            map[u.pos]=u.cur||'-';mapChanged=true;}});
-        const patch={};if(newMain!==oldMain)patch.department_id=newMain;if(mapChanged&&multi)patch.dept_by_position=map;
-        if(Object.keys(patch).length)patches.push({p,patch});});
+      byP.forEach(list=>{const p=list[0].p;
+        list.forEach(u=>{
+          if(u.want==='all'){u.m2=id;u.c2='';}
+          else if(u.want==='base'){u.m2=id;u.c2=(u.c&&u.c!==id)?u.c:(u.m&&u.m!==id?u.m:'');}
+          else if(u.want==='pct'){u.m2=u.m===id?'':u.m;u.c2=id;}
+          else{u.m2=u.m===id?'':u.m;u.c2=u.c===id?'':u.c;}
+          if(u.c2===u.m2)u.c2='';
+          if(u.want&&!u.share)added++;else if(!u.want&&u.share)removed++;});
+        const mainU=list.find(u=>u.main),newMain=mainU.m2||null;
+        const map={},pmap={};
+        list.forEach(u=>{if(!u.main&&u.m2!==(newMain||''))map[u.pos]=u.m2||'-';if(u.c2)pmap[u.pos]=u.c2;});
+        const patch={};
+        if(newMain!==(p.department_id||null))patch.department_id=newMain;
+        if(multi&&JSON.stringify(map)!==JSON.stringify(p.dept_by_position||{}))patch.dept_by_position=map;
+        if(pctOn&&JSON.stringify(pmap)!==JSON.stringify(p.pct_dept_by_position||{}))patch.pct_dept_by_position=pmap;
+        // ничего по сути не поменялось (в карточке лежала лишняя запись) — не пишем
+        const same=list.every(u=>u.m2===u.m&&u.c2===u.c);
+        if(Object.keys(patch).length&&!same)patches.push({p,patch});});
       if(!patches.length)return true;
       // простые случаи (меняется только основной отдел) — двумя запросами на всех; остальные — по сотруднику
-      const simple=v=>patches.filter(x=>Object.keys(x.patch).length===1&&'department_id' in x.patch&&x.patch.department_id===v);
+      const isSimple=x=>Object.keys(x.patch).length===1&&'department_id' in x.patch;
       const errs=[];
-      for(const v of [id,null]){const list=simple(v);if(!list.length)continue;
+      for(const v of [id,null]){const list=patches.filter(x=>isSimple(x)&&x.patch.department_id===v);if(!list.length)continue;
         const {data,error}=await sb.from('profiles').update({department_id:v}).in('id',list.map(x=>x.p.id)).select('id');
         if(error){errs.push(dbErrText(error));continue;}
         const got=new Set((data||[]).map(x=>x.id));list.forEach(x=>{if(got.has(x.p.id))x.p.department_id=v;});
         if(got.size<list.length)errs.push('записалось '+got.size+' из '+list.length+' — на остальных нет прав');}
-      for(const x of patches.filter(x=>!(Object.keys(x.patch).length===1&&'department_id' in x.patch))){
+      for(const x of patches.filter(x=>!(isSimple(x)&&(x.patch.department_id===id||x.patch.department_id===null)))){
         const {data,error}=await sb.from('profiles').update(x.patch).eq('id',x.p.id).select('id');
         if(error){errs.push((x.p.full_name||'сотрудник')+': '+dbErrText(error));continue;}
         if(!(data||[]).length){errs.push((x.p.full_name||'сотрудник')+': нет прав');continue;}
         Object.assign(x.p,x.patch);}
-      logAction&&logAction('update','departments',{entity_id:id,entity_label:d.name,meta:{added,removed}});
+      logAction&&logAction('update','departments',{entity_id:id,entity_label:d.name,meta:{added,removed,changed:patches.length}});
       if(errs.length){toast('Отдел «'+d.name+'»: '+errs[0]);renderUsers();return false;}
-      toast('Отдел «'+d.name+'»: добавлено '+added+', снято '+removed);
+      toast('Отдел «'+d.name+'»: сохранено'+(added||removed?' · добавлено '+added+', снято '+removed:''));
       renderUsers();return true;},{mid:true});
   const cnt=()=>{const n=document.querySelectorAll('[data-dpchk]:checked').length;const el=$('dp_cnt');if(el)el.textContent='Отмечено: '+n+' из '+units.length+(units.length>all.length?' (строка на каждую должность)':'');};
-  document.querySelectorAll('[data-dpchk]').forEach(c=>c.onchange=cnt);cnt();
+  document.querySelectorAll('[data-dpchk]').forEach(c=>c.onchange=()=>{
+    // отметили: кто уже числится в другом отделе — по умолчанию приходит сюда только процентами, оклад остаётся там
+    const i=+c.dataset.dpchk,u=units[i],sel=document.querySelector('[data-dpshare="'+i+'"]');
+    if(sel){sel.hidden=!c.checked;if(c.checked&&!u.share)sel.value=u.m&&u.m!==id?'pct':'all';}
+    cnt();});
+  cnt();
   const q=$('dp_q');if(q)q.oninput=()=>{const s=q.value.trim().toLowerCase();document.querySelectorAll('.dp-row').forEach(r=>{r.style.display=!s||r.dataset.dpname.includes(s)?'':'none';});};
 }
 
