@@ -193,6 +193,9 @@ const KET_DELIVERY_CODES=[
   [/усть-?каменогорск|ust-?kamenogorsk/i,28],
   [/шымкент|шимкент|shimkent|chimkent|shymkent/i,22],
   [/экибастуз|ekibastuz/i,9],
+  [/сарыагаш|saryagash/i,19],
+  [/жетысай|zhetysai|jetysai/i,30],
+  [/кентау|kentau/i,93],
 ];
 function ketDeliveryCode(cityName){
   const nm=(cityName||'').trim();
