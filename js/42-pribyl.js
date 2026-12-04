@@ -252,13 +252,13 @@ function profitPosCardsHtml(){
     <span class="prf-pos-name">${esc(p||'Без должности')}</span>
     <b>${profitMoney(v.s)}</b><span class="muted">${v.n} сотр.</span></button>`;};
   if(!profitDeptOn())return `<div class="prf-pos">${byPosOf(profitSalaries).map(([p,v])=>card(p,v,null)).join('')}</div>`;
-  // ПО ОТДЕЛАМ (просьба владельца 04.12.2026): строка отдела с числом сотрудников и суммой, под ней — его должности
-  return `<div class="prf-depts">${profitDeptKeys(profitSalaries).map(id=>{const dk=id||'-';
+  // ПО ОТДЕЛАМ: одна карточка на отдел — без разбивки по должностям (просьба владельца 04.12.2026)
+  return `<div class="prf-pos">${profitDeptKeys(profitSalaries).map(id=>{const dk=id||'-';
     const list=profitSalaries.filter(r=>profitDeptOf(r)===id);
     const sum=list.reduce((a,r)=>a+profitSalOf(r.profile_id),0);
-    return `<div class="prf-dept${profitSalDept===dk?' on':''}">
-      <button class="prf-dept-head" data-prdept="${esc(dk)}" title="Показать отдел в «Зарплатах»"><b>${esc(profitDeptLabel(id))}</b><span>${list.length} сотр. · ${profitMoney(sum)}</span></button>
-      <div class="prf-pos">${byPosOf(list).map(([p,v])=>card(p,v,dk)).join('')}</div></div>`;}).join('')}</div>`;
+    return `<button class="prf-pos-card${profitSalDept===dk?' on':''}" data-prdept="${esc(dk)}" title="Показать отдел в «Зарплатах»">
+      <span class="prf-pos-name">${esc(profitDeptLabel(id))}</span>
+      <b>${profitMoney(sum)}</b><span class="muted">${list.length} сотр.</span></button>`;}).join('')}</div>`;
 }
 
 function profitSalHtml(){
