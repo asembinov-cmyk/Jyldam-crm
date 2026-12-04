@@ -424,7 +424,19 @@ function createStaffModal(){
     paintCno();};
   if($('n_cno'))$('n_cno').oninput=paintCno;
   if($('n_kind'))$('n_kind').onchange=toggleCno;
-  nr.onchange=toggleKind;toggleKind();
+  nr.onchange=()=>{toggleKind();staffPosFromRole(nr,$('n_pos'));};toggleKind();
+  staffPosFromRole(nr,$('n_pos'));   // роль уже выбрана при открытии (у не-админа пустого пункта нет)
+}
+/* ДОЛЖНОСТЬ ПОДСТАВЛЯЕТСЯ ПО РОЛИ (просьба владельца 04.12.2026): выбрали роль — в пустое поле
+   «Должность» встаёт её название. Вписанное руками не трогаем: заменяется только пустое поле и
+   то, что подставили мы сами в этом же окне (сменили роль ещё раз — должность идёт за ней).
+   Роль — это доступ, должность — то, по чему считается ЗП; у большинства они называются одинаково. */
+function staffPosFromRole(roleSel,posInp){
+  if(!roleSel||!posInp)return;
+  const r=(S.roles||[]).find(x=>x.id===roleSel.value);if(!r||!r.name)return;
+  const cur=String(posInp.value||'').trim();
+  if(cur!==''&&cur!==(posInp.dataset.auto||''))return;
+  posInp.value=r.name;posInp.dataset.auto=r.name;
 }
 // модалка смены пароля сотрудника
 function changePassModal(id){
@@ -912,7 +924,7 @@ function staffModal(id){
     paintUCno();};
   if($('u_cno'))$('u_cno').oninput=paintUCno;
   if($('u_kind'))$('u_kind').onchange=toggleUKind;
-  ur.onchange=toggleUKind;toggleUKind();
+  ur.onchange=()=>{toggleUKind();staffPosFromRole(ur,$('u_pos'));};toggleUKind();
 }
 
 /* ---- РОЛИ И ПРАВА ---- */

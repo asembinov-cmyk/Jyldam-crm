@@ -430,6 +430,8 @@ function profitSalModal(id){
   const one=(S.profiles||[]).find(x=>x.id===pid);
   showModal(pid?'Зарплата сотрудника':'Новая зарплата',`
     <div class="grid2 ps-grid">
+      ${pid?'':`<div class="field full"><label>Поиск сотрудника</label><input id="ps_q" type="search" autocomplete="off" placeholder="ФИО, должность или отдел">
+        <span class="hint" id="ps_qhint"></span></div>`}
       <div class="field"><label>Сотрудник *</label><select id="ps_staff" ${pid?'disabled':''}>
         ${pid?(one?opt(one):`<option value="${esc(pid)}">${esc(profitStaffName(pid))}</option>`):`<option value="">— выберите —</option>${staff.map(opt).join('')}`}
       </select></div>
@@ -469,6 +471,31 @@ function profitSalModal(id){
     const r=rowOf(p);if($('ps_kind'))$('ps_kind').value=(r&&r.kind)||'common';};
   $('ps_staff').onchange=()=>mount($('ps_staff').value);
   mount(pid);
+  /* ПОИСК СОТРУДНИКА (просьба владельца 04.12.2026): сотрудников под сотню, листать список долго.
+     Сам <select> остаётся источником выбора, поиск только перебирает его пункты: по ФИО, должностям
+     и отделу. Нашёлся ровно один — подставляется сам. Выбранный, выпавший из выдачи, снимается:
+     иначе список показывал бы «— выберите —», а ниже стояла бы зарплата невидимого сотрудника. */
+  const q=$('ps_q');
+  if(q){
+    const hay=x=>((x.full_name||'')+' '+(x.email||'')+' '+profitStaffPosText(x.id)+' '
+      +(typeof deptsOfProfile==='function'&&typeof deptName==='function'?deptsOfProfile(x.id).map(deptName).join(' '):'')).toLowerCase().replace(/ё/g,'е');
+    const paintQ=()=>{const sel=$('ps_staff'),hint=$('ps_qhint');if(!sel)return;
+      const words=String(q.value||'').toLowerCase().replace(/ё/g,'е').split(/\s+/).filter(Boolean);
+      const was=sel.value;
+      const list=words.length?staff.filter(x=>{const h=hay(x);return words.every(w=>h.includes(w));}):staff;
+      sel.innerHTML=`<option value="">${list.length?'— выберите —':'— никого не нашли —'}</option>${list.map(opt).join('')}`;
+      const next=list.length===1&&words.length?list[0].id:(list.some(x=>x.id===was)?was:'');
+      sel.value=next;
+      if(hint)hint.textContent=!words.length?'Всего сотрудников: '+staff.length
+        :!list.length?'Никого не нашли — проверьте написание или очистите поиск'
+        :list.length===1?'Найден один — выбран'
+        :'Найдено '+list.length+' из '+staff.length+' — выберите в списке ниже';
+      if(next!==was)mount(next);};
+    let t=null;q.oninput=()=>{clearTimeout(t);t=setTimeout(paintQ,180);};
+    // Enter в поиске не сохраняет окно, а ведёт в список
+    q.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();clearTimeout(t);paintQ();const sel=$('ps_staff');if(sel)sel.focus();}};
+    paintQ();
+  }
 }
 
 async function profitSalDelete(id){
