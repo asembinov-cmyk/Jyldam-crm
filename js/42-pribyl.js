@@ -233,7 +233,9 @@ function profitSalModal(id){
   const ed=id?(profitSalaries||[]).find(x=>x.id===id):null;
   if(id&&!ed)return;
   const used=new Set((profitSalaries||[]).filter(r=>!ed||r.id!==ed.id).map(r=>r.profile_id));
-  const staff=(S.profiles||[]).filter(p=>!used.has(p.id)).slice().sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||'','ru'));
+  const staff=(S.profiles||[]).filter(p=>!used.has(p.id)).slice().sort((a,b)=>{const pa=profitStaffPos(a.id),pb=profitStaffPos(b.id);
+    if(!pa!==!pb)return pa?-1:1;  // без должности — в конец
+    return pa.localeCompare(pb,'ru')||(a.full_name||'').localeCompare(b.full_name||'','ru');});
   if(!ed&&!staff.length){toast((S.profiles||[]).length?'Все сотрудники уже в списке':'Список сотрудников не загружен');return;}
   const sel=(a,b)=>a===b?'selected':'';
   showModal(ed?'Изменить зарплату':'Новая зарплата',`
