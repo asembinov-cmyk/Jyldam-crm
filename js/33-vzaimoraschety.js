@@ -118,7 +118,7 @@ function stModuleTabs() {
   if (!stBarAllowed()) return "";
   const bar = settlementsPane === "bar";
   return `<div class="wh3-tabs st-mod-tabs">
-    <button type="button" data-stpane="main" class="${bar ? "" : "active"}">Взаиморасчёты</button>
+    <button type="button" data-stpane="main" class="${bar ? "" : "active"}">Взаиморасчёты с отправителями</button>
     <button type="button" data-stpane="bar" class="${bar ? "active" : ""}">Барахолка</button>
   </div>`;
 }
@@ -144,7 +144,7 @@ function settlementsMarkup(m) {
   const since = m.effective_from
     ? "с " + stEsc(typeof fmtDateTime === "function" ? fmtDateTime(m.effective_from) : String(m.effective_from).slice(0, 16).replace("T", " "))
     : "дата включения не задана";
-  const head = `<div class="wh3-head"><div><h1 class="wh3-title">Взаиморасчёты</h1>
+  const head = `<div class="wh3-head"><div><h1 class="wh3-title">Взаиморасчёты с отправителями</h1>
       <div class="st2-mode"><span class="st2-dot ${mode[0]}"></span><b>${stEsc(mode[1])}</b><span>· ${since} · новые заказы · оплаты проверяются каждые 30 с</span></div></div>
     <div class="wh3-head-r">
       ${m.load_error ? "" : `<button class="wh3-btn${stModeOpen ? " outline" : ""}" id="st_mode_toggle" type="button">⚙ Настройки режима</button>`}
