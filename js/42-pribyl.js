@@ -166,7 +166,7 @@ async function profitCostDelete(id){
 let profitSalaries=null, profitSalaryMap=null, profitSalErr='', profitSalBusy=false, profitSalAt=0;
 let profitSalMonth='';
 let profitSalPos='';        // фильтр должности: '' — все, '-' — без должности
-let profitSalCity='';       // город ЗАБОРЩИКОВ: '' — все, '-' — город не указан. Действует только вместе с должностью заборщика
+let profitSalCity='';       // город внутри ВЫБРАННОЙ должности: '' — все, '-' — город не указан; без должности не действует
 let profitSalQ='';
 let profitSalSort={k:'',dir:1}; // сортировка по столбцу: '' — как добавляли          // поиск по ФИО или сумме        // ГГГГ-ММ, по умолчанию текущий
 let profitSalMonthRows=null;  // {profile_id: запись staff_salary_months} за выбранный месяц; null — не грузили
@@ -208,9 +208,7 @@ function profitStaffPos(id){const p=(S.profiles||[]).find(x=>x.id===id);if(!p)re
 function profitStaffCityId(id){const p=(S.profiles||[]).find(x=>x.id===id);return p&&p.city_id?p.city_id:'';}
 function profitCityName(cid){const c=(S.cities||[]).find(x=>x.id===cid);return c?c.name:'город удалён';}
 // заборщик — сотрудник, у которого среди должностей есть «…заборщ…»; город в фильтре относится только к ним
-const PROFIT_PICKER_RE=/заборщ/i;
-function profitIsPicker(id){return profitStaffPositions(id).some(p=>PROFIT_PICKER_RE.test(p));}
-function profitCityOk(r){return !profitSalCity||(profitIsPicker(r.profile_id)&&profitStaffCityId(r.profile_id)===(profitSalCity==='-'?'':profitSalCity));}
+function profitCityOk(r){return !profitSalCity||profitStaffCityId(r.profile_id)===(profitSalCity==='-'?'':profitSalCity);}
 function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
 // ЗП за выбранный месяц: запись месяца из карточки, а если её нет — постоянный оклад
 function profitSalRecs(id){return (profitSalMonthRows&&profitSalMonthRows[id])||[];}
@@ -262,13 +260,13 @@ function profitSalHtml(){
   const posList=[...new Set(profitSalaries.flatMap(posOf))].sort((a,b)=>(!a)-(!b)||a.localeCompare(b,'ru'));
   if(profitSalPos&&!posList.includes(profitSalPos==='-'?'':profitSalPos))profitSalPos='';
   const q=profitSalQ.trim().toLowerCase(),qd=q.replace(/\D/g,'');
-  // ГОРОД — ТОЛЬКО У ЗАБОРЩИКОВ (поправка владельца 04.12.2026: «заборщики у нас только Астана и Алматы»):
-  // кнопки собираются из городов заборщиков, нажатие ставит и должность заборщика, и город
-  const pickers=profitSalaries.filter(r=>profitIsPicker(r.profile_id));
-  const pickPos=(pickers.length&&profitStaffPositions(pickers[0].profile_id).find(p=>PROFIT_PICKER_RE.test(p)))||'';
+  // У КАЖДОЙ ДОЛЖНОСТИ СВОЙ ФИЛЬТР ГОРОДА (поправка владельца 04.12.2026): ряд кнопок появляется, когда выбрана
+  // должность, и собирается из городов сотрудников ЭТОЙ должности. Без выбранной должности ряда нет.
+  const selPos=profitSalPos?(profitSalPos==='-'?'':profitSalPos):null;
+  const posRows=selPos===null?[]:profitSalaries.filter(r=>posOf(r).includes(selPos));
   const cityRank=c=>!c?9:/^астана/i.test(profitCityName(c))?0:/^алматы/i.test(profitCityName(c))?1:2;
-  const cityIds=[...new Set(pickers.map(r=>profitStaffCityId(r.profile_id)))].sort((a,b)=>cityRank(a)-cityRank(b)||profitCityName(a).localeCompare(profitCityName(b),'ru'));
-  if(profitSalCity&&(!cityIds.includes(profitSalCity==='-'?'':profitSalCity)||!PROFIT_PICKER_RE.test(profitSalPos)))profitSalCity='';
+  const cityIds=[...new Set(posRows.map(r=>profitStaffCityId(r.profile_id)))].sort((a,b)=>cityRank(a)-cityRank(b)||profitCityName(a).localeCompare(profitCityName(b),'ru'));
+  if(profitSalCity&&!cityIds.includes(profitSalCity==='-'?'':profitSalCity))profitSalCity='';
   const rowsAll=profitSalaries;
   const rows=rowsAll.filter(r=>{
     if(!profitCityOk(r))return false;
@@ -283,9 +281,9 @@ function profitSalHtml(){
     rows.sort((a,b)=>{const x=val(a),y=val(b);return profitSalSort.dir*(typeof x==='number'?x-y:String(x).localeCompare(String(y),'ru'));});
   }
   const filtered=rows.length!==rowsAll.length;
-  const pickOn=PROFIT_PICKER_RE.test(profitSalPos);
-  const cityChip=(v,l,n)=>`<button class="btn ${pickOn&&profitSalCity===v?'primary':'ghost'}" data-prcity="${esc(v)}" data-prcpos="${esc(pickPos)}">${esc(l)} · ${n}</button>`;
-  const cityHtml=pickers.length?`<div class="prf-cities"><span class="muted">Заборщики:</span>${cityChip('','Все',pickers.length)}${cityIds.map(c=>cityChip(c||'-',c?profitCityName(c):'Город не указан',pickers.filter(r=>profitStaffCityId(r.profile_id)===c).length)).join('')}</div>`:'';
+  const cityChip=(v,l,n)=>`<button class="btn ${profitSalCity===v?'primary':'ghost'}" data-prcity="${esc(v)}">${esc(l)} · ${n}</button>`;
+  // ряд нужен, только когда у должности есть хоть один сотрудник с городом
+  const cityHtml=cityIds.some(Boolean)?`<div class="prf-cities"><span class="muted">${esc(selPos||'Без должности')}:</span>${cityChip('','Все города',posRows.length)}${cityIds.map(c=>cityChip(c||'-',c?profitCityName(c):'Город не указан',posRows.filter(r=>profitStaffCityId(r.profile_id)===c).length)).join('')}</div>`:'';
   const filtersHtml=cityHtml+`<div class="filters prf-filters">
       <input id="prSalQ" class="search" placeholder="🔍 Поиск по ФИО или сумме" value="${esc(profitSalQ)}">
       <select id="prSalPos"><option value="">Все должности (${posList.filter(Boolean).length}) · ${rowsAll.length} сотр.</option>
@@ -409,19 +407,16 @@ function renderProfit(){
   $('main').querySelectorAll('[data-prdel]').forEach(b=>b.onclick=()=>profitCostDelete(b.dataset.prdel));
   const sm=$('prSalMonth');if(sm)sm.onchange=()=>{profitSalMonth=sm.value;profitSalMonthRows=null;renderProfit();};
   const sq=$('prSalQ');if(sq)sq.oninput=()=>{profitSalQ=sq.value;const c=sq.selectionStart;renderProfit();const n=$('prSalQ');if(n){n.focus();n.setSelectionRange(c,c);}};
-  const sp=$('prSalPos');if(sp)sp.onchange=()=>{profitSalPos=sp.value;if(!PROFIT_PICKER_RE.test(profitSalPos))profitSalCity='';renderProfit();};
-  // кнопка города заборщиков ставит и должность; повторное нажатие на выбранную снимает оба фильтра
-  $('main').querySelectorAll('[data-prcity]').forEach(b=>b.onclick=()=>{
-    if(b.classList.contains('primary')){profitSalCity='';profitSalPos='';}
-    else{profitSalPos=b.dataset.prcpos;profitSalCity=b.dataset.prcity;}
-    renderProfit();});
+  const sp=$('prSalPos');if(sp)sp.onchange=()=>{profitSalPos=sp.value;profitSalCity='';renderProfit();};
+  // город внутри выбранной должности; повторное нажатие на выбранный город возвращает «Все города»
+  $('main').querySelectorAll('[data-prcity]').forEach(b=>b.onclick=()=>{profitSalCity=b.classList.contains('primary')?'':b.dataset.prcity;renderProfit();});
   const sx=$('prSalReset');if(sx)sx.onclick=()=>{profitSalPos='';profitSalCity='';profitSalQ='';renderProfit();};
   $('main').querySelectorAll('[data-pssort]').forEach(th=>th.onclick=()=>{const k=th.dataset.pssort;
     if(profitSalSort.k!==k)profitSalSort={k,dir:k==='sum'?-1:1};          // сумма — сначала большие
     else if(profitSalSort.dir===(k==='sum'?-1:1))profitSalSort.dir*=-1;
     else profitSalSort={k:'',dir:1};                                       // третий щелчок — как было
     renderProfit();});
-  $('main').querySelectorAll('[data-prpos]').forEach(b=>b.onclick=()=>{profitSalPos=profitSalPos===b.dataset.prpos?'':b.dataset.prpos;if(!PROFIT_PICKER_RE.test(profitSalPos))profitSalCity='';renderProfit();});
+  $('main').querySelectorAll('[data-prpos]').forEach(b=>b.onclick=()=>{profitSalPos=profitSalPos===b.dataset.prpos?'':b.dataset.prpos;profitSalCity='';renderProfit();});
   const sa=$('prSalAdd');if(sa)sa.onclick=()=>profitSalModal();
   const sr=$('prSalRetry');if(sr)sr.onclick=()=>{sr.disabled=true;profitSalLoad();};
   $('main').querySelectorAll('[data-psstaff]').forEach(a=>a.onclick=e=>{e.preventDefault();if(typeof staffModal==='function')staffModal(a.dataset.psstaff);});
