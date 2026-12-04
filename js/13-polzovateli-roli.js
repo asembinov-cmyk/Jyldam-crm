@@ -823,6 +823,8 @@ function staffModal(id){
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
       <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${isAdmin()?'':'disabled'}>
         <span class="hint" id="u_cno_hint"></span>
+        ${isAdmin()&&Object.prototype.hasOwnProperty.call(u,'ket_courier_ids')?`<label style="margin-top:10px">Номер курьера в KET</label><input id="u_ketcno" placeholder="например 1212 · несколько через запятую" value="${esc(u.ket_courier_ids||'')}">
+        <span class="hint">Номер этого курьера в панели KET. По нему синхронизация ставит наш номер курьера в заказы «CPA трафика», которые KET присвоил ему.</span>`:''}
         ${isAdmin()&&Object.prototype.hasOwnProperty.call(u,'app_calls')?`<label class="pom-paid" style="margin-top:10px"><input type="checkbox" id="u_appcalls" ${u.app_calls?'checked':''}> Звонки через приложение <span class="pom-paidhint">(курьер звонит клиенту из приложения через интернет, а не со своей сим-карты; без галочки — как раньше, через номер компании)</span></label>`:''}</div>
       <div class="field full"><label class="pom-paid"><input type="checkbox" id="u_bar" ${u.works_baraholka?'checked':''}> Работает по заявкам на забор, заказам и партнёрам Барахолки</label>
         <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
@@ -881,6 +883,13 @@ function staffModal(id){
           if(el.dataset.udeptpctmain==='1'||(row.extra_positions||u.extra_positions||[]).includes(key))pmap[key]=el.value;});
         if(JSON.stringify(pmap)!==JSON.stringify(u.pct_dept_by_position||{}))row.pct_dept_by_position=pmap;}
       if(isAdmin()&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
+      let ketBackfill=false;
+      if(isAdmin()&&$('u_ketcno')){const v=val('u_ketcno').split(/[\s,;]+/).filter(Boolean);
+        if(v.some(x=>!/^\d{1,9}$/.test(x))){toast('Номер курьера в KET — числа через запятую');return false;}
+        const j=v.join(', ')||null;
+        if(j){const hb=(S.profiles||[]).find(p=>p.id!==id&&String(p.ket_courier_ids||'').split(/[\s,;]+/).some(x=>v.includes(x)));
+          if(hb){toast('Номер KET уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
+        if(j!==(u.ket_courier_ids||null)){row.ket_courier_ids=j;ketBackfill=!!j;}}
       if(isAdmin()&&$('u_vp')&&staffViewPrefsReady())row.view_prefs=staffViewPrefsRead();
       /* ДОЛЖНОСТЬ УБРАЛИ ИЛИ ПЕРЕИМЕНОВАЛИ, а по ней записана ЗП (вписывается в «Прибыли»).
          Основную переименовали (новой у сотрудника раньше не было) — записи ЗП идут за ней.
@@ -903,6 +912,9 @@ function staffModal(id){
         }
       }
       const u2=await dbUpdate('profiles',id,row);if(!u2)return false;Object.assign(u,u2);
+      // номер KET вписали — уже присланные заказы этого курьера без номера получают наш номер
+      if(ketBackfill){try{const {data:nb,error:eb}=await sb.rpc('ket_courier_backfill',{p_profile:id});
+        if(eb)throw eb;if(nb)toast('Номер курьера проставлен в '+nb+' заказ(ах) CPA');}catch(e){console.warn('ket_courier_backfill',e);}}
       let zpNote='';
       if(zpRename){const {error:re}=await sb.from('staff_salary_months').update({position:zpRename[1]}).eq('profile_id',id).eq('position',zpRename[0]);
         if(re)toast('Карточка сохранена, но записи ЗП не переименовались: '+dbErrText(re));
