@@ -87,6 +87,36 @@ def main() -> int:
         print("Добавьте <script src=\"...\"> в нужное место по порядку.", file=sys.stderr)
         problems += 1
 
+    # МЕТКИ КОНФЛИКТА СЛИЯНИЯ И ДВОЙНЫЕ ПОДКЛЮЧЕНИЯ. 05.12.2026 index.html ушёл на сайт с «<<<<<<< Updated upstream»:
+    # `git pull --rebase --autostash` не смог вернуть отложенные правки (две сессии правили метки версий) и
+    # оставил обе половины. Файл с метками — не страница: текст меток виден на экране, а скрипт грузится дважды.
+    import re as _re
+    bad = []
+    for path in [ROOT / "index.html"] + sorted(ROOT.glob("js/*.js")) + sorted(ROOT.glob("css/*.css")):
+        rel = str(path.relative_to(ROOT))
+        try:
+            txt = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if _re.search(r"^(<{7} |>{7} |={7}\r?$)", txt, _re.M):
+            bad.append(rel)
+    if bad:
+        print("\nМЕТКИ КОНФЛИКТА СЛИЯНИЯ (<<<<<<< / >>>>>>>) — так выкладывать нельзя:", file=sys.stderr)
+        for rel in bad:
+            print(f"  {rel}", file=sys.stderr)
+        problems += 1
+    try:
+        idx = (ROOT / "index.html").read_text(encoding="utf-8", errors="replace")
+        srcs = _re.findall(r'<script src="(js/[^"?]+)', idx)
+        twice = sorted({x for x in srcs if srcs.count(x) > 1})
+        if twice:
+            print("\nПОДКЛЮЧЕНЫ ДВАЖДЫ в index.html:", file=sys.stderr)
+            for rel in twice:
+                print(f"  {rel}", file=sys.stderr)
+            problems += 1
+    except OSError:
+        pass
+
     return 1 if problems else 0
 
 
