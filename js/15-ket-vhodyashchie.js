@@ -127,6 +127,21 @@ function inboundSinceISO(){const d=new Date();d.setDate(d.getDate()-INBOUND_DEFA
 // поведение (последние 60 дней / полная история). Обе границы — по местному дню, как и остальная
 // система (localToday()).
 let _inboundTodayOnly=true;
+/* Подпись кнопки даты в фильтре CPA: «Сегодня», «04.12 — 10.12», «04.12.2026», «любая» (04.12.2026) */
+function inbDrFmt(d){if(!d)return '';const [y,m,dd]=d.split('-');return dd+'.'+m+(y!==localToday().slice(0,4)?'.'+y:'');}
+function inbDrText(f,t){
+  if(!f&&!t)return '';
+  const td=localToday(),yd=localDaysAgo(1),tm=localDaysAgo(-1);
+  if(f&&f===t)return f===td?'Сегодня':f===yd?'Вчера':f===tm?'Завтра':inbDrFmt(f);
+  if(f&&t)return inbDrFmt(f)+' — '+inbDrFmt(t);
+  return f?'с '+inbDrFmt(f):'по '+inbDrFmt(t);
+}
+function inbDrValue(k){
+  if(k==='add'){const t=inbDrText(inbFilter.dateFrom,inbFilter.dateTo);
+    return {name:'Добавлен',on:!!t||_inboundTodayOnly,text:t||(_inboundTodayOnly?'Сегодня':'Все даты'),title:'Дата добавления заказа'};}
+  const f=k==='del'?inbFilter.delFrom:inbFilter.payFrom,to=k==='del'?inbFilter.delTo:inbFilter.payTo,t=inbDrText(f,to);
+  return {name:k==='del'?'Доставка':'Оплата',on:!!t,text:t||'любая',title:k==='del'?'Дата доставки':'Дата оплаты'};
+}
 function inboundTodayStartISO(){return new Date(localToday()+'T00:00:00').toISOString();}
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
 // есть ли активный поиск/фильтр — при них нужен полный набор данных, постраничная подгрузка отключается
@@ -1372,31 +1387,9 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
         <button type="button" id="inbcourierstatus" class="inbf-pick${inbCourierStPicked().length?' on':''}" title="Статус курьера (справочник в «Настройках»): можно отметить несколько">${esc(typeof inbCourierStLabel==='function'?inbCourierStLabel():'Статус курьера: все')}</button>
         <input id="inbcourierno" placeholder="Номер курьера" title="Номер курьера: покажет все его заказы за любые даты. «—» — заказы, которым курьер не назначен" value="${esc(inbFilter.courierNo||'')}" class="inb-fno" autocomplete="off">
       </div>
-      <div class="inb-dates">
-        <span class="fdate-grp"><span class="fdate-lbl">Добавлен с — по</span><span class="fdate-pair">
-          <input type="date" id="inbdatefrom" value="${esc(inbFilter.dateFrom)}" title="Дата добавления с">
-          <input type="date" id="inbdateto" value="${esc(inbFilter.dateTo)}" title="Дата добавления по"></span>
-          <label class="inb-day" title="Только один день">или день <input type="date" id="inbdateday" value="${inbFilter.dateFrom&&inbFilter.dateFrom===inbFilter.dateTo?esc(inbFilter.dateFrom):''}"></label></span>
-        <span class="fdate-grp"><span class="fdate-lbl">Доставка с — по</span><span class="fdate-pair">
-          <input type="date" id="inbdelfrom" value="${esc(inbFilter.delFrom)}" title="Дата доставки с">
-          <input type="date" id="inbdelto" value="${esc(inbFilter.delTo)}" title="Дата доставки по"></span>
-          <label class="inb-day" title="Только один день">или день <input type="date" id="inbdelday" value="${inbFilter.delFrom&&inbFilter.delFrom===inbFilter.delTo?esc(inbFilter.delFrom):''}"></label></span>
-        <span class="fdate-grp"><span class="fdate-lbl">Оплата с — по</span><span class="fdate-pair">
-          <input type="date" id="inbpayfrom" value="${esc(inbFilter.payFrom)}" title="Дата оплаты с">
-          <input type="date" id="inbpayto" value="${esc(inbFilter.payTo)}" title="Дата оплаты по"></span>
-          <label class="inb-day" title="Только один день">или день <input type="date" id="inbpayday" value="${inbFilter.payFrom&&inbFilter.payFrom===inbFilter.payTo?esc(inbFilter.payFrom):''}"></label></span>
-      </div>
-      <div class="inb-datebtns">${(()=>{
-        // быстрые кнопки: первые три — по дате ДОБАВЛЕНИЯ, две следующие — по дате ДОСТАВКИ
-        const td=localToday(),yd=localDaysAgo(1),tm=localDaysAgo(-1);
-        const one=(a,b,d)=>a===d&&b===d;
-        const noAdd=!inbFilter.dateFrom&&!inbFilter.dateTo;
-        return `<button class="btn ghost sm ${_inboundTodayOnly&&noAdd?'active':''}" id="inbToday" title="Добавлены сегодня">Сегодня</button>
-        <button class="btn ghost sm ${one(inbFilter.dateFrom,inbFilter.dateTo,yd)?'active':''}" id="inbYday" title="Добавлены вчера">Вчера</button>
-        <span class="inbf-sep"></span>
-        <button class="btn ghost sm ${one(inbFilter.delFrom,inbFilter.delTo,td)?'active':''}" id="inbDelToday" data-inbdelday="${td}" title="Дата доставки — сегодня">Доставка сегодня</button>
-        <button class="btn ghost sm ${one(inbFilter.delFrom,inbFilter.delTo,tm)?'active':''}" id="inbDelTomorrow" data-inbdelday="${tm}" title="Дата доставки — завтра">Доставка завтра</button>
-        <button class="btn ghost sm" id="inbclear" title="Снять все фильтры и показать сегодняшние заказы">× Сбросить</button>`;})()}
+      <div class="inb-dr-row">${['add','del','pay'].map(k=>{const v=inbDrValue(k);
+        return `<button type="button" class="inb-dr${v.on?' on':''}" data-dr="${k}" title="${esc(v.title)}"><span class="inb-dr-ic" aria-hidden="true"></span><span class="inb-dr-k">${esc(v.name)}</span><span class="inb-dr-v">${esc(v.text)}</span>${v.on&&k!=='add'?'<span class="inb-dr-x" data-drx="'+k+'" title="Снять">×</span>':''}</button>`;}).join('')}
+        <button class="btn ghost sm" id="inbclear" title="Снять все фильтры и показать сегодняшние заказы">× Сбросить</button>
       </div>
       </div>
       ${/* ТАБЛИЦА С ПОЛНОЙ СЕТКОЙ (макет, вариант A). Обёртка нужна ради скруглённой рамки и тени
@@ -1465,8 +1458,8 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     catch(e){console.error(e);toast('Не удалось сформировать бланки: '+(e&&e.message||e));}
     finally{btn.disabled=false;btn.textContent=origLabel;}
   };
-  if($('inbToday'))$('inbToday').onclick=async()=>{
-    const btn=$('inbToday');btn.disabled=true;
+  const goToday=async()=>{
+    const btn=$('inbToday');if(btn)btn.disabled=true;
     // «Сегодня» и «Все даты» выходят из поиска по списку: он искал по всем датам и своим набором
     if(typeof inbBulkOn==='function'&&inbBulkOn()){inbBulkLeave();inbFilter.q='';}
     const gen=++_inbLoadGen;
@@ -1477,6 +1470,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     catch(e){}
     finally{if(btn)btn.disabled=false;drawInboundOrders();}
   };
+  if($('inbToday'))$('inbToday').onclick=goToday;
   if($('inbAllDates'))$('inbAllDates').onclick=async()=>{
     const btn=$('inbAllDates');btn.disabled=true;btn.textContent='Загружаем всю историю…';
     _inboundTodayOnly=false;
@@ -1558,6 +1552,17 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if($('inbpayday'))$('inbpayday').onchange=e=>{const d=e.target.value||'';inbFilter.payFrom=d;inbFilter.payTo=d;redraw();};
   if($('inbpayfrom'))$('inbpayfrom').onchange=e=>{inbFilter.payFrom=e.target.value;redraw();};
   if($('inbpayto'))$('inbpayto').onchange=e=>{inbFilter.payTo=e.target.value;redraw();};
+  // кнопки дат: окно с готовыми периодами и своим «с — по» (inbDateRangePop в js/37)
+  $('main').querySelectorAll('[data-drx]').forEach(x=>x.onclick=e=>{e.stopPropagation();const k=x.dataset.drx;
+    if(k==='del'){inbFilter.delFrom='';inbFilter.delTo='';}else if(k==='pay'){inbFilter.payFrom='';inbFilter.payTo='';}redraw();});
+  $('main').querySelectorAll('[data-dr]').forEach(b=>b.onclick=e=>{e.stopPropagation();if(typeof inbDateRangePop!=='function')return;
+    const k=b.dataset.dr,F={add:['dateFrom','dateTo'],del:['delFrom','delTo'],pay:['payFrom','payTo']}[k];
+    inbDateRangePop(b,{kind:k,from:inbFilter[F[0]],to:inbFilter[F[1]],todayOnly:k==='add'&&_inboundTodayOnly&&!inbFilter.dateFrom&&!inbFilter.dateTo,
+      onApply:(from,to,preset)=>{
+        if(k==='add'&&preset==='today'){goToday();return;}
+        inbFilter[F[0]]=from||'';inbFilter[F[1]]=to||'';
+        if(k==='add')_inboundTodayOnly=false;
+        redraw();}});});
   // «Вчера» — заказы, добавленные вчера
   if($('inbYday'))$('inbYday').onclick=()=>{const d=localDaysAgo(1);inbFilter.dateFrom=d;inbFilter.dateTo=d;_inboundTodayOnly=false;redraw();};
   // «Доставка сегодня / завтра» — по дате доставки; повторное нажатие снимает

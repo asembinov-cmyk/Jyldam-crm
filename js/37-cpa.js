@@ -1024,6 +1024,52 @@ function inbKetStatusPop(anchor,which){
   draw();inp.focus();
 }
 
+/* ---------- окно выбора дат в фильтре CPA (04.12.2026) ----------
+   Просьба владельца: «даты сделай аккуратней, как в лучших CRM». Вместо шести полей даты —
+   три кнопки (Добавлен · Доставка · Оплата), окно: слева готовые периоды, справа своё «с — по».
+   Готовый период применяется сразу; своё — кнопкой «Применить» или Enter. */
+function inbDateRangePop(anchor,o){
+  if(_inbColFilterClose){_inbColFilterClose();_inbColFilterClose=null;}
+  const td=localToday(),ago=n=>localDaysAgo(n),ms=td.slice(0,8)+'01';
+  const pm=new Date(+td.slice(0,4),+td.slice(5,7)-2,1),pmS=pm.getFullYear()+'-'+String(pm.getMonth()+1).padStart(2,'0')+'-01';
+  const pmE=new Date(+td.slice(0,4),+td.slice(5,7)-1,0),pmES=pmE.getFullYear()+'-'+String(pmE.getMonth()+1).padStart(2,'0')+'-'+String(pmE.getDate()).padStart(2,'0');
+  const P=[{k:'today',l:'Сегодня',f:td,t:td}];
+  if(o.kind==='del')P.push({k:'tomorrow',l:'Завтра',f:ago(-1),t:ago(-1)});
+  P.push({k:'yday',l:'Вчера',f:ago(1),t:ago(1)},{k:'7',l:'Последние 7 дней',f:ago(6),t:td},{k:'30',l:'Последние 30 дней',f:ago(29),t:td},
+    {k:'month',l:'Этот месяц',f:ms,t:td},{k:'pmonth',l:'Прошлый месяц',f:pmS,t:pmES});
+  if(o.kind==='del')P.push({k:'next7',l:'Следующие 7 дней',f:td,t:ago(-6)});
+  if(o.kind!=='add')P.push({k:'any',l:'Любая дата',f:'',t:''});
+  const cur=o.todayOnly?'today':((P.find(p=>p.f===(o.from||'')&&p.t===(o.to||'')&&!(p.k==='today'&&o.kind==='add'))||{}).k||'');
+  const pop=document.createElement('div');pop.className='inb-dr-pop';
+  pop.innerHTML=`<div class="inb-dr-pre">${P.map(p=>`<button type="button" data-pre="${p.k}" class="${p.k===cur?'on':''}">${esc(p.l)}</button>`).join('')}</div>
+    <div class="inb-dr-own"><div class="inb-dr-h">Свой период</div>
+      <label>С <input type="date" id="inbDrF" value="${esc(o.from||'')}"></label>
+      <label>По <input type="date" id="inbDrT" value="${esc(o.to||'')}"></label>
+      <div class="inb-dr-hint">Один день — одинаковые даты «с» и «по»</div>
+      <div class="inb-dr-foot"><button type="button" class="btn sm primary" id="inbDrOk">Применить</button>
+        <button type="button" class="btn sm ghost" id="inbDrNo">Отмена</button></div></div>`;
+  document.body.appendChild(pop);
+  const r=anchor.getBoundingClientRect(),W=Math.min(460,window.innerWidth-16);pop.style.width=W+'px';
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-W-8))+'px';
+  const h=pop.offsetHeight;
+  if(window.innerHeight-r.bottom-8<h&&r.top>h)pop.style.top=(r.top-h-6)+'px';else pop.style.top=(r.bottom+6)+'px';
+  const F=pop.querySelector('#inbDrF'),T=pop.querySelector('#inbDrT');
+  F.onchange=()=>{if(F.value&&(!T.value||T.value<F.value))T.value=F.value;};
+  T.onchange=()=>{if(T.value&&F.value&&T.value<F.value)F.value=T.value;};
+  let closed=false;
+  const close=()=>{if(closed)return;closed=true;pop.remove();
+    document.removeEventListener('click',onDoc,{capture:true});window.removeEventListener('resize',close);document.removeEventListener('keydown',onKey);
+    if(_inbColFilterClose===close)_inbColFilterClose=null;};
+  const done=(f,t,k)=>{close();o.onApply(f,t,k);};
+  function onDoc(ev){if(!pop.contains(ev.target)&&!anchor.contains(ev.target))close();}
+  function onKey(e){if(e.key==='Escape')close();if(e.key==='Enter'&&pop.contains(document.activeElement)&&document.activeElement.type==='date')pop.querySelector('#inbDrOk').click();}
+  pop.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=P.find(x=>x.k===b.dataset.pre);done(p.f,p.t,p.k);});
+  pop.querySelector('#inbDrOk').onclick=()=>done(F.value,T.value,'own');
+  pop.querySelector('#inbDrNo').onclick=close;
+  setTimeout(()=>{document.addEventListener('click',onDoc,{capture:true});window.addEventListener('resize',close);document.addEventListener('keydown',onKey);},0);
+  _inbColFilterClose=close;
+}
+
 /* ---------- полоса прокрутки вбок, всегда под рукой ---------- */
 /* Таблица CPA шире экрана, а её собственная полоса прокрутки — в самом низу списка: чтобы
    сдвинуть колонки, приходилось листать страницу до конца. Пока низ таблицы за краем экрана,

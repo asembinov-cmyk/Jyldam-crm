@@ -3803,7 +3803,38 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb2 .inbf .inbf-pick.on{border-color:var(--ink);font-weight:600}
 @media (max-width:760px){.inb2 .inbf .inbf-pick{height:44px;font-size:16px}}
 
-/* CPA: «или день» — одно поле даты под каждой парой «с — по» (04.12.2026) */
-.inb-day{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;color:#6A7290;white-space:nowrap;grid-column:1/-1}
-.inb-day input[type=date]{flex:1 1 auto;min-width:0;height:36px;font-size:13px;border-radius:10px}
-@media(max-width:760px){.inb-day input[type=date]{height:44px;font-size:16px}}
+/* CPA: даты фильтра — три кнопки и окно с периодами (04.12.2026). Прежние .inb-dates / .inb-datebtns больше не рисуются */
+.inb-dr-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.inb-dr{position:relative;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 12px;border:1px solid #DDE1F0;border-radius:10px;
+  background:#fff;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;white-space:nowrap;transition:border-color .15s,box-shadow .15s}
+.inb-dr:hover{border-color:#B9C1DE}
+.inb-dr.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink) inset}
+.inb-dr-ic{width:15px;height:15px;flex:0 0 15px;opacity:.55;background:no-repeat center/15px 15px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E")}
+.inb-dr-k{color:#6A7290;font-weight:600}
+.inb-dr-v{font-weight:600}
+.inb-dr:not(.on) .inb-dr-v{color:#8a91a6;font-weight:500}
+.inb-dr-x{margin-left:2px;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#6A7290;font-size:15px;line-height:1}
+.inb-dr-x:hover{background:#EEF1F8;color:var(--rust)}
+.inb-dr-row #inbclear{margin-left:auto;height:40px;background:none;border-color:transparent;color:var(--rust)}
+.inb-dr-pop{position:fixed;z-index:9500;display:grid;grid-template-columns:170px 1fr;background:var(--card);border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 18px 44px rgba(20,28,60,.18);overflow:hidden;font-size:13px}
+.inb-dr-pre{display:flex;flex-direction:column;padding:8px;background:#F6F7FB;border-right:1px solid var(--line)}
+.inb-dr-pre button{text-align:left;padding:8px 10px;border:0;background:none;border-radius:8px;font:inherit;color:var(--ink);cursor:pointer}
+.inb-dr-pre button:hover{background:#E9EDF8}
+.inb-dr-pre button.on{background:var(--ink);color:#fff;font-weight:600}
+.inb-dr-own{display:flex;flex-direction:column;gap:10px;padding:14px 16px}
+.inb-dr-h{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6A7290}
+.inb-dr-own label{display:grid;grid-template-columns:26px 1fr;align-items:center;gap:8px;font-weight:600;color:#6A7290}
+.inb-dr-own input[type=date]{height:38px;padding:0 10px;border:1px solid #DDE1F0;border-radius:10px;font:inherit;font-size:13px;min-width:0;width:100%;box-sizing:border-box}
+.inb-dr-hint{font-size:12px;color:#8a91a6}
+.inb-dr-foot{display:flex;gap:8px;margin-top:auto}
+@media(max-width:760px){
+  .inb-dr-row{display:grid;grid-template-columns:1fr;gap:8px}
+  .inb-dr{height:46px;font-size:15px;width:100%}
+  .inb-dr-v{margin-left:auto}
+  .inb-dr-row #inbclear{margin-left:0;justify-self:end}
+  .inb-dr-pop{grid-template-columns:1fr}
+  .inb-dr-pre{flex-direction:row;flex-wrap:wrap;gap:4px;border-right:0;border-bottom:1px solid var(--line)}
+  .inb-dr-pre button{padding:8px 10px;background:#fff;border:1px solid #DDE1F0}
+  .inb-dr-own input[type=date]{height:44px;font-size:16px}
+}
