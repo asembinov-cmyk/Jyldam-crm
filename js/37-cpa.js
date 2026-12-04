@@ -879,6 +879,85 @@ function inbOrderStatusPop(btn){
   draw();inp.focus();
 }
 
+/* ---------- общее окно с галочками для фильтров над таблицей ---------- */
+/* inbPickPop(якорь, {list:[{id,name,sub}], picked:[id], placeholder, hint, empty, apply(ids)}) — поиск и список
+   с галочками, «Применить» и «Сбросить». Им пользуются «Партнёр» и «Статус курьера»; окна статусов выше
+   написаны раньше и устроены так же. */
+function inbPickPop(anchor,o){
+  if(_inbColFilterClose){_inbColFilterClose();_inbColFilterClose=null;}
+  const pop=document.createElement('div');
+  pop.className='inb-city-pop';
+  const r=anchor.getBoundingClientRect();
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-316))+'px';
+  const below=window.innerHeight-r.bottom-12,above=r.top-12;
+  const up=below<300&&above>below;
+  if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
+  const list=o.list||[],picked=new Set(o.picked||[]);
+  pop.innerHTML=`<input type="text" class="inb-pp-q" placeholder="${esc(o.placeholder||'Поиск…')}">
+    <div class="inb-city-hint">${esc(o.hint||'Отметьте одно или несколько')}</div>
+    <div class="inb-city-list"></div>
+    <div class="inb-city-foot"><button type="button" class="btn sm primary" data-pp="ok">Применить</button>
+      <button type="button" class="btn sm ghost" data-pp="clear">Сбросить</button></div>`;
+  document.body.appendChild(pop);
+  const inp=pop.querySelector('.inb-pp-q'),box=pop.querySelector('.inb-city-list');
+  box.style.maxHeight=listMax+'px';
+  const norm=v=>String(v||'').toLowerCase().replace(/ё/g,'е');
+  const draw=()=>{
+    const q=norm(inp.value.trim());
+    const shown=list.filter(x=>!q||picked.has(x.id)||norm(x.name).includes(q));
+    box.innerHTML=shown.length?shown.map(x=>`<label class="excl-row"><input type="checkbox" data-ppid="${esc(x.id)}" ${picked.has(x.id)?'checked':''}><span>${x.html||esc(x.name||'—')}</span></label>`).join('')
+      :`<div class="hint" style="padding:10px">${esc(list.length?'Ничего не найдено':(o.empty||'Список пуст'))}</div>`;
+    box.querySelectorAll('[data-ppid]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ppid);else picked.delete(ch.dataset.ppid);});
+  };
+  let closed=false;
+  const close=()=>{
+    if(closed)return;closed=true;
+    pop.remove();
+    document.removeEventListener('click',onDoc,{capture:true});
+    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    if(_inbColFilterClose===close)_inbColFilterClose=null;
+  };
+  const apply=()=>{const ids=list.filter(x=>picked.has(x.id)).map(x=>x.id);close();o.apply(ids);};
+  function onDoc(ev){if(!pop.contains(ev.target)&&ev.target!==anchor)close();}
+  inp.oninput=draw;
+  inp.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')close();};
+  pop.querySelector('[data-pp="ok"]').onclick=apply;
+  pop.querySelector('[data-pp="clear"]').onclick=()=>{picked.clear();inp.value='';apply();};
+  document.addEventListener('click',onDoc,{capture:true});
+  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  _inbColFilterClose=close;
+  draw();inp.focus();
+}
+/* ---------- фильтр «Партнёр»: несколько партнёров ---------- */
+function inbPartnerLabel(){
+  const ids=inbPartnerPicked();
+  if(!ids.length)return 'Все партнёры';
+  const names=ids.map(id=>((S.warehouse_partners||[]).find(p=>p.id===id)||{}).name||'').filter(Boolean);
+  return names.length===1?'Партнёр: '+names[0]:'Партнёры: '+ids.length+(names.length?' — '+names.join(', '):'');
+}
+function inbPartnerPop(btn){
+  const list=[...(S.warehouse_partners||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru')).map(p=>({id:p.id,name:p.name||'—'}));
+  inbPickPop(btn,{list,picked:inbPartnerPicked(),placeholder:'Поиск по партнёрам…',
+    hint:'Отметьте одного или нескольких партнёров — покажутся заказы любого из них',
+    empty:'Партнёров нет — заведите их в «Партнёры» → «CPA трафик»',
+    apply:async ids=>{inbFilter.partner=ids.join(',');await inboundApplyFilterChange();drawInboundOrders();}});
+}
+/* ---------- фильтр «Статус курьера»: несколько статусов ---------- */
+function inbCourierStLabel(){
+  const ids=inbCourierStPicked();
+  if(!ids.length)return 'Статус курьера: все';
+  const names=ids.map(id=>id==='-none'?'без статуса':((extraStatusObj(id)||{}).name||'')).filter(Boolean);
+  return names.length===1?'Статус курьера: '+names[0]:'Статус курьера: '+ids.length+(names.length?' — '+names.join(', '):'');
+}
+function inbCourierStPop(btn){
+  const list=extraStatusList('courier').map(s=>({id:s.id,name:s.name||'—'}));
+  list.push({id:'-none',name:'без статуса курьера',html:'<i>— без статуса курьера —</i>'});
+  inbPickPop(btn,{list,picked:inbCourierStPicked(),placeholder:'Поиск по статусам курьера…',
+    hint:'Отметьте один или несколько статусов — покажутся заказы с любым из них',
+    apply:async ids=>{inbFilter.courierStatus=ids.join(',');await inboundApplyFilterChange();drawInboundOrders();}});
+}
+
 /* ---------- фильтры «Статус отправки» и «Статус посылки» — статусы KET под их же названиями ---------- */
 /* Просьба владельца 04.12.2026: «наименование столбцов „Статус отправки", „Статус посылки" сделать так же в CPA,
    чтобы мы не путались». Это статусы, которые ставит KET (send_status, status_kz; у нас хранятся кодами,
@@ -1429,11 +1508,11 @@ async function inbBulkStatusApply(ids){
      «В работе» остались бы заказы с новым статусом), а счётчики в шапке обновляются следом. */
   if(done&&!S.inbound_full_loaded&&!inbBulkOn()){
     const actO=what==='order'?inbOrderStatusIds():[];
-    const cs=what==='courier'?inbFilter.courierStatus:'';
-    if(actO.length||cs)S.inbound_orders=(S.inbound_orders||[]).filter(o=>{
+    const cs=what==='courier'?inbCourierStPicked():[];
+    if(actO.length||cs.length)S.inbound_orders=(S.inbound_orders||[]).filter(o=>{
       if(!changed.has(o.id))return true;
       if(actO.length)return actO.includes(o.order_status_id);
-      return cs==='-none'?!o.courier_status_id:o.courier_status_id===cs;
+      return cs.includes(o.courier_status_id||'-none');
     });
     _inboundPageCache.clear();
     const was=_inboundCounts.total;
@@ -1890,7 +1969,7 @@ function inbPartBarInner(){
   const tot=st.rows.reduce((a,r)=>a+Number(r.total||0),0);
   const n=v=>Number(v||0).toLocaleString('ru-RU');
   const chips=st.rows.map(r=>{
-    const on=r.partner_id&&inbFilter.partner===r.partner_id;
+    const on=r.partner_id&&inbPartnerPicked().includes(r.partner_id);
     const pct=tot?Math.round(100*Number(r.total)/tot):0;
     return `<button type="button" class="inbpb-chip${on?' on':''}${r.partner_id?'':' nop'}" ${r.partner_id?`data-inbpb="${esc(r.partner_id)}"`:'disabled title="Партнёр не определён: номер у KET не записан ни у одного партнёра и товар не привязан"'}>
       <span class="inbpb-name">${esc(r.name||'Партнёр не определён')}</span>
@@ -1901,6 +1980,7 @@ function inbPartBarInner(){
 }
 function inbPartBarHtml(){
   if(typeof inbBulkOn==='function'&&inbBulkOn())return '';
+  if(typeof inbSearchAllDates==='function'&&inbSearchAllDates()&&!inbFilter.dateFrom&&!inbFilter.dateTo)return '';
   const k=inbPartBarKey();
   if(inbPartBar.key!==k||Date.now()-inbPartBar.at>60000)inbPartBarLoad(k);
   return `<div class="inbpb" id="inbPartBar">${inbPartBarInner()}</div>`;
@@ -1926,11 +2006,15 @@ document.addEventListener('click',async e=>{
   const el=e.target.closest&&e.target.closest('[data-inbpb]');if(!el||!el.closest('#inbPartBar'))return;
   e.preventDefault();e.stopPropagation();
   const id=el.getAttribute('data-inbpb')||'';
-  const v=id&&inbFilter.partner!==id?id:'';
+  // плашка добавляет партнёра к отбору, повторное нажатие убирает; «снять фильтр» (пустой id) снимает всех
+  let pk=inbPartnerPicked();
+  if(!id)pk=[];else if(pk.includes(id))pk=pk.filter(x=>x!==id);else pk.push(id);
+  const v=pk.join(',');
   inbFilter.partner=v;
-  const sel=document.getElementById('inbpartner');if(sel)sel.value=v;
-  document.querySelectorAll('#inbPartBar .inbpb-chip').forEach(c=>c.classList.toggle('on',!!v&&c.getAttribute('data-inbpb')===v));
-  if(typeof toast==='function')toast(v?'Отбираем заказы партнёра…':'Фильтр партнёра снят');
+  const sel=document.getElementById('inbpartner');
+  if(sel){sel.textContent=inbPartnerLabel();sel.classList.toggle('on',pk.length>0);}
+  document.querySelectorAll('#inbPartBar .inbpb-chip').forEach(c=>c.classList.toggle('on',pk.includes(c.getAttribute('data-inbpb'))));
+  if(typeof toast==='function')toast(v?(pk.length>1?'Отбираем заказы партнёров: '+pk.length+'…':'Отбираем заказы партнёра…'):'Фильтр партнёра снят');
   try{await inboundApplyFilterChange();}catch(err){console.error('inbPartBar',err);}
   if(S.tab==='ket_orders')drawInboundOrders();
 },true);
