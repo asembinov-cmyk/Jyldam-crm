@@ -241,8 +241,8 @@ function profitSalHtml(){
   const filtered=rows.length!==rowsAll.length;
   const filtersHtml=`<div class="filters prf-filters">
       <input id="prSalQ" class="search" placeholder="🔍 Поиск по ФИО или сумме" value="${esc(profitSalQ)}">
-      <select id="prSalPos"><option value="">Все должности · ${rowsAll.length}</option>
-        ${posList.map(p=>{const v=p||'-';const n=rowsAll.filter(r=>(profitStaffPos(r.profile_id)||'')===p).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n}</option>`;}).join('')}</select>
+      <select id="prSalPos"><option value="">Все должности (${posList.filter(Boolean).length}) · ${rowsAll.length} сотр.</option>
+        ${posList.map(p=>{const v=p||'-';const n=rowsAll.filter(r=>(profitStaffPos(r.profile_id)||'')===p).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
       ${filtered?'<button class="filters-btn" id="prSalReset">✕ Сброс</button>':''}
     </div>`;
   const zero=rows.filter(r=>!profitSalOf(r.profile_id)).length;
