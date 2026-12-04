@@ -216,7 +216,7 @@ function deptStaffModal(id){
   document.querySelectorAll('[data-dpchk]').forEach(c=>c.onchange=()=>{
     // отметили: кто уже числится в другом отделе — по умолчанию приходит сюда только процентами, оклад остаётся там
     const i=+c.dataset.dpchk,u=units[i],sel=document.querySelector('[data-dpshare="'+i+'"]');
-    if(sel){sel.hidden=!c.checked;if(c.checked&&!u.share)sel.value=u.m&&u.m!==id?'pct':'all';}
+    if(sel){sel.hidden=!c.checked;if(c.checked&&!u.share)sel.value=(u.m&&u.m!==id&&!u.many)?'pct':'all';}
     cnt();});
   cnt();
   const q=$('dp_q');if(q)q.oninput=()=>{const s=q.value.trim().toLowerCase();document.querySelectorAll('.dp-row').forEach(r=>{r.style.display=!s||r.dataset.dpname.includes(s)?'':'none';});};
