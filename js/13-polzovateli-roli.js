@@ -137,7 +137,7 @@ function renderStaff(){
         ${can('users','create')?`<button class="btn primary sm" id="addStaff">＋ Добавить сотрудника</button>`:''}
       </div>
       <p class="staff-hint">«Добавить сотрудника» создаёт аккаунт с логином и паролем — сотрудник сразу сможет войти. Двойное нажатие по строке открывает карточку.</p>
-      <div class="table-scroll" id="staffTable"><table class="resp-table staff-tbl"><thead>
+      <div class="table-scroll" id="staffTable"><table class="resp-table staff-tbl${deptOn?' has-dept':''}"><thead>
         <tr><th class="dir-num">№</th><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th>${deptOn?'<th>Отдел</th>':''}<th>Должность</th><th>Роль</th><th></th></tr>
       </thead>
       <tbody>${rows.length?rows.map((u,i)=>{
