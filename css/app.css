@@ -3884,3 +3884,7 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .cd-st-answered,.cd-st-done{background:#e4f4ea;color:#1f7a44}
 .cd-st-no_answer,.cd-st-busy,.cd-st-failed{background:#fbe9e7;color:#b3402c}
 @media(max-width:760px){.cd-top{flex-direction:column;align-items:stretch}.cd-head{padding:12px 14px}}
+.cd-card{margin-top:16px;padding:14px 16px;border:1px solid #DDE1F0;border-radius:12px;background:#F6F7FB}
+.cd-card-h{font-weight:700;margin-bottom:10px}
+.cd-card-g{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
+@media(max-width:760px){.cd-card-g{grid-template-columns:1fr}}

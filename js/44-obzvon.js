@@ -31,7 +31,7 @@ function cdBodyHtml(){
   const st=id=>cdStats[id]||{};
   const sum=(id,ks)=>ks.reduce((a,k)=>a+(st(id)[k]||0),0);
   return `<div class="cd-top"><span class="cd-note">Сценарий — сохранённые условия: какие заказы обзванивать. «Сформировать очередь» добавляет подходящие заказы, которых в очереди ещё нет.</span>
-      <button type="button" class="btn primary sm" id="cdNew">＋ Новый сценарий</button></div>
+      <button type="button" class="btn sm ghost" id="cdCfg">⚙ Настройки набора</button><button type="button" class="btn primary sm" id="cdNew">＋ Новый сценарий</button></div>
     ${cdScen.length?`<div class="table-scroll"><table class="cd-table"><thead><tr><th>Сценарий</th><th>Условия</th><th>Очередь</th><th></th></tr></thead><tbody>
     ${cdScen.map(s=>`<tr data-cdrow="${s.id}"><td><b>${esc(s.name)}</b>${s.active?'':' <span class="cd-off">выключен</span>'}${s.comment?`<div class="cd-mut">${esc(s.comment)}</div>`:''}
         <div class="cd-mut">${s.built_at?'очередь собрана '+esc(fmtDateTime(s.built_at)):'очередь ещё не собиралась'}</div></td>
@@ -80,6 +80,7 @@ function cdBind(){
   const p=$('cdPanel');if(!p)return;
   $('cdToggle').onclick=()=>{cdOpen=!cdOpen;cdRedraw();if(cdOpen&&!cdScen)cdLoad();};
   if($('cdNew'))$('cdNew').onclick=()=>cdModal(null);
+  if($('cdCfg'))$('cdCfg').onclick=()=>cdConfigModal();
   p.querySelectorAll('[data-cdedit]').forEach(b=>b.onclick=()=>cdModal(b.dataset.cdedit));
   p.querySelectorAll('[data-cdbuild]').forEach(b=>b.onclick=()=>cdBuild(b.dataset.cdbuild,b));
   p.querySelectorAll('[data-cdqueue]').forEach(b=>b.onclick=()=>cdQueueModal(b.dataset.cdqueue));
@@ -203,4 +204,82 @@ async function cdQueueModal(id){
       <td>${esc(((o.order_status_id&&orderStatusObj(o.order_status_id))||{}).name||'—')}</td><td><span class="cd-st cd-st-${q.state}">${esc(CD_STATE[q.state]||q.state)}</span></td>
       <td>${q.attempts||0}</td><td>${q.last_at?esc(fmtDateTime(q.last_at)):'—'}</td><td>${esc(q.result||'')}${q.operator_name?' · '+esc(q.operator_name):''}</td></tr>`;}).join('')}
     </tbody></table></div>`:'<div class="cd-empty">Очередь пуста — нажмите «Сформировать»</div>';
+}
+
+/* ---------- настройки набора (db/131) ----------
+   Решения владельца 04.12.2026: соединённые звонки принимают сотрудники с ролью «Оператор входящий линии СРА
+   трафик»; набор — по числу СВОБОДНЫХ операторов (кто в разговоре или заполняет итог, не считается).
+   По умолчанию 2 номера на свободного оператора, не больше 8 линий разом, 20 секунд после разговора на итог,
+   25 секунд ждём ответа клиента. Эти числа читает станция; сам набор станцией — следующий этап. */
+async function cdConfigModal(){
+  const [c,o]=await Promise.all([sb.from('cpa_dial_config').select('*').eq('id',1).maybeSingle(),sb.rpc('cpa_dial_operators')]);
+  if(c.error){toast('Настройки не загрузились: '+dbErrText(c.error));return;}
+  const cf=c.data||{ratio:2,max_lines:8,wrap_sec:20,ring_sec:25,operator_role:'Оператор входящий линии СРА трафик',enabled:false};
+  const ops=o.data||[];
+  showModal('Настройки предиктивного набора',`
+    <div class="grid2">
+      <div class="field"><label>Номеров на одного свободного оператора</label><input id="cdc_ratio" type="number" min="1" max="4" step="0.5" value="${cf.ratio}">
+        <span class="hint">Свободный — на линии, не в разговоре и не заполняет итог. 2 — обычное начало; дозваниваются хуже — 2.5–3.</span></div>
+      <div class="field"><label>Не больше линий одновременно</label><input id="cdc_max" type="number" min="1" max="40" value="${cf.max_lines}">
+        <span class="hint">Линия Beeline — 50 разговоров на всю компанию, каждый звонок обзвона занимает одну.</span></div>
+      <div class="field"><label>Секунд на итог после разговора</label><input id="cdc_wrap" type="number" min="0" max="300" value="${cf.wrap_sec}">
+        <span class="hint">Оператор ставит статус посылки и дату доставки — в это время ему не звоним.</span></div>
+      <div class="field"><label>Ждать ответа клиента, сек</label><input id="cdc_ring" type="number" min="10" max="60" value="${cf.ring_sec}"></div>
+      <div class="field full" style="grid-column:1/-1"><label>Роль операторов, которые принимают звонки</label><input id="cdc_role" value="${esc(cf.operator_role||'')}"></div>
+    </div>
+    <div class="cd-sect"><b>Операторы этой роли</b>
+      ${ops.length?`<table class="cd-table"><tbody>${ops.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.extension?'внутр. номер '+esc(x.extension):'<span style="color:var(--rust)">нет в «Телефония» → «Операторы» — звонок принять не сможет</span>'}</td></tr>`).join('')}</tbody></table>`
+        :'<div class="cd-mut">Сотрудников с такой ролью нет</div>'}</div>
+    <div class="cd-hint">Пример при 4 операторах: заняты двое → свободны двое → набираем 4 номера; ответили двое — оба уходят операторам, остальные вызовы сбрасываются и встают в очередь на повтор.</div>`,
+    async()=>{
+      const n=(id,d)=>{const v=parseFloat(String(val(id)).replace(',','.'));return isNaN(v)?d:v;};
+      const row={id:1,ratio:Math.min(4,Math.max(1,n('cdc_ratio',2))),max_lines:Math.round(Math.min(40,Math.max(1,n('cdc_max',8)))),
+        wrap_sec:Math.round(Math.min(300,Math.max(0,n('cdc_wrap',20)))),ring_sec:Math.round(Math.min(60,Math.max(10,n('cdc_ring',25)))),
+        operator_role:val('cdc_role').trim()||'Оператор входящий линии СРА трафик',updated_at:new Date().toISOString()};
+      const r=await sb.from('cpa_dial_config').upsert(row).select('id');
+      if(r.error||!(r.data||[]).length){toast('Не сохранено: '+(r.error?dbErrText(r.error):'нет доступа'));return false;}
+      logAction('update','cpa_dial_config',{entity_label:'Настройки предиктивного набора',meta:row});
+      toast('Настройки набора сохранены');return true;
+    },{mid:true});
+}
+
+/* ---------- «Итог звонка» в карточке заказа CPA ----------
+   Решение владельца: по итогу разговора оператор ставит статус посылки и дату доставки. Блок появляется,
+   когда заказ стоит в очереди обзвона (видят оператор обзвона и руководитель), а руководителю и админу —
+   всегда. Пишет функция базы cpa_dial_result: статус посылки, дату доставки (она же помечается
+   исправленной руками, чтобы KET её не затёр), строки очереди по заказу — «готово». */
+async function cdCardAttach(ov,o){
+  if(!ov||!o)return;
+  let rows=[];
+  try{const r=await sb.rpc('cpa_dial_for_order',{p_inbound:o.id});if(!r.error)rows=r.data||[];}catch(e){}
+  if(!rows.length&&!cdCan())return;
+  const body=ov.querySelector('.modal-body');if(!body||!document.body.contains(ov))return;
+  let dd=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):String(o.date_delivery||'').slice(0,10);
+  if(dd&&dd<'2000')dd='';   // KET присылает 1970-01-01 вместо пустой даты
+  const cur=o.status_kz==null?'':String(o.status_kz);
+  const q=rows[0];
+  const div=document.createElement('div');div.className='cd-card';
+  div.innerHTML=`<div class="cd-card-h">📞 Итог звонка${q?` <span class="cd-mut">· очередь «${esc(q.scenario)}» · ${esc(CD_STATE[q.state]||q.state)}${q.attempts?' · попыток '+q.attempts:''}${q.result?' · '+esc(q.result):''}</span>`:''}</div>
+    <div class="cd-card-g">
+      <div class="field"><label>Статус посылки</label><select id="cdr_kz"><option value="">— не менять —</option>${Object.keys(KET_STATUS_KZ).sort((a,b)=>(+a)-(+b)).map(c=>`<option value="${esc(c)}" ${c===cur?'selected':''}>${esc(KET_STATUS_KZ[c])}</option>`).join('')}</select></div>
+      <div class="field"><label>Дата доставки</label><input type="date" id="cdr_date" value="${esc(dd||'')}"></div>
+      <div class="field" style="grid-column:1/-1"><label>Комментарий к звонку</label><input id="cdr_note" placeholder="необязательно"></div>
+    </div>
+    <button type="button" class="btn primary sm" id="cdr_save">Сохранить итог звонка</button>`;
+  body.appendChild(div);
+  div.querySelector('#cdr_save').onclick=async e=>{
+    const b=e.currentTarget,kz=val('cdr_kz')||null,d=val('cdr_date')||null;
+    const dChanged=d&&d!==(dd||'');
+    if(!kz&&!dChanged){toast('Выберите статус посылки или дату доставки');return;}
+    b.disabled=true;
+    const {data,error}=await sb.rpc('cpa_dial_result',{p_inbound:o.id,p_status_kz:kz,p_date:dChanged?d:null,p_note:val('cdr_note').trim()||null});
+    b.disabled=false;
+    if(error){toast('Итог не сохранён: '+dbErrText(error));return;}
+    if(kz)o.status_kz=kz;
+    if(dChanged)o.date_delivery=d+' 00:00:00';
+    // поле даты в самой карточке — тоже, иначе «Сохранить» карточки вернул бы прежнюю дату
+    if(dChanged&&$('ic_ddate'))$('ic_ddate').value=d;
+    toast('Итог звонка сохранён'+(data&&data.queue_closed?' · заказ закрыт в очереди':''));
+    if(typeof drawInboundOrders==='function'&&S.tab==='ket_orders')drawInboundOrders();
+  };
 }

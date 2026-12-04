@@ -377,6 +377,7 @@ function inbCardModal(id){
   const title='Заказ CPA '+(o.code||o.external_id||'');
   const ov=ro?showInfo(title,body,{wide:true}):showModal(title,body,()=>inbCardSave(o),{wide:true});
   inbPhoneBind();
+  if(typeof cdCardAttach==='function')cdCardAttach(ov,o);
   // тип доставки: пока его не выбрали руками, он следует за индексом (есть индекс — почтовая)
   const idx=ov.querySelector('#ic_index'),dk=ov.querySelector('#ic_dkind');
   let dkTouched=!!o.delivery_kind;
