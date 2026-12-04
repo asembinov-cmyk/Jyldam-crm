@@ -87,8 +87,9 @@ function profitCostsHtml(){
       ${chip('','Все',profitCosts.length)}${PROFIT_COST_KINDS.map(([k,l])=>chip(k,l,cntBy(k))).join('')}
     </div>
     ${rows.length?`<div class="table-scroll"><table class="resp-table"><thead><tr>
-      <th>Расход</th><th>Тип</th><th>Расчёт</th><th>Сумма в месяц</th><th>На заказ</th><th></th></tr></thead><tbody>
-    ${rows.map(c=>`<tr>
+      <th style="width:36px">№</th><th>Расход</th><th>Тип</th><th>Расчёт</th><th>Сумма в месяц</th><th>На заказ</th><th></th></tr></thead><tbody>
+    ${rows.map((c,i)=>`<tr>
+      <td data-label="№" class="muted">${i+1}</td>
       <td data-label="Расход">${esc(c.name||'—')}</td>
       <td data-label="Тип"><span class="pill">${esc(profitKindName(c.kind))}</span></td>
       <td data-label="Расчёт">${esc(profitModeName(c.calc_mode))}</td>
@@ -241,8 +242,9 @@ function profitSalHtml(){
   const zero=rows.filter(r=>!profitSalOf(r.profile_id)).length;
   if(!rows.length)return filtersHtml+'<p class="muted" style="padding:10px 0">По фильтру никого нет.</p>';
   return filtersHtml+`<div class="table-scroll"><table class="resp-table"><thead><tr>
-      <th>Сотрудник</th><th>Должность / роль</th><th>Тип</th><th>ЗП за месяц</th><th>Откуда</th><th></th></tr></thead><tbody>
-    ${rows.map(r=>{const a=profitSalOf(r.profile_id);return `<tr>
+      <th style="width:36px">№</th><th>Сотрудник</th><th>Должность / роль</th><th>Тип</th><th>ЗП за месяц</th><th>Откуда</th><th></th></tr></thead><tbody>
+    ${rows.map((r,i)=>{const a=profitSalOf(r.profile_id);return `<tr>
+      <td data-label="№" class="muted">${i+1}</td>
       <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}</td>
       <td data-label="Должность">${esc(profitStaffPos(r.profile_id)||'—')}</td>
       <td data-label="Тип"><span class="pill">${esc(profitKindName(r.kind))}</span></td>
