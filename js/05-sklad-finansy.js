@@ -1531,7 +1531,8 @@ function productImportKetModal(){
     <div class="wh-hint">Вставьте строки в формате <b>тех.название;описание товара;партнёр (менеджер)</b> — по одной на строку.
       Партнёр ищется по названию среди уже заведённых «Партнёров склада» (регистр не важен).
       Если у одного описания несколько строк с разными тех.названиями — они объединятся в один товар.
-      Уже существующие товары (по названию или по уже привязанному тех.названию) не дублируются — новые коды просто добавятся к ним.</div>
+      Уже существующие товары этого партнёра (по названию или по уже привязанному тех.названию) не дублируются — новые коды просто добавятся к ним.
+      Одинаковое тех.название у разных партнёров — это разные товары: строка без найденного партнёра пропускается.</div>
     <textarea id="whImportKetText" rows="10" placeholder="146;Ketoform;VECTOR&#10;146H;Ketoform;VECTOR&#10;janamen_for_man;Janamen for man;JanaMen"></textarea>`;
   showModal('Импорт тех.названий KET',body,async()=>{
     const txt=(val('whImportKetText')||'').trim();
@@ -1550,19 +1551,25 @@ function productImportKetModal(){
       if(!g.codes.some(c=>normKetSku(c)===normKetSku(r.tech)))g.codes.push(r.tech);
     });
     // индекс уже привязанных кодов по всем товарам (чтобы не плодить дубли)
-    const codeIndex=new Map(); // normCode -> product
-    (S.products||[]).forEach(p=>productKetSkuList(p).forEach(c=>codeIndex.set(normKetSku(c),p)));
-    const nameIndex=new Map(); // normName -> product
-    (S.products||[]).forEach(p=>nameIndex.set((p.name||'').toLowerCase().trim(),p));
+    // С 04.12.2026 индекс — по паре «партнёр + код»: одно и то же тех название у разных партнёров
+    // означает разные товары, и общий индекс дописывал код товару ЧУЖОГО партнёра.
+    const ck=(pid,c)=>(pid||'')+'|'+normKetSku(c);
+    const nk=(pid,n)=>(pid||'')+'|'+String(n||'').toLowerCase().trim();
+    const codeIndex=new Map(); // партнёр|код -> product
+    (S.products||[]).forEach(p=>productKetSkuList(p).forEach(c=>codeIndex.set(ck(p.partner_id,c),p)));
+    const nameIndex=new Map(); // партнёр|название -> product
+    (S.products||[]).forEach(p=>nameIndex.set(nk(p.partner_id,p.name),p));
     const partnerByName=new Map();
     (S.warehouse_partners||[]).forEach(pt=>partnerByName.set((pt.name||'').toLowerCase().trim(),pt.id));
     let created=0,updated=0,noPartner=0;const noPartnerNames=new Set();
     const touched=[];   // товары, которых импорт коснулся — по ним и запускаем привязку
     for(const g of groups.values()){
-      // существующий товар: сперва по совпадению тех.кода, иначе по точному названию
+      // существующий товар ЭТОГО ЖЕ партнёра: сперва по совпадению тех.кода, иначе по точному названию
+      const partner_id=partnerByName.get((g.mgr||'').toLowerCase().trim())||null;
+      if(!partner_id){noPartner++;noPartnerNames.add(g.mgr||'(пусто)');continue;}
       let existing=null;
-      for(const c of g.codes){const p=codeIndex.get(normKetSku(c));if(p){existing=p;break;}}
-      if(!existing)existing=nameIndex.get(g.desc.toLowerCase().trim())||null;
+      for(const c of g.codes){const p=codeIndex.get(ck(partner_id,c));if(p){existing=p;break;}}
+      if(!existing)existing=nameIndex.get(nk(partner_id,g.desc))||null;
       if(existing){
         let merged=existing.ket_sku||'';
         g.codes.forEach(c=>{merged=mergeKetSku(merged,c);});
@@ -1573,11 +1580,9 @@ function productImportKetModal(){
         touched.push(existing);
         continue;
       }
-      const partner_id=partnerByName.get((g.mgr||'').toLowerCase().trim())||null;
-      if(!partner_id){noPartner++;noPartnerNames.add(g.mgr||'(пусто)');continue;}
       const payload={name:g.desc,partner_id,barcode:genBarcode(),sku:null,category:null,stock:{},ket_sku:g.codes.join(', ')};
       const saved=await dbInsert('products',payload);
-      if(saved){if(!S.products)S.products=[];S.products.unshift(saved);nameIndex.set(g.desc.toLowerCase().trim(),saved);g.codes.forEach(c=>codeIndex.set(normKetSku(c),saved));created++;touched.push(saved);}
+      if(saved){if(!S.products)S.products=[];S.products.unshift(saved);nameIndex.set(nk(partner_id,g.desc),saved);g.codes.forEach(c=>codeIndex.set(ck(partner_id,c),saved));created++;touched.push(saved);}
     }
     logAction('create','products',{entity_label:`импорт KET: создано ${created}, обновлено ${updated}`});
     // Привязка идёт по базе, а не по загруженным на экран заказам. Раньше здесь ради неё
@@ -1692,7 +1697,16 @@ async function asmBindApply(itemId,btn){
   const it=_asmOrder.items.find(i=>i.itemId===itemId), p=bind.product;
   if(!it||it.product_id||!p){drawAssembly();return;}
   const norm=normKetSku(it.ket_sku);
-  const other=(S.products||[]).find(x=>x.id!==p.id&&productKetSkuList(x).some(c=>normKetSku(c)===norm));
+  // Название может повторяться у товаров РАЗНЫХ партнёров (04.12.2026): товар ищется по паре
+  // «номер партнёра + название». Поэтому занятым оно считается только у товара ТОГО ЖЕ партнёра,
+  // а товар чужого партнёра к этому заказу не привязываем — заказ его всё равно не подхватит.
+  let own=null;
+  try{const r=await sb.rpc('inb_order_partners',{p_order:_asmOrder.inboundId});if(!r.error&&r.data)own=r.data.partners||[];}catch(e){}
+  if(own&&own.length&&!own.some(x=>x.id===p.partner_id)){
+    showInfo('Товар другого партнёра',`<div class="hint">Этот заказ пришёл от партнёра <b>${esc(own.map(x=>x.name).join(', '))}</b>, а «${esc(p.name)}» записан на партнёра <b>${esc(whPartnerName(p.partner_id)||'—')}</b>.<br><br>Название <b>${esc(it.ket_sku)}</b> у разных партнёров означает разные товары, поэтому привязать можно только товар того же партнёра. Если это тот самый товар — поправьте партнёра в его карточке.</div>`);
+    drawAssembly();return;
+  }
+  const other=(S.products||[]).find(x=>x.id!==p.id&&(x.partner_id||null)===(p.partner_id||null)&&productKetSkuList(x).some(c=>normKetSku(c)===norm));
   if(other){
     showInfo('Название уже занято',`<div class="hint">Название <b>${esc(it.ket_sku)}</b> уже записано у товара <b>${esc(other.name)}</b>.<br><br>Привязывать его ещё и к «${esc(p.name)}» нельзя: система не будет знать, какой из двух списывать. Откройте карточки этих товаров в «Складе» и оставьте название у одного.</div>`);
     drawAssembly();return;
