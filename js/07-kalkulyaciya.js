@@ -218,6 +218,37 @@ const CALC_POST_KG_FIELDS=[
 const CALC_BAR_KG_FIELDS=[
   {key:'bar_post_overweight',label:'Перевес — платим почте (за кг)',hint:'За каждый начатый кг сверх бесплатного веса'},
 ];
+function calcPostExtras(period){
+  const cs=calcSettingsFor(period||calcPeriodStr());
+  const raw=cs&&cs.post_extra;
+  const list=Array.isArray(raw)?raw:[];
+  return list.map(x=>({
+    id:String((x&&x.id)||''),
+    name:String((x&&x.name)||'').trim(),
+    amount:Math.max(0,parseFloat(x&&x.amount)||0),
+  })).filter(x=>x.id&&x.name);
+}
+function calcExtraRowHtml(ex){
+  const id=ex.id||('pex'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
+  const amount=ex.amount!=null&&ex.amount!==''?esc(ex.amount):'';
+  return `<div class="calc-extra-row" data-postextra="${esc(id)}">
+    <input type="text" data-exname value="${esc(ex.name||'')}" placeholder="Название расхода" maxlength="80">
+    <div class="cn-input"><input type="number" min="0" step="0.01" data-examount value="${amount}" placeholder="0"> ₸</div>
+    <button type="button" class="btn ghost sm" data-exdel title="Убрать расход">✕</button>
+  </div>`;
+}
+function bindPostExtras(){
+  const list=$('postExtraList');const add=$('postExtraAdd');
+  if(!list||!add)return;
+  const wire=row=>{const del=row.querySelector('[data-exdel]');if(del)del.onclick=()=>row.remove();};
+  list.querySelectorAll('[data-postextra]').forEach(wire);
+  add.onclick=()=>{
+    const id='pex'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    list.insertAdjacentHTML('beforeend',calcExtraRowHtml({id,name:'',amount:''}));
+    const row=list.lastElementChild;wire(row);
+    const name=row&&row.querySelector('[data-exname]');if(name)name.focus();
+  };
+}
 function calcPostOverweight(o,period,rateKey){
   const rate=calcNorm(rateKey||'post_overweight',period);
   const free=typeof priceNorm==='function'?priceNorm('weight_free_kg'):2;
@@ -491,6 +522,11 @@ function calcOrder(o){
     // перевес: платим почте за каждый начатый кг сверх бесплатного веса
     const ow=calcPostOverweight(o,P);
     postItems.push({key:'post_overweight',label:'Перевес — оплата почте',amount:ow.amount,kg:ow.kg,noWeight:ow.noWeight});
+    calcPostExtras(P).forEach(ex=>{
+      const key='postx_'+ex.id;
+      const amount=(snap&&snap.items&&snap.items[key]!=null)?(parseFloat(snap.items[key])||0):ex.amount;
+      postItems.push({key,label:ex.name,amount});
+    });
     items=postItems.concat(fundItems);
   }
   // статьи «оклад + за заказ»: обработчик (общий) + менеджер продаж (персональный)
@@ -1512,10 +1548,23 @@ function renderCalcNorms(){
           и у курьерских заказов, и у почтовых.</p>
         ${expenseFields.map(fieldRow).join('')}
       </div>`;
-  // Фонды, зарплаты и расходы общие для обоих типов доставки, а два блока «за заказ»
-  // (курьерский и почтовый) раньше показывались по одному на вкладку — левая колонка
-  // пустовала наполовину. Теперь оба слева, общее справа, и вкладка всего одна.
+  // Почтовые расходы — первым блоком на всю ширину. Курьерские остаются слева,
+  // общие фонды справа.
+  const postExtras=(Array.isArray(cs.post_extra)?cs.post_extra:[]).filter(x=>x&&(x.name||x.amount));
+  const postBlock=`<div class="panel calc-panel calc-post-top">
+          <h3 class="calc-h">Почтовая доставка — фиксированные расходы (за заказ)</h3>
+          <p class="calc-note">Применяются к заказам с типом доставки «почта».</p>
+          ${CALC_POST_FIELDS.map(fieldRow).join('')}
+          ${CALC_POST_KG_FIELDS.map(fieldRow).join('')}
+          <p class="calc-note" style="margin:10px 0 0">Перевес считается от веса заказа: за каждый начатый кг свыше ${typeof priceNorm==='function'?priceNorm('weight_free_kg'):2} кг.
+            С клиента берём ${typeof priceNorm==='function'?priceNorm('weight_step_fee'):100} ₸ за кг (меняется в «Размеры пакетов и перевес»), почте платим ставку из этого поля — разница остаётся нам.</p>
+          <h3 class="calc-h" style="margin-top:18px">Свои расходы</h3>
+          <p class="calc-note">Добавьте статью: название и сумма за один почтовый заказ. Она вычитается из каждого такого заказа этого месяца.</p>
+          <div id="postExtraList">${postExtras.map(calcExtraRowHtml).join('')}</div>
+          <button type="button" class="btn ghost sm" id="postExtraAdd">＋ Добавить расход</button>
+        </div>`;
   const html=`
+    ${postBlock}
     <div class="calc-grid">
       <div>
         <div class="panel calc-panel">
@@ -1537,14 +1586,6 @@ function renderCalcNorms(){
           ${CALC_PRICE_FIELDS.map(priceRow).join('')}
           <div class="calc-note" id="priceExample" style="margin:12px 0 0">${priceExampleHtml(P)}</div>
         </div>`:''}
-        <div class="panel calc-panel" style="margin-top:18px">
-          <h3 class="calc-h">Почтовая доставка — фиксированные расходы (за заказ)</h3>
-          <p class="calc-note">Применяются к заказам с типом доставки «почта».</p>
-          ${CALC_POST_FIELDS.map(fieldRow).join('')}
-          ${CALC_POST_KG_FIELDS.map(fieldRow).join('')}
-          <p class="calc-note" style="margin:10px 0 0">Перевес считается от веса заказа: за каждый начатый кг свыше ${typeof priceNorm==='function'?priceNorm('weight_free_kg'):2} кг.
-            С клиента берём ${typeof priceNorm==='function'?priceNorm('weight_step_fee'):100} ₸ за кг (меняется в «Размеры пакетов и перевес»), почте платим ставку из этого поля — разница остаётся нам.</p>
-        </div>
       </div>
       ${fundsBlock}
     </div>
@@ -1558,6 +1599,7 @@ function renderCalcNorms(){
   $('calcContent').innerHTML=periodBar+html+
     `<div class="calc-save-bar"><button class="btn primary" id="calcSaveBtn">Сохранить нормативы за ${esc(monthsRU[calcNormPeriod.month])} ${calcNormPeriod.year}</button><span class="calc-saved" id="calcSaved"></span></div>`;
   $('calcSaveBtn').onclick=saveCalcSettings;
+  bindPostExtras();
   // пример S/M/L пересчитываем прямо при вводе — иначе надбавку приходится складывать в уме
   document.querySelectorAll('[data-pricenorm]').forEach(inp=>{inp.oninput=()=>{
     const box=$('priceExample');if(box)box.innerHTML=priceExampleHtml(P);};});
@@ -1597,6 +1639,19 @@ async function saveCalcSettings(){
     const k=inp.dataset.calcnorm;const v=inp.value.trim();
     row[k]=v===''?0:parseFloat(v)||0;
   });
+  const extraBox=$('postExtraList');
+  if(extraBox){
+    const extras=[];
+    extraBox.querySelectorAll('[data-postextra]').forEach(el=>{
+      const name=(el.querySelector('[data-exname]')||{}).value;
+      const amountEl=el.querySelector('[data-examount]');
+      const raw=amountEl?amountEl.value.trim():'';
+      const title=String(name||'').trim();
+      if(!title&&raw==='')return;
+      extras.push({id:el.dataset.postextra,name:title||'Расход',amount:raw===''?0:(parseFloat(raw)||0)});
+    });
+    row.post_extra=extras;
+  }
   try{
     const allS=S.calcSettingsAll||[];
     const existS=allS.find(r=>r.period===P);
