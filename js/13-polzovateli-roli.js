@@ -698,6 +698,8 @@ function staffZpBind(pid){
     rows=rows.filter(x=>!(x.month===m&&(x.position||'')===ps));rows.push(data);rows.sort((a,c)=>c.month.localeCompare(a.month)||(a.position||'').localeCompare(c.position||'','ru'));
     logAction&&logAction('update','staff_salary_months',{entity_id:pid,entity_label:zpMonthName(m)+(ps?' · '+ps:''),meta:{mode:row.mode,total:t,position:ps}});
     if(typeof profitSalMonthRows!=='undefined')profitSalMonthRows=null;
+    // сотрудника с первой записью ЗП база сама ставит в «Зарплаты» «Прибыли» (db/124) — список там надо перечитать
+    if(typeof profitSalaries!=='undefined'&&Array.isArray(profitSalaries)&&!profitSalaries.some(x=>x.profile_id===pid))profitSalaries=null;
     if($('zp_list')){paintList();fill();}
     return {note:'ЗП за '+zpMonthName(m)+(ps?' ('+ps+')':'')+': '+zpMoney(t)};};
   staffZpApi={check,save};
@@ -826,6 +828,7 @@ function staffModal(id){
         const {error:se}=await sb.from('staff_salaries').upsert({profile_id:id,salary:salaryNew,updated_at:new Date(nowMs()).toISOString(),updated_by:(S.me&&S.me.id)||null});
         if(se){toast('Карточка сохранена, но зарплата — нет: '+dbErrText(se));return false;}
         if(typeof profitSalaryMap!=='undefined'&&profitSalaryMap)profitSalaryMap[id]=salaryNew;
+        if(salaryNew>0&&typeof profitSalaries!=='undefined'&&Array.isArray(profitSalaries)&&!profitSalaries.some(x=>x.profile_id===id))profitSalaries=null;
         logAction&&logAction('update','staff_salaries',{entity_id:id,entity_label:row.full_name||u.full_name||'',meta:{was:+$('u_salary').dataset.was||0,now:salaryNew}});
       }
       let zpNote='';
