@@ -1145,8 +1145,8 @@ function inbDateRangePop(anchor,o){
   P.push({k:'yday',l:'Вчера',f:ago(1),t:ago(1)},{k:'7',l:'Последние 7 дней',f:ago(6),t:td},{k:'30',l:'Последние 30 дней',f:ago(29),t:td},
     {k:'month',l:'Этот месяц',f:ms,t:td},{k:'pmonth',l:'Прошлый месяц',f:pmS,t:pmES});
   if(o.kind==='del')P.push({k:'next7',l:'Следующие 7 дней',f:td,t:ago(-6)});
-  if(o.kind!=='add')P.push({k:'any',l:'Любая дата',f:'',t:''});
-  const cur=o.todayOnly?'today':((P.find(p=>p.f===(o.from||'')&&p.t===(o.to||'')&&!(p.k==='today'&&o.kind==='add'))||{}).k||'');
+  P.push({k:'any',l:'Любая дата',f:'',t:''});
+  const cur=o.todayOnly?'today':o.anyOn?'any':((P.find(p=>p.f===(o.from||'')&&p.t===(o.to||'')&&!(p.k==='today'&&o.kind==='add')&&!(p.k==='any'&&o.kind==='add'))||{}).k||'');
   const pop=document.createElement('div');pop.className='inb-dr-pop';
   pop.innerHTML=`<div class="inb-dr-pre">${P.map(p=>`<button type="button" data-pre="${p.k}" class="${p.k===cur?'on':''}">${esc(p.l)}</button>`).join('')}</div>
     <div class="inb-dr-own"><div class="inb-dr-h">Свой период</div>

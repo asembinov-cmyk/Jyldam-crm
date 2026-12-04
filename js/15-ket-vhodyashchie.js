@@ -127,6 +127,8 @@ function inboundSinceISO(){const d=new Date();d.setDate(d.getDate()-INBOUND_DEFA
 // поведение (последние 60 дней / полная история). Обе границы — по местному дню, как и остальная
 // система (localToday()).
 let _inboundTodayOnly=true;
+// «Добавлен: любая дата» — заказы за все даты добавления, постранично с сервера (без полной загрузки истории)
+let _inbAddAny=false;
 /* Подпись кнопки даты в фильтре CPA: «Сегодня», «04.12 — 10.12», «04.12.2026», «любая» (04.12.2026) */
 function inbDrFmt(d){if(!d)return '';const [y,m,dd]=d.split('-');return dd+'.'+m+(y!==localToday().slice(0,4)?'.'+y:'');}
 function inbDrText(f,t){
@@ -138,7 +140,7 @@ function inbDrText(f,t){
 }
 function inbDrValue(k){
   if(k==='add'){const t=inbDrText(inbFilter.dateFrom,inbFilter.dateTo);
-    return {name:'Добавлен',on:!!t||_inboundTodayOnly,text:t||(_inboundTodayOnly?'Сегодня':'Все даты'),title:'Дата добавления заказа'};}
+    return {name:'Добавлен',on:!!t||_inboundTodayOnly||_inbAddAny,text:t||(_inbAddAny?'Любая дата':_inboundTodayOnly?'Сегодня':'Все даты'),title:'Дата добавления заказа'};}
   const f=k==='del'?inbFilter.delFrom:inbFilter.payFrom,to=k==='del'?inbFilter.delTo:inbFilter.payTo,t=inbDrText(f,to);
   return {name:k==='del'?'Доставка':'Оплата',on:!!t,text:t||'любая',title:k==='del'?'Дата доставки':'Дата оплаты'};
 }
@@ -384,6 +386,7 @@ function inboundQueryDateBounds(){
   if(inbOrderStatusPicked().length)return {gte:null,lt:null};
   // то же для статусов KET («Статус отправки», «Статус посылки»): в панели KET такой отбор идёт по всем заказам
   if(inbKetPicked('status').length||inbKetPicked('statusKz').length)return {gte:null,lt:null};
+  if(_inbAddAny)return {gte:null,lt:null};
   if(_inboundTodayOnly)return {gte:inboundTodayStartISO(),lt:inboundTomorrowStartISO()};
   if(!_inboundFullHistory)return {gte:inboundSinceISO(),lt:null};
   return {gte:null,lt:null};
@@ -1465,7 +1468,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     // «Сегодня» и «Все даты» выходят из поиска по списку: он искал по всем датам и своим набором
     if(typeof inbBulkOn==='function'&&inbBulkOn()){inbBulkLeave();inbFilter.q='';}
     const gen=++_inbLoadGen;
-    _inboundTodayOnly=true;S.inbound_full_loaded=false;_inboundPageCache.clear();
+    _inboundTodayOnly=true;_inbAddAny=false;S.inbound_full_loaded=false;_inboundPageCache.clear();
     inbFilter.dateFrom='';inbFilter.dateTo='';inbPage=1;
     try{const [,pg]=await Promise.all([loadInboundCounts(gen),loadInboundPage(1)]);
       if(gen===_inbLoadGen){S.inbound_orders=pg.orders;S.inbound_items=pg.items;}}
@@ -1544,12 +1547,12 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if($('inbcourierstatus'))$('inbcourierstatus').onclick=e=>{e.stopPropagation();if(typeof inbCourierStPop==='function')inbCourierStPop(e.currentTarget);};
   // номер курьера — по Enter или уходу из поля, а не на каждую цифру: каждое изменение это запрос к базе
   if($('inbcourierno'))$('inbcourierno').onchange=e=>{inbFilter.courierNo=e.target.value.trim();redraw();};
-  if($('inbdatefrom'))$('inbdatefrom').onchange=e=>{inbFilter.dateFrom=e.target.value;_inboundTodayOnly=false;redraw();};
-  if($('inbdateto'))$('inbdateto').onchange=e=>{inbFilter.dateTo=e.target.value;_inboundTodayOnly=false;redraw();};
+  if($('inbdatefrom'))$('inbdatefrom').onchange=e=>{inbFilter.dateFrom=e.target.value;_inboundTodayOnly=false;_inbAddAny=false;redraw();};
+  if($('inbdateto'))$('inbdateto').onchange=e=>{inbFilter.dateTo=e.target.value;_inboundTodayOnly=false;_inbAddAny=false;redraw();};
   if($('inbdelfrom'))$('inbdelfrom').onchange=e=>{inbFilter.delFrom=e.target.value;redraw();};
   if($('inbdelto'))$('inbdelto').onchange=e=>{inbFilter.delTo=e.target.value;redraw();};
   // «или день» — один день: ставит обе границы своей даты; пустое значение снимает отбор
-  if($('inbdateday'))$('inbdateday').onchange=e=>{const d=e.target.value||'';inbFilter.dateFrom=d;inbFilter.dateTo=d;_inboundTodayOnly=false;redraw();};
+  if($('inbdateday'))$('inbdateday').onchange=e=>{const d=e.target.value||'';inbFilter.dateFrom=d;inbFilter.dateTo=d;_inboundTodayOnly=false;_inbAddAny=false;redraw();};
   if($('inbdelday'))$('inbdelday').onchange=e=>{const d=e.target.value||'';inbFilter.delFrom=d;inbFilter.delTo=d;redraw();};
   if($('inbpayday'))$('inbpayday').onchange=e=>{const d=e.target.value||'';inbFilter.payFrom=d;inbFilter.payTo=d;redraw();};
   if($('inbpayfrom'))$('inbpayfrom').onchange=e=>{inbFilter.payFrom=e.target.value;redraw();};
@@ -1559,14 +1562,14 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     if(k==='del'){inbFilter.delFrom='';inbFilter.delTo='';}else if(k==='pay'){inbFilter.payFrom='';inbFilter.payTo='';}redraw();});
   $('main').querySelectorAll('[data-dr]').forEach(b=>b.onclick=e=>{e.stopPropagation();if(typeof inbDateRangePop!=='function')return;
     const k=b.dataset.dr,F={add:['dateFrom','dateTo'],del:['delFrom','delTo'],pay:['payFrom','payTo']}[k];
-    inbDateRangePop(b,{kind:k,from:inbFilter[F[0]],to:inbFilter[F[1]],todayOnly:k==='add'&&_inboundTodayOnly&&!inbFilter.dateFrom&&!inbFilter.dateTo,
+    inbDateRangePop(b,{kind:k,from:inbFilter[F[0]],to:inbFilter[F[1]],todayOnly:k==='add'&&_inboundTodayOnly&&!_inbAddAny&&!inbFilter.dateFrom&&!inbFilter.dateTo,anyOn:k==='add'&&_inbAddAny&&!inbFilter.dateFrom&&!inbFilter.dateTo,
       onApply:(from,to,preset)=>{
         if(k==='add'&&preset==='today'){goToday();return;}
         inbFilter[F[0]]=from||'';inbFilter[F[1]]=to||'';
-        if(k==='add')_inboundTodayOnly=false;
+        if(k==='add'){_inboundTodayOnly=false;_inbAddAny=preset==='any';}
         redraw();}});});
   // «Вчера» — заказы, добавленные вчера
-  if($('inbYday'))$('inbYday').onclick=()=>{const d=localDaysAgo(1);inbFilter.dateFrom=d;inbFilter.dateTo=d;_inboundTodayOnly=false;redraw();};
+  if($('inbYday'))$('inbYday').onclick=()=>{const d=localDaysAgo(1);inbFilter.dateFrom=d;inbFilter.dateTo=d;_inboundTodayOnly=false;_inbAddAny=false;redraw();};
   // «Доставка сегодня / завтра» — по дате доставки; повторное нажатие снимает
   $('main').querySelectorAll('[data-inbdelday]').forEach(b=>b.onclick=()=>{
     const d=b.dataset.inbdelday,on=inbFilter.delFrom===d&&inbFilter.delTo===d;
@@ -1579,7 +1582,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     if(typeof inbBulkLeave==='function')inbBulkLeave();
     // всё, что ещё грузится по прежним фильтрам, с этого момента устарело и в память не попадёт
     const gen=++_inbLoadGen;
-    _inboundTodayOnly=true;_inboundFullHistory=false;S.inbound_full_loaded=false;_inboundPageCache.clear();
+    _inboundTodayOnly=true;_inbAddAny=false;_inboundFullHistory=false;S.inbound_full_loaded=false;_inboundPageCache.clear();
     drawInboundOrders();                    // фильтры на экране снимаются сразу, список — как только придёт
     try{const [,pg]=await Promise.all([loadInboundCounts(gen),loadInboundPage(1)]);
       if(gen!==_inbLoadGen)return;
