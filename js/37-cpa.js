@@ -814,6 +814,71 @@ function inbDeliveryFilterPop(th){
     q.then(({count,error})=>{if(error||closed)return;cnt[k]=count||0;draw();},()=>{});});
 }
 
+/* ---------- фильтр «Статус заказа СРА к/с»: несколько статусов разом ---------- */
+/* Кнопка над таблицей открывает то же окно с галочками, что у «Города доставки»: поиск и список статусов
+   раздела (одноимённые статусы курьерского и почтового набора стоят одной строкой). Отмечено несколько —
+   заказы с любым из них. Выбранное лежит в inbFilter.orderStatus (id через запятую), см. js/15. */
+function inbOrderStatusLabel(){
+  const ids=inbOrderStatusPicked();
+  if(!ids.length)return 'Статус заказа СРА к/с: все';
+  const names=ids.map(id=>((S.orderStatuses||[]).find(x=>x.id===id)||{}).name||'').filter(Boolean);
+  return names.length===1?'Статус: '+names[0]:'Статусы заказа: '+ids.length+(names.length?' — '+names.join(', '):'');
+}
+function inbOrderStatusPop(btn){
+  if(_inbColFilterClose){_inbColFilterClose();_inbColFilterClose=null;}
+  const pop=document.createElement('div');
+  pop.className='inb-city-pop';
+  const r=btn.getBoundingClientRect();
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-316))+'px';
+  const below=window.innerHeight-r.bottom-12,above=r.top-12;
+  const up=below<300&&above>below;
+  if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
+  const list=orderStatusFilterList(false,'',{spa:true});
+  // выбранное приводим к строкам списка по НАЗВАНИЮ: в фильтре мог лежать id одноимённого статуса другого набора
+  const keyOf=id=>{const st=(S.orderStatuses||[]).find(x=>x.id===id);return st?statusNameKey(st):'';};
+  const pickedKeys=new Set(inbOrderStatusPicked().map(keyOf).filter(Boolean));
+  const picked=new Set(list.filter(x=>pickedKeys.has(statusNameKey(x))).map(x=>x.id));
+  pop.innerHTML=`<input type="text" id="inbOstQ" placeholder="Поиск по статусам…">
+    <div class="inb-city-hint">Отметьте один или несколько статусов. Заказы покажутся за все даты</div>
+    <div class="inb-city-list" id="inbOstList"></div>
+    <div class="inb-city-foot"><button type="button" class="btn sm primary" id="inbOstApply">Применить</button>
+      <button type="button" class="btn sm ghost" id="inbOstClear">Сбросить</button></div>`;
+  document.body.appendChild(pop);
+  const inp=pop.querySelector('#inbOstQ'),box=pop.querySelector('#inbOstList');
+  box.style.maxHeight=listMax+'px';
+  const draw=()=>{
+    const q=inp.value.trim().toLowerCase();
+    const shown=list.filter(x=>!q||picked.has(x.id)||String(x.name||'').toLowerCase().includes(q));
+    box.innerHTML=shown.length?shown.map(x=>`<label class="excl-row"><input type="checkbox" data-ost="${esc(x.id)}" ${picked.has(x.id)?'checked':''}><span>${esc(x.name||'—')}</span></label>`).join('')
+      :`<div class="hint" style="padding:10px">${list.length?'Такого статуса нет':'Статусов нет — заведите их в «Настройках»'}</div>`;
+    box.querySelectorAll('[data-ost]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ost);else picked.delete(ch.dataset.ost);});
+  };
+  let closed=false;
+  const close=()=>{
+    if(closed)return;closed=true;
+    pop.remove();
+    document.removeEventListener('click',onDoc,{capture:true});
+    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    if(_inbColFilterClose===close)_inbColFilterClose=null;
+  };
+  const apply=async()=>{
+    inbFilter.orderStatus=list.filter(x=>picked.has(x.id)).map(x=>x.id).join(',');
+    close();
+    await inboundApplyFilterChange();
+    drawInboundOrders();
+  };
+  function onDoc(ev){if(!pop.contains(ev.target)&&ev.target!==btn)close();}
+  inp.oninput=draw;
+  inp.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')close();};
+  pop.querySelector('#inbOstApply').onclick=apply;
+  pop.querySelector('#inbOstClear').onclick=()=>{picked.clear();inp.value='';apply();};
+  document.addEventListener('click',onDoc,{capture:true});
+  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  _inbColFilterClose=close;
+  draw();inp.focus();
+}
+
 /* ---------- полоса прокрутки вбок, всегда под рукой ---------- */
 /* Таблица CPA шире экрана, а её собственная полоса прокрутки — в самом низу списка: чтобы
    сдвинуть колонки, приходилось листать страницу до конца. Пока низ таблицы за краем экрана,
@@ -1240,7 +1305,7 @@ async function inbBulkStatusApply(ids){
      заказы, которые после смены статуса вышли из фильтра по статусу (иначе под фильтром
      «В работе» остались бы заказы с новым статусом), а счётчики в шапке обновляются следом. */
   if(done&&!S.inbound_full_loaded&&!inbBulkOn()){
-    const actO=what==='order'?orderStatusFilterIds(inbFilter.orderStatus,false,'',{spa:true}):[];
+    const actO=what==='order'?inbOrderStatusIds():[];
     const cs=what==='courier'?inbFilter.courierStatus:'';
     if(actO.length||cs)S.inbound_orders=(S.inbound_orders||[]).filter(o=>{
       if(!changed.has(o.id))return true;
