@@ -168,7 +168,14 @@ let profitSalMonthRows=null;  // {profile_id: запись staff_salary_months} 
 let profitSalMonthBusy=false;
 async function profitSalMonthLoad(){
   if(profitSalMonthBusy)return;profitSalMonthBusy=true;
-  const m=profitSalMonth||localToday().slice(0,7);
+  // месяц не выбран — открываем последний заполненный (не позже текущего): за текущий месяц
+  // ЗП обычно ещё не записана, и блок показал бы «не указана» у всех
+  if(!profitSalMonth){
+    try{const cur=localToday().slice(0,7);
+      const {data}=await sb.from('staff_salary_months').select('month').lte('month',cur).order('month',{ascending:false}).limit(1);
+      profitSalMonth=(data&&data[0]&&data[0].month)||cur;}catch(e){profitSalMonth=localToday().slice(0,7);}
+  }
+  const m=profitSalMonth;
   try{const {data,error}=await sb.from('staff_salary_months').select('profile_id,mode,total,rate,orders').eq('month',m);
     profitSalMonthRows={};if(!error)(data||[]).forEach(r=>profitSalMonthRows[r.profile_id]=r);}
   catch(e){profitSalMonthRows={};}

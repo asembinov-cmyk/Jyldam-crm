@@ -535,7 +535,11 @@ function staffZpBind(pid){
   const load=async()=>{const {data,error}=await sb.from('staff_salary_months').select('*').eq('profile_id',pid).order('month',{ascending:false});
     if(!$('zp_list'))return;
     if(error){$('zp_list').innerHTML=`<span class="muted">Не загрузилось: ${esc(dbErrText(error))}</span>`;$('zp_save').disabled=true;return;}
-    rows=data||[];paintList();fill();};
+    rows=data||[];
+    // за текущий месяц ничего нет — открываем последний записанный
+    const cm=localToday().slice(0,7);
+    if(!rows.some(r=>r.month===cm)){const last=rows.find(r=>r.month<=cm);if(last&&[...$('zp_month').options].some(o=>o.value===last.month))$('zp_month').value=last.month;}
+    paintList();fill();};
   $('zp_month').onchange=fill;$('zp_mode').onchange=paintMode;
   ['zp_amount','zp_rate','zp_orders'].forEach(k=>$(k).oninput=paintTotal);
   $('zp_count').onclick=async()=>{const b=$('zp_count');b.disabled=true;$('zp_count_hint').textContent='считаем…';
