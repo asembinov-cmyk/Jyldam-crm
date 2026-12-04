@@ -476,7 +476,7 @@ window.addEventListener('resize',()=>{if(S.tab==='profit')profitFitHeight();});
 // ЗАКАЗЫ И ВЫРУЧКА ЗА МЕСЯЦ «Зарплат» — функция базы profit_revenue (db/126), только администратору.
 // Заборы и Барахолка: месяц по дате забора, иначе создания (как Калькуляция); сумма — что нам должны
 // за доставку (у «Оплачено отправителем» — order_sum_orig). CPA: месяц по дате добавления, сумма —
-// цена заказа с клиента (наложенный платёж), а не наша доля.
+// тариф партнёра CPA (warehouse_partners.tariff_courier / tariff_post) за каждый заказ.
 let profitRev=null,profitRevMonth='',profitRevBusy=false,profitRevErr='';
 async function profitRevLoad(m){
   if(profitRevBusy)return;profitRevBusy=true;profitRevErr='';
@@ -489,18 +489,18 @@ function profitRevHtml(){
   const m=profitSalMonth||localToday().slice(0,7);
   if(profitRevMonth!==m){if(!profitRevBusy)profitRevLoad(m);return '<div class="prf-rev"><div class="muted" style="padding:6px 2px">Считаем заказы за месяц…</div></div>';}
   if(profitRevErr)return `<div class="prf-rev"><div class="muted" style="padding:6px 2px">Заказы за месяц не посчитались: ${esc(profitRevErr)}</div></div>`;
-  const get=(src,dlv)=>{let c=0,a=0;(profitRev||[]).forEach(r=>{if(r.src===src&&(!dlv||r.dlv===dlv)){c+=+r.cnt||0;a+=+r.amount||0;}});return{c,a};};
+  const get=(src,dlv)=>{let c=0,a=0,nt=0;(profitRev||[]).forEach(r=>{if(r.src===src&&(!dlv||r.dlv===dlv)){c+=+r.cnt||0;a+=+r.amount||0;nt+=+r.no_tariff||0;}});return{c,a,nt};};
   const line=(lbl,x)=>x.c?`<div class="prf-rev-l"><span>${lbl}</span><b>${x.c.toLocaleString('ru-RU')}</b><i>${profitMoney(x.a)}</i></div>`:'';
   const card=(title,src,note)=>{const t=get(src);
     return `<div class="prf-rev-card"><div class="prf-rev-h">${title}</div>
       <div class="prf-rev-t"><b>${t.c.toLocaleString('ru-RU')}</b> заказов · <b>${profitMoney(t.a)}</b></div>
       ${line('Курьерская',get(src,'courier'))}${line('Почтовая',get(src,'post'))}${line('Тип не выбран',get(src,'none'))}
-      ${note?`<div class="prf-rev-n">${note}</div>`:''}</div>`;};
+      ${note?`<div class="prf-rev-n">${note}</div>`:''}${t.nt?`<div class="prf-rev-n" style="color:var(--rust)">без тарифа партнёра: ${t.nt.toLocaleString('ru-RU')} — впишите тариф в «Партнёры» → «CPA трафик»</div>`:''}</div>`;};
   const mn=typeof zpMonthName==='function'?zpMonthName(m):m;
   return `<div class="prf-rev"><div class="prf-rev-title">Заказы за ${esc(mn)}</div><div class="prf-rev-row">
     ${card('Заказы заборов','main','сумма доставки, которую должны нам')}
     ${card('Барахолка','bar','сумма доставки, которую должны нам')}
-    ${card('CPA трафик','cpa','сумма заказов с клиента (наложенный платёж)')}</div></div>`;
+    ${card('CPA трафик','cpa','по тарифу партнёра (курьер / почта)')}</div></div>`;
 }
 
 function renderProfit(){
