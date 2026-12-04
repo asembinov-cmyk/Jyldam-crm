@@ -3802,3 +3802,8 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb2 .inbf .inbf-pick::after{content:'\25BE';position:absolute;right:11px;top:50%;transform:translateY(-50%);color:#7a8194;font-size:12px}
 .inb2 .inbf .inbf-pick.on{border-color:var(--ink);font-weight:600}
 @media (max-width:760px){.inb2 .inbf .inbf-pick{height:44px;font-size:16px}}
+
+/* CPA: «День доставки» — одно поле даты в ряду быстрых кнопок (04.12.2026) */
+.inb-delday{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap}
+.inb-delday input[type=date]{height:36px;font-size:13px;border-radius:10px;padding:0 8px;border:1px solid var(--line,#dfe3ee);background:#fff}
+@media(max-width:760px){.inb-delday{width:100%;justify-content:space-between}.inb-delday input[type=date]{flex:1;height:44px;font-size:16px}}
