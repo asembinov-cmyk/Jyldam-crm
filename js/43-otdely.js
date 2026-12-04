@@ -86,12 +86,17 @@ function renderDepts(){
       <div style="margin-top:12px"><button class="btn primary" id="deptRetry">Проверить снова</button></div></div></div>`;
     $('deptRetry').onclick=()=>deptLoad(true);return;
   }
-  const rows=deptAll(), none=(S.profiles||[]).filter(p=>deptsOfProfile(p.id).every(x=>!x)).length;
+  // администратор видит и правит все отделы; сотрудник, которому доверено назначать старшего
+  // (departments.head_setter_id, db/135), — только свои отделы и одну кнопку «Назначить старшего»
+  const adm=isAdmin();
+  const rows=adm?deptAll():deptAll().filter(d=>d.head_setter_id===S.me.id), none=(S.profiles||[]).filter(p=>deptsOfProfile(p.id).every(x=>!x)).length;
+  const pname=id=>{const h=id?(S.profiles||[]).find(x=>x.id===id):null;return h?(h.full_name||h.email||'—'):'';};
   box.innerHTML=`
     <div class="panel">
       <div class="panel-head"><h2>Отделы</h2><span class="count">${rows.length}</span>
-        <button class="btn primary sm" id="deptAdd" style="margin-left:auto">＋ Добавить отдел</button></div>
-      <p class="staff-hint">Отдел выбирается в карточке сотрудника или здесь — кнопкой «Сотрудники» в строке отдела можно отметить сразу нескольких. Сотрудник с несколькими должностями может числиться в разных отделах: у каждой его должности своя строка. По отделам группируются зарплаты в разделе «Прибыль».</p>
+        ${adm?'<button class="btn primary sm" id="deptAdd" style="margin-left:auto">＋ Добавить отдел</button>':''}</div>
+      ${adm?'':'<p class="staff-hint">Вам доверено назначать старшего в этих отделах. Старший может задать новый пароль любому сотруднику своего отдела, кроме администраторов.</p>'}
+      <p class="staff-hint" ${adm?'':'style="display:none"'}>Отдел выбирается в карточке сотрудника или здесь — кнопкой «Сотрудники» в строке отдела можно отметить сразу нескольких. Сотрудник с несколькими должностями может числиться в разных отделах: у каждой его должности своя строка. По отделам группируются зарплаты в разделе «Прибыль».</p>
       <div class="table-scroll"><table class="resp-table"><thead><tr>
         <th class="dir-num">№</th><th>Отдел</th><th>Старший</th><th>Сотрудников</th><th>Кто в отделе</th><th></th></tr></thead><tbody>
       ${rows.length?rows.map((d,i)=>{const staff=(S.profiles||[]).filter(p=>deptInDept(p.id,d.id)).map(p=>{const ps=deptPositions(p);
@@ -102,22 +107,24 @@ function renderDepts(){
         return `<tr data-deptrow="${esc(d.id)}">
           <td class="dir-num" data-label="№">${i+1}</td>
           <td data-label="Отдел"><b>${esc(d.name)}</b></td>
-          <td data-label="Старший">${(h=>h?esc(h.full_name||h.email||'—'):'<span class="muted">— не назначен —</span>')(d.head_id?(S.profiles||[]).find(x=>x.id===d.head_id):null)}</td>
+          <td data-label="Старший">${pname(d.head_id)?esc(pname(d.head_id)):'<span class="muted">— не назначен —</span>'}${adm&&pname(d.head_setter_id)?`<div class="muted" style="font-size:11.5px">назначает: ${esc(pname(d.head_setter_id))}</div>`:''}</td>
           <td data-label="Сотрудников">${staff.length}</td>
           <td data-label="Кто в отделе" class="muted" style="font-size:12px">${staff.length?esc(staff.slice(0,6).join(', '))+(staff.length>6?' и ещё '+(staff.length-6):''):'—'}</td>
-          <td data-label="" style="white-space:nowrap;text-align:right">
+          <td data-label="" style="white-space:nowrap;text-align:right">${adm?`
             <button class="btn ghost sm" data-deptstaff="${esc(d.id)}">Сотрудники</button>
             <button class="btn ghost sm" data-deptedit="${esc(d.id)}">Изменить</button>
-            <button class="btn ghost sm" data-deptdel="${esc(d.id)}" style="color:#c0392b">Удалить</button></td></tr>`;}).join('')
-        :`<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:26px">Отделов пока нет — нажмите «＋ Добавить отдел».</td></tr>`}
+            <button class="btn ghost sm" data-deptdel="${esc(d.id)}" style="color:#c0392b">Удалить</button>`
+            :`<button class="btn primary sm" data-depthead="${esc(d.id)}">Назначить старшего</button>`}</td></tr>`;}).join('')
+        :`<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:26px">${adm?'Отделов пока нет — нажмите «＋ Добавить отдел».':'Отделов, где вы назначаете старшего, нет.'}</td></tr>`}
       </tbody></table></div>
-      ${rows.length?`<p class="muted" style="font-size:12px;margin:10px 0 0">Без отдела: ${none} из ${(S.profiles||[]).length} сотр.</p>`:''}
+      ${adm&&rows.length?`<p class="muted" style="font-size:12px;margin:10px 0 0">Без отдела: ${none} из ${(S.profiles||[]).length} сотр.</p>`:''}
     </div>`;
-  $('deptAdd').onclick=()=>deptModal();
+  if($('deptAdd'))$('deptAdd').onclick=()=>deptModal();
+  box.querySelectorAll('[data-depthead]').forEach(b=>b.onclick=()=>deptHeadModal(b.dataset.depthead));
   box.querySelectorAll('[data-deptedit]').forEach(b=>b.onclick=()=>deptModal(b.dataset.deptedit));
   box.querySelectorAll('[data-deptstaff]').forEach(b=>b.onclick=()=>deptStaffModal(b.dataset.deptstaff));
   box.querySelectorAll('[data-deptdel]').forEach(b=>b.onclick=()=>deptDelete(b.dataset.deptdel));
-  box.querySelectorAll('[data-deptrow]').forEach(tr=>{if(typeof bindDoubleTap==='function')bindDoubleTap(tr,()=>deptStaffModal(tr.dataset.deptrow));});
+  box.querySelectorAll('[data-deptrow]').forEach(tr=>{if(typeof bindDoubleTap==='function')bindDoubleTap(tr,()=>adm?deptStaffModal(tr.dataset.deptrow):deptHeadModal(tr.dataset.deptrow));});
 }
 
 /* СТАРШИЙ ОТДЕЛА МЕНЯЕТ ПАРОЛИ СВОИМ СОТРУДНИКАМ (решение владельца 05.12.2026; db/134).
@@ -192,6 +199,37 @@ function renderMyDept(){
   });
 }
 
+/* КТО НАЗНАЧАЕТ СТАРШЕГО (просьба владельца 05.12.2026; db/135). Справочник отделов правит только администратор,
+   а старшего в отделе курьеров должен ставить руководитель, который с ними работает. В карточке отдела
+   администратор выбирает такого сотрудника (departments.head_setter_id); ему в «Сотрудниках» открывается
+   вкладка «Отделы» со СВОИМИ отделами и кнопкой «Назначить старшего». Пишет функция базы dept_set_head:
+   доверенному она разрешает только сотрудника этого отдела (или снять старшего), остальное в отделе ему закрыто. */
+function deptIsSetter(){return !!(S.me&&deptAll().some(d=>d.head_setter_id&&d.head_setter_id===S.me.id));}
+function deptHeadModal(id){
+  const d=deptAll().find(x=>x.id===id);if(!d)return;
+  const ppl=(S.profiles||[]).filter(x=>deptInDept(x.id,d.id))
+    .sort((x,y)=>String(x.full_name||x.email||'').localeCompare(String(y.full_name||y.email||''),'ru'));
+  const cur=d.head_id?(S.profiles||[]).find(x=>x.id===d.head_id):null;
+  showModal('Старший · '+esc(d.name),`
+    <div class="grid2 ps-grid">
+      <div class="field full"><label>Старший отдела</label>
+        <select id="dh_head" style="min-width:0;width:100%"><option value="">— не назначен —</option>
+          ${cur&&!ppl.includes(cur)?`<option value="${esc(cur.id)}" selected>${esc(cur.full_name||cur.email||'—')} (не из отдела)</option>`:''}
+          ${ppl.map(x=>`<option value="${esc(x.id)}" ${d.head_id===x.id?'selected':''}>${esc(x.full_name||x.email||'—')}${x.position?' — '+esc(x.position):''}</option>`).join('')}
+        </select>
+        <span class="hint">В списке — сотрудники отдела (${ppl.length}). Старший сможет задать новый пароль любому из них, кроме администраторов: у него в меню появится раздел «Мой отдел» — после того как он обновит страницу.</span></div>
+    </div>`,
+    async()=>{
+      const head=$('dh_head').value||null;
+      if((d.head_id||null)===head)return true;
+      const {data,error}=await sb.rpc('dept_set_head',{p_dept:d.id,p_head:head});
+      if(error){toast('Не сохранилось: '+(error.code==='42501'?'нет права назначать старшего в этом отделе':dbErrText(error)),6000);return false;}
+      const was=d.head_id;d.head_id=(data&&Object.prototype.hasOwnProperty.call(data,'head_id'))?data.head_id:head;
+      const nm=x=>{const h=x?(S.profiles||[]).find(y=>y.id===x):null;return h?(h.full_name||h.email||'—'):'не назначен';};
+      logAction&&logAction('update','departments',{entity_id:d.id,entity_label:d.name,changes:[{field:'head_id',label:'Старший отдела',old:nm(was),new:nm(d.head_id)}]});
+      toast(d.head_id?'Старший назначен':'Старший снят');renderUsers();return true;});
+}
+
 // название и порядок отдела
 function deptModal(id){
   const d=id?deptAll().find(x=>x.id===id):null;
@@ -200,6 +238,7 @@ function deptModal(id){
   const ppl=(S.profiles||[]).slice().sort((x,y)=>String(x.full_name||x.email||'').localeCompare(String(y.full_name||y.email||''),'ru'));
   const mine=d?ppl.filter(x=>deptInDept(x.id,d.id)):[],rest=ppl.filter(x=>!mine.includes(x));
   const hopt=x=>`<option value="${esc(x.id)}" ${d&&d.head_id===x.id?'selected':''}>${esc(x.full_name||x.email||'—')}${x.position?' — '+esc(x.position):''}</option>`;
+  const sopt=x=>`<option value="${esc(x.id)}" ${d&&d.head_setter_id===x.id?'selected':''}>${esc(x.full_name||x.email||'—')}${x.position?' — '+esc(x.position):''}</option>`;
   showModal(d?'Отдел':'Новый отдел',`
     <div class="grid2 ps-grid">
       <div class="field"><label>Название отдела *</label><input id="dp_name" value="${esc(d?d.name:'')}" placeholder="Напр. Отдел логистики"></div>
@@ -210,6 +249,9 @@ function deptModal(id){
           ${rest.length?`<optgroup label="${mine.length?'Остальные сотрудники':'Сотрудники'}">${rest.map(hopt).join('')}</optgroup>`:''}
         </select>
         <span class="hint">Старший может задать новый пароль любому сотруднику своего отдела, кроме администраторов: у него в меню появляется раздел «Мой отдел». Действует после того, как он обновит страницу.</span></div>
+      <div class="field full"><label>Кто назначает старшего</label>
+        <select id="dp_setter" style="min-width:0;width:100%"><option value="">— только администратор —</option>${ppl.map(sopt).join('')}</select>
+        <span class="hint">Этому сотруднику в «Сотрудниках» откроется вкладка «Отделы» с этим отделом и одной кнопкой — «Назначить старшего» (из сотрудников отдела). Название и состав отдела он не меняет. Ему нужен доступ к разделу «Сотрудники».</span></div>
     </div>`,
     async()=>{
       const name=val('dp_name').trim();
@@ -218,7 +260,7 @@ function deptModal(id){
       if(deptAll().some(x=>x.id!==id&&String(x.name||'').trim().toLowerCase()===key)){toast('Отдел с таким названием уже есть');return false;}
       const sort=parseInt(String(val('dp_sort')).replace(/\D/g,''),10)||0;
       const head_id=($('dp_head')&&$('dp_head').value)||null;
-      const row={name,sort,head_id};
+      const row={name,sort,head_id,head_setter_id:($('dp_setter')&&$('dp_setter').value)||null};
       const q=d?sb.from('departments').update(row).eq('id',id).select().single():sb.from('departments').insert(row).select().single();
       const {data,error}=await q;
       if(error){toast('Не сохранилось: '+dbErrText(error));return false;}

@@ -38,7 +38,8 @@ function renderUsers(){
   const rolesOk=isAdmin();
   if(usersSub==='roles'&&!rolesOk)usersSub='staff';
   // «Отделы» (js/43) — справочник ведёт администратор; список отделов нужен и таблице сотрудников
-  const deptsOk=isAdmin()&&typeof renderDepts==='function';
+  // …и сотруднику, которому доверено назначать старшего в каком-то отделе (deptIsSetter): он видит только такие отделы
+  const deptsOk=typeof renderDepts==='function'&&(isAdmin()||(typeof deptIsSetter==='function'&&deptIsSetter()));
   if(usersSub==='depts'&&!deptsOk)usersSub='staff';
   if(typeof deptEnsure==='function')deptEnsure();
   const head=usersSub==='roles'
