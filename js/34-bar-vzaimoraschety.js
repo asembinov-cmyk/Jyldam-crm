@@ -1011,10 +1011,23 @@ async function barSetCancel(kaspiId) {
   if (!confirm("Отменить неоплаченный счёт барахолки?")) return;
   barSetBusy = true;
   try {
-    const r = await callEdge("kaspi-pay", { action: "bar_cancel", kaspi_id: kaspiId });
+    /* 04.12.2026. Отмену делает сервер взаиморасчётов (bar_cancel), а не kaspi-pay: тот счёт старше
+       суток отменить не мог — Kaspi его уже не знает и отвечает отказом. Сервер сначала спрашивает
+       у Kaspi состояние: оплачен — отмечает оплату; действует — отменяет в Kaspi; счёта там уже
+       нет — закрывает у нас, и заказы снова «к выставлению». */
+    const r = await callEdge("settlements", { action: "bar_cancel", kaspi_id: kaspiId });
     const err = (r && r.error) || "";
-    if (err || !r || !r.ok) { if (typeof toast === "function") toast(err || "Kaspi не отменил счёт"); return; }
-    if (typeof toast === "function") toast("Счёт отменён");
+    if (err || !r || !r.ok) {
+      const why = err || "Сервер взаиморасчётов не ответил";
+      if (typeof showModal === "function") showModal("Счёт не отменён", `<p style="margin:0">${barSetEsc(why)}</p>`, null, { readonly: true });
+      else if (typeof toast === "function") toast(why, 6000);
+      return;
+    }
+    if (typeof toast === "function") {
+      toast(r.paid ? "Счёт уже оплачен в Kaspi — оплата отмечена, отмена не нужна"
+        : r.expired ? "Счёт закрыт: в Kaspi он истёк. Заказы снова к выставлению"
+        : "Счёт отменён", 5000);
+    }
     barSetCache = null;
     renderBarSettlements();
   } finally {
