@@ -1621,6 +1621,7 @@ const NAV_COLORS={
   'Основное':'#2546c9',            // синий
   'Доставка':'#e07b2a',            // оранжевый
   'Деньги':'#2e7d32',              // зелёный
+  'Деньги/Склад':'#2e7d32',
   'Партнёры':'#8e44ad',            // фиолетовый
   'История':'#0e7490',             // бирюзовый
   'Команда и настройки':'#6b7280', // серый
@@ -1791,7 +1792,7 @@ function buildNav(opts){
   groups.forEach(g=>{
     const col=NAV_COLORS[g.title]||'#6b7280';
     const collapsed=!!(window._navCollapsed&&window._navCollapsed[g.title]);
-    if(g.title)html+=`<div class="nav-group nav-group-toggle" data-navgroup="${esc(g.title)}" style="cursor:pointer" title="Свернуть/развернуть"><span class="ng-dot" style="background:${col}"></span>${esc(g.title)}<span style="margin-left:auto;font-size:11px;opacity:.6">${collapsed?'▸':'▾'}</span></div>`;
+    if(g.title)html+=`<div class="nav-group nav-group-toggle" data-navgroup="${esc(g.title)}" style="--g:${col}" title="Свернуть/развернуть"><span class="ng-dot" style="background:${col}"></span><span class="ng-label">${esc(g.title)}</span><span class="ng-chev">${collapsed?'▸':'▾'}</span></div>`;
     if(collapsed)return; // группа свёрнута — пункты не рисуем
     g.items.forEach(it=>{
       const cls=[it.disabled?'disabled':'',navItemActive(it.k)?'active':''].filter(Boolean).join(' ');
