@@ -3888,9 +3888,18 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .cd-card-h{font-weight:700;margin-bottom:10px}
 .cd-card-g{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
 @media(max-width:760px){.cd-card-g{grid-template-columns:1fr}}
+<<<<<<< HEAD
 /* сценарий обзвона: дата добавления «с — по» */
 .cd-dr{display:flex;align-items:center;gap:8px}
 .cd-dr input{flex:1 1 0;min-width:0;width:auto}
 .cd-dr span{color:var(--muted,#8a8f9c)}
 .cd-dr-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .cd-dr-btns .btn{padding:4px 10px;font-size:12px}
+=======
+/* предиктивный обзвон: полоса «клиент на линии» у оператора и выключатель в настройках набора */
+.cd-callbar{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:10050;display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:calc(100vw - 24px);
+  background:#0f5132;color:#fff;border-radius:12px;padding:10px 14px;font-size:14px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.cd-callbar .btn.ghost{color:#fff;border-color:rgba(255,255,255,.4);background:transparent}
+.cd-onoff{display:flex;align-items:flex-start;gap:8px;font-size:14px;cursor:pointer}
+.cd-onoff input{width:18px;height:18px;margin-top:2px;flex:0 0 auto}
+>>>>>>> e656d7ec82c8bb0d13fae75a94874a76f222abd7

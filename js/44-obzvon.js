@@ -214,12 +214,65 @@ async function cdQueueModal(id){
    трафик»; набор — по числу СВОБОДНЫХ операторов (кто в разговоре или заполняет итог, не считается).
    По умолчанию 2 номера на свободного оператора, не больше 8 линий разом, 20 секунд после разговора на итог,
    25 секунд ждём ответа клиента. Эти числа читает станция; сам набор станцией — следующий этап. */
+/* ЗВОНОК ОБЗВОНА ПРИШЁЛ ОПЕРАТОРУ (зовёт телефон CRM, sfOnSession в js/24): клиент уже на линии, открываем
+   карточку его заказа. Заказа может не быть в памяти раздела (оператор на другой странице списка или в другом
+   разделе) — тогда он читается из базы и карточка открывается самим объектом, в S.inbound_orders не кладём.
+   Если у оператора уже открыто окно (он дописывает итог прошлого звонка), его не закрываем: показываем
+   полосу с кнопкой «Открыть заказ». */
+let cdCallNow=null;     // {order, code, row} — заказ идущего звонка
+async function cdIncoming(d){
+  cdCallNow={order:d.order,code:d.code||'',row:null};
+  const mine=cdCallNow;
+  let o=(S.inbound_orders||[]).find(x=>x.id===d.order)||null;
+  if(!o){
+    try{
+      const cols=typeof INB_SEL_COLS==='string'?INB_SEL_COLS:'*';
+      const {data,error}=await sb.from('inbound_orders').select(cols).eq('id',d.order).maybeSingle();
+      if(!error&&data)o=data;
+    }catch(e){}
+  }
+  if(cdCallNow!==mine)return;            // пока читали, пришёл следующий звонок
+  if(!o){toast('Звонок обзвона: заказ '+(d.code||'')+' не удалось открыть — найдите его поиском',7000);return;}
+  mine.row=o;
+  if(typeof inbEnsureItems==='function'){try{await inbEnsureItems([o]);}catch(e){}}
+  if(cdCallNow!==mine)return;
+  if(document.querySelector('.overlay .modal'))cdCallBar(mine);
+  else cdCallOpen(mine);
+}
+function cdCallOpen(c){
+  const b=document.getElementById('cdCallBar');if(b)b.remove();
+  if(c&&c.row&&typeof inbCardModal==='function')inbCardModal(c.row);
+}
+function cdCallBar(c){
+  let b=document.getElementById('cdCallBar');
+  if(!b){b=document.createElement('div');b.id='cdCallBar';b.className='cd-callbar';document.body.appendChild(b);}
+  b.innerHTML=`<span>📞 Обзвон: клиент на линии · заказ <b>${esc(c.code||'')}</b></span>
+    <button type="button" class="btn sm primary" id="cdCallGo">Открыть заказ</button><button type="button" class="btn sm ghost" id="cdCallX">✕</button>`;
+  b.querySelector('#cdCallGo').onclick=()=>{
+    // прежнее окно закрываем только по нажатию: в нём мог быть недописанный итог прошлого звонка
+    document.querySelectorAll('.overlay').forEach(x=>{const c=x.querySelector('.modal-head .x');if(c)c.click();else x.remove();});
+    cdCallOpen(c);
+  };
+  b.querySelector('#cdCallX').onclick=()=>b.remove();
+}
+
 async function cdConfigModal(){
   const [c,o]=await Promise.all([sb.from('cpa_dial_config').select('*').eq('id',1).maybeSingle(),sb.rpc('cpa_dial_operators')]);
   if(c.error){toast('Настройки не загрузились: '+dbErrText(c.error));return;}
   const cf=c.data||{ratio:2,max_lines:8,wrap_sec:20,ring_sec:25,operator_role:'Оператор входящий линии СРА трафик',enabled:false};
   const ops=o.data||[];
+  // служба набора на сервере телефонии отмечается в базе раз в десять секунд (cpa_dial_station, db/132)
+  const seen=cf.station_seen_at?new Date(cf.station_seen_at).getTime():0;
+  const alive=seen&&(nowMs()-seen)<90000;
+  const stHtml=!seen?'<span style="color:var(--rust)">Служба набора на станции ещё ни разу не отмечалась — набирать некому.</span>'
+    :alive?`<span style="color:#15803d">● Служба набора на связи</span> <span class="cd-mut">${esc(cf.station_note||'')}</span>`
+    :`<span style="color:var(--rust)">Служба набора не отвечает с ${esc(fmtDateTime(cf.station_seen_at))} — обзвон стоит.</span>`;
   showModal('Настройки предиктивного набора',`
+    <div class="cd-sect" style="margin-top:0">
+      <label class="cd-onoff"><input type="checkbox" id="cdc_on" ${cf.enabled?'checked':''}> <b>Обзвон включён</b> — станция набирает номера из очередей включённых сценариев</label>
+      <div class="cd-hint" style="margin-top:6px">${stHtml}</div>
+      <div class="cd-hint">Звонки идут настоящим клиентам с номера компании. Набор начинается, только когда на линии есть свободный оператор и в очереди есть заказы, в часы обзвона сценария.</div>
+    </div>
     <div class="grid2">
       <div class="field"><label>Номеров на одного свободного оператора</label><input id="cdc_ratio" type="number" min="1" max="4" step="0.5" value="${cf.ratio}">
         <span class="hint">Свободный — на линии, не в разговоре и не заполняет итог. 2 — обычное начало; дозваниваются хуже — 2.5–3.</span></div>
@@ -236,13 +289,15 @@ async function cdConfigModal(){
     <div class="cd-hint">Пример при 4 операторах: заняты двое → свободны двое → набираем 4 номера; ответили двое — оба уходят операторам, остальные вызовы сбрасываются и встают в очередь на повтор.</div>`,
     async()=>{
       const n=(id,d)=>{const v=parseFloat(String(val(id)).replace(',','.'));return isNaN(v)?d:v;};
-      const row={id:1,ratio:Math.min(4,Math.max(1,n('cdc_ratio',2))),max_lines:Math.round(Math.min(40,Math.max(1,n('cdc_max',8)))),
+      const on=!!($('cdc_on')&&$('cdc_on').checked);
+      if(on&&!cf.enabled&&!confirm('Включить обзвон?\n\nСтанция начнёт звонить настоящим клиентам из очередей включённых сценариев — как только на линии появится свободный оператор.'))return false;
+      const row={id:1,enabled:on,ratio:Math.min(4,Math.max(1,n('cdc_ratio',2))),max_lines:Math.round(Math.min(40,Math.max(1,n('cdc_max',8)))),
         wrap_sec:Math.round(Math.min(300,Math.max(0,n('cdc_wrap',20)))),ring_sec:Math.round(Math.min(60,Math.max(10,n('cdc_ring',25)))),
         operator_role:val('cdc_role').trim()||'Оператор входящий линии СРА трафик',updated_at:new Date().toISOString()};
       const r=await sb.from('cpa_dial_config').upsert(row).select('id');
       if(r.error||!(r.data||[]).length){toast('Не сохранено: '+(r.error?dbErrText(r.error):'нет доступа'));return false;}
       logAction('update','cpa_dial_config',{entity_label:'Настройки предиктивного набора',meta:row});
-      toast('Настройки набора сохранены');return true;
+      toast(on?'Настройки сохранены — обзвон включён':'Настройки сохранены — обзвон выключен');return true;
     },{mid:true});
 }
 

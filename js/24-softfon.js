@@ -604,6 +604,13 @@ function sfBindSession(s){
   s.on('failed',done);
 }
 
+/* ЗВОНОК ПРЕДИКТИВНОГО ОБЗВОНА (05.12.2026). Станция сама набрала клиента из очереди CRM и, когда он ответил,
+   звонит свободному оператору: в звонке заголовки X-Jy-Dial (строка очереди) и X-Jy-Order (заказ CPA), а вместо
+   номера клиента — номер заказа. Клиент в этот момент УЖЕ на линии, поэтому:
+     • телефон отвечает САМ через полсекунды (если вкладка CRM на экране; из свёрнутой — обычный звонок с кнопкой);
+     • у оператора открывается карточка заказа с блоком «Итог звонка» (cdIncoming в js/44).
+   Оператор, который не взял такой звонок, минуту новых не получает — станция считает его отошедшим. */
+let sfDialCall=null;      // {queue, order, code} — идущий звонок обзвона
 function sfOnSession(e){
   const s=e.session;
   if(e.originator!=='remote')return;             // исходящий привязываем в sfDial
@@ -612,12 +619,24 @@ function sfOnSession(e){
   const ri=s.remote_identity||{};
   const num=(ri.uri&&ri.uri.user)||'';
   sfPeer=(ri.display_name&&ri.display_name!==num?ri.display_name+' · ':'')+num;
+  sfDialCall=null;
+  try{
+    const rq=e.request,q=rq&&rq.getHeader?rq.getHeader('X-Jy-Dial'):'',oid=rq&&rq.getHeader?rq.getHeader('X-Jy-Order'):'';
+    if(q&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(oid||'')))
+      sfDialCall={queue:String(q),order:String(oid).toLowerCase(),code:String(num||'')};
+  }catch(x){sfDialCall=null;}
+  if(sfDialCall)sfPeer='Обзвон · заказ '+(sfDialCall.code||'');
   sfCall='in';
   s.on('peerconnection',ev=>sfAttachAudio(ev.peerconnection));
   sfBindSession(s);
   sfOpen=true;
   sfTone('ring');
   sfRender();
+  if(sfDialCall){
+    const d=sfDialCall;
+    if(!document.hidden)setTimeout(()=>{if(sfSession===s&&sfCall==='in')sfAnswer();},500);
+    if(typeof cdIncoming==='function'){try{cdIncoming(d);}catch(x){}}
+  }
 }
 
 /* ЗАКАЗ, ИЗ КАРТОЧКИ КОТОРОГО ЗВОНЯТ. Номер подставляется кнопкой «Позвонить» в карточке;

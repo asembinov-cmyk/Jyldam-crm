@@ -291,7 +291,10 @@ function inbPhoneBind(){
 }
 function inbCardModal(id){
   if(!_inbLogiAt){inbLogiLoad().then(()=>inbCardModal(id));return;}   // список админов и операторов логистики — до открытия карточки
-  const o=(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return;
+  // карточку можно открыть и САМИМ ЗАКАЗОМ (объектом): так её открывает звонок обзвона, когда заказа нет
+  // в памяти раздела (cdIncoming, js/44). Класть такой заказ в S.inbound_orders нельзя — пустой массив там
+  // означает «раздел ещё не открывали».
+  const o=(id&&typeof id==='object')?id:(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return;
   const ro=!inbCanEdit();
   const dis=ro?'disabled':'';
   const items=inboundItemsFor(id);
@@ -420,7 +423,7 @@ function inbCardModal(id){
     if(x&&x.success){
       const f=ov.querySelector('#ic_track');if(f)f.value=x.barcode;
       tb.remove();toast('Трек-номер присвоен: '+x.barcode);
-      drawInboundOrders();
+      if(S.tab==='ket_orders')drawInboundOrders();
     }else{tb.disabled=false;toast('Трек не присвоен: '+((x&&x.error)||r.error||'нет ответа'));}
   };
   // история и звонки — по нажатию: два запроса к базе, при открытии карточки они не нужны
@@ -553,11 +556,11 @@ async function inbCardSave(o){
   Object.assign(o,patch);
   if(itemsDirty){
     const err=await inbItemsSave(o);
-    if(err){toast('Заказ сохранён, но состав записан не полностью: '+err,7000);drawInboundOrders();return false;}
+    if(err){toast('Заказ сохранён, но состав записан не полностью: '+err,7000);if(S.tab==='ket_orders')drawInboundOrders();return false;}
   }
   logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||''),changes});
   toast('Заказ сохранён');
-  drawInboundOrders();
+  if(S.tab==='ket_orders')drawInboundOrders();
   return true;
 }
 /* «Вернуть данные отправителя»: правки снимаются, поля берутся из последнего запроса
@@ -583,7 +586,7 @@ async function inbCardReset(o){
   Object.assign(o,patch);
   logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||'')+' · возвращены данные отправителя'});
   toast('Данные отправителя возвращены');
-  drawInboundOrders();
+  if(S.tab==='ket_orders')drawInboundOrders();
   return true;
 }
 
