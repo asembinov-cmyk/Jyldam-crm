@@ -94,7 +94,7 @@ function profitCostsHtml(){
       <td data-label="Расчёт">${esc(profitModeName(c.calc_mode))}</td>
       <td data-label="Сумма в месяц" style="font-weight:600">${profitMoney(c.amount)}</td>
       <td data-label="На заказ">${profitPerOrderHtml(c)}</td>
-      <td data-label="" style="white-space:nowrap"><button class="btn ghost" data-predit="${esc(c.id)}">Изменить</button> <button class="btn ghost" data-prdel="${esc(c.id)}" style="color:#c0392b">Удалить</button></td>
+      <td data-label="" style="white-space:nowrap"><button class="prf-ib" data-predit="${esc(c.id)}" title="Изменить">✎</button><button class="prf-ib prf-del" data-prdel="${esc(c.id)}" title="Удалить">✕</button></td>
     </tr>`).join('')}
     </tbody></table></div>`:'<p class="muted" style="padding:10px 0">Расходов этого типа нет.</p>'}
     ${hasPer?'<p class="muted" style="font-size:12px;margin:8px 0 0">«На заказ» — сумма в месяц ÷ заказы текущего месяца (по дате создания): Почта и К/С — заказы заборов этого типа доставки, Общий — все заказы заборов, Барахолка — её заказы, Почта общий — почтовые заказы заборов вместе с Барахолкой.</p>':''}
@@ -248,7 +248,7 @@ function profitSalHtml(){
       <td data-label="Тип"><span class="pill">${esc(profitKindName(r.kind))}</span></td>
       <td data-label="ЗП за месяц" style="font-weight:600">${a?profitMoney(a):'<span class="muted" style="font-weight:400">не указана в карточке</span>'}</td>
       <td data-label="Откуда" class="muted" style="font-size:12px">${esc(profitSalSrc(r.profile_id)||'—')}</td>
-      <td data-label="" style="white-space:nowrap"><button class="btn ghost" data-psedit="${esc(r.id)}">Изменить</button> <button class="btn ghost" data-psdel="${esc(r.id)}" style="color:#c0392b">Удалить</button></td>
+      <td data-label="" style="white-space:nowrap"><button class="prf-ib" data-psedit="${esc(r.id)}" title="Изменить тип">✎</button><button class="prf-ib prf-del" data-psdel="${esc(r.id)}" title="Убрать из списка">✕</button></td>
     </tr>`;}).join('')}
     </tbody></table></div>
     ${zero?`<p class="muted" style="font-size:12px;margin:8px 0 0">У ${zero} сотр. зарплата в карточке не указана — впишите её в «Сотрудники» → карточка → блок «ЗП» (за месяц или постоянный оклад).</p>`:''}
@@ -307,6 +307,17 @@ async function profitSalDelete(id){
   toast('Удалено');renderProfit();
 }
 
+/* Оба блока — в одно окно (просьба владельца 04.12.2026): высота колонок = от их верха до низа
+   экрана, таблицы прокручиваются внутри. Высоту считаем по месту блока, а не числом: шапка
+   раздела бывает разной высоты. На узком экране (блоки друг под другом) не ограничиваем. */
+function profitFitHeight(){
+  const el=document.querySelector('.prf-two');if(!el)return;
+  if(window.innerWidth<=1100){el.style.removeProperty('--prf-h');return;}
+  const top=el.getBoundingClientRect().top+window.scrollY;
+  el.style.setProperty('--prf-h',Math.max(360,window.innerHeight-top-24)+'px');
+}
+window.addEventListener('resize',()=>{if(S.tab==='profit')profitFitHeight();});
+
 function renderProfit(){
   if(!isAdmin()){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div>Раздел «Прибыль» виден только администратору.</div>';return;}
   // после отказа (таблицу могли только что создать) проверяем снова при каждом заходе
@@ -333,6 +344,7 @@ function renderProfit(){
       ${profitSalHtml()}
     </div>
     </div>`;
+  profitFitHeight();
   const add=$('prAdd');if(add)add.onclick=()=>profitCostModal();
   $('main').querySelectorAll('[data-predit]').forEach(b=>b.onclick=()=>profitCostModal(b.dataset.predit));
   const rt=$('prRetry');if(rt)rt.onclick=()=>{rt.disabled=true;profitCostsLoad();};

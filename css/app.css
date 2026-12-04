@@ -3677,3 +3677,18 @@ body.dc2-lock #sfRoot{display:none}
 .prf-filters{padding:0 0 12px;border-bottom:0;background:transparent}
 .prf-filters #prSalPos{min-width:200px;max-width:100%}
 .prf-month{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+
+/* «Прибыль»: обе колонки во всё окно, прокрутка внутри таблиц */
+@media(min-width:1101px){
+  .prf-two>.panel{height:var(--prf-h,auto);display:flex;flex-direction:column;overflow:hidden}
+  .prf-two>.panel>*{flex:0 0 auto}
+  .prf-two>.panel>.table-scroll{flex:1 1 auto;min-height:0;overflow:auto}
+  .prf-two>.panel>.table-scroll thead th{position:sticky;top:0;z-index:1}
+}
+
+.prf-ib{font:inherit;font-size:14px;width:32px;height:32px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);cursor:pointer;margin-left:4px;vertical-align:middle}
+.prf-ib:hover{border-color:var(--ink)}
+.prf-ib.prf-del{color:#c0392b}
+.prf-ib.prf-del:hover{border-color:#c0392b}
+@media(max-width:760px){.prf-ib{width:44px;height:44px}}
+@media(min-width:1101px){.prf-two .resp-table th,.prf-two .resp-table td{padding-left:10px;padding-right:10px}}
