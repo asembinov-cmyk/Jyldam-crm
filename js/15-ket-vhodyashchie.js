@@ -1049,7 +1049,11 @@ const INB_COLUMNS=[
   {key:'district',label:'Район города',text:o=>typeof inbDistrictName==='function'?inbDistrictName(o):'',
     cell:o=>typeof inbDistrictCell==='function'?inbDistrictCell(o):'<td data-label="Район города">—</td>'},
   {key:'index',label:'Индекс',text:o=>o.index||'',cell:o=>`<td data-label="Индекс">${esc(o.index||'—')}</td>`},
-  {key:'weight',label:'Вес',text:o=>o.weight!=null?String(o.weight):'',cell:o=>`<td data-label="Вес">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</td>`},
+  // ВЕС считается по составу заказа: вес товара из его карточки на складе × количество (inbWeightKg, js/37) — тот же
+  // расчёт, что в выгрузке Excel. До 04.12.2026 ячейка читала поле o.weight, которого у заказа CPA нет вовсе, и всегда
+  // показывала прочерк. Пусто — у позиции нет привязанного товара или у товара не заполнен вес.
+  {key:'weight',label:'Вес',text:o=>{const w=typeof inbWeightKg==='function'?inbWeightKg(o):'';return w===''?'':String(w);},
+    cell:o=>{const w=typeof inbWeightKg==='function'?inbWeightKg(o):'';return `<td data-label="Вес">${w===''?'—':esc(fmtWeight(w))+' кг'}</td>`;}},
   {key:'amount',label:'Сумма',text:o=>{const a=o.price!=null?o.price:o.total_price;return a!=null?String(a):'';},
     cell:o=>{const a=o.price!=null?o.price:o.total_price;return `<td data-label="Сумма">${a!=null?Math.round(+a).toLocaleString('ru-RU'):'—'}</td>`;}},
   {key:'comment',label:'Комментарий',text:o=>o.comment||'',cell:o=>`<td data-label="Комментарий" title="${esc(o.comment||'')}">${esc(o.comment||'—')}</td>`},
