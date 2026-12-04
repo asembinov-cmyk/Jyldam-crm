@@ -126,8 +126,8 @@ function cdModal(id){
     </div>
     <div class="cd-sect"><b>Статус заказа СРА к/с</b>${cdChecks('os',og,ogPicked)}</div>
     <div class="cd-sect"><b>Статус курьера</b>${cdChecks('cs',cs,p.courier_status)}</div>
-    <div class="cd-sect"><b>Статус отправки (KET)</b>${cdChecks('ss',dict(KET_SEND_STATUS),p.send_status)}</div>
-    <div class="cd-sect"><b>Статус посылки (KET)</b>${cdChecks('kz',dict(KET_STATUS_KZ),p.status_kz)}</div>
+    <div class="cd-sect"><b>Статус отправки (KET)</b>${cdChecks('ss',dict(typeof ketDict==='function'?ketDict('send_status'):KET_SEND_STATUS),p.send_status)}</div>
+    <div class="cd-sect"><b>Статус посылки (KET)</b>${cdChecks('kz',dict(typeof ketDict==='function'?ketDict('status_kz'):KET_STATUS_KZ),p.status_kz)}</div>
     <div class="cd-sect"><b>Партнёры</b>${cdChecks('pt',parts,p.partners)}</div>
     <div class="cd-hint">В каждом блоке: ничего не отмечено — подходит любое значение; отмечено несколько — любое из них.</div>
     <div class="grid2" style="margin-top:10px">
@@ -320,7 +320,7 @@ async function cdCardAttach(ov,o){
   const div=document.createElement('div');div.className='cd-card';
   div.innerHTML=`<div class="cd-card-h">📞 Итог звонка${q?` <span class="cd-mut">· очередь «${esc(q.scenario)}» · ${esc(CD_STATE[q.state]||q.state)}${q.attempts?' · попыток '+q.attempts:''}${q.result?' · '+esc(q.result):''}</span>`:''}</div>
     <div class="cd-card-g">
-      <div class="field"><label>Статус посылки</label><select id="cdr_kz"><option value="">— не менять —</option>${Object.keys(KET_STATUS_KZ).sort((a,b)=>(+a)-(+b)).map(c=>`<option value="${esc(c)}" ${c===cur?'selected':''}>${esc(KET_STATUS_KZ[c])}</option>`).join('')}</select></div>
+      <div class="field"><label>Статус посылки</label><select id="cdr_kz"><option value="">— не менять —</option>${(d=>Object.keys(d).sort((a,b)=>(+a)-(+b)).map(c=>`<option value="${esc(c)}" ${c===cur?'selected':''}>${esc(d[c])}</option>`).join(''))(typeof ketDict==='function'?ketDict('status_kz',cur):KET_STATUS_KZ)}</select></div>
       <div class="field"><label>Дата доставки</label><input type="date" id="cdr_date" value="${esc(dd||'')}"></div>
       <div class="field" style="grid-column:1/-1"><label>Комментарий к звонку</label><input id="cdr_note" placeholder="необязательно"></div>
     </div>

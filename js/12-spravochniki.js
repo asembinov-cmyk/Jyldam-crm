@@ -965,16 +965,46 @@ function orderStatusModal(id){
 let dirExtraKind='courier';
 /* «Статус отправки» и «Статус посылки» — статусы KET (просьба владельца 04.12.2026: «выведи в настройках
    со своими статусами»). Список ведёт KET, у нас он в словарях KET_SEND_STATUS / KET_STATUS_KZ (js/15),
-   поэтому экран только показывает: код, название и сколько заказов CPA в загруженной странице. */
-function dirKetStatuses(field){
+   поэтому названия здесь не правятся. С 05.12.2026 статус можно УДАЛИТЬ У НАС — убрать из наших списков
+   (ket_status_hidden; ketDict в js/15) — и вернуть обратно. Колонки с числом заказов нет: она считала только
+   загруженную страницу CPA и вводила в заблуждение. */
+async function dirKetStatuses(field){
   const d=field==='send_status'?KET_SEND_STATUS:KET_STATUS_KZ,title=field==='send_status'?'Статус отправки (KET)':'Статус посылки (KET)';
-  const cnt={};(S.inbound_orders||[]).forEach(o=>{const c=o[field]==null?'':String(o[field]);cnt[c]=(cnt[c]||0)+1;});
+  const kind=field==='send_status'?'send':'kz';
+  const box=$('dirContent');
+  if(!S.ketHidden)box.innerHTML=`<div class="panel"><div class="panel-head"><h2>${esc(title)}</h2></div><div class="hint" style="margin:14px 20px">Загружаем…</div></div>`;
+  await ketHiddenLoad(true);
+  if(S.dir!==(field==='send_status'?'ket_send':'ket_kz')||!$('dirContent'))return;   // пока грузили, открыли другой пункт
+  const hid=ketHiddenSet(field);
+  const canDel=isAdmin()||can('directories','edit');
   const codes=Object.keys(d).sort((a,b)=>(+a)-(+b));
-  $('dirContent').innerHTML=`<div class="panel"><div class="panel-head"><h2>${esc(title)}</h2><span class="count">${codes.length}</span></div>
+  const live=codes.filter(c=>!hid.has(c)),gone=codes.filter(c=>hid.has(c));
+  $('dirContent').innerHTML=`<div class="panel"><div class="panel-head"><h2>${esc(title)}</h2><span class="count">${live.length}</span></div>
     <div class="hint" style="margin:10px 20px 12px;font-size:12.5px;color:var(--muted)">Статусы ставит KET и присылает синхронизация; в «CPA трафике» их можно сменить в ячейке.
-      Список задан KET — добавлять и удалять здесь нечего.${field==='send_status'?' Смена статуса отправки ставит «Статус заказа СРА к/с» по своей таблице соответствий.':''}</div>
-    <div class="table-scroll"><table class="dir-ket"><thead><tr><th style="width:80px">Код</th><th>Статус</th><th style="width:220px">Заказов (на загруженной странице)</th></tr></thead>
-    <tbody>${codes.map(c=>`<tr><td>${esc(c)}</td><td><b>${esc(d[c])}</b></td><td>${cnt[c]||0}</td></tr>`).join('')}</tbody></table></div></div>`;
+      ${canDel?'«Удалить» убирает статус из НАШИХ списков — фильтров, выбора в ячейке и сценариев обзвона. Заказ, у которого он уже стоит или которому его пришлёт KET, показывает его как раньше.':''}${field==='send_status'?' Смена статуса отправки ставит «Статус заказа СРА к/с» по своей таблице соответствий.':''}</div>
+    <div class="table-scroll"><table class="dir-ket"><thead><tr><th style="width:80px">Код</th><th>Статус</th>${canDel?'<th style="width:120px"></th>':''}</tr></thead>
+    <tbody>${live.length?live.map(c=>`<tr><td>${esc(c)}</td><td><b>${esc(d[c])}</b></td>${canDel?`<td style="text-align:right"><button type="button" class="btn sm danger" data-kethide="${esc(c)}">Удалить</button></td>`:''}</tr>`).join('')
+      :`<tr><td colspan="${canDel?3:2}"><div class="hint" style="padding:14px">Все статусы удалены из наших списков</div></td></tr>`}</tbody></table></div>
+    ${gone.length?`<details style="margin:12px 20px 16px"><summary style="cursor:pointer;font-size:13px;color:var(--muted)">Удалённые у нас — ${gone.length}</summary>
+      <div class="table-scroll" style="margin-top:8px"><table class="dir-ket"><tbody>${gone.map(c=>`<tr><td style="width:80px">${esc(c)}</td><td>${esc(d[c])}</td>${canDel?`<td style="width:120px;text-align:right"><button type="button" class="btn sm ghost" data-ketshow="${esc(c)}">Вернуть</button></td>`:''}</tr>`).join('')}</tbody></table></div></details>`:''}
+    </div>`;
+  const again=()=>dirKetStatuses(field);
+  $('dirContent').querySelectorAll('[data-kethide]').forEach(b=>b.onclick=async()=>{
+    const c=b.dataset.kethide;
+    if(!confirm('Удалить статус «'+d[c]+'» из наших списков?\n\nОн пропадёт из фильтров, выбора в ячейке и сценариев обзвона. Заказы, у которых он стоит, его сохранят. Вернуть можно здесь же, внизу списка.'))return;
+    b.disabled=true;
+    const r=await sb.from('ket_status_hidden').upsert({kind,code:c,hidden_by_name:(S.me&&(S.me.full_name||S.me.email))||null}).select('code');
+    if(r.error||!(r.data||[]).length){b.disabled=false;toast('Не удалено: '+(r.error?dbErrText(r.error):'нет прав'));return;}
+    logAction('delete','ket_status_hidden',{entity_label:title+': «'+d[c]+'» убран из наших списков',meta:{kind,code:c}});
+    toast('Статус убран из наших списков');again();
+  });
+  $('dirContent').querySelectorAll('[data-ketshow]').forEach(b=>b.onclick=async()=>{
+    const c=b.dataset.ketshow;b.disabled=true;
+    const r=await sb.from('ket_status_hidden').delete().eq('kind',kind).eq('code',c).select('code');
+    if(r.error||!(r.data||[]).length){b.disabled=false;toast('Не возвращено: '+(r.error?dbErrText(r.error):'нет прав'));return;}
+    logAction('update','ket_status_hidden',{entity_label:title+': «'+d[c]+'» возвращён в наши списки',meta:{kind,code:c}});
+    toast('Статус возвращён');again();
+  });
 }
 function dirExtraStatuses(kind){
   dirExtraKind=kind;

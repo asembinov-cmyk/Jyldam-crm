@@ -541,6 +541,34 @@ const KET_STATUS_KZ={
 const KET_RETURN_STATUS={'0':'Принятие на почте','1':'Возврат по системе'};
 function ketReturnLabel(s){return s==null||s===''?'—':(KET_RETURN_STATUS[String(s)]||String(s));}
 function ketCallLabel(s){return s==null||s===''?'—':(KET_CALL_STATUS[String(s)]||('код '+s));}
+/* СТАТУСЫ KET, УДАЛЁННЫЕ У НАС (просьба владельца 05.12.2026: «дай возможность удалять статусы у нас»).
+   Полный список статусов задаёт KET — он в словарях выше. Удалить статус «у нас» значит убрать его из наших
+   СПИСКОВ: фильтры «Статус отправки» / «Статус посылки», выбор в ячейке грида, сценарии обзвона, «Итог звонка».
+   Таблица ket_status_hidden (вид send|kz + код). Название статуса при этом остаётся известным: заказ, у которого
+   он стоит (или которому его пришлёт KET), показывает его как раньше. Вернуть — в «Настройках», внизу списка.
+   Списки для выбора берите через ketDict(поле), подписи — через ketSendLabel / ketKzLabel. */
+function ketHiddenSet(field){const h=S.ketHidden||{};return (field==='send_status'?h.send:h.kz)||new Set();}
+function ketDict(field,keep){
+  const d=field==='send_status'?KET_SEND_STATUS:KET_STATUS_KZ,h=ketHiddenSet(field),out={};
+  Object.keys(d).forEach(c=>{if(!h.has(c)||(keep!=null&&String(keep)===c))out[c]=d[c];});
+  return out;
+}
+let _ketHiddenAt=0,_ketHiddenBusy=null;
+async function ketHiddenLoad(force){
+  if(!force&&S.ketHidden&&Date.now()-_ketHiddenAt<300000)return S.ketHidden;
+  if(_ketHiddenBusy)return _ketHiddenBusy;
+  _ketHiddenBusy=(async()=>{
+    try{
+      const {data,error}=await sb.from('ket_status_hidden').select('kind,code');
+      if(error)throw error;
+      const h={send:new Set(),kz:new Set()};
+      (data||[]).forEach(r=>{(r.kind==='send'?h.send:h.kz).add(String(r.code));});
+      S.ketHidden=h;_ketHiddenAt=Date.now();
+    }catch(e){if(!S.ketHidden)S.ketHidden={send:new Set(),kz:new Set()};}   // таблицы нет или сеть — списки полные, как раньше
+    _ketHiddenBusy=null;return S.ketHidden;
+  })();
+  return _ketHiddenBusy;
+}
 function ketSendLabel(s){return s==null||s===''?'—':(KET_SEND_STATUS[String(s)]||('код '+s));}
 function ketKzLabel(s){return s==null||s===''?'—':(KET_STATUS_KZ[String(s)]||('код '+s));}
 async function renderInboundOrders(){
@@ -1427,6 +1455,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if(typeof cdBind==='function')cdBind();
   if(typeof inbHiddenDom==='function')inbHiddenDom();
   if(typeof inbCallsLoad==='function')inbCallsLoad();
+  ketHiddenLoad();
   $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{
     if(e.target.closest('button,input,select,a,.inb-lz'))return;
     inboundOrderModal(tr.dataset.inbrow);
@@ -1449,6 +1478,9 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   }
   // «Исключить партнёров» и меню «Действие» — js/37-cpa.js
   if(typeof inbBindActions==='function')inbBindActions();
+  // объявлена ЗДЕСЬ, а не внутри блока ниже: её зовёт и окно периода «Добавлен» дальше по функции. Объявленная
+  // через const внутри блока, она там была не видна — выбор «Сегодня» в окне падал с ошибкой и фильтр оставался прежним
+  let goToday=null;
   {
   // список, с которым работают массовые действия: приоритет — отмеченные галочкой, иначе — весь текущий фильтр
   const inboundActionList=()=>inbSelected.size?allRows.filter(o=>inbSelected.has(o.id)):filteredInbound();
@@ -1463,7 +1495,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     catch(e){console.error(e);toast('Не удалось сформировать бланки: '+(e&&e.message||e));}
     finally{btn.disabled=false;btn.textContent=origLabel;}
   };
-  const goToday=async()=>{
+  goToday=async()=>{
     const btn=$('inbToday');if(btn)btn.disabled=true;
     // «Сегодня» и «Все даты» выходят из поиска по списку: он искал по всем датам и своим набором
     if(typeof inbBulkOn==='function'&&inbBulkOn()){inbBulkLeave();inbFilter.q='';}

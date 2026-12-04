@@ -1068,7 +1068,13 @@ function inbCourierStPop(btn){
    чтобы мы не путались». Это статусы, которые ставит KET (send_status, status_kz; у нас хранятся кодами,
    словари KET_SEND_STATUS / KET_STATUS_KZ в js/15). Окно то же, что у статуса заказа: поиск и галочки,
    можно несколько; выбранные коды лежат в inbFilter.status / inbFilter.statusKz через запятую. */
-function inbKetStatusDict(which){return which==='status'?KET_SEND_STATUS:KET_STATUS_KZ;}
+// списки для выбора — без статусов, удалённых у нас в «Настройках» (ketDict в js/15); подпись уже выбранного
+// удалённого статуса остаётся (ketSendLabel / ketKzLabel)
+function inbKetStatusDict(which){
+  const field=which==='status'?'send_status':'status_kz',d=ketDict(field);
+  inbKetPicked(which).forEach(c=>{if(!d[c])d[c]=field==='send_status'?ketSendLabel(c):ketKzLabel(c);});
+  return d;
+}
 function inbKetStatusTitle(which){return which==='status'?'Статус отправки':'Статус посылки';}
 function inbKetStatusLabel(which){
   const codes=inbKetPicked(which),d=inbKetStatusDict(which),t=inbKetStatusTitle(which);
@@ -1384,8 +1390,9 @@ function inbLazyMake(cell){
     sel.onchange=()=>inbLogiChange(sel,o,kind);
   }else if(lz.indexOf('k:')===0){
     // статусы KET («Статус отправки», «Статус посылки»): пустого пункта нет — стереть статус нельзя, только сменить
-    const field=lz.slice(2),d=field==='send_status'?KET_SEND_STATUS:KET_STATUS_KZ;
+    const field=lz.slice(2);
     const cur=o[field]==null?'':String(o[field]);
+    const d=ketDict(field,cur);                  // без удалённых у нас; текущий статус заказа в списке остаётся
     sel.title=(field==='send_status'?'Статус отправки':'Статус посылки')+': изменить';
     sel.innerHTML=(cur===''||!d[cur]?`<option value="${esc(cur)}" selected>${cur===''?'— нет —':'код '+esc(cur)}</option>`:'')
       +Object.keys(d).map(c=>`<option value="${esc(c)}" ${c===cur?'selected':''}>${esc(d[c])}</option>`).join('');
