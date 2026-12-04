@@ -41,34 +41,30 @@ async function runInBatches(list,batchSize,worker){
 //
 // Регистр не важен: сравниваем через ilike, значения берём в кавычки — в кодах встречаются
 // дефисы и подчёркивания, а запятая и скобки ломали бы синтаксис запроса.
+// С 04.12.2026 ПРИВЯЗЫВАЕТ БАЗА, А НЕ БРАУЗЕР — функция inb_match_codes (db/119).
+// Одно и то же тех название у разных партнёров означает РАЗНЫЕ товары («765» у Advertex — Уротрепан,
+// у Vector — лента от протечек), поэтому товар ищется по паре «номер партнёра у KET + тех название»:
+// номер приходит в заказе (staff_id), у партнёра CPA трафика он записан в карточке. Правило одно на
+// приём заказов (receive-order) и на CRM и живёт в базе — inb_product_for. productId оставлен в
+// подписи ради прежних вызовов: какой товар получит позиция, решает правило, а не вызывающий.
 async function matchInboundItemsForCodes(productId,ketSkuCodes){
-  if(!productId||!ketSkuCodes||!ketSkuCodes.length)return 0;
-  const codes=[...new Set(ketSkuCodes.map(c=>String(c||'').trim()).filter(Boolean))]
-    .filter(c=>!/[,()"]/.test(c));   // такие коды в or-запрос не положить — их пропускаем
+  if(!ketSkuCodes||!ketSkuCodes.length)return 0;
+  const codes=[...new Set(ketSkuCodes.map(c=>String(c||'').trim()).filter(Boolean))];
   if(!codes.length)return 0;
-  const orderIds=new Set();
   let matched=0;
   try{
-    const CH=40;
-    for(let i=0;i<codes.length;i+=CH){
-      const or=codes.slice(i,i+CH).map(c=>`ket_sku.ilike."${c}"`).join(',');
-      const {data,error}=await sb.from('inbound_order_items').select('id,inbound_order_id')
-        .is('product_id',null).or(or);
-      if(error){console.error('match: поиск позиций',error);return matched;}
-      const ids=(data||[]).map(r=>r.id);
-      (data||[]).forEach(r=>orderIds.add(r.inbound_order_id));
-      for(let j=0;j<ids.length;j+=200){
-        const part=ids.slice(j,j+200);
-        const {error:uErr}=await sb.from('inbound_order_items')
-          .update({product_id:productId,matched:true}).in('id',part);
-        if(uErr){console.error('match: привязка позиций',uErr);return matched;}
-        matched+=part.length;
-        // подтягиваем и локальные копии, если эти позиции сейчас на экране
-        part.forEach(id=>{const it=(S.inbound_items||[]).find(x=>x.id===id);
-          if(it){it.product_id=productId;it.matched=true;}});
-      }
+    for(let i=0;i<codes.length;i+=300){
+      const {data,error}=await sb.rpc('inb_match_codes',{p_codes:codes.slice(i,i+300)});
+      if(error){console.error('match: привязка по базе',error);
+        if(typeof toast==='function')toast('Привязка к заказам не выполнена: '+(typeof dbErrText==='function'?dbErrText(error):(error.message||'ошибка')),6000);
+        return matched;}
+      const d=data||{};
+      matched+=+d.matched||0;
+      // подтягиваем и локальные копии, если эти позиции и заказы сейчас на экране
+      (d.items||[]).forEach(r=>{const it=(S.inbound_items||[]).find(x=>x.id===r.id);
+        if(it){it.product_id=r.product_id;it.matched=true;}});
+      (d.orders||[]).forEach(id=>{const o=(S.inbound_orders||[]).find(x=>x.id===id);if(o)o.match_status='matched';});
     }
-    if(orderIds.size)await refreshInboundMatchStatus([...orderIds]);
   }catch(e){console.error('matchInboundItemsForCodes',e);}
   return matched;
 }
@@ -92,51 +88,17 @@ async function refreshInboundMatchStatus(orderIds){
 // СТАРАЯ версия той же привязки — по памяти вкладки. Оставлена только для полного прохода
 // autoMatchInboundItems, который вызывается после явной полной загрузки истории.
 async function matchInboundItemsInMemory(productId,ketSkuCodes){
-  if(!productId||!ketSkuCodes||!ketSkuCodes.length||!S.inbound_items||!S.inbound_items.length)return 0;
-  const normSet=new Set(ketSkuCodes.map(normKetSku));
-  const toMatch=S.inbound_items.filter(it=>!(it.matched&&it.product_id)&&it.ket_sku&&normSet.has(normKetSku(it.ket_sku)));
-  if(!toMatch.length)return 0;
-  let matchedCount=0;
-  await runInBatches(toMatch,20,async it=>{
-    const upd=await dbUpdate('inbound_order_items',it.id,{product_id:productId,matched:true});
-    if(upd){Object.assign(it,upd);matchedCount++;}
-  });
-  // проверяем на «весь заказ теперь привязан» только те заказы, которых реально коснулись —
-  // не все заказы в системе, как делала полная версия
-  const affectedOrderIds=new Set(toMatch.map(it=>it.inbound_order_id));
-  const itemsByOrder=new Map();
-  S.inbound_items.forEach(it=>{
-    if(!affectedOrderIds.has(it.inbound_order_id))return;
-    if(!itemsByOrder.has(it.inbound_order_id))itemsByOrder.set(it.inbound_order_id,[]);
-    itemsByOrder.get(it.inbound_order_id).push(it);
-  });
-  const ordersToFlip=(S.inbound_orders||[]).filter(order=>{
-    if(!affectedOrderIds.has(order.id)||order.match_status==='matched')return false;
-    const its=itemsByOrder.get(order.id);
-    return its&&its.length>0&&!its.some(x=>!x.matched||!x.product_id);
-  });
-  await runInBatches(ordersToFlip,20,async order=>{
-    const upd=await dbUpdate('inbound_orders',order.id,{match_status:'matched'});
-    if(upd)Object.assign(order,upd);
-  });
-  return matchedCount;
+  // по памяти вкладки больше не привязываем: товар выбирает правило базы (см. matchInboundItemsForCodes)
+  return matchInboundItemsForCodes(productId,ketSkuCodes);
 }
 async function autoMatchInboundItems(){
   if(!S.inbound_items||!S.inbound_items.length)return 0;
   let matchedCount=0;
-  if(S.products&&S.products.length){
-    const byKetSku=new Map();
-    S.products.forEach(p=>{productKetSkuList(p).forEach(code=>byKetSku.set(normKetSku(code),p));});
-    if(byKetSku.size){
-      const toMatch=S.inbound_items.filter(it=>!(it.matched&&it.product_id)&&it.ket_sku&&byKetSku.has(normKetSku(it.ket_sku)));
-      if(toMatch.length>50)toast(`Привязываем ${toMatch.length} позиций к товарам, это может занять немного времени…`);
-      await runInBatches(toMatch,20,async it=>{
-        const prod=byKetSku.get(normKetSku(it.ket_sku));
-        const upd=await dbUpdate('inbound_order_items',it.id,{product_id:prod.id,matched:true});
-        if(upd){Object.assign(it,upd);matchedCount++;}
-      });
-    }
-  }
+  // Непривязанные позиции отдаём базе списком тех названий: товар она выбирает по паре
+  // «номер партнёра + название» (inb_match_codes). Раньше здесь шло сопоставление по одному
+  // названию в памяти вкладки — оно и привязывало позиции к товару чужого партнёра.
+  const codes=[...new Set(S.inbound_items.filter(it=>!(it.matched&&it.product_id)&&it.ket_sku).map(it=>String(it.ket_sku).trim()).filter(Boolean))];
+  if(codes.length)matchedCount=await matchInboundItemsForCodes(null,codes);
   // сверяем ВСЕ заказы (не только тронутые в этом запуске) — иначе если позиции привязались, а флажок
   // заказа по какой-то причине не обновился раньше, это расхождение никогда само не исправится.
   // Группируем позиции по заказу ОДИН раз (O(items)) вместо повторного полного скана на каждый заказ
@@ -831,7 +793,7 @@ async function inboundUnmatchedModal(){
    СПИСКИ СТАТУСОВ НЕ ВПИСАНЫ ТЕКСТОМ, а читаются из справочника (S.orderStatuses) в момент
    открытия: добавили или переименовали статус в «Настройках» — документация уже верна.
    Меняете поведение интеграции — поправьте и текст здесь, и дату DOCS_ASOF. */
-const DOCS_ASOF='1 декабря 2026';
+const DOCS_ASOF='4 декабря 2026';
 const docsPre=t=>`<pre style="background:#f5f5f7;padding:10px;border-radius:8px;font-size:12px;overflow-x:auto;white-space:pre-wrap">${esc(t)}</pre>`;
 const docsTable=(head,rows)=>`<div class="table-scroll"><table class="resp-table" style="margin:8px 0"><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td data-label="${esc(head[i]||'')}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 // наши статусы одного набора — из справочника, в порядке поля «Порядок»
@@ -1001,7 +963,7 @@ function ketDocsModal(){
     ${docsOurStatusTable('cpa')}
 
     <h4 style="margin:14px 0 4px">7. Привязка товаров</h4>
-    <p>KET присылает только техническое название товара. У товара на складе в поле «Тех. название KET» может стоять несколько названий через запятую. Сопоставление идёт без учёта регистра и среди всех названий товара; товар берётся, только если название есть <b>ровно у одного</b> товара. Привязаны все позиции — заказ «привязан», иначе «требует привязки».</p>
+    <p>KET присылает только техническое название товара. У товара на складе в поле «Тех. название KET» может стоять несколько названий через запятую. Сопоставление идёт без учёта регистра и среди всех названий товара; товар берётся, только если название есть <b>ровно у одного</b> товара. С 4 декабря 2026 товар ищется по паре <b>«номер партнёра у KET + тех название»</b>: одно и то же название у разных партнёров означает разные товары. Номер приходит в заказе (поле staff_id), у партнёра он записан в «Партнёры» → «CPA трафик» → «Номер партнёра у KET». Если номер записан за партнёром, заказу подбираются только его товары; если номер ни за кем не записан — сначала товары партнёров без номера, затем все. Привязаны все позиции — заказ «привязан», иначе «требует привязки».</p>
     <p>Привязать недостающее можно тремя способами: «СРА трафик» → «Непривязанные коды» (привязать к товару или создать товар), «Склад» → импорт тех. названий, либо сканером при сборке — сборщик пикает штрих-код товара, и название привязывается к нему.</p>
 
     <h4 style="margin:14px 0 4px">8. Сборка и склад</h4>
