@@ -494,7 +494,7 @@ function zpCalcText(r,sep){if(!r||r.mode==='manual'||!r.mode)return 'вручн�
   const out=[],add=(t,v)=>{if(v)out.push(t+' '+zpMoney(v));};
   if(r.mode!=='per_order')add('оклад',+r.base||0);
   if(r.rate!=null)add('заказы',(+r.rate||0)*(+r.orders||0));
-  if(r.rate_cs!=null)add('К/С',(+r.rate_cs||0)*(+r.orders_cs||0));
+  if(r.rate_cs!=null)add('CPA заказы',(+r.rate_cs||0)*(+r.orders_cs||0));
   if(r.mode==='salary_rate_diff')add('разница',r.rate_diff!=null?(+r.rate_diff||0)*(+r.orders_diff||0):(+r.diff||0));
   return out.join(sep||' + ')||'0 ₸';}
 function staffZpHtml(){
@@ -511,8 +511,8 @@ function staffZpHtml(){
       <div class="field" id="zp_f_orders" style="display:none"><label>Заказы · объём за месяц</label>
         <input id="zp_orders" inputmode="numeric" placeholder="считаем…">
         <span class="hint" id="zp_count_hint"></span></div>
-      <div class="field" id="zp_f_rate_cs" style="display:none"><label>К/С · тариф за заказ, ₸</label><input id="zp_rate_cs" inputmode="decimal" placeholder="0"></div>
-      <div class="field" id="zp_f_orders_cs" style="display:none"><label>К/С · объём за месяц</label>
+      <div class="field" id="zp_f_rate_cs" style="display:none"><label>CPA заказы · тариф за заказ, ₸</label><input id="zp_rate_cs" inputmode="decimal" placeholder="0"></div>
+      <div class="field" id="zp_f_orders_cs" style="display:none"><label>CPA заказы · объём за месяц</label>
         <input id="zp_orders_cs" inputmode="numeric" placeholder="считаем…">
         <span class="hint" id="zp_count_hint_cs"></span></div>
       <div class="field" id="zp_f_diff" style="display:none"><label>Разница · тариф за заказ, ₸</label><input id="zp_rate_diff" inputmode="decimal" placeholder="0"></div>
@@ -615,7 +615,7 @@ function staffZpBind(pid){
       orders_diff:md==='salary_rate_diff'?Math.round(zpNum($('zp_orders_diff').value)||0):null,
       diff:md==='salary_rate_diff'?Math.round((zpNum($('zp_rate_diff').value)||0)*(zpNum($('zp_orders_diff').value)||0)*100)/100:null};
     if(md==='manual'&&zpNum($('zp_amount').value)===null){toast('Впишите полученную ЗП');return;}
-    if(md==='per_order'&&zpNum($('zp_rate').value)===null&&zpNum($('zp_rate_cs').value)===null){toast('Впишите тариф за заказы или за К/С');return;}
+    if(md==='per_order'&&zpNum($('zp_rate').value)===null&&zpNum($('zp_rate_cs').value)===null){toast('Впишите тариф за заказы или за CPA заказы');return;}
     if((md==='salary_rate'||md==='salary_rate_diff')&&zpNum($('zp_base').value)===null){toast('Впишите оклад');return;}
     const b=$('zp_save');b.disabled=true;
     const {data,error}=await sb.from('staff_salary_months').upsert(row,{onConflict:'profile_id,month,position'}).select().single();
