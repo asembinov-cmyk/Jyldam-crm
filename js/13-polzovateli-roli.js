@@ -508,15 +508,15 @@ function staffZpHtml(){
       <div class="field" id="zp_f_amount"><label>Полученная ЗП за месяц, ₸</label><input id="zp_amount" inputmode="decimal" placeholder="0"></div>
       <div class="field" id="zp_f_rate" style="display:none"><label>Заказы · тариф за заказ, ₸</label><input id="zp_rate" inputmode="decimal" placeholder="0"></div>
       <div class="field" id="zp_f_orders" style="display:none"><label>Заказы · объём за месяц</label>
-        <div style="display:flex;gap:6px"><input id="zp_orders" inputmode="numeric" placeholder="0" style="flex:1"><button type="button" class="btn ghost" id="zp_count" data-zpk="all">Посчитать</button></div>
+        <input id="zp_orders" inputmode="numeric" placeholder="считаем…">
         <span class="hint" id="zp_count_hint"></span></div>
       <div class="field" id="zp_f_rate_cs" style="display:none"><label>К/С · тариф за заказ, ₸</label><input id="zp_rate_cs" inputmode="decimal" placeholder="0"></div>
       <div class="field" id="zp_f_orders_cs" style="display:none"><label>К/С · объём за месяц</label>
-        <div style="display:flex;gap:6px"><input id="zp_orders_cs" inputmode="numeric" placeholder="0" style="flex:1"><button type="button" class="btn ghost" id="zp_count_cs" data-zpk="cs">Посчитать</button></div>
+        <input id="zp_orders_cs" inputmode="numeric" placeholder="считаем…">
         <span class="hint" id="zp_count_hint_cs"></span></div>
       <div class="field" id="zp_f_diff" style="display:none"><label>Разница · тариф за заказ, ₸</label><input id="zp_rate_diff" inputmode="decimal" placeholder="0"></div>
       <div class="field" id="zp_f_diff_n" style="display:none"><label>Разница · объём за месяц</label>
-        <div style="display:flex;gap:6px"><input id="zp_orders_diff" inputmode="numeric" placeholder="0" style="flex:1"><button type="button" class="btn ghost" id="zp_count_diff" data-zpk="all">Посчитать</button></div>
+        <input id="zp_orders_diff" inputmode="numeric" placeholder="считаем…">
         <span class="hint" id="zp_count_hint_diff"></span></div>
     </div>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px">
@@ -547,7 +547,7 @@ function staffZpBind(pid){
     return Math.round(t*100)/100;};
   const paintMode=()=>{const md=mode(),po=zpHasRate(md);$('zp_f_amount').style.display=po?'none':'';
     ['zp_f_rate','zp_f_orders','zp_f_rate_cs','zp_f_orders_cs'].forEach(k=>$(k).style.display=po?'':'none');
-    $('zp_f_base').style.display=md==='salary_rate'||md==='salary_rate_diff'?'':'none';['zp_f_diff','zp_f_diff_n'].forEach(k=>$(k).style.display=md==='salary_rate_diff'?'':'none');paintTotal();};
+    $('zp_f_base').style.display=md==='salary_rate'||md==='salary_rate_diff'?'':'none';['zp_f_diff','zp_f_diff_n'].forEach(k=>$(k).style.display=md==='salary_rate_diff'?'':'none');paintTotal();zpAuto();};
   const paintTotal=()=>{const t=total();$('zp_total').textContent=isNaN(t)?'— проверьте числа':zpMoney(t);};
   const fill=()=>{paintPos();const r=rows.find(x=>x.month===cur()&&(x.position||'')===pos());
     const mAll=rows.filter(x=>x.month===cur());
@@ -590,12 +590,16 @@ function staffZpBind(pid){
   $('zp_month').onchange=fill;$('zp_pos').onchange=fill;$('zp_mode').onchange=paintMode;
   ['u_pos','u_pos2'].forEach(k=>{const el=$(k);if(el)el.addEventListener('change',fill);});
   ['zp_amount','zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].forEach(k=>$(k).oninput=paintTotal);
-  ['zp_count','zp_count_cs','zp_count_diff'].forEach(id=>{$(id).onclick=async()=>{const b=$(id),cs=b.dataset.zpk==='cs',df=id==='zp_count_diff';
-    const hint=$(df?'zp_count_hint_diff':cs?'zp_count_hint_cs':'zp_count_hint');b.disabled=true;hint.textContent='считаем…';
-    const {data,error}=await sb.rpc('staff_month_orders',{p_profile:pid,p_month:cur(),p_kind:cs?'cs':'all'});b.disabled=false;
-    if(error){hint.textContent='не удалось: '+dbErrText(error);return;}
-    $(df?'zp_orders_diff':cs?'zp_orders_cs':'zp_orders').value=data.orders;paintTotal();
-    hint.textContent=data.basis==='courier'?'заказы CPA со статусом курьера «выкуп» за месяц (по номеру курьера)':data.basis==='filled_cs'?'курьерские заказы, заполненные сотрудником в «Заполнении» за месяц':'все заказы, заполненные сотрудником в «Заполнении» за месяц';};});
+  // объём заказов считается сам: пустое поле заполняется подсчётом за месяц (правка руками остаётся)
+  const zpCnt={};
+  const zpAuto=()=>{const md=mode();if(!zpHasRate(md))return;const m=cur();
+    [['zp_orders','zp_count_hint','all',true],['zp_orders_cs','zp_count_hint_cs','cs',true],['zp_orders_diff','zp_count_hint_diff','all',md==='salary_rate_diff']].forEach(([inp,hid,kind,on])=>{
+      if(!on)return;const el=$(inp),hint=$(hid);const key=m+'|'+kind;
+      const put=d=>{if(cur()!==m)return;hint.textContent=(d.basis==='courier'?'посчитано: заказы CPA со статусом курьера «выкуп» за месяц':d.basis==='filled_cs'?'посчитано: курьерские заказы, заполненные сотрудником за месяц':'посчитано: все заказы, заполненные сотрудником за месяц')+' — '+d.orders;
+        if(el.value.trim()===''){el.value=d.orders;paintTotal();}};
+      hint.textContent='считаем…';
+      if(!zpCnt[key])zpCnt[key]=sb.rpc('staff_month_orders',{p_profile:pid,p_month:m,p_kind:kind}).then(({data,error})=>{if(error||!data)throw error||new Error('нет ответа');return data;});
+      zpCnt[key].then(put,e=>{delete zpCnt[key];if(cur()===m)hint.textContent='не удалось посчитать: '+dbErrText(e)+' — впишите руками';});});};
   $('zp_save').onclick=async()=>{
     const m=cur(),md=mode(),t=total(),ps=pos()||'';
     if(isNaN(t)){toast('Проверьте числа: только цифры, не меньше нуля');return;}
