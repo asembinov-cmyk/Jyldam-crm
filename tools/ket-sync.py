@@ -33,11 +33,12 @@ MAX_SEND = 5000      # строк за один проход (первый пр�
 FIELDS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "stcur_date"]
 # тип доставки KET (32 = почта); берётся, только если колонка есть в staff_order — иначе
 # SELECT упал бы целиком и остановил бы перенос статусов (проверка has_col при запуске)
-OPT_FIELDS = ["kz_delivery", "deliv_desc"]
+OPT_FIELDS = ["kz_delivery", "deliv_desc", "kz_curier"]
 # deliv_desc - comment of delivery in KET -> our comment column (ket_sync_apply).
 # LATE_FIELDS enter the row signature only when not empty: otherwise, after the script is updated,
 # every order would look changed and all of them would be sent again.
-LATE_FIELDS = ["deliv_desc"]
+LATE_FIELDS = ["deliv_desc", "kz_curier"]
+# kz_curier — номер курьера KET -> наш «Номер курьера» (ket_sync_apply, 05.12.2026)
 
 
 def log(msg):
@@ -142,8 +143,17 @@ def run(dry=False):
     rows = db_rows([str(x) for x in ids])
     state = load(STATE, {})
     changed = [r for i, r in rows.items() if state.get(i) != sig(r)]
+    # сначала самые свежие заказы (номер заказа KET растёт со временем)
+    changed.sort(key=lambda r: int(r["id"]) if r["id"].isdigit() else 0, reverse=True)
     if dry:
         log("проверка: заказов у нас %d, найдено в KET %d, ушло бы %d" % (len(ids), len(rows), len(changed)))
+        if "kz_curier" in FIELDS:
+            cnt = {}
+            for r in rows.values():
+                v = r.get("kz_curier", "")
+                cnt[v] = cnt.get(v, 0) + 1
+            top = sorted(cnt.items(), key=lambda kv: -kv[1])[:25]
+            log("номера курьеров KET: " + ", ".join("%s (%d)" % ((k or "пусто"), n) for k, n in top))
         return 0
     todo = changed[:MAX_SEND]
     upd = nf = 0
