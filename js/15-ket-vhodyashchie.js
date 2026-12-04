@@ -560,11 +560,14 @@ function inboundOrderShopLabel(o){
 /* ТИП ДОСТАВКИ ЗАКАЗА CPA. Раньше — только по индексу (есть индекс — почтовая). С 02.12.2026
    тип можно выбрать в карточке (inbound_orders.delivery_kind, db/95): отправитель присылает
    индекс и курьерским заказам, и они считались почтовыми. Пусто — по-прежнему по индексу. */
-function inboundDeliveryType(o){const k=o&&o.delivery_kind;return (k==='mail'||k==='courier')?k:(o&&o.index?'mail':'courier');}
+// ТИП ДОСТАВКИ CPA (04.12.2026): выбранный в карточке → тип из KET (ket_delivery, 32 = почта) → есть трек — почта,
+// иначе курьерская. Индекс больше не решает: KET ставит его и курьерским. В базе то же правило — inb_delivery_of(),
+// колонка delivery_eff (генерируемая); по ней и идут запросы.
+function inbAutoType(o){const k=String((o&&o.ket_delivery)||'').trim();if(k&&k!=='0')return k==='32'?'mail':'courier';return String((o&&o.kz_code)||'').trim()?'mail':'courier';}
+function inboundDeliveryType(o){const k=o&&o.delivery_kind;if(k==='mail'||k==='courier')return k;return inbAutoType(o);}
 // то же правило для запроса к базе
 function inbDeliveryQ(q,type){
-  return type==='courier'?q.or('delivery_kind.eq.courier,and(delivery_kind.is.null,index.is.null)')
-    :q.or('delivery_kind.eq.mail,and(delivery_kind.is.null,index.not.is.null)');
+  return q.eq('delivery_eff',type==='mail'?'mail':'courier');
 }
 function inboundDeliveryLabel(o){return inboundDeliveryType(o)==='mail'?'Почтовая':'Курьерская';}
 let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',cities:[]};

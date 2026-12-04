@@ -11,7 +11,7 @@
    правили руками, в inbound_orders.edited_fields, а functions/receive-order эти поля при
    обновлении не трогает. Меняете список полей здесь — поменяйте KEEP_EDITED в функции. */
 const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery','comment'];
-const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no';
+const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,ket_delivery,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no';
 function inbCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbCanDelete(){return isAdmin()||can('ket_orders','delete');}
 // галочки нужны и тому, кто рассылает или присваивает ИП, а не только тому, кто удаляет
@@ -382,7 +382,7 @@ function inbCardModal(id){
   };
   if(citySel)citySel.onchange=()=>{cityInp.value=citySel.value;};
   if(dk)dk.onchange=()=>{dkTouched=true;syncCity();};
-  if(idx&&dk)idx.oninput=()=>{if(!dkTouched){dk.value=String(idx.value||'').trim()?'mail':'courier';syncCity();}};
+  // индекс тип доставки больше не меняет: KET ставит индекс и курьерским заказам (04.12.2026)
   syncCity();
   // имя курьера под полем номера
   const cnoInp=ov.querySelector('#ic_cno'),cnoName=ov.querySelector('#ic_cno_name');
@@ -440,7 +440,7 @@ async function inbCardSave(o){
   // тип доставки: выбранный в карточке; если он совпал с тем, что даёт индекс, — отдельно не храним
   const dkSel=$('ic_dkind')?$('ic_dkind').value:'';
   if(dkSel==='mail'&&!index){toast('Почтовому заказу нужен индекс — шесть цифр');return false;}
-  const dkNext=dkSel?(dkSel===(index?'mail':'courier')?null:dkSel):(o.delivery_kind||null);
+  const dkNext=dkSel?(dkSel===inbAutoType(o)?null:dkSel):(o.delivery_kind||null);
   // состав заказа
   const itemsLive=_inbCardItems?_inbCardItems.filter(x=>!x._del):null;
   const itemsDirty=!!_inbCardItems&&_inbCardItems.some(x=>x._del?!x._new:(x._new||x.qty!==x.qty0));

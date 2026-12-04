@@ -31,6 +31,9 @@ CHUNK_DB = 1000      # номеров в одном SELECT ... WHERE id IN (...)
 CHUNK_SEND = 500     # строк в одном запросе к CRM
 MAX_SEND = 5000      # строк за один проход (первый прогон растянется на несколько проходов)
 FIELDS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "stcur_date"]
+# тип доставки KET (32 = почта); берётся, только если колонка есть в staff_order — иначе
+# SELECT упал бы целиком и остановил бы перенос статусов (проверка has_col при запуске)
+OPT_FIELDS = ["kz_delivery"]
 
 
 def log(msg):
@@ -78,6 +81,13 @@ def save(path, data):
     os.replace(tmp, path)
 
 
+def has_col(col):
+    q = "SHOW COLUMNS FROM staff_order LIKE '%s'" % col
+    res = subprocess.run(["mysql", "--defaults-extra-file=" + CNF, "-B", "-N", "-e", q, DB],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return res.returncode == 0 and bool(res.stdout.strip())
+
+
 def db_rows(ids):
     """{id: {поле: значение}} из staff_order по списку номеров."""
     out = {}
@@ -117,6 +127,9 @@ def run(dry=False):
     if not cfg or not cfg.get("key"):
         log("нет ключа — сначала: python3 ket-sync.py setup")
         return 2
+    for c in OPT_FIELDS:
+        if c not in FIELDS and has_col(c):
+            FIELDS.append(c)
     ids = rpc("ket_sync_ids", {"p_key": cfg["key"]})
     rows = db_rows([str(x) for x in ids])
     state = load(STATE, {})
