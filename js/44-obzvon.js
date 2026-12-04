@@ -1,0 +1,206 @@
+/* ===== ПРЕДИКТИВНЫЙ ОБЗВОН ЗАКАЗОВ CPA — сценарии и очередь (04.12.2026) =====
+   Просьба владельца: «в заказах CPA трафик создать очередь на предиктивный обзвон; доступ у админа и
+   Руководителя отдела КС; параметры заказов, которые надо обзванивать, выставлять вручную и сохранять
+   сценарий». Блок стоит над фильтрами CPA трафика.
+
+   Сценарий — сохранённые параметры (cpa_dial_scenarios.params, db/130). «Сформировать очередь» зовёт
+   функцию базы cpa_dial_build: она отбирает заказы (cpa_dial_match — до 5000, только с номером из 10+ цифр)
+   и кладёт в cpa_dial_queue тех, кого там ещё нет. Сам обзвон делает станция — этим файлом не запускается.
+   Доступ: cpa_dial_can() в базе (администратор или роль «Руководитель отдела К/С…»), на экране — cdCan(). */
+
+let cdOpen=false,cdScen=null,cdStats={},cdBusy=false,cdErr='';
+function cdCan(){
+  if(typeof isAdmin==='function'&&isAdmin())return true;
+  const r=S.me&&S.me.role_id&&(S.roles||[]).find(x=>x.id===S.me.role_id);
+  return !!(r&&/^руководитель отдела к\/с/i.test(String(r.name||'').trim()));
+}
+const CD_DELIV_DAY={'':'любая',today:'сегодня',tomorrow:'завтра',today_tomorrow:'сегодня и завтра',overdue:'просрочена',none:'не указана'};
+const CD_STATE={pending:'ждёт звонка',calling:'звоним',answered:'дозвонились',done:'готово',no_answer:'не ответил',busy:'занято',failed:'ошибка',skipped:'пропущен'};
+
+function cdPanelHtml(){
+  if(!cdCan())return '';
+  const n=(cdScen||[]).length;
+  return `<div class="cd-panel${cdOpen?' open':''}" id="cdPanel">
+    <button type="button" class="cd-head" id="cdToggle"><span class="cd-ic">📞</span><b>Предиктивный обзвон</b>
+      <span class="cd-sub">${cdScen?`сценариев: ${n}`:'сценарии и очередь'}</span><span class="cd-arr">${cdOpen?'▴':'▾'}</span></button>
+    <div class="cd-body" id="cdBody">${cdOpen?cdBodyHtml():''}</div></div>`;
+}
+function cdBodyHtml(){
+  if(cdErr)return `<div class="cd-empty" style="color:var(--rust)">${esc(cdErr)}</div>`;
+  if(!cdScen)return '<div class="cd-empty">Загружаем сценарии…</div>';
+  const st=id=>cdStats[id]||{};
+  const sum=(id,ks)=>ks.reduce((a,k)=>a+(st(id)[k]||0),0);
+  return `<div class="cd-top"><span class="cd-note">Сценарий — сохранённые условия: какие заказы обзванивать. «Сформировать очередь» добавляет подходящие заказы, которых в очереди ещё нет.</span>
+      <button type="button" class="btn primary sm" id="cdNew">＋ Новый сценарий</button></div>
+    ${cdScen.length?`<div class="table-scroll"><table class="cd-table"><thead><tr><th>Сценарий</th><th>Условия</th><th>Очередь</th><th></th></tr></thead><tbody>
+    ${cdScen.map(s=>`<tr data-cdrow="${s.id}"><td><b>${esc(s.name)}</b>${s.active?'':' <span class="cd-off">выключен</span>'}${s.comment?`<div class="cd-mut">${esc(s.comment)}</div>`:''}
+        <div class="cd-mut">${s.built_at?'очередь собрана '+esc(fmtDateTime(s.built_at)):'очередь ещё не собиралась'}</div></td>
+      <td class="cd-par">${esc(cdParamsText(s.params||{}))}</td>
+      <td class="cd-cnt"><div>ждут звонка <b>${sum(s.id,['pending','calling'])}</b></div><div>дозвонились <b>${sum(s.id,['answered','done'])}</b></div><div>не дозвонились <b>${sum(s.id,['no_answer','busy','failed'])}</b></div></td>
+      <td class="cd-act"><button type="button" class="btn sm" data-cdbuild="${s.id}">⟳ Сформировать</button>
+        <button type="button" class="btn sm ghost" data-cdqueue="${s.id}">Очередь</button>
+        <button type="button" class="btn sm ghost" data-cdedit="${s.id}" title="Изменить сценарий">✎</button>
+        <button type="button" class="btn sm danger" data-cddel="${s.id}" title="Удалить сценарий и его очередь">✕</button></td></tr>`).join('')}
+    </tbody></table></div>`:'<div class="cd-empty">Сценариев пока нет — нажмите «Новый сценарий»</div>'}`;
+}
+// словами — что выбрано в сценарии
+function cdParamsText(p){
+  const out=[];
+  if(p.delivery)out.push(p.delivery==='courier'?'курьерская':'почтовая');
+  if(+p.added_days>0)out.push('добавлен за '+p.added_days+' дн.');
+  if(p.deliv_day)out.push('доставка: '+(CD_DELIV_DAY[p.deliv_day]||p.deliv_day));
+  const nm=(arr,f)=>(arr||[]).map(f).filter(Boolean);
+  if((p.order_status_names||[]).length)out.push('статус заказа: '+p.order_status_names.join(', '));
+  const cs=nm(p.courier_status,id=>id==='-none'?'без статуса':(extraStatusObj(id)||{}).name);
+  if(cs.length)out.push('статус курьера: '+cs.join(', '));
+  const ss=nm(p.send_status,c=>KET_SEND_STATUS[c]||c);if(ss.length)out.push('статус отправки: '+ss.join(', '));
+  const kz=nm(p.status_kz,c=>KET_STATUS_KZ[c]||c);if(kz.length)out.push('статус посылки: '+kz.join(', '));
+  const pt=nm(p.partners,id=>((S.warehouse_partners||[]).find(x=>x.id===id)||{}).name);if(pt.length)out.push('партнёры: '+pt.join(', '));
+  if((p.ket_delivery||[]).length)out.push('город доставки: '+p.ket_delivery.join(', '));
+  out.push('попыток '+(p.max_attempts||3)+', повтор через '+(p.retry_min||30)+' мин, '+(p.hours_from||'09:00')+'–'+(p.hours_to||'20:00'));
+  return out.join(' · ');
+}
+async function cdLoad(){
+  if(cdBusy)return;cdBusy=true;cdErr='';
+  try{
+    const [a,b]=await Promise.all([
+      sb.from('cpa_dial_scenarios').select('*').order('created_at',{ascending:true}),
+      sb.rpc('cpa_dial_stats')]);
+    if(a.error)throw a.error;
+    cdScen=a.data||[];cdStats={};
+    (b.data||[]).forEach(r=>{(cdStats[r.scenario_id]=cdStats[r.scenario_id]||{})[r.state]=r.n;});
+  }catch(e){cdErr='Сценарии не загрузились: '+dbErrText(e);}
+  cdBusy=false;cdRedraw();
+}
+function cdRedraw(){
+  const p=$('cdPanel');if(!p)return;
+  p.outerHTML=cdPanelHtml();cdBind();
+}
+function cdBind(){
+  const p=$('cdPanel');if(!p)return;
+  $('cdToggle').onclick=()=>{cdOpen=!cdOpen;cdRedraw();if(cdOpen&&!cdScen)cdLoad();};
+  if($('cdNew'))$('cdNew').onclick=()=>cdModal(null);
+  p.querySelectorAll('[data-cdedit]').forEach(b=>b.onclick=()=>cdModal(b.dataset.cdedit));
+  p.querySelectorAll('[data-cdbuild]').forEach(b=>b.onclick=()=>cdBuild(b.dataset.cdbuild,b));
+  p.querySelectorAll('[data-cdqueue]').forEach(b=>b.onclick=()=>cdQueueModal(b.dataset.cdqueue));
+  p.querySelectorAll('[data-cddel]').forEach(b=>b.onclick=()=>cdDelete(b.dataset.cddel));
+  if(cdOpen&&!cdScen&&!cdBusy&&!cdErr)cdLoad();
+}
+
+/* ---------- окно сценария ---------- */
+function cdChecks(name,list,picked){
+  const set=new Set(picked||[]);
+  return `<div class="cd-checks" data-cdname="${name}">${list.length?list.map(x=>`<label><input type="checkbox" value="${esc(x.id)}" ${set.has(x.id)?'checked':''}><span>${esc(x.name)}</span></label>`).join(''):'<span class="cd-mut">список пуст</span>'}</div>`;
+}
+function cdPicked(name){return [...document.querySelectorAll(`[data-cdname="${name}"] input:checked`)].map(i=>i.value);}
+// статусы заказа CPA: «СРА к/с», «Почта» и общие — одной строкой на название (одноимённые разных наборов вместе)
+function cdOrderStatusGroups(){
+  const by=new Map();
+  (S.orderStatuses||[]).filter(s=>['cpa','post',''].includes(s.kind||'')).forEach(s=>{
+    const k=String(s.name||'').trim().toLowerCase();if(!k)return;
+    if(!by.has(k))by.set(k,{id:k,name:String(s.name).trim(),ids:[],sort:+s.sort||0});
+    by.get(k).ids.push(s.id);});
+  return [...by.values()].sort((a,b)=>a.sort-b.sort||a.name.localeCompare(b.name,'ru'));
+}
+function cdModal(id){
+  const s=id?(cdScen||[]).find(x=>x.id===id):{name:'',params:{},active:true};
+  if(!s)return;
+  const p=s.params||{};
+  const og=cdOrderStatusGroups();
+  const ogPicked=og.filter(g=>g.ids.some(x=>(p.order_status||[]).includes(x))).map(g=>g.id);
+  const dict=d=>Object.keys(d).sort((a,b)=>(+a)-(+b)).map(c=>({id:c,name:d[c]}));
+  const parts=[...(S.warehouse_partners||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru')).map(x=>({id:x.id,name:x.name||'—'}));
+  const cs=extraStatusList('courier').map(x=>({id:x.id,name:x.name||'—'}));cs.push({id:'-none',name:'— без статуса курьера —'});
+  const ov=showModal(id?'Сценарий обзвона':'Новый сценарий обзвона',`
+    <div class="grid2">
+      <div class="field full" style="grid-column:1/-1"><label>Название сценария</label><input id="cd_name" value="${esc(s.name||'')}" placeholder="например: Курьерские — доставка завтра, не подтверждены"></div>
+      <div class="field"><label>Тип доставки</label><select id="cd_dlv"><option value="">Все</option>
+        <option value="courier" ${p.delivery==='courier'?'selected':''}>Курьерская</option><option value="mail" ${p.delivery==='mail'?'selected':''}>Почтовая</option></select></div>
+      <div class="field"><label>Добавлен за последние, дней</label><input id="cd_days" type="number" min="0" step="1" inputmode="numeric" value="${p.added_days||''}" placeholder="любые"></div>
+      <div class="field"><label>Дата доставки</label><select id="cd_dday">${Object.keys(CD_DELIV_DAY).map(k=>`<option value="${k}" ${(p.deliv_day||'')===k?'selected':''}>${CD_DELIV_DAY[k]}</option>`).join('')}</select></div>
+      <div class="field"><label>Город доставки (код KET, через запятую)</label><input id="cd_kd" value="${esc((p.ket_delivery||[]).join(', '))}" placeholder="ALMATA, ASTANA-KURER — пусто: все"></div>
+    </div>
+    <div class="cd-sect"><b>Статус заказа СРА к/с</b>${cdChecks('os',og,ogPicked)}</div>
+    <div class="cd-sect"><b>Статус курьера</b>${cdChecks('cs',cs,p.courier_status)}</div>
+    <div class="cd-sect"><b>Статус отправки (KET)</b>${cdChecks('ss',dict(KET_SEND_STATUS),p.send_status)}</div>
+    <div class="cd-sect"><b>Статус посылки (KET)</b>${cdChecks('kz',dict(KET_STATUS_KZ),p.status_kz)}</div>
+    <div class="cd-sect"><b>Партнёры</b>${cdChecks('pt',parts,p.partners)}</div>
+    <div class="cd-hint">В каждом блоке: ничего не отмечено — подходит любое значение; отмечено несколько — любое из них.</div>
+    <div class="grid2" style="margin-top:10px">
+      <div class="field"><label>Попыток дозвона на заказ</label><input id="cd_att" type="number" min="1" max="10" value="${p.max_attempts||3}"></div>
+      <div class="field"><label>Повторный звонок через, мин</label><input id="cd_retry" type="number" min="5" step="5" value="${p.retry_min||30}"></div>
+      <div class="field"><label>Звонить с</label><input id="cd_hf" type="time" value="${esc(p.hours_from||'09:00')}"></div>
+      <div class="field"><label>Звонить до</label><input id="cd_ht" type="time" value="${esc(p.hours_to||'20:00')}"></div>
+      <div class="field full" style="grid-column:1/-1"><label>Комментарий</label><input id="cd_comment" value="${esc(s.comment||'')}" placeholder="что говорить, кому"></div>
+      <label class="pom-paid" style="grid-column:1/-1"><input type="checkbox" id="cd_active" ${s.active!==false?'checked':''}> Сценарий включён</label>
+    </div>
+    <div class="cd-prev"><button type="button" class="btn sm" id="cd_count">Сколько заказов подходит</button><span id="cd_cnt" class="cd-mut"></span></div>`,
+    async()=>{
+      const name=val('cd_name').trim();if(!name){toast('Укажите название сценария');return false;}
+      const params=cdReadParams(og);
+      const row={name,params,comment:val('cd_comment').trim()||null,active:!!$('cd_active').checked,updated_at:new Date().toISOString()};
+      let r;
+      if(id)r=await sb.from('cpa_dial_scenarios').update(row).eq('id',id).select('id');
+      else{row.created_by_name=(S.me&&(S.me.full_name||S.me.email))||null;r=await sb.from('cpa_dial_scenarios').insert(row).select('id');}
+      if(r.error||!(r.data||[]).length){toast('Не сохранено: '+(r.error?dbErrText(r.error):'нет доступа'));return false;}
+      logAction(id?'update':'create','cpa_dial_scenarios',{entity_id:r.data[0].id,entity_label:'Сценарий обзвона «'+name+'»'});
+      toast('Сценарий сохранён');cdScen=null;cdLoad();return true;
+    },{wide:true});
+  const cnt=ov.querySelector('#cd_count');
+  cnt.onclick=async()=>{
+    cnt.disabled=true;$('cd_cnt').textContent='считаем…';
+    const {data,error}=await sb.rpc('cpa_dial_preview',{p:cdReadParams(og)});
+    cnt.disabled=false;
+    $('cd_cnt').textContent=error?'не посчиталось: '+dbErrText(error):`подходит заказов: ${data}${data>=5000?' (в очередь за раз попадёт не больше 5000)':''}`;
+  };
+}
+function cdReadParams(og){
+  const num=(id,d)=>{const v=parseInt(String(val(id)).trim(),10);return isNaN(v)?d:v;};
+  const osNames=cdPicked('os');
+  const groups=og.filter(g=>osNames.includes(g.id));
+  return {
+    delivery:val('cd_dlv')||'',
+    added_days:num('cd_days',0)||null,
+    deliv_day:val('cd_dday')||'',
+    ket_delivery:String(val('cd_kd')||'').split(/[,;\s]+/).map(x=>x.trim().toUpperCase()).filter(Boolean),
+    order_status:groups.flatMap(g=>g.ids),order_status_names:groups.map(g=>g.name),
+    courier_status:cdPicked('cs'),send_status:cdPicked('ss'),status_kz:cdPicked('kz'),partners:cdPicked('pt'),
+    max_attempts:Math.max(1,num('cd_att',3)),retry_min:Math.max(5,num('cd_retry',30)),
+    hours_from:val('cd_hf')||'09:00',hours_to:val('cd_ht')||'20:00'};
+}
+async function cdBuild(id,btn){
+  const s=(cdScen||[]).find(x=>x.id===id);if(!s)return;
+  const st=cdStats[id]||{},waiting=(st.pending||0)+(st.no_answer||0)+(st.busy||0)+(st.failed||0);
+  let reset=false;
+  if(waiting)reset=confirm(`В очереди «${s.name}» уже ${waiting} незавершённых звонков.\n\nОК — очистить их и собрать очередь заново по условиям сценария.\nОтмена — только добавить новые подходящие заказы.`);
+  if(btn){btn.disabled=true;btn.textContent='Собираем…';}
+  const {data,error}=await sb.rpc('cpa_dial_build',{p_scenario:id,p_reset:reset});
+  if(btn){btn.disabled=false;btn.textContent='⟳ Сформировать';}
+  if(error){toast('Очередь не сформирована: '+dbErrText(error));return;}
+  logAction('update','cpa_dial_queue',{entity_label:`Очередь обзвона «${s.name}»: +${data.added}${data.removed?', убрано '+data.removed:''}`,meta:data});
+  toast(`Очередь «${s.name}»: добавлено ${data.added}${data.removed?' · убрано прежних '+data.removed:''}`);
+  cdScen=null;cdLoad();
+}
+async function cdDelete(id){
+  const s=(cdScen||[]).find(x=>x.id===id);if(!s)return;
+  if(!confirm(`Удалить сценарий «${s.name}» вместе с его очередью?`))return;
+  const {error}=await sb.from('cpa_dial_scenarios').delete().eq('id',id);
+  if(error){toast('Не удалено: '+dbErrText(error));return;}
+  logAction('delete','cpa_dial_scenarios',{entity_id:id,entity_label:'Сценарий обзвона «'+s.name+'»'});
+  cdScen=null;cdLoad();
+}
+async function cdQueueModal(id){
+  const s=(cdScen||[]).find(x=>x.id===id);if(!s)return;
+  const ov=showInfo('Очередь — '+s.name,'<div class="cd-empty">Загружаем…</div>',{wide:true});
+  const {data,error}=await sb.from('cpa_dial_queue').select('id,state,attempts,next_at,last_at,result,operator_name,inbound_orders(code,external_id,client,city,ket_delivery,order_status_id)')
+    .eq('scenario_id',id).order('created_at',{ascending:true}).limit(1000);
+  const box=ov.querySelector('.modal-body')||ov;
+  if(error){box.innerHTML=`<div class="cd-empty" style="color:var(--rust)">${esc(dbErrText(error))}</div>`;return;}
+  const rows=data||[];
+  box.innerHTML=rows.length?`<div class="cd-mut" style="margin-bottom:8px">Показано ${rows.length}${rows.length>=1000?' (первые 1000)':''}. Номера клиентов здесь не показываются — звонит станция.</div>
+    <div class="table-scroll"><table class="cd-table"><thead><tr><th>№</th><th>Заказ</th><th>Клиент</th><th>Город</th><th>Статус заказа</th><th>Состояние</th><th>Попыток</th><th>Последний звонок</th><th>Итог</th></tr></thead><tbody>
+    ${rows.map((q,i)=>{const o=q.inbound_orders||{};return `<tr><td>${i+1}</td><td>${esc(o.code||o.external_id||'—')}</td><td>${esc(o.client||'—')}</td><td>${esc(o.city||o.ket_delivery||'—')}</td>
+      <td>${esc(((o.order_status_id&&orderStatusObj(o.order_status_id))||{}).name||'—')}</td><td><span class="cd-st cd-st-${q.state}">${esc(CD_STATE[q.state]||q.state)}</span></td>
+      <td>${q.attempts||0}</td><td>${q.last_at?esc(fmtDateTime(q.last_at)):'—'}</td><td>${esc(q.result||'')}${q.operator_name?' · '+esc(q.operator_name):''}</td></tr>`;}).join('')}
+    </tbody></table></div>`:'<div class="cd-empty">Очередь пуста — нажмите «Сформировать»</div>';
+}

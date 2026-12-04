@@ -1370,6 +1370,7 @@ function drawInboundOrders(){
       ${/* ФИЛЬТРЫ ПО СЕТКЕ (макет владельца 02.12.2026): строка поиска с кнопками, пять равных
           ячеек, три равные группы дат, ряд быстрых кнопок. Только вёрстка — id полей и обработчики
           прежние. Стили — .inb2 / .inbf в конце css/app.css. */''}
+      ${typeof cdPanelHtml==='function'?cdPanelHtml():''}
       ${typeof inbPartBarHtml==='function'?inbPartBarHtml():''}
       <div class="inbf">
       <div class="inbf-top">
@@ -1420,6 +1421,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   $('main').querySelectorAll('[data-inbstatus]').forEach(sel=>sel.onchange=()=>inbSetOrderStatus(sel));
   // район, статусы курьера / проверки / контроля, номер курьера — js/37-cpa.js
   if(typeof inbBindCells==='function')inbBindCells();
+  if(typeof cdBind==='function')cdBind();
   if(typeof inbHiddenDom==='function')inbHiddenDom();
   if(typeof inbCallsLoad==='function')inbCallsLoad();
   $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{

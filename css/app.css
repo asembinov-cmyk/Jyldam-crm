@@ -3849,3 +3849,38 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 /* кнопки «Изм.» и «✕» в справочниках видны, даже когда таблица шире панели */
 #dirContent .table-scroll tbody td:last-child{position:sticky;right:0;background:var(--card);box-shadow:-8px 0 10px -8px rgba(20,28,60,.18)}
 #dirContent .table-scroll thead th:last-child{position:sticky;right:0;background:inherit}
+
+/* CPA: блок «Предиктивный обзвон» (js/44-obzvon.js, 04.12.2026) */
+.cd-panel{margin:0 0 4px;border:1px solid #DDE1F0;border-radius:14px;background:#fff;overflow:hidden}
+.cd-head{display:flex;align-items:center;gap:10px;width:100%;padding:12px 18px;border:0;background:none;font:inherit;font-size:14px;color:var(--ink);cursor:pointer;text-align:left}
+.cd-head:hover{background:#F6F7FB}
+.cd-sub{color:#6A7290;font-size:12.5px}
+.cd-arr{margin-left:auto;color:#6A7290}
+.cd-body{border-top:1px solid #EEF1F8}
+.cd-panel:not(.open) .cd-body{display:none}
+.cd-top{display:flex;align-items:center;gap:14px;padding:12px 18px}
+.cd-note{color:#6A7290;font-size:12.5px;flex:1}
+.cd-empty{padding:16px 18px;color:#6A7290}
+.cd-table{width:100%;font-size:13px}
+.cd-table td,.cd-table th{vertical-align:top}
+.cd-par{min-width:300px;color:#3c4460;font-size:12.5px;line-height:1.45}
+.cd-table td:first-child{min-width:180px}
+.cd-table th{white-space:nowrap}
+.cd-act{width:200px;min-width:200px}
+.cd-cnt{white-space:nowrap;font-size:12.5px;color:#3c4460;line-height:1.6}
+.cd-cnt b{color:var(--ink)}
+.cd-act .btn{margin:0 4px 4px 0}
+.cd-mut{color:#8a91a6;font-size:12px}
+.cd-off{font-size:11px;padding:1px 6px;border-radius:6px;background:#EEF1F8;color:#6A7290}
+.cd-sect{margin-top:12px}
+.cd-sect>b{display:block;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#6A7290;margin-bottom:6px}
+.cd-checks{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto;padding:2px}
+.cd-checks label{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #DDE1F0;border-radius:20px;font-size:12.5px;cursor:pointer;background:#fff}
+.cd-checks label:has(input:checked){border-color:var(--ink);background:#EEF1F8;font-weight:600}
+.cd-checks input{margin:0}
+.cd-hint{margin-top:8px;font-size:12px;color:#8a91a6}
+.cd-prev{display:flex;align-items:center;gap:12px;margin-top:12px}
+.cd-st{font-size:12px;padding:2px 8px;border-radius:10px;background:#EEF1F8;white-space:nowrap}
+.cd-st-answered,.cd-st-done{background:#e4f4ea;color:#1f7a44}
+.cd-st-no_answer,.cd-st-busy,.cd-st-failed{background:#fbe9e7;color:#b3402c}
+@media(max-width:760px){.cd-top{flex-direction:column;align-items:stretch}.cd-head{padding:12px 14px}}
