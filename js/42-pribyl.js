@@ -180,7 +180,7 @@ async function profitSalMonthLoad(){
       profitSalMonth=(data&&data[0]&&data[0].month)||cur;}catch(e){profitSalMonth=localToday().slice(0,7);}
   }
   const m=profitSalMonth;
-  try{const {data,error}=await sb.from('staff_salary_months').select('profile_id,position,mode,total,rate,orders').eq('month',m);
+  try{const {data,error}=await sb.from('staff_salary_months').select('profile_id,position,mode,total,rate,orders,rate_cs,orders_cs').eq('month',m);
     // у сотрудника на нескольких должностях записей за месяц несколько — по одной на должность
     profitSalMonthRows={};if(!error)(data||[]).forEach(r=>(profitSalMonthRows[r.profile_id]=profitSalMonthRows[r.profile_id]||[]).push(r));}
   catch(e){profitSalMonthRows={};}
@@ -208,7 +208,7 @@ function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?pro
 function profitSalRecs(id){return (profitSalMonthRows&&profitSalMonthRows[id])||[];}
 function profitSalOf(id){const rs=profitSalRecs(id);return rs.length?rs.reduce((a,r)=>a+(+r.total||0),0):profitOkladOf(id);}
 function profitSalSrc(id){const rs=profitSalRecs(id);
-  const one=r=>r.mode==='per_order'?`тариф ${profitMoney(r.rate)} × ${(+r.orders||0).toLocaleString('ru-RU')} зак.`:'вручную за месяц';
+  const one=r=>r.mode==='per_order'?[r.rate!=null?`заказы ${profitMoney(r.rate)} × ${(+r.orders||0).toLocaleString('ru-RU')}`:'',r.rate_cs!=null?`К/С ${profitMoney(r.rate_cs)} × ${(+r.orders_cs||0).toLocaleString('ru-RU')}`:''].filter(Boolean).join(' + ')||'тариф за заказ':'вручную за месяц';
   if(rs.length===1)return one(rs[0]);
   if(rs.length)return rs.map(r=>(r.position||'без должности')+': '+profitMoney(r.total)).join('; ');
   return profitOkladOf(id)?'постоянный оклад':'';}
