@@ -3759,3 +3759,14 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
   .staff-tbl .st-row.st-admin td.cell-actions{background:#fdf8ec}
   .staff-tbl .st-row.st-bad td.cell-actions{background:#fdf1ef}
 }
+/* «Прибыль»: заказы и выручка за месяц над карточками отделов */
+.prf-rev{margin:0 0 10px}
+.prf-rev-title{font-size:13px;font-weight:700;margin:0 2px 6px}
+.prf-rev-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.prf-rev-card{border:1px solid var(--line);border-radius:12px;background:#fff;padding:8px 12px}
+.prf-rev-h{font-size:13px;font-weight:700;color:var(--ink)}
+.prf-rev-t{font-size:13px;margin:2px 0 4px}
+.prf-rev-l{display:grid;grid-template-columns:1fr auto auto;gap:12px;font-size:12px;padding:2px 0;border-top:1px dashed var(--line)}
+.prf-rev-l span{color:var(--muted)}.prf-rev-l i{font-style:normal;text-align:right;min-width:110px}
+.prf-rev-n{font-size:10.5px;color:var(--muted);margin-top:4px}
+@media(max-width:900px){.prf-rev-row{grid-template-columns:1fr}}
