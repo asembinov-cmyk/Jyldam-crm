@@ -705,6 +705,10 @@ function staffModal(id){
       <div class="field"><label>Город</label><select id="u_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${u.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Должность</label><input id="u_pos" value="${esc(u.position||'')}"></div>
       ${typeof deptReady==='function'&&deptReady()&&deptAll().length?`<div class="field"><label>Отдел</label><select id="u_dept" ${isAdmin()?'':'disabled'}>${deptOptions(deptOf(u.id))}</select>${isAdmin()?'':'<span class="hint">Отдел меняет администратор.</span>'}</div>`:''}
+      ${typeof deptPctReady==='function'&&deptReady()&&deptAll().length&&deptPctReady()?deptPositions(u).map((ps,i)=>{
+        const cur=deptPctOfPos(u.id,ps);
+        return `<div class="field"><label>Проценты — в отдел${deptPositions(u).length>1?' · '+esc(ps):''}</label><select data-udeptpct="${esc(ps)}" data-udeptpctmain="${i===0?1:0}" ${isAdmin()?'':'disabled'}>
+          <option value="">— туда же, где оклад —</option>${deptAll().map(d=>`<option value="${esc(d.id)}" ${cur===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}</select>${i===0?'<span class="hint">Оклад считается в отделе выше, а тариф за заказы и разница — в выбранном здесь. Сотрудник числится в обоих.</span>':''}</div>`;}).join(''):''}
       ${typeof deptPosReady==='function'&&deptReady()&&deptAll().length&&deptPosReady()&&deptPositions(u).length>1?deptPositions(u).slice(1).map((ps,i)=>{
         const raw=(u.dept_by_position||{})[ps];const cur=raw==='-'?'-':(raw&&deptAll().some(d=>d.id===raw)?raw:'');
         return `<div class="field"><label>Отдел · ${esc(ps)}</label><select data-udeptx="${esc(ps)}" ${isAdmin()?'':'disabled'}>
@@ -779,6 +783,14 @@ function staffModal(id){
         // должность убрали из карточки — её исключение больше не нужно
         const keep=new Set(row.extra_positions||u.extra_positions||[]);Object.keys(map).forEach(k=>{if(!keep.has(k))delete map[k];});
         if(JSON.stringify(map)!==JSON.stringify(u.dept_by_position||{}))row.dept_by_position=map;}
+      // отдел для процентов по должностям: пусто — «туда же, где оклад», запись не нужна
+      if(isAdmin()&&$('u_dept')&&typeof deptPctReady==='function'&&deptPctReady()&&document.querySelector('[data-udeptpct]')){
+        const pmap={};
+        document.querySelectorAll('[data-udeptpct]').forEach(el=>{if(!el.value)return;
+          // основную должность могли переименовать в этой же карточке — ключом идёт новое название
+          const key=el.dataset.udeptpctmain==='1'?val('u_pos').trim():el.dataset.udeptpct;
+          if(el.dataset.udeptpctmain==='1'||(row.extra_positions||u.extra_positions||[]).includes(key))pmap[key]=el.value;});
+        if(JSON.stringify(pmap)!==JSON.stringify(u.pct_dept_by_position||{}))row.pct_dept_by_position=pmap;}
       if(isAdmin()&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
       if(isAdmin()&&$('u_vp')&&staffViewPrefsReady())row.view_prefs=staffViewPrefsRead();
       // оклад — только администратору, в отдельной таблице staff_salaries (db/117)

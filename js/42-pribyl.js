@@ -224,14 +224,30 @@ function profitDeptKeysOf(ids){const have=new Set(ids);const out=deptAll().map(d
    дописывается к строке того же отдела, а если такой нет — даёт строку с нулём, чтобы человек был
    виден в этом отделе. Часть: {r — строка profit_salaries, dept, pos:[должности], sum, key — должность с суммой}. */
 function profitParts(r){
-  const id=r.profile_id, byPos=profitSalByPos(id);
+  const id=r.profile_id, byPos=profitSalByPos(id), recs=profitSalRecs(id);
   const all=[...new Set([...profitStaffPositions(id),...Object.keys(byPos)])];if(!all.length)all.push('');
   const on=profitDeptOn();
   const dOf=p=>!on?'':(typeof deptOfPos==='function'?deptOfPos(id,p):deptOf(id));
+  // ОКЛАД И ПРОЦЕНТЫ МОГУТ БЫТЬ В РАЗНЫХ ОТДЕЛАХ (deptPctOfPos, js/43): оклад должности остаётся в её отделе,
+  // а всё сверх оклада (тариф за заказы, CPA заказы, разница) уходит строкой в отдел процентов.
+  const pOf=p=>on&&typeof deptPctOfPos==='function'?deptPctOfPos(id,p):'';
+  // сколько в сумме должности оклада: «вручную» и «оклад» — вся сумма, «оклад + тариф…» — поле оклада, чистый тариф — ноль
+  const baseOf=p=>{const mine=recs.filter(x=>String(x.position||'').trim()===p);
+    if(!mine.length)return byPos[p]||0;            // записей месяца нет — постоянный оклад
+    return mine.reduce((a,x)=>{const t=+x.total||0;
+      const b=(!x.mode||x.mode==='manual'||x.mode==='salary')?t:(typeof zpHasBase==='function'&&zpHasBase(x.mode)?Math.min(+x.base||0,t):0);
+      return a+b;},0);};
+  // куски: {pos, dept, sum, kind} — kind: '' обычная строка должности, 'base' только оклад, 'pct' только проценты
+  const pieces=[];
+  all.forEach(p=>{const total=byPos[p]||0,d=dOf(p),pd=pOf(p);
+    if(!pd){pieces.push({pos:p,dept:d,sum:total,kind:''});return;}
+    const b=Math.min(baseOf(p),total);
+    pieces.push({pos:p,dept:d,sum:b,kind:'base'});pieces.push({pos:p,dept:pd,sum:total-b,kind:'pct'});});
   const parts=[];
-  all.filter(p=>(byPos[p]||0)>0).forEach(p=>parts.push({r,dept:dOf(p),pos:[p],sum:byPos[p],key:p}));
-  all.filter(p=>!((byPos[p]||0)>0)).forEach(p=>{const d=dOf(p);const ex=parts.find(x=>x.dept===d);
-    if(ex)ex.pos.push(p);else parts.push({r,dept:d,pos:[p],sum:0,key:null});});
+  pieces.filter(x=>x.sum>0).forEach(x=>parts.push({r,dept:x.dept,pos:[x.pos],sum:x.sum,key:x.pos,kind:x.kind}));
+  // кусок без суммы отдельной строки не получает: дописывается к строке того же отдела, а если её нет — даёт строку с нулём
+  pieces.filter(x=>!(x.sum>0)).forEach(x=>{const ex=parts.find(y=>y.dept===x.dept);
+    if(ex){if(!ex.pos.includes(x.pos))ex.pos.push(x.pos);}else parts.push({r,dept:x.dept,pos:[x.pos],sum:0,key:null,kind:x.kind});});
   return parts;
 }
 function profitPartsAll(){return (profitSalaries||[]).flatMap(profitParts);}
@@ -240,6 +256,9 @@ function profitPartSrc(x){const id=x.r.profile_id,rs=profitSalRecs(id);
   const one=r=>r.mode==='manual'||!r.mode?'вручную за месяц':(typeof zpCalcText==='function'?zpCalcText(r):'тариф');
   if(!rs.length)return x.sum?'постоянный оклад':'';
   const mine=rs.filter(r=>String(r.position||'').trim()===(x.key||''));
+  // строка «только оклад» называет оклад, «только проценты» — расшифровку записи без оклада
+  if(x.kind==='base')return mine.length?'оклад':'';
+  if(x.kind==='pct')return mine.map(r=>one(Object.assign({},r,{base:0}))).join('; ');
   return mine.map(one).join('; ');}
 function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
 // ЗП за выбранный месяц: запись месяца из карточки, а если её нет — постоянный оклад
@@ -353,10 +372,10 @@ function profitSalHtml(){
       const grp=head?rows.filter(y=>y.dept===dk):null;
       return (head?`<tr class="prf-dept-row"><td colspan="7"><b>${esc(profitDeptLabel(dk))}</b><span>${people(grp)} сотр. · ${profitMoney(grp.reduce((s,y)=>s+y.sum,0))}</span></td></tr>`:'')+`<tr>
       <td data-label="№" class="muted">${i+1}</td>
-      <td data-label="Должность">${esc(x.pos.filter(Boolean).join(', ')||'—')}</td>
-      <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}${isSplit?` <span class="prf-split" title="У сотрудника несколько должностей — строка на каждую. Всего за месяц: ${esc(profitMoney(profitSalOf(r.profile_id)))}">по должности</span>`:''}</td>
+      <td data-label="Должность">${esc(x.pos.filter(Boolean).join(', ')||'—')}${x.kind?` <span class="prf-split" title="ЗП этой должности разделена между отделами: оклад в одном, проценты в другом. Всего за месяц: ${esc(profitMoney(profitSalOf(r.profile_id)))}">${x.kind==='base'?'оклад':'проценты'}</span>`:''}</td>
+      <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}${isSplit&&!x.kind?` <span class="prf-split" title="У сотрудника несколько должностей — строка на каждую. Всего за месяц: ${esc(profitMoney(profitSalOf(r.profile_id)))}">по должности</span>`:''}</td>
       <td data-label="Тип"><span class="pill">${esc(profitKindName(r.kind))}</span></td>
-      <td data-label="ЗП за месяц" style="font-weight:600">${a?profitMoney(a):`<span class="muted" style="font-weight:400">${isSplit?'по этой должности не указана':'не указана в карточке'}</span>`}</td>
+      <td data-label="ЗП за месяц" style="font-weight:600">${a?profitMoney(a):`<span class="muted" style="font-weight:400">${x.kind==='pct'?'процентов за месяц нет':x.kind==='base'?'оклад не указан':isSplit?'по этой должности не указана':'не указана в карточке'}</span>`}</td>
       <td data-label="Откуда" class="muted" style="font-size:12px">${esc(profitPartSrc(x)||'—')}</td>
       <td data-label="" style="white-space:nowrap"><button class="prf-ib" data-psedit="${esc(r.id)}" title="Изменить тип">✎</button><button class="prf-ib prf-del" data-psdel="${esc(r.id)}" title="Убрать из списка">✕</button></td>
     </tr>`;}).join('')}

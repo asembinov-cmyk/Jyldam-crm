@@ -3730,7 +3730,9 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .prf-dept-row td{background:#eef1fa;font-size:13px;padding-top:7px;padding-bottom:7px}
 .prf-dept-row td span{margin-left:10px;color:var(--muted);font-size:12px}
 .dp-list{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 0;overscroll-behavior:contain}
-.dp-row{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;font-size:14px}
+.dp-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px;font-size:14px}
+.dp-row label{display:flex;align-items:center;gap:10px;cursor:pointer;flex:1;min-width:0}
+.dp-row select{font:inherit;font-size:12.5px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;flex:none}
 .dp-row:hover{background:#f5f7fc}
 .dp-row input{width:18px;height:18px;flex:none}
 .dp-other{font-size:11px;color:#b06a28;margin-left:6px}
