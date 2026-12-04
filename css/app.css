@@ -3710,3 +3710,11 @@ body.dc2-lock #sfRoot{display:none}
 #u_zp .btn{flex-shrink:0;white-space:nowrap;padding-left:10px;padding-right:10px}
 #u_zp table{max-width:100%}
 @media(max-width:760px){#u_zp .grid2{grid-template-columns:minmax(0,1fr)}}
+
+/* «Обновить» внизу бокового меню (04.12.2026) */
+.sidebar-refresh{margin-top:12px;flex:none;width:100%;justify-content:center;color:#2546c9;border-color:rgba(37,70,201,.28);background:#fff}
+.sidebar-refresh:hover{background:#2546c9;color:#fff;border-color:#2546c9}
+.sidebar-refresh+.sidebar-logout{margin-top:8px}
+body.nav-collapsed .sidebar-refresh{font-size:0;padding:9px 0}
+body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
+@media(max-width:760px){body.nav-collapsed .sidebar-refresh{font-size:14px;padding:9px 14px}body.nav-collapsed .sidebar-refresh::after{content:''}}
