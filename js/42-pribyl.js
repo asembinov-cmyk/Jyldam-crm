@@ -166,7 +166,8 @@ async function profitCostDelete(id){
 let profitSalaries=null, profitSalaryMap=null, profitSalErr='', profitSalBusy=false, profitSalAt=0;
 let profitSalMonth='';
 let profitSalPos='';        // фильтр должности: '' — все, '-' — без должности
-let profitSalQ='';          // поиск по ФИО или сумме        // ГГГГ-ММ, по умолчанию текущий
+let profitSalQ='';
+let profitSalSort={k:'',dir:1}; // сортировка по столбцу: '' — как добавляли          // поиск по ФИО или сумме        // ГГГГ-ММ, по умолчанию текущий
 let profitSalMonthRows=null;  // {profile_id: запись staff_salary_months} за выбранный месяц; null — не грузили
 let profitSalMonthBusy=false;
 async function profitSalMonthLoad(){
@@ -232,6 +233,11 @@ function profitSalHtml(){
     if(profitStaffName(r.profile_id).toLowerCase().includes(q))return true;
     return !!qd&&/^[\d\s]+$/.test(q)&&String(Math.round(profitSalOf(r.profile_id))).includes(qd);
   });
+  if(profitSalSort.k){
+    const val={name:r=>profitStaffName(r.profile_id),pos:r=>profitStaffPos(r.profile_id)||'',kind:r=>profitKindName(r.kind),
+      sum:r=>profitSalOf(r.profile_id),src:r=>profitSalSrc(r.profile_id)||''}[profitSalSort.k];
+    rows.sort((a,b)=>{const x=val(a),y=val(b);return profitSalSort.dir*(typeof x==='number'?x-y:String(x).localeCompare(String(y),'ru'));});
+  }
   const filtered=rows.length!==rowsAll.length;
   const filtersHtml=`<div class="filters prf-filters">
       <input id="prSalQ" class="search" placeholder="🔍 Поиск по ФИО или сумме" value="${esc(profitSalQ)}">
@@ -242,7 +248,7 @@ function profitSalHtml(){
   const zero=rows.filter(r=>!profitSalOf(r.profile_id)).length;
   if(!rows.length)return filtersHtml+'<p class="muted" style="padding:10px 0">По фильтру никого нет.</p>';
   return filtersHtml+`<div class="table-scroll"><table class="resp-table"><thead><tr>
-      <th style="width:36px">№</th><th>Сотрудник</th><th>Должность / роль</th><th>Тип</th><th>ЗП за месяц</th><th>Откуда</th><th></th></tr></thead><tbody>
+      <th style="width:36px">№</th>${[['name','Сотрудник'],['pos','Должность / роль'],['kind','Тип'],['sum','ЗП за месяц'],['src','Откуда']].map(([k,l])=>`<th data-pssort="${k}" style="cursor:pointer;user-select:none" title="Сортировать">${l}${profitSalSort.k===k?(profitSalSort.dir>0?' ▲':' ▼'):''}</th>`).join('')}<th></th></tr></thead><tbody>
     ${rows.map((r,i)=>{const a=profitSalOf(r.profile_id);return `<tr>
       <td data-label="№" class="muted">${i+1}</td>
       <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}</td>
@@ -356,6 +362,11 @@ function renderProfit(){
   const sq=$('prSalQ');if(sq)sq.oninput=()=>{profitSalQ=sq.value;const c=sq.selectionStart;renderProfit();const n=$('prSalQ');if(n){n.focus();n.setSelectionRange(c,c);}};
   const sp=$('prSalPos');if(sp)sp.onchange=()=>{profitSalPos=sp.value;renderProfit();};
   const sx=$('prSalReset');if(sx)sx.onclick=()=>{profitSalPos='';profitSalQ='';renderProfit();};
+  $('main').querySelectorAll('[data-pssort]').forEach(th=>th.onclick=()=>{const k=th.dataset.pssort;
+    if(profitSalSort.k!==k)profitSalSort={k,dir:k==='sum'?-1:1};          // сумма — сначала большие
+    else if(profitSalSort.dir===(k==='sum'?-1:1))profitSalSort.dir*=-1;
+    else profitSalSort={k:'',dir:1};                                       // третий щелчок — как было
+    renderProfit();});
   const sa=$('prSalAdd');if(sa)sa.onclick=()=>profitSalModal();
   const sr=$('prSalRetry');if(sr)sr.onclick=()=>{sr.disabled=true;profitSalLoad();};
   $('main').querySelectorAll('[data-psstaff]').forEach(a=>a.onclick=e=>{e.preventDefault();if(typeof staffModal==='function')staffModal(a.dataset.psstaff);});
