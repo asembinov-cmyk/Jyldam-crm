@@ -429,7 +429,7 @@ function profitSalModal(id){
   const opt=q=>`<option value="${esc(q.id)}">${esc(q.full_name||q.email||'—')}${profitStaffPosText(q.id)?' — '+esc(profitStaffPosText(q.id)):''}</option>`;
   const one=(S.profiles||[]).find(x=>x.id===pid);
   showModal(pid?'Зарплата сотрудника':'Новая зарплата',`
-    <div class="grid2">
+    <div class="grid2 ps-grid">
       <div class="field"><label>Сотрудник *</label><select id="ps_staff" ${pid?'disabled':''}>
         ${pid?(one?opt(one):`<option value="${esc(pid)}">${esc(profitStaffName(pid))}</option>`):`<option value="">— выберите —</option>${staff.map(opt).join('')}`}
       </select></div>
@@ -461,7 +461,7 @@ function profitSalModal(id){
       if(z.error){toast('ЗП за месяц не записалась: '+z.error);return false;}
       note=z.note;}
     toast(note||'Сохранено');renderProfit();return true;
-  },{saveLabel:'Сохранить'});
+  },{mid:true,saveLabel:'Сохранить'});
   // блок ЗП рисуется под выбранного сотрудника; сменили сотрудника — блок собирается заново
   const mount=p=>{const box=$('ps_zp');if(!box)return;staffZpApi=null;
     if(!p){box.innerHTML='<p class="muted" style="margin:6px 0 0">Выберите сотрудника — ниже откроется его зарплата: за месяц по каждой должности или постоянный оклад.</p>';return;}
