@@ -585,8 +585,30 @@ async function ketHiddenLoad(force){
 }
 function ketSendLabel(s){return s==null||s===''?'—':(KET_SEND_STATUS[String(s)]||('код '+s));}
 function ketKzLabel(s){return s==null||s===''?'—':(KET_STATUS_KZ[String(s)]||('код '+s));}
+/* ЛОГИСТУ РАЗДЕЛ ОТКРЫВАЕТСЯ С ЕГО РАБОЧЕЙ ОЧЕРЕДЬЮ (просьба владельца 05.12.2026: «сделай так же для логистов в СРА»).
+   В панели KET раздел «Доставка» у логиста при открытии показывает отправленные курьерские заказы в «Обработке»
+   (handlers/get_menu_delivery.php на их сервере). У нас то же ставится ФИЛЬТРАМИ ПО УМОЛЧАНИЮ при первом открытии
+   раздела: «Статус отправки» = «Отправлен», «Статус посылки» = «Обработка», тип доставки — курьерская.
+   Это умолчание, а не ограничение: фильтры видны на экране и снимаются, «× Сбросить» показывает все заказы;
+   после обновления страницы умолчание ставится снова. Логист — роль, название которой начинается с
+   «Оператор логистики» (переименуют роль — умолчание пропадёт). Статуса «Рекавери обработка» в нашем словаре нет. */
+let _inbRoleDefDone=false;
+function inbIsLogist(){
+  if(isAdmin())return false;
+  const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
+  return !!r&&/^оператор\s+логистики/i.test(String(r.name||'').trim());
+}
+function inbRoleDefaults(){
+  if(_inbRoleDefDone)return;_inbRoleDefDone=true;
+  if(!inbIsLogist())return;
+  inbFilter.status='0';        // «Статус отправки»: Отправлен
+  inbFilter.statusKz='0';      // «Статус посылки»: Обработка
+  inbFilter.delivery='courier';
+  if(typeof inbHiddenClear==='function')inbHiddenClear();   // фильтр, скрытый этому сотруднику, не должен отбирать молча
+}
 async function renderInboundOrders(){
   if(!isAdmin()&&!canMod('ket_orders')){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
+  inbRoleDefaults();
   // открытие модуля: по умолчанию показываем только СЕГОДНЯШНИЕ заказы — тянуть больше смысла нет
   // (это и было основной нагрузкой). Более широкий набор подгружается только когда реально нужен —
   // при поиске/фильтре (см. redraw() ниже) или по явному нажатию «Все даты».
