@@ -4,13 +4,14 @@
 // а в базе таблица закрыта правилом jyldam_is_admin() (db/116).
 //
 // Блок «Постоянные расходы»: название, сумма в месяц, тип (почта, к/с, общий, Барахолка)
+// (с 04.12 ещё «Почта/Барахолка» — на почтовые заказы заборов и Барахолку вместе)
 // и способ расчёта — фикс или «делится на объём заказов». Таблица profit_fixed_costs.
 // В расчёт прибыли эти суммы пока ни во что не входят: «на заказ» здесь только показывается.
 
-const PROFIT_COST_KINDS=[['post','Почта'],['courier','К/С'],['common','Общий'],['baraholka','Барахолка']];
+const PROFIT_COST_KINDS=[['post','Почта'],['courier','К/С'],['common','Общий'],['baraholka','Барахолка'],['post_bar','Почта/Барахолка']];
 const PROFIT_CALC_MODES=[['fixed','Фикс'],['per_order','Делится на объём заказов']];
 let profitKindFilter='';   // '' — все типы
-let profitVol=null;        // {post,courier,common,baraholka} — заказов в текущем месяце; null — не считали
+let profitVol=null;        // {post,courier,common,baraholka,post_bar} — заказов в текущем месяце; null — не считали
 let profitVolBusy=false;
 let profitCosts=null;      // строки таблицы; null — ещё не грузили
 let profitCostsErr='';     // отказ базы: таблицы нет или нет прав
@@ -38,7 +39,7 @@ async function profitVolLoad(){
     cnt(notBar(base())),
     cnt(base().eq('calc_group','baraholka')),
   ]);
-  profitVol={post:p,courier:c,common:m,baraholka:b};
+  profitVol={post:p,courier:c,common:m,baraholka:b,post_bar:(p==null||b==null)?null:p+b};
   profitVolBusy=false;
   if(S.tab==='profit')renderProfit();
 }
@@ -76,7 +77,7 @@ function profitCostsHtml(){
       <div style="margin-top:12px"><button class="btn primary" id="prRetry">Проверить снова</button></div></div>`;
   }
   if(!profitCosts.length)return '<p class="muted" style="padding:14px 0">Расходов пока нет — нажмите «＋ Создать расход».</p>';
-  const tot={post:0,courier:0,common:0,baraholka:0};let all=0;
+  const tot={post:0,courier:0,common:0,baraholka:0,post_bar:0};let all=0;
   profitCosts.forEach(c=>{const a=parseFloat(c.amount)||0;all+=a;if(tot[c.kind]!=null)tot[c.kind]+=a;});
   const cntBy=k=>profitCosts.filter(c=>c.kind===k).length;
   const rows=profitKindFilter?profitCosts.filter(c=>c.kind===profitKindFilter):profitCosts;
@@ -93,10 +94,10 @@ function profitCostsHtml(){
       <td data-label="Расчёт">${esc(profitModeName(c.calc_mode))}</td>
       <td data-label="Сумма в месяц" style="font-weight:600">${profitMoney(c.amount)}</td>
       <td data-label="На заказ">${profitPerOrderHtml(c)}</td>
-      <td data-label=""><button class="btn ghost" data-prdel="${esc(c.id)}" style="color:#c0392b">Удалить</button></td>
+      <td data-label="" style="white-space:nowrap"><button class="btn ghost" data-predit="${esc(c.id)}">Изменить</button> <button class="btn ghost" data-prdel="${esc(c.id)}" style="color:#c0392b">Удалить</button></td>
     </tr>`).join('')}
     </tbody></table></div>`:'<p class="muted" style="padding:10px 0">Расходов этого типа нет.</p>'}
-    ${hasPer?'<p class="muted" style="font-size:12px;margin:8px 0 0">«На заказ» — сумма в месяц ÷ заказы текущего месяца (по дате создания): Почта и К/С — заказы заборов этого типа доставки, Общий — все заказы заборов, Барахолка — её заказы.</p>':''}
+    ${hasPer?'<p class="muted" style="font-size:12px;margin:8px 0 0">«На заказ» — сумма в месяц ÷ заказы текущего месяца (по дате создания): Почта и К/С — заказы заборов этого типа доставки, Общий — все заказы заборов, Барахолка — её заказы, Почта/Барахолка — почтовые заказы заборов вместе с Барахолкой.</p>':''}
     <div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:12px;font-size:14px">
       ${PROFIT_COST_KINDS.map(([k,l])=>`<div>${l}: <b>${profitMoney(tot[k])}</b></div>`).join('')}
       <div>Итого: <b>${profitMoney(all)}</b></div>
@@ -104,16 +105,19 @@ function profitCostsHtml(){
     </div>`;
 }
 
-function profitCostModal(){
-  showModal('Новый постоянный расход',`
-    <div class="field"><label>Название *</label><input id="pr_name" maxlength="120" placeholder="Например, аренда офиса"></div>
-    <div class="field"><label>Сумма в месяц, ₸ *</label><input id="pr_amount" inputmode="decimal" placeholder="0"></div>
+function profitCostModal(id){
+  const ed=id?(profitCosts||[]).find(x=>x.id===id):null;
+  if(id&&!ed)return;
+  const sel=(a,b)=>a===b?'selected':'';
+  showModal(ed?'Изменить постоянный расход':'Новый постоянный расход',`
+    <div class="field"><label>Название *</label><input id="pr_name" maxlength="120" placeholder="Например, аренда офиса" value="${ed?esc(ed.name||''):''}"></div>
+    <div class="field"><label>Сумма в месяц, ₸ *</label><input id="pr_amount" inputmode="decimal" placeholder="0" value="${ed?esc(String(ed.amount??'')):''}"></div>
     <div class="field"><label>Тип *</label><select id="pr_kind">
       <option value="">— выберите —</option>
-      ${PROFIT_COST_KINDS.map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}
+      ${PROFIT_COST_KINDS.map(([k,l])=>`<option value="${k}" ${sel(ed&&ed.kind,k)}>${l}</option>`).join('')}
     </select></div>
     <div class="field"><label>Расчёт *</label><select id="pr_mode">
-      ${PROFIT_CALC_MODES.map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}
+      ${PROFIT_CALC_MODES.map(([k,l])=>`<option value="${k}" ${sel((ed&&ed.calc_mode)||'fixed',k)}>${l}</option>`).join('')}
     </select><div class="muted" style="font-size:12px;margin-top:4px">«Делится на объём заказов» — сумма в месяц делится на число заказов этого типа за месяц.</div></div>`,async()=>{
     const name=($('pr_name').value||'').trim();
     const amount=parseFloat(String($('pr_amount').value||'').replace(/\s/g,'').replace(',','.'));
@@ -121,7 +125,17 @@ function profitCostModal(){
     const calc_mode=$('pr_mode').value==='per_order'?'per_order':'fixed';
     if(!name){toast('Введите название расхода');return false;}
     if(!isFinite(amount)||amount<0){toast('Сумма — число не меньше нуля');return false;}
-    if(!kind){toast('Выберите тип: почта, к/с, общий или Барахолка');return false;}
+    if(!kind){toast('Выберите тип расхода');return false;}
+    if(ed){
+      const row=await dbUpdate('profit_fixed_costs',ed.id,{name,amount,kind,calc_mode,updated_at:new Date(nowMs()).toISOString()});
+      if(!row)return false;
+      const was=`${ed.name} · ${profitMoney(ed.amount)} · ${profitKindName(ed.kind)} · ${profitModeName(ed.calc_mode)}`;
+      Object.assign(ed,row);
+      logAction&&logAction('update','profit_fixed_costs',{entity_id:ed.id,entity_label:name,meta:{was}});
+      toast('Расход изменён');
+      renderProfit();
+      return true;
+    }
     const row=await dbInsert('profit_fixed_costs',{name,amount,kind,calc_mode,created_by:(S.me&&S.me.id)||null});
     if(!row)return false;
     (profitCosts=profitCosts||[]).push(row);
@@ -129,7 +143,7 @@ function profitCostModal(){
     toast('Расход добавлен');
     renderProfit();
     return true;
-  },{saveLabel:'Создать'});
+  },{saveLabel:ed?'Сохранить':'Создать'});
 }
 
 async function profitCostDelete(id){
@@ -158,7 +172,8 @@ function renderProfit(){
       </div>
       ${profitCostsHtml()}
     </div>`;
-  const add=$('prAdd');if(add)add.onclick=profitCostModal;
+  const add=$('prAdd');if(add)add.onclick=()=>profitCostModal();
+  $('main').querySelectorAll('[data-predit]').forEach(b=>b.onclick=()=>profitCostModal(b.dataset.predit));
   const rt=$('prRetry');if(rt)rt.onclick=()=>{rt.disabled=true;profitCostsLoad();};
   $('main').querySelectorAll('[data-prf]').forEach(b=>b.onclick=()=>{profitKindFilter=b.dataset.prf;renderProfit();});
   $('main').querySelectorAll('[data-prdel]').forEach(b=>b.onclick=()=>profitCostDelete(b.dataset.prdel));
