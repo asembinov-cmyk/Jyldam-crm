@@ -1119,10 +1119,11 @@ function wmsPartnersPanel(){
   const goods={};(S.products||[]).forEach(p=>{if(p.partner_id)goods[p.partner_id]=(goods[p.partner_id]||0)+1;});
   const canEd=whPartnerCan('edit'),canDel=whPartnerCan('delete');
   return `<div class="panel">${wmsHeadBar('Партнёры CPA трафика',arr.length,'wmsNewPartner','＋ Партнёр',whPartnerCan('create'))}
-    <div class="table-scroll"><table class="resp-table"><thead><tr><th>Название</th>${whPartnerStaffReady()?'<th>Номер у KET</th>':''}<th>Контакт</th><th>Телефон</th><th>Комментарий</th><th>Товаров</th><th></th></tr></thead><tbody>
+    <div class="table-scroll"><table class="resp-table"><thead><tr><th>Название</th>${whPartnerStaffReady()?'<th>Номер у KET</th>':''}${whPartnerSalesReady()?'<th>Привлекатель</th>':''}<th>Контакт</th><th>Телефон</th><th>Комментарий</th><th>Товаров</th><th></th></tr></thead><tbody>
     ${arr.length?arr.map(p=>`<tr>
       <td data-label="Название"><strong>${esc(p.name||'—')}</strong></td>
       ${whPartnerStaffReady()?`<td data-label="Номер у KET">${esc(p.ket_staff_ids||'—')}</td>`:''}
+      ${whPartnerSalesReady()?`<td data-label="Привлекатель">${esc(((S.sales||[]).find(m=>m.id===p.sales_id)||{}).fio||'—')}</td>`:''}
       <td data-label="Контакт">${esc(p.contact||'—')}</td>
       <td data-label="Телефон">${p.phone?(typeof phoneLink==='function'?phoneLink(p.phone):esc(p.phone)):'—'}</td>
       <td data-label="Комментарий">${esc(p.comment||'—')}</td>
@@ -1131,7 +1132,7 @@ function wmsPartnersPanel(){
         ${canEd?`<button class="btn sm ghost" data-whpe="${esc(p.id)}">Изменить</button>`:''}
         ${canDel?`<button class="btn sm danger" data-whpd="${esc(p.id)}" title="Удалить">✕</button>`:''}
       </div>`:''}</td>
-    </tr>`).join(''):`<tr><td colspan="7"><div class="empty"><div class="big">Партнёров CPA трафика нет</div>Добавьте магазины, чьи товары хранятся на складе.</div></td></tr>`}
+    </tr>`).join(''):`<tr><td colspan="8"><div class="empty"><div class="big">Партнёров CPA трафика нет</div>Добавьте магазины, чьи товары хранятся на складе.</div></td></tr>`}
     </tbody></table></div>
     <div class="hint" style="padding:10px 16px">Это магазины, чьи товары лежат на складе. Партнёр выбирается в карточке товара и в приходе на склад; по товару в составе заказа определяется партнёр заказа в «CPA трафике» (колонка и фильтр «Партнёр»). Список отдельный от партнёров доставки и Барахолки. Партнёра, у которого есть товары, удалить нельзя — сначала переведите товары на другого.</div></div>`;
 }
@@ -1150,6 +1151,7 @@ function wmsPartnersBind(box){
   });
 }
 // колонка warehouse_partners.ket_staff_ids (db/119) — есть ли она в загруженных партнёрах
+function whPartnerSalesReady(){return (S.warehouse_partners||[]).some(x=>x&&('sales_id' in x));}
 function whPartnerStaffReady(){return (S.warehouse_partners||[]).some(x=>x&&('ket_staff_ids' in x));}
 function whPartnerModal(id){
   const p=id?(S.warehouse_partners||[]).find(x=>x.id===id):null;const d=p||{};
@@ -1158,11 +1160,13 @@ function whPartnerModal(id){
     <div class="field"><label>Контактное лицо</label><input id="whp_contact" value="${esc(d.contact||'')}"></div>
     <div class="field"><label>Телефон</label><input id="whp_phone" value="${esc(d.phone||'')}" inputmode="tel"></div>
     <div class="field full"><label>Комментарий</label><input id="whp_comment" value="${esc(d.comment||'')}"></div>
+    ${whPartnerSalesReady()?`<div class="field full"><label>Менеджер по продажам (привлекатель)</label><select id="whp_sales"><option value="">— нет —</option>${(S.sales||[]).map(m=>`<option value="${esc(m.id)}" ${d.sales_id===m.id?'selected':''}>${esc(m.fio||'')}</option>`).join('')}</select><span class="hint">По нему в ЗП привлекателя считается «К/С · объём» — заказы этого партнёра в «CPA трафике».</span></div>`:''}
     ${whPartnerStaffReady()?`<div class="field full"><label>Номер партнёра у KET</label><input id="whp_staff" value="${esc(d.ket_staff_ids||'')}" inputmode="numeric" placeholder="напр. 99906877"><span class="hint">Номер, под которым партнёр шлёт заказы в «CPA трафик» (staff_id). Если номеров несколько — через запятую. По паре «номер + тех название» заказу подбирается товар: одно и то же название у разных партнёров — разные товары. Пусто — товары партнёра подбираются только по названию.</span></div>`:''}
   </div>`;
   showModal(id?'Изменить партнёра CPA трафика':'Новый партнёр CPA трафика',body,async()=>{
     const name=val('whp_name').trim();if(!name){toast('Введите название');return false;}
     const payload={name,contact:val('whp_contact').trim()||null,phone:val('whp_phone').trim()||null,comment:val('whp_comment').trim()||null};
+    if(whPartnerSalesReady()&&$('whp_sales'))payload.sales_id=val('whp_sales')||null;
     if(whPartnerStaffReady()&&$('whp_staff')){
       // только цифры, через запятую; номер, уже записанный у другого партнёра, не принимаем:
       // по нему заказы привязывались бы к товарам сразу двух партнёров, то есть ни к чьим
