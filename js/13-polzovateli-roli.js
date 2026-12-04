@@ -105,13 +105,13 @@ function renderStaff(){
   const deptOn=typeof deptReady==='function'&&deptReady()&&deptAll().length>0;
   if(!deptOn||(f.dept&&f.dept!=='-'&&!deptAll().some(d=>d.id===f.dept)))f.dept='';
   const rows=all.filter(u=>{
-    if(f.dept&&(deptOf(u.id)||'-')!==f.dept)return false;
+    if(f.dept&&!(f.dept==='-'?deptsOfProfile(u.id).every(x=>!x):deptInDept(u.id,f.dept)))return false;
     if(f.city&&(u.city_id?cityName(u.city_id):'')!==f.city)return false;
     if(f.role&&roleOf(u)!==f.role)return false;
     if(!q)return true;
     // Один поиск по всей строке: искать телефон отдельным полем — лишнее движение,
     // а пять фильтров занимали в таблице целую строку.
-    if(normName([u.full_name,loginOf(u),u.position,roleOf(u),deptOn?deptName(deptOf(u.id)):'',u.works_baraholka?'барахолка':''].join(' ')).includes(q))return true;
+    if(normName([u.full_name,loginOf(u),u.position,roleOf(u),deptOn?deptsOfProfile(u.id).map(deptName).join(' '):'',u.works_baraholka?'барахолка':''].join(' ')).includes(q))return true;
     // Четыре цифры — уже осмысленный кусок номера; меньше даёт шум на весь список.
     if(qDigits.length>=4){
       const d=String(u.phone||'').replace(/\D/g,'')+' '+String(u.email||'').replace(/\D/g,'');
@@ -153,7 +153,7 @@ function renderStaff(){
         </div></td>
         <td data-label="Логин">${u.phone?phoneLink(u.phone):(loginOf(u)?esc(loginOf(u)):'—')}</td>
         <td data-label="Город">${u.city_id?`<span class="st-city">${esc(cityName(u.city_id))}</span>`:'<span class="st-dim">—</span>'}</td>
-        ${deptOn?`<td data-label="Отдел">${deptOf(u.id)?esc(deptName(deptOf(u.id))):'<span class="st-dim">—</span>'}</td>`:''}
+        ${deptOn?`<td data-label="Отдел">${deptsOfProfile(u.id).filter(Boolean).length?esc(deptsOfProfile(u.id).filter(Boolean).map(deptName).join(', ')):'<span class="st-dim">—</span>'}</td>`:''}
         <td data-label="Должность">${u.position?esc(u.position):'<span class="st-dim">—</span>'}</td>
         <td data-label="Роль">${none
           ? '<span class="st-role bad" title="Роль не выбрана — сотрудник не увидит ни одного раздела">⚠ не задана</span>'
@@ -705,6 +705,10 @@ function staffModal(id){
       <div class="field"><label>Город</label><select id="u_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${u.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Должность</label><input id="u_pos" value="${esc(u.position||'')}"></div>
       ${typeof deptReady==='function'&&deptReady()&&deptAll().length?`<div class="field"><label>Отдел</label><select id="u_dept" ${isAdmin()?'':'disabled'}>${deptOptions(deptOf(u.id))}</select>${isAdmin()?'':'<span class="hint">Отдел меняет администратор.</span>'}</div>`:''}
+      ${typeof deptPosReady==='function'&&deptReady()&&deptAll().length&&deptPosReady()&&deptPositions(u).length>1?deptPositions(u).slice(1).map((ps,i)=>{
+        const raw=(u.dept_by_position||{})[ps];const cur=raw==='-'?'-':(raw&&deptAll().some(d=>d.id===raw)?raw:'');
+        return `<div class="field"><label>Отдел · ${esc(ps)}</label><select data-udeptx="${esc(ps)}" ${isAdmin()?'':'disabled'}>
+          <option value="">— как у основной должности —</option>${deptAll().map(d=>`<option value="${esc(d.id)}" ${cur===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="-" ${cur==='-'?'selected':''}>— без отдела —</option></select></div>`;}).join(''):''}
       ${isAdmin()||Object.prototype.hasOwnProperty.call(u,'extra_positions')?`<div class="field full"><label>Дополнительные должности</label><input id="u_pos2" value="${esc((u.extra_positions||[]).join(', '))}" placeholder="Например: Техперсонал, Привлекатель"><span class="hint">Если сотрудник работает на нескольких должностях — через запятую. ЗП по каждой пишется в блоке «ЗП» ниже.</span></div>`:''}
       <div class="field full"><label>Роль</label><select id="u_role">
         <option value="">— не назначена —</option>
@@ -768,6 +772,13 @@ function staffModal(id){
       }
       // звонки из приложения — и доставщику, и заборщику; меняет администратор
       if(isAdmin()&&$('u_dept'))row.department_id=val('u_dept')||null;
+      // отделы дополнительных должностей: пусто — «как у основной», запись не нужна
+      if(isAdmin()&&$('u_dept')&&typeof deptPosReady==='function'&&deptPosReady()){
+        const map=Object.assign({},u.dept_by_position&&typeof u.dept_by_position==='object'?u.dept_by_position:{});
+        document.querySelectorAll('[data-udeptx]').forEach(el=>{if(el.value)map[el.dataset.udeptx]=el.value;else delete map[el.dataset.udeptx];});
+        // должность убрали из карточки — её исключение больше не нужно
+        const keep=new Set(row.extra_positions||u.extra_positions||[]);Object.keys(map).forEach(k=>{if(!keep.has(k))delete map[k];});
+        if(JSON.stringify(map)!==JSON.stringify(u.dept_by_position||{}))row.dept_by_position=map;}
       if(isAdmin()&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
       if(isAdmin()&&$('u_vp')&&staffViewPrefsReady())row.view_prefs=staffViewPrefsRead();
       // оклад — только администратору, в отдельной таблице staff_salaries (db/117)

@@ -217,6 +217,30 @@ function profitDeptOk(r){return !profitSalDept||(profitDeptOf(r)||'-')===profitS
 // порядок отделов — как в справочнике, «Без отдела» последним
 function profitDeptKeys(rows){const have=new Set(rows.map(profitDeptOf));const out=deptAll().map(d=>d.id).filter(id=>have.has(id));if(have.has(''))out.push('');return out;}
 function profitDeptLabel(id){return id?deptName(id):'Без отдела';}
+function profitDeptKeysOf(ids){const have=new Set(ids);const out=deptAll().map(d=>d.id).filter(id=>have.has(id));if(have.has(''))out.push('');return out;}
+/* ЧЕЛОВЕК ДЕЛИТСЯ ПО ДОЛЖНОСТЯМ (просьба владельца 04.12.2026, вечер): у сотрудника с несколькими
+   должностями в «Зарплатах» строка на каждую должность с её суммой за месяц, и каждая строка стоит в
+   отделе СВОЕЙ должности (deptOfPos, js/43). Должность без суммы отдельной строки не получает: она
+   дописывается к строке того же отдела, а если такой нет — даёт строку с нулём, чтобы человек был
+   виден в этом отделе. Часть: {r — строка profit_salaries, dept, pos:[должности], sum, key — должность с суммой}. */
+function profitParts(r){
+  const id=r.profile_id, byPos=profitSalByPos(id);
+  const all=[...new Set([...profitStaffPositions(id),...Object.keys(byPos)])];if(!all.length)all.push('');
+  const on=profitDeptOn();
+  const dOf=p=>!on?'':(typeof deptOfPos==='function'?deptOfPos(id,p):deptOf(id));
+  const parts=[];
+  all.filter(p=>(byPos[p]||0)>0).forEach(p=>parts.push({r,dept:dOf(p),pos:[p],sum:byPos[p],key:p}));
+  all.filter(p=>!((byPos[p]||0)>0)).forEach(p=>{const d=dOf(p);const ex=parts.find(x=>x.dept===d);
+    if(ex)ex.pos.push(p);else parts.push({r,dept:d,pos:[p],sum:0,key:null});});
+  return parts;
+}
+function profitPartsAll(){return (profitSalaries||[]).flatMap(profitParts);}
+// откуда сумма этой строки: запись месяца по её должности, а без записей — постоянный оклад
+function profitPartSrc(x){const id=x.r.profile_id,rs=profitSalRecs(id);
+  const one=r=>r.mode==='manual'||!r.mode?'вручную за месяц':(typeof zpCalcText==='function'?zpCalcText(r):'тариф');
+  if(!rs.length)return x.sum?'постоянный оклад':'';
+  const mine=rs.filter(r=>String(r.position||'').trim()===(x.key||''));
+  return mine.map(one).join('; ');}
 function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
 // ЗП за выбранный месяц: запись месяца из карточки, а если её нет — постоянный оклад
 function profitSalRecs(id){return (profitSalMonthRows&&profitSalMonthRows[id])||[];}
@@ -241,27 +265,26 @@ function profitSalByPos(id){const rs=profitSalRecs(id);const m={};
    сотрудников и сумма ЗП за месяц, выбранный в «Зарплатах». Нажатие — фильтр «Зарплат». */
 function profitPosCardsHtml(){
   if(!profitSalaries||!profitSalaries.length||profitSalErr)return '';
-  // должности одного набора сотрудников: {должность: {n, s}}
+  const parts=profitPartsAll();
+  // должности набора строк: {должность: {n — сколько человек, s — сумма}}; сумма строки относится к её должности с суммой
   const byPosOf=list=>{const g={};
-    list.forEach(r=>{const byPos=profitSalByPos(r.profile_id);
-      const keys=new Set([...Object.keys(byPos),...(profitStaffPositions(r.profile_id).length?profitStaffPositions(r.profile_id):[''])]);
-      keys.forEach(p=>{(g[p]=g[p]||{n:0,s:0});g[p].n++;g[p].s+=byPos[p]||0;});});
+    list.forEach(x=>x.pos.forEach(p=>{(g[p]=g[p]||{n:0,s:0});g[p].n++;if(p===x.key||(x.key===null&&p===x.pos[0]))g[p].s+=x.sum;}));
     return Object.entries(g).sort((a,b)=>b[1].s-a[1].s||a[0].localeCompare(b[0],'ru'));};
   const card=(p,v,dk)=>{const k=p||'-';const on=profitSalPos===k&&(dk===null||profitSalDept===dk);
     return `<button class="prf-pos-card${on?' on':''}" data-prpos="${esc(k)}"${dk===null?'':` data-prposdept="${esc(dk)}"`} title="Показать в «Зарплатах»">
     <span class="prf-pos-name">${esc(p||'Без должности')}</span>
     <b>${profitMoney(v.s)}</b><span class="muted">${v.n} сотр.</span></button>`;};
-  if(!profitDeptOn())return `<div class="prf-pos">${byPosOf(profitSalaries).map(([p,v])=>card(p,v,null)).join('')}</div>`;
+  if(!profitDeptOn())return `<div class="prf-pos">${byPosOf(parts).map(([p,v])=>card(p,v,null)).join('')}</div>`;
   // ПО ОТДЕЛАМ: одна карточка на отдел — без разбивки по должностям (просьба владельца 04.12.2026)
-  // порядок — по сумме ЗП на убывание (просьба владельца 04.12.2026); «Без отдела» всегда последней
-  const dsum=id=>profitSalaries.filter(r=>profitDeptOf(r)===id).reduce((a,r)=>a+profitSalOf(r.profile_id),0);
-  const dkeys=profitDeptKeys(profitSalaries).sort((a,b)=>(!a)-(!b)||dsum(b)-dsum(a));
+  // порядок — по сумме ЗП на убывание (просьба владельца 04.12.2026); «Без отдела» всегда последней.
+  // Сотрудник с должностями в разных отделах входит в каждый своей частью ЗП (profitParts).
+  const dsum=id=>parts.filter(x=>x.dept===id).reduce((a,x)=>a+x.sum,0);
+  const dkeys=profitDeptKeysOf(parts.map(x=>x.dept)).sort((a,b)=>(!a)-(!b)||dsum(b)-dsum(a));
   return `<div class="prf-pos">${dkeys.map(id=>{const dk=id||'-';
-    const list=profitSalaries.filter(r=>profitDeptOf(r)===id);
-    const sum=list.reduce((a,r)=>a+profitSalOf(r.profile_id),0);
+    const people=new Set(parts.filter(x=>x.dept===id).map(x=>x.r.profile_id)).size;
     return `<button class="prf-pos-card prf-dept-card${profitSalDept===dk?' on':''}" data-prdept="${esc(dk)}" title="Показать отдел в «Зарплатах»">
       <span class="prf-pos-name">${esc(profitDeptLabel(id))}</span>
-      <b>${profitMoney(sum)}</b><span class="muted">${list.length} сотр.</span></button>`;}).join('')}</div>`;
+      <b>${profitMoney(dsum(id))}</b><span class="muted">${people} сотр.</span></button>`;}).join('')}</div>`;
 }
 
 function profitSalHtml(){
@@ -277,65 +300,64 @@ function profitSalHtml(){
   const tot={post:0,courier:0,common:0,baraholka:0,post_bar:0};let all=0;
   profitSalaries.forEach(r=>{const a=profitSalOf(r.profile_id);all+=a;if(tot[r.kind]!=null)tot[r.kind]+=a;});
   // фильтр по должности и поиск по ФИО или сумме (просьба владельца 04.12.2026)
-  const posOf=r=>{const l=profitStaffPositions(r.profile_id);return l.length?l:[''];};
-  const posList=[...new Set(profitSalaries.flatMap(posOf))].sort((a,b)=>(!a)-(!b)||a.localeCompare(b,'ru'));
+  // СТРОКИ ТАБЛИЦЫ — ЧАСТИ: сотрудник с несколькими должностями даёт строку на должность (profitParts)
+  const partsAll=profitPartsAll();
+  const posList=[...new Set(partsAll.flatMap(x=>x.pos))].sort((a,b)=>(!a)-(!b)||a.localeCompare(b,'ru'));
   if(profitSalPos&&!posList.includes(profitSalPos==='-'?'':profitSalPos))profitSalPos='';
   const q=profitSalQ.trim().toLowerCase(),qd=q.replace(/\D/g,'');
-  // У КАЖДОЙ ДОЛЖНОСТИ СВОЙ ФИЛЬТР ГОРОДА (поправка владельца 04.12.2026): ряд кнопок появляется, когда выбрана
-  // должность, и собирается из городов сотрудников ЭТОЙ должности. Без выбранной должности ряда нет.
   const deptOn=profitDeptOn();
   if(profitSalDept&&(!deptOn||(profitSalDept!=='-'&&!deptAll().some(d=>d.id===profitSalDept))))profitSalDept='';
-  const inDept=profitSalaries.filter(profitDeptOk);          // сотрудники выбранного отдела (или все)
+  const inDept=partsAll.filter(x=>!profitSalDept||(x.dept||'-')===profitSalDept);   // строки выбранного отдела (или все)
+  const people=list=>new Set(list.map(x=>x.r.profile_id)).size;
   const selPos=profitSalPos?(profitSalPos==='-'?'':profitSalPos):null;
-  // ряд городов: выбрана должность — по её сотрудникам; выбран только отдел — по сотрудникам отдела (просьба владельца 04.12.2026)
-  const posRows=selPos!==null?inDept.filter(r=>posOf(r).includes(selPos)):profitSalDept?inDept:[];
+  // ряд городов: выбрана должность — по её сотрудникам; выбран только отдел — по сотрудникам отдела
+  const cityParts=selPos!==null?inDept.filter(x=>x.pos.includes(selPos)):profitSalDept?inDept:[];
+  const posRows=[...new Set(cityParts.map(x=>x.r))];
   const cityLabel=selPos!==null?(selPos||'Без должности'):profitDeptLabel(profitSalDept==='-'?'':profitSalDept);
   const cityRank=c=>!c?9:/^астана/i.test(profitCityName(c))?0:/^алматы/i.test(profitCityName(c))?1:2;
   const cityIds=[...new Set(posRows.map(r=>profitStaffCityId(r.profile_id)))].sort((a,b)=>cityRank(a)-cityRank(b)||profitCityName(a).localeCompare(profitCityName(b),'ru'));
   if(profitSalCity&&!cityIds.includes(profitSalCity==='-'?'':profitSalCity))profitSalCity='';
-  const rowsAll=profitSalaries;
-  const rows=rowsAll.filter(r=>{
-    if(!profitDeptOk(r))return false;
-    if(!profitCityOk(r))return false;
-    if(profitSalPos&&!posOf(r).includes(profitSalPos==='-'?'':profitSalPos))return false;
+  const rows=inDept.filter(x=>{
+    if(!profitCityOk(x.r))return false;
+    if(selPos!==null&&!x.pos.includes(selPos))return false;
     if(!q)return true;
-    if(profitStaffName(r.profile_id).toLowerCase().includes(q))return true;
-    return !!qd&&/^[\d\s]+$/.test(q)&&String(Math.round(profitSalOf(r.profile_id))).includes(qd);
+    if(profitStaffName(x.r.profile_id).toLowerCase().includes(q))return true;
+    return !!qd&&/^[\d\s]+$/.test(q)&&String(Math.round(x.sum)).includes(qd);
   });
   if(profitSalSort.k){
-    const val={name:r=>profitStaffName(r.profile_id),pos:r=>profitStaffPosText(r.profile_id),kind:r=>profitKindName(r.kind),
-      sum:r=>profitSalOf(r.profile_id),src:r=>profitSalSrc(r.profile_id)||''}[profitSalSort.k];
+    const val={name:x=>profitStaffName(x.r.profile_id),pos:x=>x.pos.join(', '),kind:x=>profitKindName(x.r.kind),
+      sum:x=>x.sum,src:x=>profitPartSrc(x)||''}[profitSalSort.k];
     rows.sort((a,b)=>{const x=val(a),y=val(b);return profitSalSort.dir*(typeof x==='number'?x-y:String(x).localeCompare(String(y),'ru'));});
   }
   // группировка по отделам: строки идут блоками в порядке справочника, внутри блока — выбранная сортировка
-  const deptKeys=deptOn?profitDeptKeys(rows):[];
-  if(deptOn){const ord=new Map(deptKeys.map((k,i)=>[k,i]));rows.sort((a,b)=>ord.get(profitDeptOf(a))-ord.get(profitDeptOf(b)));}
-  const filtered=rows.length!==rowsAll.length;
+  if(deptOn){const ord=new Map(profitDeptKeysOf(rows.map(x=>x.dept)).map((k,i)=>[k,i]));rows.sort((a,b)=>ord.get(a.dept)-ord.get(b.dept));}
+  const filtered=rows.length!==partsAll.length;
   const cityChip=(v,l,n)=>`<button class="btn ${profitSalCity===v?'primary':'ghost'}" data-prcity="${esc(v)}">${esc(l)} · ${n}</button>`;
   // ряд нужен, только когда у должности есть хоть один сотрудник с городом
   const cityHtml=cityIds.some(Boolean)?`<div class="prf-cities"><span class="muted">${esc(cityLabel)}:</span>${cityChip('','Все города',posRows.length)}${cityIds.map(c=>cityChip(c||'-',c?profitCityName(c):'Город не указан',posRows.filter(r=>profitStaffCityId(r.profile_id)===c).length)).join('')}</div>`:'';
   const filtersHtml=cityHtml+`<div class="filters prf-filters">
       <input id="prSalQ" class="search" placeholder="🔍 Поиск по ФИО или сумме" value="${esc(profitSalQ)}">
-      ${deptOn?`<select id="prSalDept"><option value="">Все отделы · ${rowsAll.length} сотр.</option>${profitDeptKeys(rowsAll).map(id=>{const v=id||'-';return `<option value="${esc(v)}" ${profitSalDept===v?'selected':''}>${esc(id?deptName(id):'— без отдела —')} · ${rowsAll.filter(r=>profitDeptOf(r)===id).length} сотр.</option>`;}).join('')}</select>`:''}
-      <select id="prSalPos"><option value="">Все должности (${posList.filter(Boolean).length}) · ${inDept.length} сотр.</option>
-        ${posList.map(p=>{const v=p||'-';const n=inDept.filter(r=>posOf(r).includes(p)).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
+      ${deptOn?`<select id="prSalDept"><option value="">Все отделы · ${people(partsAll)} сотр.</option>${profitDeptKeysOf(partsAll.map(x=>x.dept)).map(id=>{const v=id||'-';return `<option value="${esc(v)}" ${profitSalDept===v?'selected':''}>${esc(id?deptName(id):'— без отдела —')} · ${people(partsAll.filter(x=>x.dept===id))} сотр.</option>`;}).join('')}</select>`:''}
+      <select id="prSalPos"><option value="">Все должности (${posList.filter(Boolean).length}) · ${people(inDept)} сотр.</option>
+        ${posList.map(p=>{const v=p||'-';const n=people(inDept.filter(x=>x.pos.includes(p)));return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
       ${filtered?'<button class="filters-btn" id="prSalReset">✕ Сброс</button>':''}
     </div>`;
-  const zero=rows.filter(r=>!profitSalOf(r.profile_id)).length;
+  const zero=people(rows.filter(x=>!profitSalOf(x.r.profile_id)));
   if(!rows.length)return filtersHtml+'<p class="muted" style="padding:10px 0">По фильтру никого нет.</p>';
+  const split=new Set(partsAll.filter((x,i,a)=>a.some((y,k)=>k!==i&&y.r===x.r)).map(x=>x.r.profile_id));   // кто разделён на несколько строк
   return filtersHtml+`<div class="table-scroll"><table class="resp-table"><thead><tr>
       <th style="width:36px">№</th>${[['pos','Должность / роль'],['name','Сотрудник'],['kind','Тип'],['sum','ЗП за месяц'],['src','Откуда']].map(([k,l])=>`<th data-pssort="${k}" style="cursor:pointer;user-select:none" title="Сортировать">${l}${profitSalSort.k===k?(profitSalSort.dir>0?' ▲':' ▼'):''}</th>`).join('')}<th></th></tr></thead><tbody>
-    ${rows.map((r,i)=>{const a=profitSalOf(r.profile_id);
-      // строка-заголовок отдела перед первым его сотрудником
-      const dk=profitDeptOf(r),head=deptOn&&(i===0||profitDeptOf(rows[i-1])!==dk);
-      const grp=head?rows.filter(x=>profitDeptOf(x)===dk):null;
-      return (head?`<tr class="prf-dept-row"><td colspan="7"><b>${esc(profitDeptLabel(dk))}</b><span>${grp.length} сотр. · ${profitMoney(grp.reduce((s,x)=>s+profitSalOf(x.profile_id),0))}</span></td></tr>`:'')+`<tr>
+    ${rows.map((x,i)=>{const r=x.r,a=x.sum,isSplit=split.has(r.profile_id);
+      // строка-заголовок отдела перед первой его строкой
+      const dk=x.dept,head=deptOn&&(i===0||rows[i-1].dept!==dk);
+      const grp=head?rows.filter(y=>y.dept===dk):null;
+      return (head?`<tr class="prf-dept-row"><td colspan="7"><b>${esc(profitDeptLabel(dk))}</b><span>${people(grp)} сотр. · ${profitMoney(grp.reduce((s,y)=>s+y.sum,0))}</span></td></tr>`:'')+`<tr>
       <td data-label="№" class="muted">${i+1}</td>
-      <td data-label="Должность">${esc(profitStaffPosText(r.profile_id)||'—')}</td>
-      <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}</td>
+      <td data-label="Должность">${esc(x.pos.filter(Boolean).join(', ')||'—')}</td>
+      <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}${isSplit?` <span class="prf-split" title="У сотрудника несколько должностей — строка на каждую. Всего за месяц: ${esc(profitMoney(profitSalOf(r.profile_id)))}">по должности</span>`:''}</td>
       <td data-label="Тип"><span class="pill">${esc(profitKindName(r.kind))}</span></td>
-      <td data-label="ЗП за месяц" style="font-weight:600">${a?profitMoney(a):'<span class="muted" style="font-weight:400">не указана в карточке</span>'}</td>
-      <td data-label="Откуда" class="muted" style="font-size:12px">${esc(profitSalSrc(r.profile_id)||'—')}</td>
+      <td data-label="ЗП за месяц" style="font-weight:600">${a?profitMoney(a):`<span class="muted" style="font-weight:400">${isSplit?'по этой должности не указана':'не указана в карточке'}</span>`}</td>
+      <td data-label="Откуда" class="muted" style="font-size:12px">${esc(profitPartSrc(x)||'—')}</td>
       <td data-label="" style="white-space:nowrap"><button class="prf-ib" data-psedit="${esc(r.id)}" title="Изменить тип">✎</button><button class="prf-ib prf-del" data-psdel="${esc(r.id)}" title="Убрать из списка">✕</button></td>
     </tr>`;}).join('')}
     </tbody></table></div>
@@ -343,7 +365,7 @@ function profitSalHtml(){
     <div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:12px;font-size:14px">
       ${PROFIT_COST_KINDS.filter(([k])=>tot[k]).map(([k,l])=>`<div>${l}: <b>${profitMoney(tot[k])}</b></div>`).join('')}
       <div>Итого зарплат: <b>${profitMoney(all)}</b></div>
-      ${filtered?`<div>По фильтру (${rows.length}): <b>${profitMoney(rows.reduce((a,r)=>a+profitSalOf(r.profile_id),0))}</b></div>`:''}
+      ${filtered?`<div>По фильтру (${people(rows)} сотр.): <b>${profitMoney(rows.reduce((a,x)=>a+x.sum,0))}</b></div>`:''}
     </div>`;
 }
 

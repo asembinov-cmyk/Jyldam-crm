@@ -3734,4 +3734,6 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .dp-row:hover{background:#f5f7fc}
 .dp-row input{width:18px;height:18px;flex:none}
 .dp-other{font-size:11px;color:#b06a28;margin-left:6px}
+.dp-pos{color:#2747d8;font-weight:600}
 @media(max-width:760px){.prf-dept-row td{display:block}.dp-row{min-height:44px}}
+.prf-split{display:inline-block;font-size:10px;color:#2747d8;background:#e9edfb;border-radius:8px;padding:1px 6px;margin-left:4px;white-space:nowrap}
