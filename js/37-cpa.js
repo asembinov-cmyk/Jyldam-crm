@@ -325,9 +325,7 @@ function inbCardModal(id){
         <input id="ic_city" value="${esc(o.city||'')}" ${dis}></div>
       <div class="field"><label>Индекс</label><input id="ic_index" inputmode="numeric" maxlength="6" value="${esc(o.index||'')}" ${dis}></div>
       <div class="field"><label>Район города</label><select id="ic_district" ${dis}>${inbDistrictOptions(o.district_id,o.city)}</select></div>
-      <div class="field"><label>Номер курьера</label><input id="ic_cno" maxlength="20" value="${esc(o.courier_no||'')}" list="inbCnoList" placeholder="не назначен" autocomplete="off" ${dis}>
-        <datalist id="inbCnoList">${inbCourierOptions()}</datalist>
-        <div class="hint" id="ic_cno_name" style="margin:4px 0 0"></div></div>
+      <div class="field"><label>Курьер</label><select id="ic_cno" ${dis}>${inbCourierSelectOptions(o.courier_no)}</select></div>
       <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
       <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis}></div>
       <div class="field"><label>Дата доставки</label><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
@@ -408,9 +406,7 @@ function inbCardModal(id){
   syncCity();
   // имя курьера под полем номера
   const cnoInp=ov.querySelector('#ic_cno'),cnoName=ov.querySelector('#ic_cno_name');
-  const showCno=()=>{if(!cnoName)return;const v=String(cnoInp.value||'').trim(),nm=inbCourierName(v);
-    cnoName.textContent=!v?'':(nm?('Курьер: '+nm):(_inbCourierDir.length?'Курьера с таким номером в «Сотрудниках» нет':''));};
-  if(cnoInp){cnoInp.oninput=showCno;showCno();}
+  void cnoInp,cnoName;
   inbItemsBind(ov);
   const tb=ov.querySelector('#ic_trackbtn');
   if(tb)tb.onclick=async()=>{
@@ -522,9 +518,9 @@ async function inbCardSave(o){
     changes.push({field:'district_id',label:'Район города',old:show(dn(o.district_id)),new:show(dn(dsel.value))});
   }
   const cno=g('ic_cno');
-  if($('ic_cno')&&cno!==String(o.courier_no||'').trim()){
+  if($('ic_cno')&&inbCourierKey(cno)!==inbCourierKey(o.courier_no)){
     patch.courier_no=cno||null;
-    changes.push({field:'courier_no',label:'Номер курьера',old:show(o.courier_no),new:show(cno)});
+    changes.push({field:'courier_no',label:'Курьер',old:show(inbCourierLabel(o.courier_no)),new:show(inbCourierLabel(cno))});
   }
   Object.keys(EXTRA_STATUS_KINDS).forEach(k=>{
     const el=$('ic_x'+k),fld=EXTRA_STATUS_FIELD[k];
@@ -1399,6 +1395,10 @@ function inbLazyMake(cell){
     sel.title=INB_LOGI_LABEL[kind]+': выбрать';
     sel.innerHTML=inbLogiOptions(kind,o[INB_LOGI_FIELD[kind]]);
     sel.onchange=()=>inbLogiChange(sel,o,kind);
+  }else if(lz==='c'){
+    sel.title='Курьер: выбрать';
+    sel.innerHTML=inbCourierSelectOptions(o.courier_no);
+    sel.onchange=()=>inbCourierCellChange(sel,o);
   }else if(lz.indexOf('k:')===0){
     // статусы KET («Статус отправки», «Статус посылки»): пустого пункта нет — стереть статус нельзя, только сменить
     const field=lz.slice(2);
@@ -1475,15 +1475,28 @@ async function inbDistrictChange(sel,o){
   toast('Район города обновлён');
 }
 function inbCourierNoCell(o){
-  const label='Номер курьера';
-  if(!inbCanEdit())return `<td data-label="${label}">${esc(o.courier_no||'—')}</td>`;
-  return `<td data-label="${label}" onclick="event.stopPropagation()"><input class="inb-cno" data-inbcno="${o.id}" value="${esc(o.courier_no||'')}" placeholder="—" maxlength="20" autocomplete="off" list="inbCnoAll" title="${esc(inbCourierName(o.courier_no)?('Курьер № '+o.courier_no+' — '+inbCourierName(o.courier_no)):'Номер курьера: впишите и нажмите Enter')}"></td>`;
+  const label='Курьер',txt=inbCourierLabel(o.courier_no);
+  if(!inbCanEdit())return `<td data-label="${label}">${txt?esc(txt):'—'}</td>`;
+  return `<td data-label="${label}"><div class="status-cell inb-lz" data-lz="c" title="Выбрать курьера"><span class="inb-cellval${txt?'':' is-empty'}">${txt?esc(txt):'— не назначен —'}</span></div></td>`;
 }
 /* НОМЕРА КУРЬЕРОВ ПО ЗАКАЗАМ — из карточек сотрудников (profiles.courier_no, db/96). Список
    сотрудников читает только тот, у кого право «Сотрудники», поэтому номера с именами отдаёт
    отдельная функция базы; спрашиваем её раз в пять минут. */
 let _inbCourierDir=[],_inbCourierDirAt=0,_inbCourierDirBusy=false;
 // номер сравниваем как число: «001» и «1» — один курьер (так же считает кабинет доставщика, db/107)
+// номер без ведущих нулей: «001» → «1»
+function inbCourierKey(no){const n=String(no||'').trim();return /^\d{1,7}$/.test(n)?String(parseInt(n,10)):n;}
+// что показывать вместо номера: имя курьера, а неизвестный номер — «№ N»
+function inbCourierLabel(no){const n=String(no||'').trim();if(!n)return '';return inbCourierName(n)||('№ '+n);}
+// список курьеров для выбора: значение — номер, подпись — имя. Номер заказа, которого нет в «Сотрудниках», остаётся пунктом
+function inbCourierSelectOptions(cur,emptyText){
+  const ck=inbCourierKey(cur);
+  const list=[..._inbCourierDir].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru'));
+  let h=`<option value="">${esc(emptyText||'— не назначен —')}</option>`;
+  if(ck&&!list.some(c=>String(c.no)===ck))h+=`<option value="${esc(String(cur).trim())}" selected>№ ${esc(String(cur).trim())}</option>`;
+  h+=list.map(c=>`<option value="${esc(String(c.no))}" ${String(c.no)===ck?'selected':''}>${esc(c.name||('№ '+c.no))}</option>`).join('');
+  return h;
+}
 function inbCourierName(no){const n=String(no||'').trim();if(!n)return '';const k=/^\d{1,7}$/.test(n)?String(parseInt(n,10)):n;const c=_inbCourierDir.find(x=>String(x.no)===k);return c?c.name:'';}
 // подсказки при вводе: номера курьеров и номера, уже стоящие у заказов в памяти
 function inbCourierNos(){
@@ -1493,6 +1506,12 @@ function inbCourierNos(){
 }
 function inbCourierOptions(){return inbCourierNos().map(n=>`<option value="${esc(n)}">${esc(inbCourierName(n))}</option>`).join('');}
 // общий список подсказок для полей номера курьера в гриде (один на страницу, а не по одному на строку)
+function inbCourierFilterOptions(){
+  const cur=String(inbFilter.courierNo||'').trim();
+  const emp=inbCourierNoIsEmptyMark(cur);
+  return `<option value="">Курьер: все</option><option value="-" ${emp?'selected':''}>— курьер не назначен —</option>`
+    +inbCourierSelectOptions(emp?'':cur,'').replace(/^<option value="">[^<]*<\/option>/,'');
+}
 function inbCourierDatalist(){
   let dl=$('inbCnoAll');
   if(!dl){dl=document.createElement('datalist');dl.id='inbCnoAll';document.body.appendChild(dl);}
@@ -1508,7 +1527,11 @@ async function inbCourierDirLoad(){
   _inbCourierDirBusy=false;
   inbCourierDatalist();
   // имена курьеров — подсказкой у уже нарисованных полей
-  document.querySelectorAll('#inboundTable [data-inbcno]').forEach(inp=>{const nm=inbCourierName(inp.value);if(nm)inp.title='Курьер № '+inp.value+' — '+nm;});
+  document.querySelectorAll('#inboundTable [data-inbrow] .inb-lz[data-lz="c"]').forEach(c=>{
+    const tr=c.closest('[data-inbrow]'),o=(S.inbound_orders||[]).find(x=>x.id===tr.dataset.inbrow);
+    const v=c.querySelector('.inb-cellval');if(o&&v&&o.courier_no)v.textContent=inbCourierLabel(o.courier_no);
+    const sl=c.querySelector('select');if(sl&&o)sl.innerHTML=inbCourierSelectOptions(o.courier_no);});
+  const f=$('inbcourierno');if(f&&f.tagName==='SELECT')f.innerHTML=inbCourierFilterOptions();
 }
 // запись одного поля заказа из ячейки грида; .select отличает запись от молчаливого отказа правила доступа
 async function inbSaveField(o,field,next,label,oldText,newText){
@@ -1544,25 +1567,18 @@ function inbBindCells(){
     const sel=inbLazyMake(c);if(!sel)return;
     try{if(typeof sel.showPicker==='function')sel.showPicker();else sel.focus();}catch(_){try{sel.focus();}catch(__){}}
   });
-  // номер курьера: Enter сохраняет, Esc возвращает прежнее
-  box.addEventListener('keydown',e=>{
-    const inp=e.target;if(!inp||!inp.dataset||inp.dataset.inbcno===undefined)return;
-    if(e.key==='Enter'){e.preventDefault();inp.blur();}
-    else if(e.key==='Escape'){const o=row(inp.dataset.inbcno);inp.value=(o&&o.courier_no)||'';inp.blur();}
-  });
-  box.addEventListener('change',async e=>{
-    const inp=e.target;if(!inp||!inp.dataset||inp.dataset.inbcno===undefined)return;
-    const o=row(inp.dataset.inbcno);if(!o)return;
-    const old=String(o.courier_no||'').trim(),next=String(inp.value||'').trim();
-    if(old===next){inp.value=next;return;}
-    inp.disabled=true;
-    const ok=await inbSaveField(o,'courier_no',next||null,'Номер курьера',old,next);
-    inp.disabled=false;
-    if(!ok){inp.value=old;return;}
-    inp.value=next;
-    const nm=inbCourierName(next);inp.title=nm?('Курьер № '+next+' — '+nm):'Номер курьера: впишите и нажмите Enter';
-    toast(next?('Заказ назначен курьеру № '+next+(nm?' · '+nm:'')):'Номер курьера снят');
-  });
+}
+// курьер в ячейке грида: в заказ пишется номер, на экране — имя
+async function inbCourierCellChange(sel,o){
+  const old=String(o.courier_no||'').trim(),next=String(sel.value||'').trim();
+  if(inbCourierKey(old)===inbCourierKey(next))return;
+  sel.disabled=true;
+  const ok=await inbSaveField(o,'courier_no',next||null,'Курьер',inbCourierLabel(old),inbCourierLabel(next));
+  sel.disabled=false;
+  if(!ok){sel.value=old;return;}
+  const v=sel.parentElement.querySelector('.inb-cellval'),t=inbCourierLabel(next);
+  if(v){v.textContent=t||'— не назначен —';v.classList.toggle('is-empty',!t);}
+  toast(next?('Заказ назначен курьеру: '+t):'Курьер снят');
 }
 /* «НАЗНАЧИТЬ НОМЕР КУРЬЕРА» отмеченным заказам — одним запросом на двести заказов. */
 function inbAssignCourierModal(){
@@ -1570,13 +1586,10 @@ function inbAssignCourierModal(){
   if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
   showModal('Назначить номер курьера',`
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
-    <div class="field"><label>Номер курьера</label><input id="inbCnoBulk" maxlength="20" list="inbCnoList2" placeholder="например, 12" autocomplete="off">
-      <datalist id="inbCnoList2">${inbCourierOptions()}</datalist>
-      <div class="hint" id="inbCnoBulkName" style="margin:4px 0 0"></div></div>
-    <div class="hint">Оставьте поле пустым, чтобы снять курьера с отмеченных заказов.</div>`,
+    <div class="field"><label>Курьер</label><select id="inbCnoBulk">${inbCourierSelectOptions('','— снять курьера —')}</select></div>`,
     async()=>{
       const no=String($('inbCnoBulk').value||'').trim();
-      if(!no&&!confirm('Снять номер курьера у отмеченных заказов?'))return false;
+      if(!no&&!confirm('Снять курьера у отмеченных заказов?'))return false;
       let done=0,fail='';
       const changed=new Set();
       for(let i=0;i<ids.length;i+=200){
@@ -1589,12 +1602,9 @@ function inbAssignCourierModal(){
       if(done)logAction('update','inbound_orders',{entity_label:`CPA: номер курьера «${no||'снят'}» — заказов ${done}`,meta:{count:done,courier_no:no||null}});
       drawInboundOrders();
       if(fail){showInfo('Назначено не всем',`<div class="hint">Назначено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
-      toast(done?(no?`Курьеру № ${no}${inbCourierName(no)?' ('+inbCourierName(no)+')':''} назначено заказов: ${done}`:`Номер курьера снят: ${done}`):'Ни один заказ не изменён');
+      toast(done?(no?`Курьеру ${inbCourierLabel(no)} назначено заказов: ${done}`:`Курьер снят: ${done}`):'Ни один заказ не изменён');
       return true;
     },{mid:true});
-  const bi=$('inbCnoBulk'),bn=$('inbCnoBulkName');
-  if(bi&&bn)bi.oninput=()=>{const v=String(bi.value||'').trim(),nm=inbCourierName(v);
-    bn.textContent=!v?'':(nm?('Курьер: '+nm):(_inbCourierDir.length?'Курьера с таким номером в «Сотрудниках» нет':''));};
 }
 
 /* ---------- «Изменить статус» отмеченным заказам ---------- */

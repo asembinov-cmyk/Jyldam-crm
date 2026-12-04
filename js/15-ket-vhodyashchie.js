@@ -304,7 +304,7 @@ function inboundApplyServerFilters(q){
     }}
   {const cn=String(inbFilter.courierNo||'').trim();
     if(inbCourierNoIsEmptyMark(cn))q=q.is('courier_no',null);
-    else if(cn)q=q.eq('courier_no',cn);}
+    else if(cn){const k=inbCourierKey(cn);q=/^\d+$/.test(k)&&k.length<4?q.in('courier_no',[k,k.padStart(2,'0'),k.padStart(3,'0')].filter((x,i,a)=>a.indexOf(x)===i)):q.eq('courier_no',cn);}}
   // тип доставки: курьерская — индекса нет, почтовая — индекс заполнен
   if(inbFilter.delivery==='courier'||inbFilter.delivery==='mail')q=inbDeliveryQ(q,inbFilter.delivery);
   // фильтры по колонкам — вхождение подстроки без учёта регистра
@@ -686,7 +686,7 @@ function filteredInbound(){
     if(inbFilter.courierStatus&&!inbCourierStPicked().includes(o.courier_status_id||'-none'))return false;
     {const cn=String(inbFilter.courierNo||'').trim().toLowerCase();
       if(cn){const v=String(o.courier_no||'').trim().toLowerCase();
-        if(inbCourierNoIsEmptyMark(cn)){if(v)return false;}else if(v!==cn)return false;}}
+        if(inbCourierNoIsEmptyMark(cn)){if(v)return false;}else if(inbCourierKey(v)!==inbCourierKey(cn))return false;}}
     if(inbFilter.payFrom&&(!o.pay_date||String(o.pay_date).slice(0,10)<inbFilter.payFrom))return false;
     if(inbFilter.payTo&&(!o.pay_date||String(o.pay_date).slice(0,10)>inbFilter.payTo))return false;
     if(inbFilter.delFrom||inbFilter.delTo){
@@ -1169,7 +1169,7 @@ const INB_COLUMNS=[
   // Статусы курьера, проверки и контроля — наши справочники (extra_statuses, db/93), меняются в гриде.
   // Номер курьера — кому заказ отдан в доставку (inbound_orders.courier_no).
   {key:'courier_status',label:'Статус курьера',text:o=>extraStatusName(o.courier_status_id),cell:o=>typeof inbXCell==='function'?inbXCell('courier',o):extraStatusCell('courier',o,'data-inbx',false)},
-  {key:'courier_no',label:'Номер курьера',text:o=>o.courier_no||'',
+  {key:'courier_no',label:'Курьер',text:o=>typeof inbCourierLabel==='function'?inbCourierLabel(o.courier_no):(o.courier_no||''),
     cell:o=>typeof inbCourierNoCell==='function'?inbCourierNoCell(o):`<td data-label="Номер курьера">${esc(o.courier_no||'—')}</td>`},
   {key:'check_status',label:'Статус проверки',text:o=>extraStatusName(extraStatusEff('check',o)),cell:o=>typeof inbXCell==='function'?inbXCell('check',o):extraStatusCell('check',o,'data-inbx',false)},
   {key:'control_status',label:'Статус контроля',text:o=>extraStatusName(extraStatusEff('control',o)),cell:o=>typeof inbXCell==='function'?inbXCell('control',o):extraStatusCell('control',o,'data-inbx',false)},
@@ -1428,7 +1428,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
         <button type="button" id="inbsendstatus" class="inbf-pick${inbKetPicked('status').length?' on':''}" title="Статус отправки — тот же, что в панели KET. Можно отметить несколько; заказы показываются за все даты">${esc(typeof inbKetStatusLabel==='function'?inbKetStatusLabel('status'):'Статус отправки: все')}</button>
         <button type="button" id="inbkzstatus" class="inbf-pick${inbKetPicked('statusKz').length?' on':''}" title="Статус посылки — тот же, что в панели KET. Можно отметить несколько; заказы показываются за все даты">${esc(typeof inbKetStatusLabel==='function'?inbKetStatusLabel('statusKz'):'Статус посылки: все')}</button>
         <button type="button" id="inbcourierstatus" class="inbf-pick${inbCourierStPicked().length?' on':''}" title="Статус курьера (справочник в «Настройках»): можно отметить несколько">${esc(typeof inbCourierStLabel==='function'?inbCourierStLabel():'Статус курьера: все')}</button>
-        <input id="inbcourierno" placeholder="Номер курьера" title="Номер курьера: покажет все его заказы за любые даты. «—» — заказы, которым курьер не назначен" value="${esc(inbFilter.courierNo||'')}" class="inb-fno" autocomplete="off">
+        <select id="inbcourierno" title="Курьер: покажет все его заказы за любые даты" class="inb-fno">${typeof inbCourierFilterOptions==='function'?inbCourierFilterOptions():'<option value="">Курьер: все</option>'}</select>
       </div>
       <div class="inb-dr-row">${['add','del','pay'].map(k=>{const v=inbDrValue(k);
         return `<button type="button" class="inb-dr${v.on?' on':''}" data-dr="${k}" title="${esc(v.title)}"><span class="inb-dr-ic" aria-hidden="true"></span><span class="inb-dr-k">${esc(v.name)}</span><span class="inb-dr-v">${esc(v.text)}</span>${v.on&&k!=='add'?'<span class="inb-dr-x" data-drx="'+k+'" title="Снять">×</span>':''}</button>`;}).join('')}
