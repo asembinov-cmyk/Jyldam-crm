@@ -678,6 +678,22 @@ function inbPopAuto(pop,apply,close){
   const ok=pop.querySelector('.inb-city-foot .primary');
   let t=0,pending=false;
   if(ok){ok.textContent='Готово';ok.onclick=()=>{if(pending){clearTimeout(t);pending=false;apply();}else close();};}
+  // «Выбрать все / Снять все»: действует на строки, видимые в списке (с учётом поиска)
+  const list=pop.querySelector('.inb-city-list');
+  if(list&&!pop.querySelector('.inb-allbar')){
+    const bar=document.createElement('div');bar.className='inb-allbar';
+    bar.innerHTML='<button type="button" class="btn sm ghost" data-inball="1">Выбрать все</button><button type="button" class="btn sm ghost" data-inball="0">Снять все</button>';
+    list.parentNode.insertBefore(bar,list);
+    bar.onclick=e=>{
+      const b=e.target.closest('[data-inball]');if(!b)return;
+      const on=b.dataset.inball==='1';let changed=null;
+      list.querySelectorAll('input[type=checkbox]').forEach(ch=>{
+        if(ch.disabled||ch.checked===on)return;
+        ch.checked=on;if(typeof ch.onchange==='function')ch.onchange();changed=ch;
+      });
+      if(changed)changed.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+  }
   pop.addEventListener('change',e=>{
     if(!e.target||e.target.type!=='checkbox')return;
     clearTimeout(t);pending=true;
