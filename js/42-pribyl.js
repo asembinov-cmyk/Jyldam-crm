@@ -232,11 +232,11 @@ function profitSalHtml(){
     return !!qd&&/^[\d\s]+$/.test(q)&&String(Math.round(profitSalOf(r.profile_id))).includes(qd);
   });
   const filtered=rows.length!==rowsAll.length;
-  const filtersHtml=`<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px">
-      <input id="prSalQ" placeholder="Поиск по ФИО или сумме" value="${esc(profitSalQ)}" style="flex:1;min-width:180px">
-      <select id="prSalPos" style="width:auto;max-width:100%"><option value="">Все должности · ${rowsAll.length}</option>
+  const filtersHtml=`<div class="filters prf-filters">
+      <input id="prSalQ" class="search" placeholder="🔍 Поиск по ФИО или сумме" value="${esc(profitSalQ)}">
+      <select id="prSalPos"><option value="">Все должности · ${rowsAll.length}</option>
         ${posList.map(p=>{const v=p||'-';const n=rowsAll.filter(r=>(profitStaffPos(r.profile_id)||'')===p).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n}</option>`;}).join('')}</select>
-      ${filtered?'<button class="btn ghost" id="prSalReset">✕ Сброс</button>':''}
+      ${filtered?'<button class="filters-btn" id="prSalReset">✕ Сброс</button>':''}
     </div>`;
   const zero=rows.filter(r=>!profitSalOf(r.profile_id)).length;
   if(!rows.length)return filtersHtml+'<p class="muted" style="padding:10px 0">По фильтру никого нет.</p>';
@@ -327,7 +327,7 @@ function renderProfit(){
     <div class="panel" style="padding:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">Зарплаты</h3>
-          <select id="prSalMonth" style="width:auto">${(typeof zpMonthList==='function'?zpMonthList():[localToday().slice(0,7)]).map(m=>`<option value="${m}" ${m===(profitSalMonth||localToday().slice(0,7))?'selected':''}>${typeof zpMonthName==='function'?zpMonthName(m):m}</option>`).join('')}</select></div>
+          <select id="prSalMonth" class="prf-month">${(typeof zpMonthList==='function'?zpMonthList():[localToday().slice(0,7)]).map(m=>`<option value="${m}" ${m===(profitSalMonth||localToday().slice(0,7))?'selected':''}>${typeof zpMonthName==='function'?zpMonthName(m):m}</option>`).join('')}</select></div>
         <button class="btn primary" id="prSalAdd" ${profitSalErr?'disabled':''}>＋ Добавить зарплату</button>
       </div>
       ${profitSalHtml()}

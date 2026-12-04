@@ -3672,3 +3672,8 @@ body.dc2-lock #sfRoot{display:none}
 .prf-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin-top:14px;align-items:start}
 .prf-two>.panel{min-width:0;margin:0}
 @media(max-width:1100px){.prf-two{grid-template-columns:minmax(0,1fr)}}
+
+/* «Прибыль» → «Зарплаты»: фильтры в общем стиле .filters, но внутри панели — без своей подложки и рамки */
+.prf-filters{padding:0 0 12px;border-bottom:0;background:transparent}
+.prf-filters #prSalPos{min-width:200px;max-width:100%}
+.prf-month{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
