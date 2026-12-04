@@ -259,7 +259,7 @@ function profitPosCardsHtml(){
   return `<div class="prf-pos">${dkeys.map(id=>{const dk=id||'-';
     const list=profitSalaries.filter(r=>profitDeptOf(r)===id);
     const sum=list.reduce((a,r)=>a+profitSalOf(r.profile_id),0);
-    return `<button class="prf-pos-card${profitSalDept===dk?' on':''}" data-prdept="${esc(dk)}" title="Показать отдел в «Зарплатах»">
+    return `<button class="prf-pos-card prf-dept-card${profitSalDept===dk?' on':''}" data-prdept="${esc(dk)}" title="Показать отдел в «Зарплатах»">
       <span class="prf-pos-name">${esc(profitDeptLabel(id))}</span>
       <b>${profitMoney(sum)}</b><span class="muted">${list.length} сотр.</span></button>`;}).join('')}</div>`;
 }
