@@ -16,6 +16,8 @@
    трека и заказы без ИП (отправитель в шапке — обязательное поле; ИП ставится там же, в «Действии»).
    Заказ без индекса или веса в файл идёт, но посчитан в предупреждении.
 
+   Номер и дата договора в шапке — из карточки ИП, когда договор у него свой (kpRegContract).
+
    Категория РПО и индекс ОПС места приёма задаются в окне: в разных живых реестрах они разные,
    угадывать их нельзя. Последние значения запоминаются у сотрудника (userPref 'kpRegHead'). */
 
@@ -24,6 +26,14 @@ function kpRegSender(ip,common){
   const pref=String((ip&&ip.label_prefix)||'').trim()||String((common&&common.sender)||'').replace(/\s*\(.*\)\s*$/,'').trim()||'ТОО QP Service';
   const nm=String((ip&&ip.name)||'').trim();
   return nm?`${pref} (${nm})`:pref;
+}
+/* Договор в шапке — из карточки ИП, если он там свой. В «ИП для Почты» договор записан строкой, как в KET:
+   «Договор № 10001616-2019-6124 22.11.2019 г». Не разобрался или совпал с общим — шапка общая (BAR_REG).
+   Контрагент и БИН в карточке ИП не хранятся — они в шапке всегда общие. */
+function kpRegContract(ip){
+  const m=String((ip&&ip.contract)||'').match(/(\d{6,}-\d{4}-\d+)(?:\s+(\d{2}\.\d{2}\.)(\d{4}|\d{2})(?!\d))?/);
+  if(!m||m[1]===BAR_REG.dea)return null;
+  return {dea:m[1],deaDate:m[2]?m[2]+(m[3].length===2?'20'+m[3]:m[3]):''};
 }
 // строки заказов «Заказов» → общий вид строки реестра
 function kpRegFromOrders(rows){
@@ -77,7 +87,8 @@ async function kpRegOpen(src,rows){
   const body=list.length?`
     <div class="table-scroll"><table class="resp-table"><thead><tr><th>ИП (отправитель)</th><th>Заказов</th><th>Сумма, ₸</th><th>Без веса</th><th>Без индекса</th></tr></thead><tbody>
       ${list.map(g=>{const s=g.rows.reduce((a,r)=>a+(Number(r.sum)||0),0),nw=g.rows.filter(r=>!r.weight).length,ni=g.rows.filter(r=>!/^\d{6}$/.test(r.index)).length;
-        return `<tr><td data-label="ИП"><b>${esc(g.ip.name||'—')}</b></td><td data-label="Заказов">${g.rows.length}</td><td data-label="Сумма">${n(s)}</td>
+        const own=kpRegContract(g.ip);
+        return `<tr><td data-label="ИП"><b>${esc(g.ip.name||'—')}</b>${own?`<div class="hint" style="font-size:12px">свой договор: ${esc(own.dea)}</div>`:''}</td><td data-label="Заказов">${g.rows.length}</td><td data-label="Сумма">${n(s)}</td>
           <td data-label="Без веса">${nw?`<span style="color:var(--rust)">${nw}</span>`:'0'}</td><td data-label="Без индекса">${ni?`<span style="color:var(--rust)">${ni}</span>`:'0'}</td></tr>`;}).join('')}
     </tbody></table></div>
     <div class="grid2" style="margin-top:14px">
@@ -102,7 +113,7 @@ async function kpRegOpen(src,rows){
       try{common=typeof loadMailLabelSettings==='function'?await loadMailLabelSettings():null;}catch(e){common=null;}
       let files=0,total=0;
       for(const g of list){
-        const wb=barRegistryWorkbook(g.rows,{noManager:true,reg:{ctg,ops,sender:kpRegSender(g.ip,common)},
+        const wb=barRegistryWorkbook(g.rows,{noManager:true,reg:Object.assign({ctg,ops,sender:kpRegSender(g.ip,common)},kpRegContract(g.ip)||{}),
           map:r=>({client:r.client,index:r.index,address:r.address,track:r.track,weight:r.weight,sum:r.sum,phone:r.phone})});
         XLSX.writeFile(wb,kpRegFileName(g.ip.name,g.rows.length),{bookType:'biff8'});
         files++;total+=g.rows.length;
