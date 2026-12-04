@@ -10,13 +10,14 @@ const PROFIT_COST_KINDS=[['post','Почта'],['courier','К/С'],['common','О
 let profitCosts=null;      // строки таблицы; null — ещё не грузили
 let profitCostsErr='';     // отказ базы: таблицы нет или нет прав
 let profitCostsBusy=false;
+let profitCostsAt=0;       // когда грузили: после отказа пробуем снова, не чаще раза в 5 секунд
 
 function profitKindName(k){const r=PROFIT_COST_KINDS.find(x=>x[0]===k);return r?r[1]:'—';}
 function profitMoney(n){return Math.round(n||0).toLocaleString('ru-RU')+' ₸';}
 
 async function profitCostsLoad(){
   if(profitCostsBusy)return;
-  profitCostsBusy=true;
+  profitCostsBusy=true;profitCostsAt=Date.now();
   try{
     const {data,error}=await sb.from('profit_fixed_costs').select('*').order('created_at',{ascending:true});
     if(error){profitCostsErr=error.message||'ошибка';profitCosts=[];}
@@ -31,7 +32,9 @@ function profitCostsHtml(){
   if(profitCostsErr){
     const noTable=/profit_fixed_costs|does not exist|schema cache/i.test(profitCostsErr);
     return `<div class="empty" style="padding:24px"><div class="big">${noTable?'Таблицы постоянных расходов ещё нет':'Не удалось загрузить расходы'}</div>
-      ${noTable?'Нужно выполнить SQL db/116 в Supabase.':esc(profitCostsErr)}</div>`;
+      ${noTable?'Нужно выполнить SQL db/116 в Supabase.':esc(profitCostsErr)}
+      <div class="muted" style="font-size:12px;margin-top:8px">Ответ базы: ${esc(profitCostsErr)}</div>
+      <div style="margin-top:12px"><button class="btn primary" id="prRetry">Проверить снова</button></div></div>`;
   }
   if(!profitCosts.length)return '<p class="muted" style="padding:14px 0">Расходов пока нет — нажмите «＋ Создать расход».</p>';
   const tot={post:0,courier:0,common:0};let all=0;
@@ -89,7 +92,8 @@ async function profitCostDelete(id){
 
 function renderProfit(){
   if(!isAdmin()){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div>Раздел «Прибыль» виден только администратору.</div>';return;}
-  if(profitCosts===null)profitCostsLoad();
+  // после отказа (таблицу могли только что создать) проверяем снова при каждом заходе
+  if(profitCosts===null||(profitCostsErr&&Date.now()-profitCostsAt>5000))profitCostsLoad();
   $('main').innerHTML=`
     ${moduleHead({title:'Прибыль',sub:'Только для администратора'})}
     <div class="panel" style="padding:16px;margin-top:14px">
@@ -100,5 +104,6 @@ function renderProfit(){
       ${profitCostsHtml()}
     </div>`;
   const add=$('prAdd');if(add)add.onclick=profitCostModal;
+  const rt=$('prRetry');if(rt)rt.onclick=()=>{rt.disabled=true;profitCostsLoad();};
   $('main').querySelectorAll('[data-prdel]').forEach(b=>b.onclick=()=>profitCostDelete(b.dataset.prdel));
 }
