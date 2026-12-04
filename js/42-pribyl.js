@@ -324,15 +324,15 @@ function profitSalHtml(){
   const zero=rows.filter(r=>!profitSalOf(r.profile_id)).length;
   if(!rows.length)return filtersHtml+'<p class="muted" style="padding:10px 0">По фильтру никого нет.</p>';
   return filtersHtml+`<div class="table-scroll"><table class="resp-table"><thead><tr>
-      <th style="width:36px">№</th>${[['name','Сотрудник'],['pos','Должность / роль'],['kind','Тип'],['sum','ЗП за месяц'],['src','Откуда']].map(([k,l])=>`<th data-pssort="${k}" style="cursor:pointer;user-select:none" title="Сортировать">${l}${profitSalSort.k===k?(profitSalSort.dir>0?' ▲':' ▼'):''}</th>`).join('')}<th></th></tr></thead><tbody>
+      <th style="width:36px">№</th>${[['pos','Должность / роль'],['name','Сотрудник'],['kind','Тип'],['sum','ЗП за месяц'],['src','Откуда']].map(([k,l])=>`<th data-pssort="${k}" style="cursor:pointer;user-select:none" title="Сортировать">${l}${profitSalSort.k===k?(profitSalSort.dir>0?' ▲':' ▼'):''}</th>`).join('')}<th></th></tr></thead><tbody>
     ${rows.map((r,i)=>{const a=profitSalOf(r.profile_id);
       // строка-заголовок отдела перед первым его сотрудником
       const dk=profitDeptOf(r),head=deptOn&&(i===0||profitDeptOf(rows[i-1])!==dk);
       const grp=head?rows.filter(x=>profitDeptOf(x)===dk):null;
       return (head?`<tr class="prf-dept-row"><td colspan="7"><b>${esc(profitDeptLabel(dk))}</b><span>${grp.length} сотр. · ${profitMoney(grp.reduce((s,x)=>s+profitSalOf(x.profile_id),0))}</span></td></tr>`:'')+`<tr>
       <td data-label="№" class="muted">${i+1}</td>
-      <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}</td>
       <td data-label="Должность">${esc(profitStaffPosText(r.profile_id)||'—')}</td>
+      <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}</td>
       <td data-label="Тип"><span class="pill">${esc(profitKindName(r.kind))}</span></td>
       <td data-label="ЗП за месяц" style="font-weight:600">${a?profitMoney(a):'<span class="muted" style="font-weight:400">не указана в карточке</span>'}</td>
       <td data-label="Откуда" class="muted" style="font-size:12px">${esc(profitSalSrc(r.profile_id)||'—')}</td>
