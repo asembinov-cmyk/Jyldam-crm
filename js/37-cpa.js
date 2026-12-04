@@ -683,6 +683,81 @@ function inbCityFilterPop(th){
   inbCityLoad().then(l=>{list=l;if(!closed)draw();}).catch(e=>{fail='Список городов не загрузился: '+dbErrText(e)+'. Поиск по названию работает.';if(!closed)draw();});
 }
 
+/* ---------- фильтр «Тип доставки KET»: тот же список с галочками, что у «Города» ---------- */
+/* Просьба владельца 04.12.2026. Тип KET — «Почта» или код курьерского города (ALMATA, ASTANA-KURER…);
+   список собирает база по заказам выбранного периода (inb_ket_delivery_list): тип, наш город рядом
+   и число заказов. Отметили типы — отбор по ним (в запрос уходят все варианты записи); ничего не
+   отметили и набрали текст — поиск по части названия, как у остальных столбцов. */
+const _inbKetVariants=new Map();      // ключ (ВЕРХНИЙ регистр) → как тип записан в базе
+let _inbKetCache={key:'',list:null};
+function inbKetTypeVariantList(){
+  return (inbFilter.ketTypes||[]).flatMap(k=>_inbKetVariants.get(k)||[k]);
+}
+async function inbKetTypeLoad(){
+  const b=inboundQueryDateBounds();
+  const key=JSON.stringify(b);
+  if(_inbKetCache.key===key&&_inbKetCache.list)return _inbKetCache.list;
+  const {data,error}=await sb.rpc('inb_ket_delivery_list',{p_gte:b.gte||null,p_lt:b.lt||null});
+  if(error)throw error;
+  const list=(data||[]).map(r=>({key:String(r.key),label:String(r.label||r.key),n:+r.n||0,variants:Array.isArray(r.variants)?r.variants:[]}));
+  list.forEach(c=>_inbKetVariants.set(c.key,c.variants.length?c.variants:[c.label]));
+  _inbKetCache={key,list};
+  return list;
+}
+function inbKetTypeFilterPop(th){
+  const pop=document.createElement('div');
+  pop.className='inb-city-pop';
+  const r=th.getBoundingClientRect();
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-316))+'px';
+  const below=window.innerHeight-r.bottom-12,above=r.top-12;
+  const up=below<300&&above>below;
+  if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
+  pop.innerHTML=`<input type="text" id="inbKetQ" placeholder="Поиск по «Тип доставки KET»…" value="${esc(inbColFilters.ket_delivery||'')}">
+    <div class="inb-city-hint">Отметьте типы — или наберите часть названия и нажмите Enter</div>
+    <div class="inb-city-list" id="inbKetList"><div class="hint" style="padding:10px">Загружаем типы доставки…</div></div>
+    <div class="inb-city-foot"><button type="button" class="btn sm primary" id="inbKetApply">Применить</button>
+      <button type="button" class="btn sm ghost" id="inbKetClear">Сбросить</button></div>`;
+  document.body.appendChild(pop);
+  const inp=pop.querySelector('#inbKetQ'),box=pop.querySelector('#inbKetList');
+  box.style.maxHeight=listMax+'px';
+  const picked=new Set(inbFilter.ketTypes||[]);
+  let list=[],fail='';
+  const draw=()=>{
+    const q=inp.value.trim().toLowerCase();
+    const shown=list.filter(c=>!q||picked.has(c.key)||c.key.toLowerCase().includes(q)||c.label.toLowerCase().includes(q));
+    box.innerHTML=fail?`<div class="hint" style="padding:10px;color:var(--rust)">${esc(fail)}</div>`
+      :shown.length?shown.map(c=>`<label class="excl-row"><input type="checkbox" data-ket="${esc(c.key)}" ${picked.has(c.key)?'checked':''}><span>${esc(c.label)}</span><b>${c.n}</b></label>`).join('')
+      :`<div class="hint" style="padding:10px">${list.length?'В списке такого типа нет — нажмите Enter, поищем по части названия':'За выбранный период тип доставки KET ни у одного заказа не указан'}</div>`;
+    box.querySelectorAll('[data-ket]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ket);else picked.delete(ch.dataset.ket);});
+  };
+  let closed=false;
+  const close=()=>{
+    if(closed)return;closed=true;
+    pop.remove();
+    document.removeEventListener('click',onDoc,{capture:true});
+    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    if(_inbColFilterClose===close)_inbColFilterClose=null;
+  };
+  const apply=async()=>{
+    if(picked.size){inbFilter.ketTypes=[...picked];delete inbColFilters.ket_delivery;}
+    else{inbFilter.ketTypes=[];const t=inp.value.trim();if(t)inbColFilters.ket_delivery=t;else delete inbColFilters.ket_delivery;}
+    close();
+    await inboundApplyFilterChange();
+    drawInboundOrders();
+  };
+  function onDoc(ev){if(!pop.contains(ev.target)&&ev.target!==th)close();}
+  inp.oninput=draw;
+  inp.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')close();};
+  pop.querySelector('#inbKetApply').onclick=apply;
+  pop.querySelector('#inbKetClear').onclick=()=>{picked.clear();inp.value='';apply();};
+  document.addEventListener('click',onDoc,{capture:true});
+  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  _inbColFilterClose=close;
+  inp.focus();inp.select();
+  inbKetTypeLoad().then(l=>{list=l;if(!closed)draw();}).catch(e=>{fail='Список типов не загрузился: '+dbErrText(e)+'. Поиск по названию работает.';if(!closed)draw();});
+}
+
 /* ---------- полоса прокрутки вбок, всегда под рукой ---------- */
 /* Таблица CPA шире экрана, а её собственная полоса прокрутки — в самом низу списка: чтобы
    сдвинуть колонки, приходилось листать страницу до конца. Пока низ таблицы за краем экрана,
