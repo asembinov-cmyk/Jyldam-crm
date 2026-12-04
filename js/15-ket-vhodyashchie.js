@@ -126,6 +126,9 @@ function inboundSinceISO(){const d=new Date();d.setDate(d.getDate()-INBOUND_DEFA
 // была основная нагрузка. «Все даты» (или явный выбор дат в фильтре) переключает на прежнее
 // поведение (последние 60 дней / полная история). Обе границы — по местному дню, как и остальная
 // система (localToday()).
+// С 05.12.2026 ПО УМОЛЧАНИЮ — ВЧЕРА И СЕГОДНЯ (просьба владельца): флаг _inboundTodayOnly теперь значит
+// «период по умолчанию», а не «только сегодня». Имя оставлено прежним — на нём держится десяток мест.
+// «Сегодня» из окна периода — обычный диапазон dateFrom = dateTo = сегодня.
 let _inboundTodayOnly=true;
 // «Добавлен: любая дата» — заказы за все даты добавления, постранично с сервера (без полной загрузки истории)
 let _inbAddAny=false;
@@ -140,11 +143,19 @@ function inbDrText(f,t){
 }
 function inbDrValue(k){
   if(k==='add'){const t=inbDrText(inbFilter.dateFrom,inbFilter.dateTo);
-    return {name:'Добавлен',on:!!t||_inboundTodayOnly||_inbAddAny,text:t||(_inbAddAny?'Любая дата':_inboundTodayOnly?'Сегодня':'Все даты'),title:'Дата добавления заказа'};}
+    return {name:'Добавлен',on:!!t||_inboundTodayOnly||_inbAddAny,text:t||(_inbAddAny?'Любая дата':_inboundTodayOnly?'Вчера и сегодня':'Все даты'),title:'Дата добавления заказа'};}
   const f=k==='del'?inbFilter.delFrom:inbFilter.payFrom,to=k==='del'?inbFilter.delTo:inbFilter.payTo,t=inbDrText(f,to);
   return {name:k==='del'?'Доставка':'Оплата',on:!!t,text:t||'любая',title:k==='del'?'Дата доставки':'Дата оплаты'};
 }
 function inboundTodayStartISO(){return new Date(localToday()+'T00:00:00').toISOString();}
+function inboundYdayStartISO(){return new Date(localDaysAgo(1)+'T00:00:00').toISOString();}
+// подпись главного числа в шапке — по тому периоду, который реально запрошен
+function inbHeroLabel(){
+  const b=inboundQueryDateBounds(),tm=inboundTomorrowStartISO();
+  if(b.lt===tm&&b.gte===inboundTodayStartISO())return 'Заказов сегодня';
+  if(b.lt===tm&&b.gte===inboundYdayStartISO())return 'Заказов за вчера и сегодня';
+  return 'Заказов по фильтру';
+}
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
 // есть ли активный поиск/фильтр — при них нужен полный набор данных, постраничная подгрузка отключается
 function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||inbFilter.courierStatus||String(inbFilter.courierNo||'').trim()||(inbFilter.cities&&inbFilter.cities.length)||(inbFilter.ketTypes&&inbFilter.ketTypes.length));}
@@ -387,7 +398,7 @@ function inboundQueryDateBounds(){
   // то же для статусов KET («Статус отправки», «Статус посылки»): в панели KET такой отбор идёт по всем заказам
   if(inbKetPicked('status').length||inbKetPicked('statusKz').length)return {gte:null,lt:null};
   if(_inbAddAny)return {gte:null,lt:null};
-  if(_inboundTodayOnly)return {gte:inboundTodayStartISO(),lt:inboundTomorrowStartISO()};
+  if(_inboundTodayOnly)return {gte:inboundYdayStartISO(),lt:inboundTomorrowStartISO()};   // по умолчанию — вчера и сегодня
   if(!_inboundFullHistory)return {gte:inboundSinceISO(),lt:null};
   return {gte:null,lt:null};
 }
@@ -1387,7 +1398,7 @@ function drawInboundOrders(){
       actions:'',
       // Главное число — сегодняшние заказы: раздел смотрят по ходу дня. «Всего в системе»
       // убрано по просьбе владельца 02.12.2026.
-      hero:{k:bulkOn?'Найдено по списку':'Заказов сегодня',v:(totalCount||0).toLocaleString('ru-RU')},
+      hero:{k:bulkOn?'Найдено по списку':inbHeroLabel(),v:(totalCount||0).toLocaleString('ru-RU')},
       stats:[{v:(courierCount||0).toLocaleString('ru-RU'),k:'курьерских'},
         {v:(mailCount||0).toLocaleString('ru-RU'),k:'почтовых'}]})}
     <div class="panel inb2">
@@ -1421,7 +1432,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
       </div>
       <div class="inb-dr-row">${['add','del','pay'].map(k=>{const v=inbDrValue(k);
         return `<button type="button" class="inb-dr${v.on?' on':''}" data-dr="${k}" title="${esc(v.title)}"><span class="inb-dr-ic" aria-hidden="true"></span><span class="inb-dr-k">${esc(v.name)}</span><span class="inb-dr-v">${esc(v.text)}</span>${v.on&&k!=='add'?'<span class="inb-dr-x" data-drx="'+k+'" title="Снять">×</span>':''}</button>`;}).join('')}
-        <button class="btn ghost sm" id="inbclear" title="Снять все фильтры и показать сегодняшние заказы">× Сбросить</button>
+        <button class="btn ghost sm" id="inbclear" title="Снять все фильтры и показать заказы за вчера и сегодня">× Сбросить</button>
       </div>
       </div>
       ${/* ТАБЛИЦА С ПОЛНОЙ СЕТКОЙ (макет, вариант A). Обёртка нужна ради скруглённой рамки и тени
@@ -1596,7 +1607,8 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     const k=b.dataset.dr,F={add:['dateFrom','dateTo'],del:['delFrom','delTo'],pay:['payFrom','payTo']}[k];
     inbDateRangePop(b,{kind:k,from:inbFilter[F[0]],to:inbFilter[F[1]],todayOnly:k==='add'&&_inboundTodayOnly&&!_inbAddAny&&!inbFilter.dateFrom&&!inbFilter.dateTo,anyOn:k==='add'&&_inbAddAny&&!inbFilter.dateFrom&&!inbFilter.dateTo,
       onApply:(from,to,preset)=>{
-        if(k==='add'&&preset==='today'){goToday();return;}
+        // «Вчера и сегодня» — период по умолчанию (goToday возвращает к нему); «Сегодня» — обычный диапазон
+        if(k==='add'&&preset==='def'){goToday();return;}
         inbFilter[F[0]]=from||'';inbFilter[F[1]]=to||'';
         if(k==='add'){_inboundTodayOnly=false;_inbAddAny=preset==='any';}
         redraw();}});});

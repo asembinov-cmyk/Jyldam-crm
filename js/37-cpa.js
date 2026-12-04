@@ -1146,18 +1146,23 @@ function inbDateRangePop(anchor,o){
   const td=localToday(),ago=n=>localDaysAgo(n),ms=td.slice(0,8)+'01';
   const pm=new Date(+td.slice(0,4),+td.slice(5,7)-2,1),pmS=pm.getFullYear()+'-'+String(pm.getMonth()+1).padStart(2,'0')+'-01';
   const pmE=new Date(+td.slice(0,4),+td.slice(5,7)-1,0),pmES=pmE.getFullYear()+'-'+String(pmE.getMonth()+1).padStart(2,'0')+'-'+String(pmE.getDate()).padStart(2,'0');
-  const P=[{k:'today',l:'Сегодня',f:td,t:td}];
+  // у даты добавления первым стоит период по умолчанию — «Вчера и сегодня» (05.12.2026)
+  const P=[];
+  if(o.kind==='add')P.push({k:'def',l:'Вчера и сегодня',f:ago(1),t:td});
+  P.push({k:'today',l:'Сегодня',f:td,t:td});
   if(o.kind==='del')P.push({k:'tomorrow',l:'Завтра',f:ago(-1),t:ago(-1)});
   P.push({k:'yday',l:'Вчера',f:ago(1),t:ago(1)},{k:'7',l:'Последние 7 дней',f:ago(6),t:td},{k:'30',l:'Последние 30 дней',f:ago(29),t:td},
     {k:'month',l:'Этот месяц',f:ms,t:td},{k:'pmonth',l:'Прошлый месяц',f:pmS,t:pmES});
   if(o.kind==='del')P.push({k:'next7',l:'Следующие 7 дней',f:td,t:ago(-6)});
   P.push({k:'any',l:'Любая дата',f:'',t:''});
-  const cur=o.todayOnly?'today':o.anyOn?'any':((P.find(p=>p.f===(o.from||'')&&p.t===(o.to||'')&&!(p.k==='today'&&o.kind==='add')&&!(p.k==='any'&&o.kind==='add'))||{}).k||'');
+  const cur=o.todayOnly?'def':o.anyOn?'any':((P.find(p=>p.f===(o.from||'')&&p.t===(o.to||'')&&!(p.k==='any'&&o.kind==='add'))||{}).k||'');
+  // в полях «с — по» показываем период, который сейчас на экране: у периода по умолчанию это вчера и сегодня
+  const f0=o.todayOnly?ago(1):(o.from||''),t0=o.todayOnly?td:(o.to||'');
   const pop=document.createElement('div');pop.className='inb-dr-pop';
   pop.innerHTML=`<div class="inb-dr-pre">${P.map(p=>`<button type="button" data-pre="${p.k}" class="${p.k===cur?'on':''}">${esc(p.l)}</button>`).join('')}</div>
     <div class="inb-dr-own"><div class="inb-dr-h">Свой период</div>
-      <label>С <input type="date" id="inbDrF" value="${esc(o.from||'')}"></label>
-      <label>По <input type="date" id="inbDrT" value="${esc(o.to||'')}"></label>
+      <label>С <input type="date" id="inbDrF" value="${esc(f0)}"></label>
+      <label>По <input type="date" id="inbDrT" value="${esc(t0)}"></label>
       <div class="inb-dr-hint">Один день — одинаковые даты «с» и «по»</div>
       <div class="inb-dr-foot"><button type="button" class="btn sm primary" id="inbDrOk">Применить</button>
         <button type="button" class="btn sm ghost" id="inbDrNo">Отмена</button></div></div>`;
@@ -1167,8 +1172,14 @@ function inbDateRangePop(anchor,o){
   const h=pop.offsetHeight;
   if(window.innerHeight-r.bottom-8<h&&r.top>h)pop.style.top=(r.top-h-6)+'px';else pop.style.top=(r.bottom+6)+'px';
   const F=pop.querySelector('#inbDrF'),T=pop.querySelector('#inbDrT');
-  F.onchange=()=>{if(F.value&&(!T.value||T.value<F.value))T.value=F.value;};
-  T.onchange=()=>{if(T.value&&F.value&&T.value<F.value)F.value=T.value;};
+  // Выбрали «с» — «по» встаёт на СЕГОДНЯ, а не на выбранный день (просьба владельца 05.12.2026): начало периода
+  // обычно значит «с этого дня по сейчас». Не трогаем «по», которое человек в этом окне уже выбрал сам;
+  // день «с» в будущем (дата доставки) — «по» равно ему.
+  let tTouched=false;
+  F.onchange=()=>{if(!F.value)return;
+    if(!tTouched||!T.value)T.value=F.value<=td?td:F.value;
+    else if(T.value<F.value)T.value=F.value;};
+  T.onchange=()=>{tTouched=true;if(T.value&&F.value&&T.value<F.value)F.value=T.value;};
   let closed=false;
   const close=()=>{if(closed)return;closed=true;pop.remove();
     document.removeEventListener('click',onDoc,{capture:true});window.removeEventListener('resize',close);document.removeEventListener('keydown',onKey);
