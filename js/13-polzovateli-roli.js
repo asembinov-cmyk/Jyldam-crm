@@ -486,9 +486,9 @@ function zpMonthList(){const t=localToday().slice(0,7);let [y,m]=t.split('-').ma
 function zpNum(v){const r=String(v??'').replace(/\s/g,'').replace(',','.');if(r==='')return null;const n=parseFloat(r);return isFinite(n)&&n>=0?n:NaN;}
 function zpMoney(n){return Math.round(n||0).toLocaleString('ru-RU')+' ₸';}
 function staffPosList(v){return String(v||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i);}
-const ZP_MODES=[['manual','Полученная ЗП вручную'],['per_order','Тариф за заказ'],['salary_rate','Оклад + тариф'],['salary_rate_diff','Оклад + тариф + разница'],['rate_diff','Тариф за заказ + разница']];
+const ZP_MODES=[['manual','Полученная ЗП вручную'],['per_order','Тариф за заказ'],['salary_rate','Оклад + тариф'],['salary_rate_diff','Оклад + тариф + разница'],['rate_diff','Тариф за заказ + разница'],['salary','Оклад']];
 function zpHasRate(m){return m==='per_order'||m==='salary_rate'||m==='salary_rate_diff'||m==='rate_diff';}
-function zpHasBase(m){return m==='salary_rate'||m==='salary_rate_diff';}
+function zpHasBase(m){return m==='salary_rate'||m==='salary_rate_diff'||m==='salary';}
 function zpHasDiff(m){return m==='salary_rate_diff'||m==='rate_diff';}
 // расшифровка записи ЗП одной строкой (карточка сотрудника и «Прибыль»)
 function zpCalcText(r,sep){if(!r||r.mode==='manual'||!r.mode)return 'вручную';
@@ -546,9 +546,9 @@ function staffZpBind(pid){
     el.value=list.includes(was)?was:list[0];};
   const total=()=>{if(mode()==='manual'){const a=zpNum($('zp_amount').value);return isNaN(a)?NaN:(a||0);}
     const md=mode(),v=['zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].map(k=>zpNum($(k).value));if(v.some(x=>isNaN(x)))return NaN;
-    let t=(v[0]||0)*(v[1]||0)+(v[2]||0)*(v[3]||0);if(zpHasBase(md))t+=v[4]||0;if(zpHasDiff(md))t+=(v[5]||0)*(v[6]||0);
+    let t=zpHasRate(md)?(v[0]||0)*(v[1]||0)+(v[2]||0)*(v[3]||0):0;if(zpHasBase(md))t+=v[4]||0;if(zpHasDiff(md))t+=(v[5]||0)*(v[6]||0);
     return Math.round(t*100)/100;};
-  const paintMode=()=>{const md=mode(),po=zpHasRate(md);$('zp_f_amount').style.display=po?'none':'';
+  const paintMode=()=>{const md=mode(),po=zpHasRate(md);$('zp_f_amount').style.display=md==='manual'?'':'none';
     ['zp_f_rate','zp_f_orders','zp_f_rate_cs','zp_f_orders_cs'].forEach(k=>$(k).style.display=po?'':'none');
     $('zp_f_base').style.display=zpHasBase(md)?'':'none';['zp_f_diff','zp_f_diff_n'].forEach(k=>$(k).style.display=zpHasDiff(md)?'':'none');paintTotal();zpAuto();};
   const paintTotal=()=>{const t=total();$('zp_total').textContent=isNaN(t)?'— проверьте числа':zpMoney(t);};
@@ -596,7 +596,7 @@ function staffZpBind(pid){
   // объём заказов считается сам: пустое поле заполняется подсчётом за месяц (правка руками остаётся)
   const zpCnt={};
   const zpAuto=()=>{const md=mode();if(!zpHasRate(md))return;const m=cur();const sl=/привлек/i.test(pos()||'');
-    [['zp_orders','zp_count_hint',sl?'sales':'all',true],['zp_orders_cs','zp_count_hint_cs',sl?'sales_cs':'cs',true],['zp_orders_diff','zp_count_hint_diff',sl?'sales_diff':'all',zpHasDiff(md)]].forEach(([inp,hid,kind,on])=>{
+    [['zp_orders','zp_count_hint',sl?'sales':'all',zpHasRate(md)],['zp_orders_cs','zp_count_hint_cs',sl?'sales_cs':'cs',zpHasRate(md)],['zp_orders_diff','zp_count_hint_diff',sl?'sales_diff':'all',zpHasDiff(md)]].forEach(([inp,hid,kind,on])=>{
       if(!on)return;const el=$(inp),hint=$(hid);const key=m+'|'+kind;
       const put=d=>{if(cur()!==m)return;if(d.basis==='sales_none'){hint.textContent='сотрудника нет в справочнике «Менеджеры по продажам» (по ФИО и телефону) — впишите руками';return;}hint.textContent=(d.basis==='sales'?'посчитано: заказы, где он стоит менеджером по продажам (месяц по дате забора)':d.basis==='sales_diff'?'посчитано: его почтовые заказы у партнёров с заполненной «Долей менеджера · почта»':d.basis==='sales_cpa'?'посчитано: заказы «CPA трафика» за месяц у партнёров CPA, где он указан привлекателем (Партнёры → CPA трафик)':d.basis==='courier'?'посчитано: заказы CPA со статусом курьера «выкуп» за месяц':d.basis==='filled_cs'?'посчитано: курьерские заказы, заполненные сотрудником за месяц':'посчитано: все заказы, заполненные сотрудником за месяц')+' — '+d.orders;
         if(!el.dataset.man&&String(el.value).trim()!==String(d.orders)){const was=el.value.trim();el.value=d.orders;paintTotal();
