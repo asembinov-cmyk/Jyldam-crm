@@ -1699,6 +1699,8 @@ function buildNav(opts){
     else if(canMod('baraholka'))main.push({k:'baraholka',label:'Заказы',icon:'orders'});
     else if(canMod('ket_orders'))main.push({k:'ket_orders',label:'Заказы',icon:'orders'});
     if(canMod('partners'))main.push({k:'partners',label:'Партнёры',icon:'partners'});
+    // «Отдел продаж» — только аккаунту +77070000001 (salesHead, js/39); вернул в меню по просьбе владельца 04.12.2026
+    if(typeof salesHead==='function'&&salesHead())main.push({k:'sales',label:'Отдел продаж',icon:'handshake'});
     if(canMod('whatsapp'))main.push({k:'whatsapp',label:'WhatsApp СЗК',icon:'whatsapp'});
     if(canMod('greenapi'))main.push({k:'greenapi',label:'WhatsApp Ассистент приёма заявок',icon:'assistant'});
     if(main.length)groups.push({title:'Основное',items:main});
@@ -1779,7 +1781,7 @@ function buildNav(opts){
   // счёл бы вкладку чужой и увёл бы человека на первый пункт меню.
   if(canMod('baraholka')&&!activeKeys.includes('baraholka'))activeKeys.push('baraholka');
   if(canMod('ket_orders')&&!activeKeys.includes('ket_orders'))activeKeys.push('ket_orders');
-  // Кабинет доставщика и отдел продаж в боковом меню больше не висят, но открытая
+  // Кабинет доставщика в боковом меню больше не висит, но открытая
   // вкладка и прямая ссылка остаются рабочими.
   if((isAdmin()||canMod('ket_orders'))&&!activeKeys.includes('mydelivery'))activeKeys.push('mydelivery');
   if(typeof salesHead==='function'&&salesHead()&&!activeKeys.includes('sales'))activeKeys.push('sales');
