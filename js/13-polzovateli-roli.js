@@ -486,16 +486,18 @@ function zpMonthList(){const t=localToday().slice(0,7);let [y,m]=t.split('-').ma
 function zpNum(v){const r=String(v??'').replace(/\s/g,'').replace(',','.');if(r==='')return null;const n=parseFloat(r);return isFinite(n)&&n>=0?n:NaN;}
 function zpMoney(n){return Math.round(n||0).toLocaleString('ru-RU')+' ₸';}
 function staffPosList(v){return String(v||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i);}
-const ZP_MODES=[['manual','Полученная ЗП вручную'],['per_order','Тариф за заказ'],['salary_rate','Оклад + тариф'],['salary_rate_diff','Оклад + тариф + разница']];
-function zpHasRate(m){return m==='per_order'||m==='salary_rate'||m==='salary_rate_diff';}
+const ZP_MODES=[['manual','Полученная ЗП вручную'],['per_order','Тариф за заказ'],['salary_rate','Оклад + тариф'],['salary_rate_diff','Оклад + тариф + разница'],['rate_diff','Тариф за заказ + разница']];
+function zpHasRate(m){return m==='per_order'||m==='salary_rate'||m==='salary_rate_diff'||m==='rate_diff';}
+function zpHasBase(m){return m==='salary_rate'||m==='salary_rate_diff';}
+function zpHasDiff(m){return m==='salary_rate_diff'||m==='rate_diff';}
 // расшифровка записи ЗП одной строкой (карточка сотрудника и «Прибыль»)
 function zpCalcText(r,sep){if(!r||r.mode==='manual'||!r.mode)return 'вручную';
   // итог по каждой части, без формулы: «оклад 400 000 ₸ + заказы 279 550 ₸ + разница 615 010 ₸»; нулевые части не пишем
   const out=[],add=(t,v)=>{if(v)out.push(t+' '+zpMoney(v));};
-  if(r.mode!=='per_order')add('оклад',+r.base||0);
+  if(zpHasBase(r.mode))add('оклад',+r.base||0);
   if(r.rate!=null)add('заказы',(+r.rate||0)*(+r.orders||0));
   if(r.rate_cs!=null)add('CPA заказы',(+r.rate_cs||0)*(+r.orders_cs||0));
-  if(r.mode==='salary_rate_diff')add('разница',r.rate_diff!=null?(+r.rate_diff||0)*(+r.orders_diff||0):(+r.diff||0));
+  if(zpHasDiff(r.mode))add('разница',r.rate_diff!=null?(+r.rate_diff||0)*(+r.orders_diff||0):(+r.diff||0));
   return out.join(sep||' + ')||'0 ₸';}
 function staffZpHtml(){
   const cur=localToday().slice(0,7);
@@ -544,11 +546,11 @@ function staffZpBind(pid){
     el.value=list.includes(was)?was:list[0];};
   const total=()=>{if(mode()==='manual'){const a=zpNum($('zp_amount').value);return isNaN(a)?NaN:(a||0);}
     const md=mode(),v=['zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].map(k=>zpNum($(k).value));if(v.some(x=>isNaN(x)))return NaN;
-    let t=(v[0]||0)*(v[1]||0)+(v[2]||0)*(v[3]||0);if(md!=='per_order')t+=v[4]||0;if(md==='salary_rate_diff')t+=(v[5]||0)*(v[6]||0);
+    let t=(v[0]||0)*(v[1]||0)+(v[2]||0)*(v[3]||0);if(zpHasBase(md))t+=v[4]||0;if(zpHasDiff(md))t+=(v[5]||0)*(v[6]||0);
     return Math.round(t*100)/100;};
   const paintMode=()=>{const md=mode(),po=zpHasRate(md);$('zp_f_amount').style.display=po?'none':'';
     ['zp_f_rate','zp_f_orders','zp_f_rate_cs','zp_f_orders_cs'].forEach(k=>$(k).style.display=po?'':'none');
-    $('zp_f_base').style.display=md==='salary_rate'||md==='salary_rate_diff'?'':'none';['zp_f_diff','zp_f_diff_n'].forEach(k=>$(k).style.display=md==='salary_rate_diff'?'':'none');paintTotal();zpAuto();};
+    $('zp_f_base').style.display=zpHasBase(md)?'':'none';['zp_f_diff','zp_f_diff_n'].forEach(k=>$(k).style.display=zpHasDiff(md)?'':'none');paintTotal();zpAuto();};
   const paintTotal=()=>{const t=total();$('zp_total').textContent=isNaN(t)?'— проверьте числа':zpMoney(t);};
   const fill=()=>{paintPos();const r=rows.find(x=>x.month===cur()&&(x.position||'')===pos());
     const mAll=rows.filter(x=>x.month===cur());
@@ -594,7 +596,7 @@ function staffZpBind(pid){
   // объём заказов считается сам: пустое поле заполняется подсчётом за месяц (правка руками остаётся)
   const zpCnt={};
   const zpAuto=()=>{const md=mode();if(!zpHasRate(md))return;const m=cur();const sl=/привлек/i.test(pos()||'');
-    [['zp_orders','zp_count_hint',sl?'sales':'all',true],['zp_orders_cs','zp_count_hint_cs',sl?'sales_cs':'cs',true],['zp_orders_diff','zp_count_hint_diff',sl?'sales_diff':'all',md==='salary_rate_diff']].forEach(([inp,hid,kind,on])=>{
+    [['zp_orders','zp_count_hint',sl?'sales':'all',true],['zp_orders_cs','zp_count_hint_cs',sl?'sales_cs':'cs',true],['zp_orders_diff','zp_count_hint_diff',sl?'sales_diff':'all',zpHasDiff(md)]].forEach(([inp,hid,kind,on])=>{
       if(!on)return;const el=$(inp),hint=$(hid);const key=m+'|'+kind;
       const put=d=>{if(cur()!==m)return;if(d.basis==='sales_none'){hint.textContent='сотрудника нет в справочнике «Менеджеры по продажам» (по ФИО и телефону) — впишите руками';return;}hint.textContent=(d.basis==='sales'?'посчитано: заказы, где он стоит менеджером по продажам (месяц по дате забора)':d.basis==='sales_diff'?'посчитано: его почтовые заказы у партнёров с заполненной «Долей менеджера · почта»':d.basis==='sales_cpa'?'посчитано: заказы «CPA трафика» за месяц у партнёров CPA, где он указан привлекателем (Партнёры → CPA трафик)':d.basis==='courier'?'посчитано: заказы CPA со статусом курьера «выкуп» за месяц':d.basis==='filled_cs'?'посчитано: курьерские заказы, заполненные сотрудником за месяц':'посчитано: все заказы, заполненные сотрудником за месяц')+' — '+d.orders;
         if(!el.dataset.man&&String(el.value).trim()!==String(d.orders)){const was=el.value.trim();el.value=d.orders;paintTotal();
@@ -611,13 +613,13 @@ function staffZpBind(pid){
       orders:zpHasRate(md)&&zpNum($('zp_rate').value)!==null?Math.round(zpNum($('zp_orders').value)||0):null,
       rate_cs:zpHasRate(md)&&zpNum($('zp_rate_cs').value)!==null?zpNum($('zp_rate_cs').value):null,
       orders_cs:zpHasRate(md)&&zpNum($('zp_rate_cs').value)!==null?Math.round(zpNum($('zp_orders_cs').value)||0):null,
-      base:md==='salary_rate'||md==='salary_rate_diff'?(zpNum($('zp_base').value)||0):null,
-      rate_diff:md==='salary_rate_diff'?(zpNum($('zp_rate_diff').value)||0):null,
-      orders_diff:md==='salary_rate_diff'?Math.round(zpNum($('zp_orders_diff').value)||0):null,
-      diff:md==='salary_rate_diff'?Math.round((zpNum($('zp_rate_diff').value)||0)*(zpNum($('zp_orders_diff').value)||0)*100)/100:null};
+      base:zpHasBase(md)?(zpNum($('zp_base').value)||0):null,
+      rate_diff:zpHasDiff(md)?(zpNum($('zp_rate_diff').value)||0):null,
+      orders_diff:zpHasDiff(md)?Math.round(zpNum($('zp_orders_diff').value)||0):null,
+      diff:zpHasDiff(md)?Math.round((zpNum($('zp_rate_diff').value)||0)*(zpNum($('zp_orders_diff').value)||0)*100)/100:null};
     if(md==='manual'&&zpNum($('zp_amount').value)===null){toast('Впишите полученную ЗП');return;}
     if(md==='per_order'&&zpNum($('zp_rate').value)===null&&zpNum($('zp_rate_cs').value)===null){toast('Впишите тариф за заказы или за CPA заказы');return;}
-    if((md==='salary_rate'||md==='salary_rate_diff')&&zpNum($('zp_base').value)===null){toast('Впишите оклад');return;}
+    if(zpHasBase(md)&&zpNum($('zp_base').value)===null){toast('Впишите оклад');return;}
     const b=$('zp_save');b.disabled=true;
     const {data,error}=await sb.from('staff_salary_months').upsert(row,{onConflict:'profile_id,month,position'}).select().single();
     b.disabled=false;
