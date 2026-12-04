@@ -3906,3 +3906,10 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 /* CPA: «Выбрать все / Снять все» в окнах фильтров (inbPopAuto) */
 .inb-allbar{display:flex;gap:6px;margin:6px 0}
 .inb-allbar .btn{flex:1;padding:4px 8px;font-size:12px}
+/* меню «Действие»: если не помещается в окно — прокручивается внутри себя (actMenuPlace, js/01) */
+.act-menu{overscroll-behavior:contain;box-sizing:border-box}
+.act-menu>*{flex:0 0 auto}
+.act-menu .act-item{white-space:normal}
+.act-menu{scrollbar-width:thin;scrollbar-color:#c5cde0 transparent}
+.act-menu::-webkit-scrollbar{width:10px}
+.act-menu::-webkit-scrollbar-thumb{background:#c5cde0;border-radius:6px;border:2px solid #fff}

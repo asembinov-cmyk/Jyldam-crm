@@ -1814,6 +1814,28 @@ function moduleHead(o){
 // Маленькая кнопка рядом с номером заказа: в гриде и в карточке. Номер диктуют партнёру
 // и ищут им в чужих системах, а выделять его мышью в ячейке таблицы неудобно — на
 // телефоне практически невозможно.
+/* МЕНЮ «ДЕЙСТВИЕ» ПОМЕЩАЕТСЯ В ОКНО (жалоба владельца 05.12.2026: «в действии, когда открываешь, не видно»).
+   Меню фиксированное, по координатам кнопки. Пунктов стало полтора десятка: вниз оно уходило за край экрана,
+   а вправо — за край окна (ширина считалась как 240 px, хотя меню шире). Теперь: ширина и высота берутся
+   НАСТОЯЩИЕ, меню не выходит за правый край, открывается вверх, если там больше места, а если не помещается
+   и так — прокручивается внутри себя. Зовут «Заказы» (js/11) и «CPA трафик» (js/37). */
+function actMenuPlace(btn,menu){
+  const r=btn.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight;
+  menu.style.position='fixed';
+  menu.style.minWidth=Math.max(220,Math.min(r.width,vw-16))+'px';
+  menu.style.maxWidth=(vw-16)+'px';
+  menu.style.maxHeight='';menu.style.overflowY='';
+  menu.style.left='0px';menu.style.top='0px';
+  menu.style.display='flex';                       // показываем, чтобы измерить
+  const w=menu.offsetWidth,h=menu.offsetHeight;
+  const below=vh-r.bottom-14,above=r.top-14;
+  const up=h>below&&above>below;
+  const room=Math.max(140,up?above:below);
+  menu.style.maxHeight=room+'px';menu.style.overflowY='auto';
+  menu.style.left=Math.max(8,Math.min(r.left,vw-w-8))+'px';
+  menu.style.top=(up?Math.max(8,r.top-6-Math.min(h,room)):(r.bottom+6))+'px';
+  menu.scrollTop=0;
+}
 function copyBtn(text,title){
   if(!text)return '';
   return `<button type="button" class="copy-btn" data-copy="${esc(text)}" title="${esc(title||('Скопировать '+text))}" aria-label="Скопировать">`

@@ -1180,13 +1180,7 @@ function renderOrders(mode){
      грабли, что с меню строки в «Сотрудниках» (раздел 8i). */
   const actBtn=$('ordersActBtn'), actMenu=$('ordersActMenu');
   if(actBtn&&actMenu){
-    const place=()=>{
-      const r=actBtn.getBoundingClientRect();
-      actMenu.style.position='fixed';
-      actMenu.style.minWidth=Math.max(220,r.width)+'px';
-      actMenu.style.left=Math.min(r.left,window.innerWidth-240)+'px';
-      actMenu.style.top=(r.bottom+6)+'px';
-    };
+    const place=()=>actMenuPlace(actBtn,actMenu);   // js/01: меню не выходит за края окна
     const close=()=>{actMenu.style.display='none';actBtn.classList.remove('active');};
     actBtn.onclick=e=>{
       e.stopPropagation();

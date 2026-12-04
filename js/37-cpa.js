@@ -90,12 +90,7 @@ function inbBindActions(){
       e.stopPropagation();
       if(actMenu.style.display==='flex'){inbActClose();return;}
       // меню фиксированное, по координатам кнопки: строка фильтров прокручивается вбок
-      const r=actBtn.getBoundingClientRect();
-      actMenu.style.position='fixed';
-      actMenu.style.minWidth=Math.max(220,r.width)+'px';
-      actMenu.style.left=Math.max(8,Math.min(r.left,window.innerWidth-240))+'px';
-      actMenu.style.top=(r.bottom+6)+'px';
-      actMenu.style.display='flex';actBtn.classList.add('active');
+      actMenuPlace(actBtn,actMenu);actBtn.classList.add('active');   // js/01: не выходит за края окна
     };
     // слушатели на документ — ОДИН раз: грид перерисовывается постоянно, они бы копились
     if(!_inbActDocBound){
