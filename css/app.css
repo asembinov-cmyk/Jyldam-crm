@@ -3699,7 +3699,7 @@ body.dc2-lock #sfRoot{display:none}
 .prf-pos-card b{font-size:13px}
 .prf-pos-card .muted{font-size:10px}
 /* название отдела — целиком, в несколько строк (просьба владельца 04.12.2026) */
-.prf-dept-card .prf-pos-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.prf-dept-card .prf-pos-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;font-size:13px;font-weight:700;color:var(--ink);margin-bottom:2px}
 
 /* ЗП в карточке сотрудника — без прокрутки вбок (04.12.2026) */
 #u_zp .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
