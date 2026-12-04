@@ -253,7 +253,10 @@ function profitPosCardsHtml(){
     <b>${profitMoney(v.s)}</b><span class="muted">${v.n} сотр.</span></button>`;};
   if(!profitDeptOn())return `<div class="prf-pos">${byPosOf(profitSalaries).map(([p,v])=>card(p,v,null)).join('')}</div>`;
   // ПО ОТДЕЛАМ: одна карточка на отдел — без разбивки по должностям (просьба владельца 04.12.2026)
-  return `<div class="prf-pos">${profitDeptKeys(profitSalaries).map(id=>{const dk=id||'-';
+  // порядок — по сумме ЗП на убывание (просьба владельца 04.12.2026); «Без отдела» всегда последней
+  const dsum=id=>profitSalaries.filter(r=>profitDeptOf(r)===id).reduce((a,r)=>a+profitSalOf(r.profile_id),0);
+  const dkeys=profitDeptKeys(profitSalaries).sort((a,b)=>(!a)-(!b)||dsum(b)-dsum(a));
+  return `<div class="prf-pos">${dkeys.map(id=>{const dk=id||'-';
     const list=profitSalaries.filter(r=>profitDeptOf(r)===id);
     const sum=list.reduce((a,r)=>a+profitSalOf(r.profile_id),0);
     return `<button class="prf-pos-card${profitSalDept===dk?' on':''}" data-prdept="${esc(dk)}" title="Показать отдел в «Зарплатах»">
