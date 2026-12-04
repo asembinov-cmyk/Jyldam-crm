@@ -224,7 +224,7 @@ function inboundApplyServerFilters(q){
   if(inbFilter.statusKz)q=q.eq('status_kz',inbFilter.statusKz);
   // города, отмеченные в списке фильтра колонки «Город» (как записаны в базе, все варианты регистра)
   if(inbFilter.cities&&inbFilter.cities.length&&typeof inbCityVariantList==='function')q=q.in('city',inbCityVariantList());
-  // типы доставки KET, отмеченные в списке фильтра колонки «Тип доставки KET» (js/37)
+  // типы доставки KET, отмеченные в списке фильтра колонки «Город доставки» (js/37)
   if(inbFilter.ketTypes&&inbFilter.ketTypes.length&&typeof inbKetTypeVariantList==='function')q=q.in('ket_delivery',inbKetTypeVariantList());
   // дата оплаты — наша колонка pay_date (db/92), настоящая дата
   if(inbFilter.payFrom)q=q.gte('pay_date',inbFilter.payFrom);
@@ -1044,7 +1044,7 @@ const INB_COLUMNS=[
       // есть доп. номер — кнопка сначала спрашивает, на какой звонить (inbCallPick в js/37-cpa.js)
       if(d&&d2)return `<td data-label="Звонок"><button type="button" class="call-btn inb-call inb-call2" data-inbcallpick="${o.id}" title="Позвонить: основной или доп. номер">${ico}<sup>2</sup></button></td>`;
       return `<td data-label="Звонок" onclick="event.stopPropagation()">${(d||d2)?`<button type="button" class="call-btn inb-call" data-call="${esc(d||d2)}" data-callorder="" title="Позвонить клиенту">${ico}</button>`:'—'}</td>`;}},
-  {key:'city',label:'Город',text:o=>o.city||'',cell:o=>`<td data-label="Город">${esc(o.city||'—')}</td>`},
+  // колонки «Город» в гриде нет с 04.12.2026 (просьба владельца): город доставки показывает колонка ket_delivery («Город доставки»)
   // Район города — справочник «Районы» (inbound_orders.district_id, db/93), меняется прямо в гриде
   {key:'district',label:'Район города',text:o=>typeof inbDistrictName==='function'?inbDistrictName(o):'',
     cell:o=>typeof inbDistrictCell==='function'?inbDistrictCell(o):'<td data-label="Район города">—</td>'},
@@ -1056,7 +1056,7 @@ const INB_COLUMNS=[
   {key:'delivery',label:'Тип доставки',text:o=>inboundDeliveryLabel(o),
     cell:o=>`<td data-label="Тип доставки"><span class="pill ${inboundDeliveryType(o)==='mail'?'gold':'moss'}">${esc(inboundDeliveryLabel(o))}</span></td>`},
   // тип доставки как прислал KET (ket_delivery: «Почта» или код курьерского города) — ket-sync, db/125
-  {key:'ket_delivery',label:'Тип доставки KET',text:o=>o.ket_delivery||'',cell:o=>`<td data-label="Тип доставки KET">${esc(o.ket_delivery||'—')}</td>`},
+  {key:'ket_delivery',label:'Город доставки',text:o=>o.ket_delivery||'',cell:o=>`<td data-label="Город доставки">${esc(o.ket_delivery||'—')}</td>`},
   {key:'shop',label:'Партнёр',text:o=>inboundOrderShopLabel(o),cell:o=>`<td data-label="Партнёр">${esc(inboundOrderShopLabel(o))}</td>`},
   // Админ логистики — наше поле (db/91): отправитель его не присылает, ставится в карточке и через «Действие»
   {key:'logist_admin',label:'Админ логистики',text:o=>o.logist_admin||'',cell:o=>`<td data-label="Админ логистики">${esc(o.logist_admin||'—')}</td>`},
@@ -1180,7 +1180,9 @@ function openInboundColFilter(th,key){
   document.querySelectorAll('.inb-col-filter-pop').forEach(p=>p.remove());
   // «Город» — список городов с галочками и поиск: js/37-cpa.js
   if(key==='city'&&typeof inbCityFilterPop==='function'){inbCityFilterPop(th);return;}
-  // «Тип доставки KET» — такой же список с галочками
+  // «Город доставки» (тип доставки KET) — такой же список с галочками
+  // «Тип доставки» — тоже список с галочками: курьерская / почтовая с числом заказов (js/37)
+  if(key==='delivery'&&typeof inbDeliveryFilterPop==='function'){inbDeliveryFilterPop(th);return;}
   if(key==='ket_delivery'&&typeof inbKetTypeFilterPop==='function'){inbKetTypeFilterPop(th);return;}
   const col=INB_COLUMNS.find(c=>c.key===key);
   const pop=document.createElement('div');

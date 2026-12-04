@@ -683,7 +683,9 @@ function inbCityFilterPop(th){
   inbCityLoad().then(l=>{list=l;if(!closed)draw();}).catch(e=>{fail='Список городов не загрузился: '+dbErrText(e)+'. Поиск по названию работает.';if(!closed)draw();});
 }
 
-/* ---------- фильтр «Тип доставки KET»: тот же список с галочками, что у «Города» ---------- */
+/* ---------- фильтр «Город доставки» (тип доставки KET): тот же список с галочками, что был у «Города» ---------- */
+/* Колонка называлась «Тип доставки KET»; 04.12.2026 владелец переименовал её в «Город доставки»,
+   а прежнюю колонку «Город» убрал из грида. */
 /* Просьба владельца 04.12.2026. Тип KET — «Почта» или код курьерского города (ALMATA, ASTANA-KURER…);
    список собирает база по заказам выбранного периода (inb_ket_delivery_list): тип, наш город рядом
    и число заказов. Отметили типы — отбор по ним (в запрос уходят все варианты записи); ничего не
@@ -713,9 +715,9 @@ function inbKetTypeFilterPop(th){
   const up=below<300&&above>below;
   if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
   const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
-  pop.innerHTML=`<input type="text" id="inbKetQ" placeholder="Поиск по «Тип доставки KET»…" value="${esc(inbColFilters.ket_delivery||'')}">
-    <div class="inb-city-hint">Отметьте типы — или наберите часть названия и нажмите Enter</div>
-    <div class="inb-city-list" id="inbKetList"><div class="hint" style="padding:10px">Загружаем типы доставки…</div></div>
+  pop.innerHTML=`<input type="text" id="inbKetQ" placeholder="Поиск по «Город доставки»…" value="${esc(inbColFilters.ket_delivery||'')}">
+    <div class="inb-city-hint">Отметьте города — или наберите часть названия и нажмите Enter</div>
+    <div class="inb-city-list" id="inbKetList"><div class="hint" style="padding:10px">Загружаем города доставки…</div></div>
     <div class="inb-city-foot"><button type="button" class="btn sm primary" id="inbKetApply">Применить</button>
       <button type="button" class="btn sm ghost" id="inbKetClear">Сбросить</button></div>`;
   document.body.appendChild(pop);
@@ -728,7 +730,7 @@ function inbKetTypeFilterPop(th){
     const shown=list.filter(c=>!q||picked.has(c.key)||c.key.toLowerCase().includes(q)||c.label.toLowerCase().includes(q));
     box.innerHTML=fail?`<div class="hint" style="padding:10px;color:var(--rust)">${esc(fail)}</div>`
       :shown.length?shown.map(c=>`<label class="excl-row"><input type="checkbox" data-ket="${esc(c.key)}" ${picked.has(c.key)?'checked':''}><span>${esc(c.label)}</span><b>${c.n}</b></label>`).join('')
-      :`<div class="hint" style="padding:10px">${list.length?'В списке такого типа нет — нажмите Enter, поищем по части названия':'За выбранный период тип доставки KET ни у одного заказа не указан'}</div>`;
+      :`<div class="hint" style="padding:10px">${list.length?'В списке такого города нет — нажмите Enter, поищем по части названия':'За выбранный период город доставки (тип доставки KET) ни у одного заказа не указан'}</div>`;
     box.querySelectorAll('[data-ket]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ket);else picked.delete(ch.dataset.ket);});
   };
   let closed=false;
@@ -755,7 +757,61 @@ function inbKetTypeFilterPop(th){
   window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
   _inbColFilterClose=close;
   inp.focus();inp.select();
-  inbKetTypeLoad().then(l=>{list=l;if(!closed)draw();}).catch(e=>{fail='Список типов не загрузился: '+dbErrText(e)+'. Поиск по названию работает.';if(!closed)draw();});
+  inbKetTypeLoad().then(l=>{list=l;if(!closed)draw();}).catch(e=>{fail='Список городов доставки не загрузился: '+dbErrText(e)+'. Поиск по названию работает.';if(!closed)draw();});
+}
+
+/* ---------- фильтр «Тип доставки»: курьерская / почтовая — тем же окном с галочками ---------- */
+/* Просьба владельца 04.12.2026. Раньше по заголовку открывался выпадающий список внутри самого
+   заголовка. Теперь то же окно, что у «Города доставки»: две строки с числом заказов за выбранный
+   период (два запроса-счётчика без строк). Отмечена одна — отбор по ней; обе или ни одной — все.
+   Значение то же, что у списка «тип доставки» над таблицей: inbFilter.delivery. */
+function inbDeliveryFilterPop(th){
+  const pop=document.createElement('div');
+  pop.className='inb-city-pop';
+  const r=th.getBoundingClientRect();
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-316))+'px';
+  const below=window.innerHeight-r.bottom-12,above=r.top-12;
+  if(below<220&&above>below)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  const OPTS=[['courier','Курьерская'],['mail','Почтовая']];
+  const picked=new Set(inbFilter.delivery?[inbFilter.delivery]:[]);
+  const cnt={};
+  pop.innerHTML=`<div class="inb-city-hint" style="margin-top:0">Отметьте тип доставки. Оба или ни одного — все заказы</div>
+    <div class="inb-city-list" id="inbDlvList"></div>
+    <div class="inb-city-foot"><button type="button" class="btn sm primary" id="inbDlvApply">Применить</button>
+      <button type="button" class="btn sm ghost" id="inbDlvClear">Сбросить</button></div>`;
+  document.body.appendChild(pop);
+  const box=pop.querySelector('#inbDlvList');
+  const draw=()=>{
+    box.innerHTML=OPTS.map(([k,l])=>`<label class="excl-row"><input type="checkbox" data-dlv="${k}" ${picked.has(k)?'checked':''}><span>${l}</span><b>${cnt[k]==null?'…':cnt[k]}</b></label>`).join('');
+    box.querySelectorAll('[data-dlv]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.dlv);else picked.delete(ch.dataset.dlv);});
+  };
+  let closed=false;
+  const close=()=>{
+    if(closed)return;closed=true;
+    pop.remove();
+    document.removeEventListener('click',onDoc,{capture:true});
+    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    if(_inbColFilterClose===close)_inbColFilterClose=null;
+  };
+  const apply=async()=>{
+    inbFilter.delivery=picked.size===1?[...picked][0]:'';
+    close();
+    await inboundApplyFilterChange();
+    drawInboundOrders();
+  };
+  function onDoc(ev){if(!pop.contains(ev.target)&&ev.target!==th)close();}
+  pop.querySelector('#inbDlvApply').onclick=apply;
+  pop.querySelector('#inbDlvClear').onclick=()=>{picked.clear();apply();};
+  pop.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')close();};
+  document.addEventListener('click',onDoc,{capture:true});
+  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  _inbColFilterClose=close;
+  draw();
+  // числа — за тот же период, что и список заказов; не посчитались — в строке остаётся «…»
+  const b=inboundQueryDateBounds();
+  OPTS.forEach(([k])=>{let q=sb.from('inbound_orders').select('id',{count:'exact',head:true}).eq('delivery_eff',k);
+    if(b.gte)q=q.gte('created_at',b.gte);if(b.lt)q=q.lt('created_at',b.lt);
+    q.then(({count,error})=>{if(error||closed)return;cnt[k]=count||0;draw();},()=>{});});
 }
 
 /* ---------- полоса прокрутки вбок, всегда под рукой ---------- */
