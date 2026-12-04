@@ -250,7 +250,23 @@ function profitParts(r){
     if(ex){if(!ex.pos.includes(x.pos))ex.pos.push(x.pos);}else parts.push({r,dept:x.dept,pos:[x.pos],sum:0,key:null,kind:x.kind});});
   return parts;
 }
-function profitPartsAll(){return (profitSalaries||[]).flatMap(profitParts);}
+function profitPartsAll(){return profitSalList().flatMap(profitParts);}
+/* СТРОКИ «ЗАРПЛАТ» = добавленные кнопкой + все, у кого ЗП записана в карточке (04.12.2026).
+   Сотрудник с записью ЗП за выбранный месяц (staff_salary_months) или постоянным окладом
+   (staff_salaries) показывается, даже если его не добавляли в блок: строка «из карточки»
+   (id 'v:'+профиль, тип «Общий»). «Изменить» у такой строки заводит её в profit_salaries. */
+function profitSalList(){
+  const base=profitSalaries||[];
+  const have=new Set(base.map(r=>r.profile_id));
+  const extra=[];const seen=new Set();
+  const addP=pid=>{if(!pid||have.has(pid)||seen.has(pid))return;seen.add(pid);
+    if(!(S.profiles||[]).some(p=>p.id===pid))return;
+    extra.push({id:'v:'+pid,profile_id:pid,kind:'common',_virt:true});};
+  Object.keys(profitSalMonthRows||{}).forEach(pid=>{if((profitSalMonthRows[pid]||[]).some(r=>+r.total))addP(pid);});
+  Object.keys(profitSalaryMap||{}).forEach(pid=>{if(+profitSalaryMap[pid])addP(pid);});
+  return base.concat(extra);
+}
+
 // откуда сумма этой строки: запись месяца по её должности, а без записей — постоянный оклад
 function profitPartSrc(x){const id=x.r.profile_id,rs=profitSalRecs(id);
   const one=r=>r.mode==='manual'||!r.mode?'вручную за месяц':(typeof zpCalcText==='function'?zpCalcText(r):'тариф');
@@ -283,7 +299,7 @@ function profitSalByPos(id){const rs=profitSalRecs(id);const m={};
 /* Карточки по должностям над блоками (просьба владельца 04.12.2026): должность, сколько
    сотрудников и сумма ЗП за месяц, выбранный в «Зарплатах». Нажатие — фильтр «Зарплат». */
 function profitPosCardsHtml(){
-  if(!profitSalaries||!profitSalaries.length||profitSalErr)return '';
+  if(!profitSalaries||!profitSalList().length||profitSalErr)return '';
   const parts=profitPartsAll();
   // должности набора строк: {должность: {n — сколько человек, s — сумма}}; сумма строки относится к её должности с суммой
   const byPosOf=list=>{const g={};
@@ -315,9 +331,9 @@ function profitSalHtml(){
       <div class="muted" style="font-size:12px;margin-top:8px">Ответ базы: ${esc(profitSalErr)}</div>
       <div style="margin-top:12px"><button class="btn primary" id="prSalRetry">Проверить снова</button></div></div>`;
   }
-  if(!profitSalaries.length)return '<p class="muted" style="padding:14px 0">Зарплат пока нет — нажмите «＋ Добавить зарплату» и выберите сотрудника.</p>';
+  if(!profitSalList().length)return '<p class="muted" style="padding:14px 0">Зарплат пока нет — нажмите «＋ Добавить зарплату» и выберите сотрудника.</p>';
   const tot={post:0,courier:0,common:0,baraholka:0,post_bar:0};let all=0;
-  profitSalaries.forEach(r=>{const a=profitSalOf(r.profile_id);all+=a;if(tot[r.kind]!=null)tot[r.kind]+=a;});
+  profitSalList().forEach(r=>{const a=profitSalOf(r.profile_id);all+=a;if(tot[r.kind]!=null)tot[r.kind]+=a;});
   // фильтр по должности и поиск по ФИО или сумме (просьба владельца 04.12.2026)
   // СТРОКИ ТАБЛИЦЫ — ЧАСТИ: сотрудник с несколькими должностями даёт строку на должность (profitParts)
   const partsAll=profitPartsAll();
@@ -389,6 +405,8 @@ function profitSalHtml(){
 }
 
 function profitSalModal(id){
+  let pre='';
+  if(id&&String(id).startsWith('v:')){pre=String(id).slice(2);id='';}  // строка «из карточки» — заводим её
   const ed=id?(profitSalaries||[]).find(x=>x.id===id):null;
   if(id&&!ed)return;
   const used=new Set((profitSalaries||[]).filter(r=>!ed||r.id!==ed.id).map(r=>r.profile_id));
@@ -423,10 +441,12 @@ function profitSalModal(id){
   const paint=()=>{const v=$('ps_staff').value,el=$('ps_sum');if(!el)return;
     if(!v){el.textContent='—';return;}
     const a=profitSalOf(v);el.innerHTML=a?esc(profitMoney(a)):'<span class="muted" style="font-weight:400">за этот месяц в карточке не указана — впишите в «Сотрудники»</span>';};
+  if(pre&&$('ps_staff'))$('ps_staff').value=pre;
   $('ps_staff').onchange=paint;paint();
 }
 
 async function profitSalDelete(id){
+  if(String(id).startsWith('v:')){toast('Эта строка из карточки сотрудника: ЗП записана в его карточке. Чтобы убрать — удалите запись ЗП за месяц в «Сотрудниках».');return;}
   const r=(profitSalaries||[]).find(x=>x.id===id);if(!r)return;
   const nm=profitStaffName(r.profile_id);
   if(!confirm(`Убрать зарплату сотрудника «${nm}» из списка? Оклад в карточке сотрудника останется.`))return;
