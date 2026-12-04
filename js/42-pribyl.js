@@ -238,7 +238,7 @@ function profitSalModal(id){
   const sel=(a,b)=>a===b?'selected':'';
   showModal(ed?'Изменить зарплату':'Новая зарплата',`
     <div class="field"><label>Сотрудник *</label><select id="ps_staff" ${ed?'disabled':''}>
-      ${ed?`<option value="${esc(ed.profile_id)}">${esc(profitStaffName(ed.profile_id))}</option>`:`<option value="">— выберите —</option>${staff.map(p=>`<option value="${p.id}">${esc(p.full_name||p.email||'—')}${profitSalOf(p.id)?' · '+profitMoney(profitSalOf(p.id)):''}</option>`).join('')}`}
+      ${ed?`<option value="${esc(ed.profile_id)}">${esc(profitStaffName(ed.profile_id))}${profitStaffPos(ed.profile_id)?' — '+esc(profitStaffPos(ed.profile_id)):''}</option>`:`<option value="">— выберите —</option>${staff.map(p=>`<option value="${p.id}">${esc(p.full_name||p.email||'—')}${profitStaffPos(p.id)?' — '+esc(profitStaffPos(p.id)):''}${profitSalOf(p.id)?' · '+profitMoney(profitSalOf(p.id)):''}</option>`).join('')}`}
     </select></div>
     <div class="field"><label>Зарплата в месяц (из карточки сотрудника)</label><div id="ps_sum" style="font-weight:600;padding:6px 0">—</div>
       <div class="muted" style="font-size:12px">Сумма берётся из карточки сотрудника и меняется там: «Сотрудники» → карточка → блок «ЗП».</div></div>
