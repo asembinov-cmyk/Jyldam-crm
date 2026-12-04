@@ -1373,15 +1373,18 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
         <input id="inbcourierno" placeholder="Номер курьера" title="Номер курьера: покажет все его заказы за любые даты. «—» — заказы, которым курьер не назначен" value="${esc(inbFilter.courierNo||'')}" class="inb-fno" autocomplete="off">
       </div>
       <div class="inb-dates">
-        <span class="fdate-grp"><span class="fdate-lbl">Добавлен</span><span class="fdate-pair">
+        <span class="fdate-grp"><span class="fdate-lbl">Добавлен с — по</span><span class="fdate-pair">
           <input type="date" id="inbdatefrom" value="${esc(inbFilter.dateFrom)}" title="Дата добавления с">
-          <input type="date" id="inbdateto" value="${esc(inbFilter.dateTo)}" title="Дата добавления по"></span></span>
+          <input type="date" id="inbdateto" value="${esc(inbFilter.dateTo)}" title="Дата добавления по"></span>
+          <label class="inb-day" title="Только один день">или день <input type="date" id="inbdateday" value="${inbFilter.dateFrom&&inbFilter.dateFrom===inbFilter.dateTo?esc(inbFilter.dateFrom):''}"></label></span>
         <span class="fdate-grp"><span class="fdate-lbl">Доставка с — по</span><span class="fdate-pair">
           <input type="date" id="inbdelfrom" value="${esc(inbFilter.delFrom)}" title="Дата доставки с">
-          <input type="date" id="inbdelto" value="${esc(inbFilter.delTo)}" title="Дата доставки по"></span></span>
-        <span class="fdate-grp"><span class="fdate-lbl">Оплата</span><span class="fdate-pair">
+          <input type="date" id="inbdelto" value="${esc(inbFilter.delTo)}" title="Дата доставки по"></span>
+          <label class="inb-day" title="Только один день">или день <input type="date" id="inbdelday" value="${inbFilter.delFrom&&inbFilter.delFrom===inbFilter.delTo?esc(inbFilter.delFrom):''}"></label></span>
+        <span class="fdate-grp"><span class="fdate-lbl">Оплата с — по</span><span class="fdate-pair">
           <input type="date" id="inbpayfrom" value="${esc(inbFilter.payFrom)}" title="Дата оплаты с">
-          <input type="date" id="inbpayto" value="${esc(inbFilter.payTo)}" title="Дата оплаты по"></span></span>
+          <input type="date" id="inbpayto" value="${esc(inbFilter.payTo)}" title="Дата оплаты по"></span>
+          <label class="inb-day" title="Только один день">или день <input type="date" id="inbpayday" value="${inbFilter.payFrom&&inbFilter.payFrom===inbFilter.payTo?esc(inbFilter.payFrom):''}"></label></span>
       </div>
       <div class="inb-datebtns">${(()=>{
         // быстрые кнопки: первые три — по дате ДОБАВЛЕНИЯ, две следующие — по дате ДОСТАВКИ
@@ -1393,8 +1396,6 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
         <span class="inbf-sep"></span>
         <button class="btn ghost sm ${one(inbFilter.delFrom,inbFilter.delTo,td)?'active':''}" id="inbDelToday" data-inbdelday="${td}" title="Дата доставки — сегодня">Доставка сегодня</button>
         <button class="btn ghost sm ${one(inbFilter.delFrom,inbFilter.delTo,tm)?'active':''}" id="inbDelTomorrow" data-inbdelday="${tm}" title="Дата доставки — завтра">Доставка завтра</button>
-        <label class="inb-delday" title="Заказы с датой доставки за один день">День доставки
-          <input type="date" id="inbdelday" value="${inbFilter.delFrom&&inbFilter.delFrom===inbFilter.delTo?esc(inbFilter.delFrom):''}"></label>
         <button class="btn ghost sm" id="inbclear" title="Снять все фильтры и показать сегодняшние заказы">× Сбросить</button>`;})()}
       </div>
       </div>
@@ -1551,8 +1552,10 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if($('inbdateto'))$('inbdateto').onchange=e=>{inbFilter.dateTo=e.target.value;_inboundTodayOnly=false;redraw();};
   if($('inbdelfrom'))$('inbdelfrom').onchange=e=>{inbFilter.delFrom=e.target.value;redraw();};
   if($('inbdelto'))$('inbdelto').onchange=e=>{inbFilter.delTo=e.target.value;redraw();};
-  // «День доставки» — один день: ставит обе границы; пустое значение снимает отбор по дате доставки
+  // «или день» — один день: ставит обе границы своей даты; пустое значение снимает отбор
+  if($('inbdateday'))$('inbdateday').onchange=e=>{const d=e.target.value||'';inbFilter.dateFrom=d;inbFilter.dateTo=d;_inboundTodayOnly=false;redraw();};
   if($('inbdelday'))$('inbdelday').onchange=e=>{const d=e.target.value||'';inbFilter.delFrom=d;inbFilter.delTo=d;redraw();};
+  if($('inbpayday'))$('inbpayday').onchange=e=>{const d=e.target.value||'';inbFilter.payFrom=d;inbFilter.payTo=d;redraw();};
   if($('inbpayfrom'))$('inbpayfrom').onchange=e=>{inbFilter.payFrom=e.target.value;redraw();};
   if($('inbpayto'))$('inbpayto').onchange=e=>{inbFilter.payTo=e.target.value;redraw();};
   // «Вчера» — заказы, добавленные вчера
