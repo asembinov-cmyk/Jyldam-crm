@@ -151,7 +151,7 @@ function inboundOnlyDateFilterActive(){
 const INB_SERVER_COL={
   client:['client'], phone:['phone'], city:['city'], index:['index'],
   logistics_operator:['logistics_operator'], sender_ip:['sender_ip'], kz_code:['kz_code'], logist_admin:['logist_admin'], comment:['comment'],
-  code:['code'], courier_no:['courier_no'],
+  code:['code'], courier_no:['courier_no'], ket_delivery:['ket_delivery'],
   external_id:['external_id','source'],   // в интерфейсе это одна колонка из двух полей
 };
 // колонки, где в заказе лежит id из справочника: набранное в фильтре колонки ищем среди
@@ -1052,6 +1052,8 @@ const INB_COLUMNS=[
   {key:'comment',label:'Комментарий',text:o=>o.comment||'',cell:o=>`<td data-label="Комментарий" title="${esc(o.comment||'')}">${esc(o.comment||'—')}</td>`},
   {key:'delivery',label:'Тип доставки',text:o=>inboundDeliveryLabel(o),
     cell:o=>`<td data-label="Тип доставки"><span class="pill ${inboundDeliveryType(o)==='mail'?'gold':'moss'}">${esc(inboundDeliveryLabel(o))}</span></td>`},
+  // тип доставки как прислал KET (ket_delivery: «Почта» или код курьерского города) — ket-sync, db/125
+  {key:'ket_delivery',label:'Тип доставки KET',text:o=>o.ket_delivery||'',cell:o=>`<td data-label="Тип доставки KET">${esc(o.ket_delivery||'—')}</td>`},
   {key:'shop',label:'Партнёр',text:o=>inboundOrderShopLabel(o),cell:o=>`<td data-label="Партнёр">${esc(inboundOrderShopLabel(o))}</td>`},
   // Админ логистики — наше поле (db/91): отправитель его не присылает, ставится в карточке и через «Действие»
   {key:'logist_admin',label:'Админ логистики',text:o=>o.logist_admin||'',cell:o=>`<td data-label="Админ логистики">${esc(o.logist_admin||'—')}</td>`},
@@ -1155,7 +1157,7 @@ async function inbSetOrderStatus(sel){
 function inbColumnsInOrder(){inbColsSync();return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
 const INB_COL_DEFAULT_WIDTHS={call_hist:130,district:152,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:116,call:72,comment:200,sent_city:190,code:124,external_id:124,created_at:132,date_delivery:116,client:224,phone:156,city:112,index:96,
-  weight:90,amount:110,delivery:130,shop:170,ket_status:170,return_status:170,calls_total:110,
+  weight:90,amount:110,delivery:130,ket_delivery:150,shop:170,ket_status:170,return_status:170,calls_total:110,
   calls_today:120,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
 let inbColWidths={};
 function inbColWidth(key){return inbColWidths[key]||INB_COL_DEFAULT_WIDTHS[key]||140;}
