@@ -4,11 +4,11 @@
 // а в базе таблица закрыта правилом jyldam_is_admin() (db/116).
 //
 // Блок «Постоянные расходы»: название, сумма в месяц, тип (почта, к/с, общий, Барахолка)
-// (с 04.12 ещё «Почта/Барахолка» — на почтовые заказы заборов и Барахолку вместе)
+// (с 04.12 ещё «Почта общий» — на почтовые заказы заборов и Барахолку вместе)
 // и способ расчёта — фикс или «делится на объём заказов». Таблица profit_fixed_costs.
 // В расчёт прибыли эти суммы пока ни во что не входят: «на заказ» здесь только показывается.
 
-const PROFIT_COST_KINDS=[['post','Почта'],['courier','К/С'],['common','Общий'],['baraholka','Барахолка'],['post_bar','Почта/Барахолка']];
+const PROFIT_COST_KINDS=[['post','Почта'],['courier','К/С'],['common','Общий'],['baraholka','Барахолка'],['post_bar','Почта общий']];
 const PROFIT_CALC_MODES=[['fixed','Фикс'],['per_order','Делится на объём заказов']];
 let profitKindFilter='';   // '' — все типы
 let profitVol=null;        // {post,courier,common,baraholka,post_bar} — заказов в текущем месяце; null — не считали
@@ -97,7 +97,7 @@ function profitCostsHtml(){
       <td data-label="" style="white-space:nowrap"><button class="btn ghost" data-predit="${esc(c.id)}">Изменить</button> <button class="btn ghost" data-prdel="${esc(c.id)}" style="color:#c0392b">Удалить</button></td>
     </tr>`).join('')}
     </tbody></table></div>`:'<p class="muted" style="padding:10px 0">Расходов этого типа нет.</p>'}
-    ${hasPer?'<p class="muted" style="font-size:12px;margin:8px 0 0">«На заказ» — сумма в месяц ÷ заказы текущего месяца (по дате создания): Почта и К/С — заказы заборов этого типа доставки, Общий — все заказы заборов, Барахолка — её заказы, Почта/Барахолка — почтовые заказы заборов вместе с Барахолкой.</p>':''}
+    ${hasPer?'<p class="muted" style="font-size:12px;margin:8px 0 0">«На заказ» — сумма в месяц ÷ заказы текущего месяца (по дате создания): Почта и К/С — заказы заборов этого типа доставки, Общий — все заказы заборов, Барахолка — её заказы, Почта общий — почтовые заказы заборов вместе с Барахолкой.</p>':''}
     <div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:12px;font-size:14px">
       ${PROFIT_COST_KINDS.map(([k,l])=>`<div>${l}: <b>${profitMoney(tot[k])}</b></div>`).join('')}
       <div>Итого: <b>${profitMoney(all)}</b></div>
