@@ -168,6 +168,35 @@ async function sfSinksLoad(){
    заново через другой выход» сама дёргала звук: владелец слышал, как громкая связь включается и
    выключается. Теперь правило одно: выход чиним только тогда, когда ПРИЛОЖЕНИЕ сообщило, что он
    не тот (sfSinkOnReal), и проходим через другой выход лишь когда звук и так не там, где нужно. */
+/* ГРОМКАЯ СВЯЗЬ ПОСРЕДИ РАЗГОВОРА (04.12.2026, жалоба владельца: «в трубке работает, а на громкий
+   не переключается»). По журналу звонка: при виде сеанса «play-and-record» телефон держит трубку
+   надёжно, но просьбу «на динамик» (setSinkId) не исполняет вовсе — выход не меняется, отчёта
+   приложения нет. При виде «auto» наоборот: динамик включается, а трубка не держится (звонки
+   03.12). Поэтому вид сеанса ставим под выход: трубка — «play-and-record», громкая — «auto». */
+function sfSessFor(kind){
+  try{
+    const as=navigator.audioSession;
+    if(!as||!sfCourier||(kind!=='speaker'&&kind!=='receiver'))return;
+    const t=kind==='speaker'?'auto':'play-and-record';
+    if(as.type!==t){as.type=t;sfSessType=true;}
+  }catch(e){}
+}
+/* После просьбы ждём, пока телефон переключится, и сверяем с отчётом приложения. Отчёт приходит
+   только при СМЕНЕ выхода: если телефон просьбу не исполнил, отчёта не будет вовсе — поэтому
+   проверяем сами, один раз на просьбу. */
+function sfSinkVerifySoon(){
+  clearTimeout(sfSinkT);sfSinkT=null;
+  const want=sfSinkWant&&sfSinkWant.kind;
+  if(!sfSinkReal||(want!=='receiver'&&want!=='speaker'))return;   // отчётов нет (сборка без них) — проверять нечем
+  sfSinkT=setTimeout(()=>{
+    sfSinkT=null;
+    if(!sfSession||!sfSinkWant||sfSinkBusy||sfSinkReal===sfSinkWant.kind)return;
+    if(sfSinkReal!=='receiver'&&sfSinkReal!=='speaker')return;
+    if(sfSinkFix>=SF_SINK_FIX_MAX){sfDiag('sink',{why:'giveup',want:sfSinkWant.kind,real:sfSinkReal});return;}
+    sfSinkFix++;
+    sfSinkTo(sfSinkWant,'fix');
+  },SF_SINK_SETTLE_MS);
+}
 async function sfSinkTo(dev,why){
   const a=document.getElementById('sfAudio');
   if(!a||typeof a.setSinkId!=='function'||!dev)return false;
@@ -175,6 +204,7 @@ async function sfSinkTo(dev,why){
   if(why!=='fix')sfSinkFix=0;
   sfRoute={kind:dev.kind,speaker:dev.kind==='speaker',ok:true,web:true,label:dev.label,real:sfSinkReal};
   if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}
+  sfSessFor(dev.kind);
   const same=String(a.sinkId||'')===String(dev.id);
   // выход уже записан и, по отчёту приложения, звук там — делать нечего
   if(same&&(!sfSinkReal||sfSinkReal===dev.kind)){sfDiag('sink',{why:why||'',kind:dev.kind,skip:true,real:sfSinkReal});return true;}
@@ -188,12 +218,12 @@ async function sfSinkTo(dev,why){
     await a.setSinkId(dev.id);
     const r=document.getElementById('sfRingEl');
     if(r&&typeof r.setSinkId==='function'){try{await r.setSinkId(dev.id);}catch(e){}}
-    sfDiag('sink',{why:why||'',kind:dev.kind,label:String(dev.label).slice(0,60),now:String(a.sinkId||'')===String(dev.id),fix:sfSinkFix,real:sfSinkReal});
+    sfDiag('sink',{why:why||'',kind:dev.kind,label:String(dev.label).slice(0,60),now:String(a.sinkId||'')===String(dev.id),fix:sfSinkFix,real:sfSinkReal,asess:String((navigator.audioSession&&navigator.audioSession.type)||'')});
     return true;
   }catch(e){
     sfDiag('sink',{why:why||'',kind:dev.kind,err:String((e&&e.message)||e).slice(0,140)});
     return false;
-  }finally{sfSinkBusy=false;sfSinkAt=Date.now();}
+  }finally{sfSinkBusy=false;sfSinkAt=Date.now();sfSinkVerifySoon();}
 }
 /* Приложение сообщило, куда звук идёт на самом деле (сборка 1.2 (6), отчёт приходит примерно
    через 1,3 с после просьбы). Не туда — ждём, пока отчёты успокоятся, и просим ещё раз.
@@ -323,7 +353,8 @@ function sfToggleSpeaker(){
   let toSpeaker=!(sfRoute&&sfRoute.speaker);
   if(sfSinkWeb){
     if(sfSinkWant&&(sfSinkWant.kind==='speaker'||sfSinkWant.kind==='receiver'))toSpeaker=sfSinkWant.kind!=='speaker';
-    const d=sfSinks.find(x=>x.kind===(toSpeaker?'speaker':'receiver'));
+    const k=toSpeaker?'speaker':'receiver',isDef=x=>x.id==='default'||/^(по умолчанию|default)/i.test(String(x.label||''));
+    const d=sfSinks.find(x=>x.kind===k&&!isDef(x))||sfSinks.find(x=>x.kind===k);
     if(d)sfSinkTo(d,'toggle');
     else if(typeof toast==='function')toast('Телефон не показал '+(toSpeaker?'громкую связь':'разговорный динамик')+' — выберите в «Устройство»',4000);
     return;
