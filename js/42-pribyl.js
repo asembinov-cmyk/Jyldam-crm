@@ -214,7 +214,7 @@ function profitSalHtml(){
   return `<div class="table-scroll"><table class="resp-table"><thead><tr>
       <th>Сотрудник</th><th>Должность / роль</th><th>Тип</th><th>ЗП за месяц</th><th>Откуда</th><th></th></tr></thead><tbody>
     ${profitSalaries.map(r=>{const a=profitSalOf(r.profile_id);return `<tr>
-      <td data-label="Сотрудник">${esc(profitStaffName(r.profile_id))}</td>
+      <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}</td>
       <td data-label="Должность">${esc(profitStaffPos(r.profile_id)||'—')}</td>
       <td data-label="Тип"><span class="pill">${esc(profitKindName(r.kind))}</span></td>
       <td data-label="ЗП за месяц" style="font-weight:600">${a?profitMoney(a):'<span class="muted" style="font-weight:400">не указана в карточке</span>'}</td>
@@ -311,6 +311,7 @@ function renderProfit(){
   const sm=$('prSalMonth');if(sm)sm.onchange=()=>{profitSalMonth=sm.value;profitSalMonthRows=null;renderProfit();};
   const sa=$('prSalAdd');if(sa)sa.onclick=()=>profitSalModal();
   const sr=$('prSalRetry');if(sr)sr.onclick=()=>{sr.disabled=true;profitSalLoad();};
+  $('main').querySelectorAll('[data-psstaff]').forEach(a=>a.onclick=e=>{e.preventDefault();if(typeof staffModal==='function')staffModal(a.dataset.psstaff);});
   $('main').querySelectorAll('[data-psedit]').forEach(b=>b.onclick=()=>profitSalModal(b.dataset.psedit));
   $('main').querySelectorAll('[data-psdel]').forEach(b=>b.onclick=()=>profitSalDelete(b.dataset.psdel));
 }

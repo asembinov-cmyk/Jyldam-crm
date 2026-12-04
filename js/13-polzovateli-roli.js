@@ -558,7 +558,7 @@ function staffZpBind(pid){
     if(error){toast('Не сохранилось: '+dbErrText(error));return;}
     rows=rows.filter(x=>x.month!==m);rows.push(data);rows.sort((a,c)=>c.month.localeCompare(a.month));
     logAction&&logAction('update','staff_salary_months',{entity_id:pid,entity_label:zpMonthName(m),meta:{mode:md,total:t}});
-    if(typeof profitSalMonthRows!=='undefined')profitSalMonthRows=null;
+    if(typeof profitSalMonthRows!=='undefined'){profitSalMonthRows=null;if(S.tab==='profit'&&typeof renderProfit==='function')renderProfit();}
     paintList();fill();toast('ЗП за '+zpMonthName(m)+' сохранена: '+zpMoney(t));};
   paintMode();load();
 }
@@ -658,7 +658,9 @@ function staffModal(id){
         if(ph&&ph.error){toast(ph.error);return false;}
       }
       if(id===S.me.id){await loadMe({user:{id:S.me.id,email:S.me.email}});buildNav();}
-      toast(kaspiPhone?'Сохранено, номер Kaspi записан':'Сохранено');renderUsers();return true;});
+      toast(kaspiPhone?'Сохранено, номер Kaspi записан':'Сохранено');
+      // карточку открывают и из «Прибыли» → «Зарплаты»: перерисовываем тот раздел, где человек стоит
+      if(S.tab==='profit'&&typeof renderProfit==='function')renderProfit();else renderUsers();return true;});
   attachPhone('u_phone',u.phone);
   attachPhone('u_kaspi',kaspi);
   if(isAdmin()&&$('u_zp'))staffZpBind(id);
