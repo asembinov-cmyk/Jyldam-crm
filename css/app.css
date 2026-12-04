@@ -3778,3 +3778,20 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .ps-grid select,.ps-grid input{width:100%;min-width:0;max-width:100%;box-sizing:border-box;text-overflow:ellipsis}
 .ps-grid #zp_list{overflow-x:auto}
 @media(max-width:760px){.ps-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* CPA: разбивка по партнёрам над фильтрами (js/37, inbPartBarHtml) */
+.inbpb{margin:0 20px 12px;padding:12px 14px;border:1px solid #E3E8F4;border-radius:14px;background:#fff}
+.inbpb-head{font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:8px}
+.inbpb-head a{color:#2747d8;font-weight:600;margin-left:4px}
+.inbpb-note{font-size:13px;color:var(--muted)}
+.inbpb-row{display:flex;flex-wrap:wrap;gap:8px}
+.inbpb-chip{display:grid;grid-template-columns:auto auto auto;column-gap:8px;align-items:baseline;text-align:left;padding:8px 12px;border:1px solid #E3E8F4;border-radius:12px;background:#F7F9FE;cursor:pointer;font:inherit;color:var(--ink)}
+.inbpb-chip:hover{border-color:#2747d8}
+.inbpb-chip.on{background:#2747d8;border-color:#2747d8;color:#fff}
+.inbpb-chip.on .inbpb-pct,.inbpb-chip.on .inbpb-sub{color:#dfe5ff}
+.inbpb-chip.nop{cursor:default;opacity:.75}
+.inbpb-name{font-size:13px;font-weight:600}
+.inbpb-chip b{font-size:15px}
+.inbpb-pct{font-size:12px;color:var(--muted)}
+.inbpb-sub{grid-column:1/-1;font-size:11.5px;color:var(--muted);margin-top:2px}
+@media(max-width:760px){.inbpb{margin:0 12px 10px}.inbpb-chip{flex:1 1 140px}}

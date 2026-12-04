@@ -1547,3 +1547,64 @@ async function inbCallHistModal(o){
   if(!box||!box.isConnected)return;      // окно успели закрыть
   box.innerHTML=inbCallHistHtml(o,calls,events);
 }
+
+/* РАЗБИВКА ПО ПАРТНЁРАМ над фильтрами (просьба владельца 04.12.2026).
+   Считает база (inb_partner_breakdown): заказы за период по ДАТЕ ДОБАВЛЕНИЯ — тот же, что
+   у списка (inboundQueryDateBounds); остальные фильтры на разбивку не действуют.
+   Партнёр — по номеру у KET (raw.staff_id), а без него по товару в составе, как в «Прибыли».
+   Нажатие на партнёра ставит фильтр «Партнёр», повторное — снимает. */
+let inbPartBar={key:null,rows:null,at:0,busy:false,err:''};
+function inbPartBarKey(){const b=inboundQueryDateBounds();return (b.gte||'')+'|'+(b.lt||'');}
+function inbPartBarPeriod(){
+  const f=inbFilter.dateFrom,t=inbFilter.dateTo,d=s=>s?s.split('-').reverse().join('.'):'';
+  if(f||t)return f&&t&&f===t?'за '+d(f):'добавлены '+(f?'с '+d(f)+' ':'')+(t?'по '+d(t):'');
+  const b=inboundQueryDateBounds();
+  if(!b.gte&&!b.lt)return 'за всё время';
+  if(b.gte&&b.lt)return 'за сегодня';
+  return 'с '+new Date(b.gte).toLocaleDateString('ru-RU');
+}
+function inbPartBarInner(){
+  const st=inbPartBar;
+  if(st.err)return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())}</div><div class="inbpb-note">Не удалось посчитать: ${esc(st.err)}</div>`;
+  if(!st.rows)return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())}</div><div class="inbpb-note">Считаем…</div>`;
+  const tot=st.rows.reduce((a,r)=>a+Number(r.total||0),0);
+  const n=v=>Number(v||0).toLocaleString('ru-RU');
+  const chips=st.rows.map(r=>{
+    const on=r.partner_id&&inbFilter.partner===r.partner_id;
+    const pct=tot?Math.round(100*Number(r.total)/tot):0;
+    return `<button type="button" class="inbpb-chip${on?' on':''}${r.partner_id?'':' nop'}" ${r.partner_id?`data-inbpb="${esc(r.partner_id)}"`:'disabled title="Партнёр не определён: номер у KET не записан ни у одного партнёра и товар не привязан"'}>
+      <span class="inbpb-name">${esc(r.name||'Партнёр не определён')}</span>
+      <b>${n(r.total)}</b><span class="inbpb-pct">${pct}%</span>
+      <span class="inbpb-sub">курьер ${n(r.courier)} · почта ${n(r.mail)}</span></button>`;}).join('');
+  return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())} · всего ${n(tot)}${inbFilter.partner?' · <a href="#" data-inbpb="">снять фильтр партнёра</a>':''}</div>
+    <div class="inbpb-row">${chips||'<div class="inbpb-note">Заказов за период нет</div>'}</div>`;
+}
+function inbPartBarHtml(){
+  if(typeof inbBulkOn==='function'&&inbBulkOn())return '';
+  const k=inbPartBarKey();
+  if(inbPartBar.key!==k||Date.now()-inbPartBar.at>60000)inbPartBarLoad(k);
+  return `<div class="inbpb" id="inbPartBar">${inbPartBarInner()}</div>`;
+}
+async function inbPartBarLoad(k){
+  if(inbPartBar.busy===k)return;
+  const fresh=inbPartBar.key!==k;
+  inbPartBar.busy=k;if(fresh){inbPartBar.key=k;inbPartBar.rows=null;inbPartBar.err='';}
+  const [gte,lt]=k.split('|');
+  try{
+    const {data,error}=await sb.rpc('inb_partner_breakdown',{p_from:gte||null,p_to:lt||null});
+    if(inbPartBar.key!==k)return;
+    if(error)throw error;
+    inbPartBar.rows=data||[];inbPartBar.err='';
+  }catch(e){if(inbPartBar.key===k){inbPartBar.err=(e&&e.message)||String(e);}}
+  finally{if(inbPartBar.busy===k)inbPartBar.busy=false;inbPartBar.at=Date.now();}
+  const box=document.getElementById('inbPartBar');
+  if(box&&inbPartBar.key===k)box.innerHTML=inbPartBarInner();
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest&&e.target.closest('[data-inbpb]');if(!el||!el.closest('#inbPartBar'))return;
+  e.preventDefault();
+  const id=el.getAttribute('data-inbpb');const sel=document.getElementById('inbpartner');
+  const v=id&&inbFilter.partner!==id?id:'';
+  if(sel&&sel.onchange){sel.value=v;sel.onchange({target:sel});}
+  else{inbFilter.partner=v;if(typeof render==='function')render();}
+});

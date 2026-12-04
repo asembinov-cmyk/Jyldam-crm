@@ -1302,6 +1302,7 @@ function drawInboundOrders(){
       ${/* ФИЛЬТРЫ ПО СЕТКЕ (макет владельца 02.12.2026): строка поиска с кнопками, пять равных
           ячеек, три равные группы дат, ряд быстрых кнопок. Только вёрстка — id полей и обработчики
           прежние. Стили — .inb2 / .inbf в конце css/app.css. */''}
+      ${typeof inbPartBarHtml==='function'?inbPartBarHtml():''}
       <div class="inbf">
       <div class="inbf-top">
         <input class="search" id="inbq" placeholder="Поиск: ID, трек, ФИО, телефон… можно списком через пробел или запятую, хоть тысячу" value="${esc(inbFilter.q)}">
