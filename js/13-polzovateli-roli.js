@@ -25,7 +25,7 @@ const MODULES=[
   ['users','Сотрудники'],
 ];
 const ACTIONS=[['view','Просмотр'],['create','Создание'],['edit','Редактирование'],['delete','Удаление']];
-let usersSub='staff'; // staff | roles
+let usersSub='staff'; // staff | depts | roles
 
 function roleName(id){const r=S.roles.find(x=>x.id===id);return r?r.name:'—';}
 
@@ -37,25 +37,31 @@ function renderUsers(){
   // толку нет. Заодно закрывается путь «поменяю себе роль через интерфейс».
   const rolesOk=isAdmin();
   if(usersSub==='roles'&&!rolesOk)usersSub='staff';
+  // «Отделы» (js/43) — справочник ведёт администратор; список отделов нужен и таблице сотрудников
+  const deptsOk=isAdmin()&&typeof renderDepts==='function';
+  if(usersSub==='depts'&&!deptsOk)usersSub='staff';
+  if(typeof deptEnsure==='function')deptEnsure();
   const head=usersSub==='roles'
     ? {h:'Роли и права',p:'Кто что видит и может менять — по модулям'}
+    : usersSub==='depts' ? {h:'Отделы',p:'Справочник отделов и сотрудники в них'}
     : {h:'Сотрудники',p:'Сотрудники и роли с правами доступа'};
   $('main').innerHTML=`
     <div class="page-head"><div><h1>${head.h}</h1><p>${head.p}</p></div>
       <div class="seg">
         <button data-us="staff" class="${usersSub==='staff'?'active':''}">Сотрудники</button>
+        ${deptsOk?`<button data-us="depts" class="${usersSub==='depts'?'active':''}">Отделы</button>`:''}
         ${rolesOk?`<button data-us="roles" class="${usersSub==='roles'?'active':''}">Роли и права</button>`:''}
       </div>
     </div>
     <div id="usersContent"></div>`;
   $('main').querySelectorAll('[data-us]').forEach(b=>b.onclick=()=>{usersSub=b.dataset.us;saveNav();renderUsers();});
-  if(usersSub==='roles') renderRoles(); else renderStaff();
+  if(usersSub==='roles') renderRoles(); else if(usersSub==='depts') renderDepts(); else renderStaff();
 }
 
 /* ---- СОТРУДНИКИ ---- */
 // q — один поиск вместо пяти отдельных фильтров: ищет сразу по ФИО, логину и должности.
 // online — показать только тех, кто сейчас в системе (включается кликом по плашке).
-let staffFilters={q:'',city:'',role:''};
+let staffFilters={q:'',city:'',role:'',dept:''};   // dept: id отдела, '-' — без отдела
 // Группа роли — по ней и цвет плашки, и цвет кружка с инициалами. Курьеров двое
 // разных: заборщик приезжает к партнёру, доставщик везёт получателю, и в списке на
 // полсотни строк их полезно различать взглядом, а не вчитываясь в текст.
@@ -95,13 +101,17 @@ function renderStaff(){
   // Отдельно — поиск ЦИФРАМИ. В строке телефон отформатирован («+7 (707) 962-80-21»), и
   // набранное подряд «7079628021» его не находило: человек есть, а поиск говорит «ничего».
   const qDigits=String(f.q||'').replace(/\D/g,'');
+  // отделы показываем, когда справочник есть и в нём что-то заведено (js/43)
+  const deptOn=typeof deptReady==='function'&&deptReady()&&deptAll().length>0;
+  if(!deptOn||(f.dept&&f.dept!=='-'&&!deptAll().some(d=>d.id===f.dept)))f.dept='';
   const rows=all.filter(u=>{
+    if(f.dept&&(deptOf(u.id)||'-')!==f.dept)return false;
     if(f.city&&(u.city_id?cityName(u.city_id):'')!==f.city)return false;
     if(f.role&&roleOf(u)!==f.role)return false;
     if(!q)return true;
     // Один поиск по всей строке: искать телефон отдельным полем — лишнее движение,
     // а пять фильтров занимали в таблице целую строку.
-    if(normName([u.full_name,loginOf(u),u.position,roleOf(u),u.works_baraholka?'барахолка':''].join(' ')).includes(q))return true;
+    if(normName([u.full_name,loginOf(u),u.position,roleOf(u),deptOn?deptName(deptOf(u.id)):'',u.works_baraholka?'барахолка':''].join(' ')).includes(q))return true;
     // Четыре цифры — уже осмысленный кусок номера; меньше даёт шум на весь список.
     if(qDigits.length>=4){
       const d=String(u.phone||'').replace(/\D/g,'')+' '+String(u.email||'').replace(/\D/g,'');
@@ -113,7 +123,7 @@ function renderStaff(){
   // строка — 40, после фильтра из 8 — 8. Снизу всегда 1. Порядок по фамилии не меняется.
   const cityVals=[...new Set(all.map(u=>u.city_id?cityName(u.city_id):'').filter(Boolean))].sort();
   const roleVals=[...new Set(all.map(roleOf).filter(Boolean))].sort();
-  const anyF=f.q||f.city||f.role;
+  const anyF=f.q||f.city||f.role||f.dept;
 
   $('usersContent').innerHTML=`
     <div class="panel staff-panel">
@@ -122,12 +132,13 @@ function renderStaff(){
         <input id="stq" class="search" placeholder="Поиск: ФИО, телефон, должность…" value="${esc(f.q)}">
         <select id="stcity"><option value="">Город: все</option>${cityVals.map(v=>`<option value="${esc(v)}" ${f.city===v?'selected':''}>${esc(v)}</option>`).join('')}</select>
         <select id="strole"><option value="">Роль: все</option>${roleVals.map(v=>`<option value="${esc(v)}" ${f.role===v?'selected':''}>${esc(v)}</option>`).join('')}</select>
+        ${deptOn?`<select id="stdept"><option value="">Отдел: все</option>${deptAll().map(d=>`<option value="${esc(d.id)}" ${f.dept===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="-" ${f.dept==='-'?'selected':''}>— без отдела —</option></select>`:''}
         ${anyF?'<button class="btn ghost sm" id="streset">× Сброс</button>':''}
         ${can('users','create')?`<button class="btn primary sm" id="addStaff">＋ Добавить сотрудника</button>`:''}
       </div>
       <p class="staff-hint">«Добавить сотрудника» создаёт аккаунт с логином и паролем — сотрудник сразу сможет войти. Двойное нажатие по строке открывает карточку.</p>
       <div class="table-scroll" id="staffTable"><table class="resp-table staff-tbl"><thead>
-        <tr><th class="dir-num">№</th><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th><th>Должность</th><th>Роль</th><th></th></tr>
+        <tr><th class="dir-num">№</th><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th>${deptOn?'<th>Отдел</th>':''}<th>Должность</th><th>Роль</th><th></th></tr>
       </thead>
       <tbody>${rows.length?rows.map((u,i)=>{
         const canPass=can('users','edit')&&(isAdmin()||(S.roles.find(r=>r.id===u.role_id)||{}).base_type==='courier');
@@ -142,6 +153,7 @@ function renderStaff(){
         </div></td>
         <td data-label="Логин">${u.phone?phoneLink(u.phone):(loginOf(u)?esc(loginOf(u)):'—')}</td>
         <td data-label="Город">${u.city_id?`<span class="st-city">${esc(cityName(u.city_id))}</span>`:'<span class="st-dim">—</span>'}</td>
+        ${deptOn?`<td data-label="Отдел">${deptOf(u.id)?esc(deptName(deptOf(u.id))):'<span class="st-dim">—</span>'}</td>`:''}
         <td data-label="Должность">${u.position?esc(u.position):'<span class="st-dim">—</span>'}</td>
         <td data-label="Роль">${none
           ? '<span class="st-role bad" title="Роль не выбрана — сотрудник не увидит ни одного раздела">⚠ не задана</span>'
@@ -152,7 +164,7 @@ function renderStaff(){
             ${can('users','edit')?`<button data-uedit="${u.id}">Изменить</button>`:''}
             ${canPass?`<button data-upass="${u.id}">Сменить пароль</button>`:''}
             ${canDel?`<button class="danger" data-udel="${u.id}">Удалить сотрудника</button>`:''}
-          </div></div></td></tr>`;}).join(''):`<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:26px">Ничего не найдено</td></tr>`}</tbody></table></div>
+          </div></div></td></tr>`;}).join(''):`<tr><td colspan="${deptOn?8:7}" style="text-align:center;color:var(--muted);padding:26px">Ничего не найдено</td></tr>`}</tbody></table></div>
     </div>`;
 
   $('usersContent').querySelectorAll('[data-uedit]').forEach(b=>b.onclick=()=>{closeStaffMenus();staffModal(b.dataset.uedit);});
@@ -182,7 +194,8 @@ function renderStaff(){
   if($('stq'))$('stq').oninput=e=>{staffFilters.q=e.target.value;redraw();};
   if($('stcity'))$('stcity').onchange=e=>{staffFilters.city=e.target.value;renderStaff();};
   if($('strole'))$('strole').onchange=e=>{staffFilters.role=e.target.value;renderStaff();};
-  if($('streset'))$('streset').onclick=()=>{staffFilters={q:'',city:'',role:''};renderStaff();};
+  if($('stdept'))$('stdept').onchange=e=>{staffFilters.dept=e.target.value;renderStaff();};
+  if($('streset'))$('streset').onclick=()=>{staffFilters={q:'',city:'',role:'',dept:''};renderStaff();};
 }
 // Меню строки открывается ПОВЕРХ страницы, а не внутри таблицы. У «.table-scroll»
 // стоит overflow-x:auto, и по правилам CSS это делает прокручиваемой и вертикаль:
@@ -691,6 +704,7 @@ function staffModal(id){
       <div class="field full" id="u_kaspi_field"><label>Номер для удалённых счетов Kaspi</label><input id="u_kaspi" inputmode="numeric"><span class="hint">Только для заборщика, доставщика и администратора. Это не телефон входа и не WhatsApp. Номер пишется в карточку курьера или администратора, история хранится на сервере.</span></div>
       <div class="field"><label>Город</label><select id="u_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${u.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Должность</label><input id="u_pos" value="${esc(u.position||'')}"></div>
+      ${typeof deptReady==='function'&&deptReady()&&deptAll().length?`<div class="field"><label>Отдел</label><select id="u_dept" ${isAdmin()?'':'disabled'}>${deptOptions(deptOf(u.id))}</select>${isAdmin()?'':'<span class="hint">Отдел меняет администратор.</span>'}</div>`:''}
       ${isAdmin()||Object.prototype.hasOwnProperty.call(u,'extra_positions')?`<div class="field full"><label>Дополнительные должности</label><input id="u_pos2" value="${esc((u.extra_positions||[]).join(', '))}" placeholder="Например: Техперсонал, Привлекатель"><span class="hint">Если сотрудник работает на нескольких должностях — через запятую. ЗП по каждой пишется в блоке «ЗП» ниже.</span></div>`:''}
       <div class="field full"><label>Роль</label><select id="u_role">
         <option value="">— не назначена —</option>
@@ -753,6 +767,7 @@ function staffModal(id){
         if((no||null)!==(u.courier_no||null))row.courier_no=no||null;
       }
       // звонки из приложения — и доставщику, и заборщику; меняет администратор
+      if(isAdmin()&&$('u_dept'))row.department_id=val('u_dept')||null;
       if(isAdmin()&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
       if(isAdmin()&&$('u_vp')&&staffViewPrefsReady())row.view_prefs=staffViewPrefsRead();
       // оклад — только администратору, в отдельной таблице staff_salaries (db/117)

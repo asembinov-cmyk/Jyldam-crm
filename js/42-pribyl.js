@@ -167,6 +167,7 @@ let profitSalaries=null, profitSalaryMap=null, profitSalErr='', profitSalBusy=fa
 let profitSalMonth='';
 let profitSalPos='';        // фильтр должности: '' — все, '-' — без должности
 let profitSalCity='';       // город внутри ВЫБРАННОЙ должности: '' — все, '-' — город не указан; без должности не действует
+let profitSalDept='';       // фильтр отдела: '' — все, id отдела, '-' — без отдела (js/43)
 let profitSalQ='';
 let profitSalSort={k:'',dir:1}; // сортировка по столбцу: '' — как добавляли          // поиск по ФИО или сумме        // ГГГГ-ММ, по умолчанию текущий
 let profitSalMonthRows=null;  // {profile_id: запись staff_salary_months} за выбранный месяц; null — не грузили
@@ -209,6 +210,13 @@ function profitStaffCityId(id){const p=(S.profiles||[]).find(x=>x.id===id);retur
 function profitCityName(cid){const c=(S.cities||[]).find(x=>x.id===cid);return c?c.name:'город удалён';}
 // заборщик — сотрудник, у которого среди должностей есть «…заборщ…»; город в фильтре относится только к ним
 function profitCityOk(r){return !profitSalCity||profitStaffCityId(r.profile_id)===(profitSalCity==='-'?'':profitSalCity);}
+// ОТДЕЛЫ (js/43, db/123): отдел сотрудника — из его карточки; '' — без отдела или справочника ещё нет
+function profitDeptOn(){return typeof deptReady==='function'&&deptReady()&&deptAll().length>0;}
+function profitDeptOf(r){return profitDeptOn()?deptOf(r.profile_id):'';}
+function profitDeptOk(r){return !profitSalDept||(profitDeptOf(r)||'-')===profitSalDept;}
+// порядок отделов — как в справочнике, «Без отдела» последним
+function profitDeptKeys(rows){const have=new Set(rows.map(profitDeptOf));const out=deptAll().map(d=>d.id).filter(id=>have.has(id));if(have.has(''))out.push('');return out;}
+function profitDeptLabel(id){return id?deptName(id):'Без отдела';}
 function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
 // ЗП за выбранный месяц: запись месяца из карточки, а если её нет — постоянный оклад
 function profitSalRecs(id){return (profitSalMonthRows&&profitSalMonthRows[id])||[];}
@@ -233,14 +241,24 @@ function profitSalByPos(id){const rs=profitSalRecs(id);const m={};
    сотрудников и сумма ЗП за месяц, выбранный в «Зарплатах». Нажатие — фильтр «Зарплат». */
 function profitPosCardsHtml(){
   if(!profitSalaries||!profitSalaries.length||profitSalErr)return '';
-  const g={};
-  profitSalaries.forEach(r=>{const byPos=profitSalByPos(r.profile_id);
-    const keys=new Set([...Object.keys(byPos),...(profitStaffPositions(r.profile_id).length?profitStaffPositions(r.profile_id):[''])]);
-    keys.forEach(p=>{(g[p]=g[p]||{n:0,s:0});g[p].n++;g[p].s+=byPos[p]||0;});});
-  const list=Object.entries(g).sort((a,b)=>b[1].s-a[1].s||a[0].localeCompare(b[0],'ru'));
-  return `<div class="prf-pos">${list.map(([p,v])=>{const k=p||'-';return `<button class="prf-pos-card${profitSalPos===k?' on':''}" data-prpos="${esc(k)}" title="Показать в «Зарплатах»">
+  // должности одного набора сотрудников: {должность: {n, s}}
+  const byPosOf=list=>{const g={};
+    list.forEach(r=>{const byPos=profitSalByPos(r.profile_id);
+      const keys=new Set([...Object.keys(byPos),...(profitStaffPositions(r.profile_id).length?profitStaffPositions(r.profile_id):[''])]);
+      keys.forEach(p=>{(g[p]=g[p]||{n:0,s:0});g[p].n++;g[p].s+=byPos[p]||0;});});
+    return Object.entries(g).sort((a,b)=>b[1].s-a[1].s||a[0].localeCompare(b[0],'ru'));};
+  const card=(p,v,dk)=>{const k=p||'-';const on=profitSalPos===k&&(dk===null||profitSalDept===dk);
+    return `<button class="prf-pos-card${on?' on':''}" data-prpos="${esc(k)}"${dk===null?'':` data-prposdept="${esc(dk)}"`} title="Показать в «Зарплатах»">
     <span class="prf-pos-name">${esc(p||'Без должности')}</span>
-    <b>${profitMoney(v.s)}</b><span class="muted">${v.n} сотр.</span></button>`;}).join('')}</div>`;
+    <b>${profitMoney(v.s)}</b><span class="muted">${v.n} сотр.</span></button>`;};
+  if(!profitDeptOn())return `<div class="prf-pos">${byPosOf(profitSalaries).map(([p,v])=>card(p,v,null)).join('')}</div>`;
+  // ПО ОТДЕЛАМ (просьба владельца 04.12.2026): строка отдела с числом сотрудников и суммой, под ней — его должности
+  return `<div class="prf-depts">${profitDeptKeys(profitSalaries).map(id=>{const dk=id||'-';
+    const list=profitSalaries.filter(r=>profitDeptOf(r)===id);
+    const sum=list.reduce((a,r)=>a+profitSalOf(r.profile_id),0);
+    return `<div class="prf-dept${profitSalDept===dk?' on':''}">
+      <button class="prf-dept-head" data-prdept="${esc(dk)}" title="Показать отдел в «Зарплатах»"><b>${esc(profitDeptLabel(id))}</b><span>${list.length} сотр. · ${profitMoney(sum)}</span></button>
+      <div class="prf-pos">${byPosOf(list).map(([p,v])=>card(p,v,dk)).join('')}</div></div>`;}).join('')}</div>`;
 }
 
 function profitSalHtml(){
@@ -262,13 +280,17 @@ function profitSalHtml(){
   const q=profitSalQ.trim().toLowerCase(),qd=q.replace(/\D/g,'');
   // У КАЖДОЙ ДОЛЖНОСТИ СВОЙ ФИЛЬТР ГОРОДА (поправка владельца 04.12.2026): ряд кнопок появляется, когда выбрана
   // должность, и собирается из городов сотрудников ЭТОЙ должности. Без выбранной должности ряда нет.
+  const deptOn=profitDeptOn();
+  if(profitSalDept&&(!deptOn||(profitSalDept!=='-'&&!deptAll().some(d=>d.id===profitSalDept))))profitSalDept='';
+  const inDept=profitSalaries.filter(profitDeptOk);          // сотрудники выбранного отдела (или все)
   const selPos=profitSalPos?(profitSalPos==='-'?'':profitSalPos):null;
-  const posRows=selPos===null?[]:profitSalaries.filter(r=>posOf(r).includes(selPos));
+  const posRows=selPos===null?[]:inDept.filter(r=>posOf(r).includes(selPos));
   const cityRank=c=>!c?9:/^астана/i.test(profitCityName(c))?0:/^алматы/i.test(profitCityName(c))?1:2;
   const cityIds=[...new Set(posRows.map(r=>profitStaffCityId(r.profile_id)))].sort((a,b)=>cityRank(a)-cityRank(b)||profitCityName(a).localeCompare(profitCityName(b),'ru'));
   if(profitSalCity&&!cityIds.includes(profitSalCity==='-'?'':profitSalCity))profitSalCity='';
   const rowsAll=profitSalaries;
   const rows=rowsAll.filter(r=>{
+    if(!profitDeptOk(r))return false;
     if(!profitCityOk(r))return false;
     if(profitSalPos&&!posOf(r).includes(profitSalPos==='-'?'':profitSalPos))return false;
     if(!q)return true;
@@ -280,21 +302,29 @@ function profitSalHtml(){
       sum:r=>profitSalOf(r.profile_id),src:r=>profitSalSrc(r.profile_id)||''}[profitSalSort.k];
     rows.sort((a,b)=>{const x=val(a),y=val(b);return profitSalSort.dir*(typeof x==='number'?x-y:String(x).localeCompare(String(y),'ru'));});
   }
+  // группировка по отделам: строки идут блоками в порядке справочника, внутри блока — выбранная сортировка
+  const deptKeys=deptOn?profitDeptKeys(rows):[];
+  if(deptOn){const ord=new Map(deptKeys.map((k,i)=>[k,i]));rows.sort((a,b)=>ord.get(profitDeptOf(a))-ord.get(profitDeptOf(b)));}
   const filtered=rows.length!==rowsAll.length;
   const cityChip=(v,l,n)=>`<button class="btn ${profitSalCity===v?'primary':'ghost'}" data-prcity="${esc(v)}">${esc(l)} · ${n}</button>`;
   // ряд нужен, только когда у должности есть хоть один сотрудник с городом
   const cityHtml=cityIds.some(Boolean)?`<div class="prf-cities"><span class="muted">${esc(selPos||'Без должности')}:</span>${cityChip('','Все города',posRows.length)}${cityIds.map(c=>cityChip(c||'-',c?profitCityName(c):'Город не указан',posRows.filter(r=>profitStaffCityId(r.profile_id)===c).length)).join('')}</div>`:'';
   const filtersHtml=cityHtml+`<div class="filters prf-filters">
       <input id="prSalQ" class="search" placeholder="🔍 Поиск по ФИО или сумме" value="${esc(profitSalQ)}">
-      <select id="prSalPos"><option value="">Все должности (${posList.filter(Boolean).length}) · ${rowsAll.length} сотр.</option>
-        ${posList.map(p=>{const v=p||'-';const n=rowsAll.filter(r=>posOf(r).includes(p)).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
+      ${deptOn?`<select id="prSalDept"><option value="">Все отделы · ${rowsAll.length} сотр.</option>${profitDeptKeys(rowsAll).map(id=>{const v=id||'-';return `<option value="${esc(v)}" ${profitSalDept===v?'selected':''}>${esc(id?deptName(id):'— без отдела —')} · ${rowsAll.filter(r=>profitDeptOf(r)===id).length} сотр.</option>`;}).join('')}</select>`:''}
+      <select id="prSalPos"><option value="">Все должности (${posList.filter(Boolean).length}) · ${inDept.length} сотр.</option>
+        ${posList.map(p=>{const v=p||'-';const n=inDept.filter(r=>posOf(r).includes(p)).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
       ${filtered?'<button class="filters-btn" id="prSalReset">✕ Сброс</button>':''}
     </div>`;
   const zero=rows.filter(r=>!profitSalOf(r.profile_id)).length;
   if(!rows.length)return filtersHtml+'<p class="muted" style="padding:10px 0">По фильтру никого нет.</p>';
   return filtersHtml+`<div class="table-scroll"><table class="resp-table"><thead><tr>
       <th style="width:36px">№</th>${[['name','Сотрудник'],['pos','Должность / роль'],['kind','Тип'],['sum','ЗП за месяц'],['src','Откуда']].map(([k,l])=>`<th data-pssort="${k}" style="cursor:pointer;user-select:none" title="Сортировать">${l}${profitSalSort.k===k?(profitSalSort.dir>0?' ▲':' ▼'):''}</th>`).join('')}<th></th></tr></thead><tbody>
-    ${rows.map((r,i)=>{const a=profitSalOf(r.profile_id);return `<tr>
+    ${rows.map((r,i)=>{const a=profitSalOf(r.profile_id);
+      // строка-заголовок отдела перед первым его сотрудником
+      const dk=profitDeptOf(r),head=deptOn&&(i===0||profitDeptOf(rows[i-1])!==dk);
+      const grp=head?rows.filter(x=>profitDeptOf(x)===dk):null;
+      return (head?`<tr class="prf-dept-row"><td colspan="7"><b>${esc(profitDeptLabel(dk))}</b><span>${grp.length} сотр. · ${profitMoney(grp.reduce((s,x)=>s+profitSalOf(x.profile_id),0))}</span></td></tr>`:'')+`<tr>
       <td data-label="№" class="muted">${i+1}</td>
       <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}</td>
       <td data-label="Должность">${esc(profitStaffPosText(r.profile_id)||'—')}</td>
@@ -379,6 +409,7 @@ function renderProfit(){
   if(!profitVol&&!profitVolBusy&&(profitCosts||[]).some(c=>c.calc_mode==='per_order'))profitVolLoad();
   if(profitSalaries===null||(profitSalErr&&Date.now()-profitSalAt>5000))profitSalLoad();
   if(profitSalMonthRows===null&&!profitSalMonthBusy)profitSalMonthLoad();
+  if(typeof deptEnsure==='function')deptEnsure();
   $('main').innerHTML=`
     ${moduleHead({title:'Прибыль',sub:'Только для администратора'})}
     ${profitPosCardsHtml()}
@@ -407,16 +438,23 @@ function renderProfit(){
   $('main').querySelectorAll('[data-prdel]').forEach(b=>b.onclick=()=>profitCostDelete(b.dataset.prdel));
   const sm=$('prSalMonth');if(sm)sm.onchange=()=>{profitSalMonth=sm.value;profitSalMonthRows=null;renderProfit();};
   const sq=$('prSalQ');if(sq)sq.oninput=()=>{profitSalQ=sq.value;const c=sq.selectionStart;renderProfit();const n=$('prSalQ');if(n){n.focus();n.setSelectionRange(c,c);}};
+  const sd=$('prSalDept');if(sd)sd.onchange=()=>{profitSalDept=sd.value;profitSalPos='';profitSalCity='';renderProfit();};
   const sp=$('prSalPos');if(sp)sp.onchange=()=>{profitSalPos=sp.value;profitSalCity='';renderProfit();};
   // город внутри выбранной должности; повторное нажатие на выбранный город возвращает «Все города»
   $('main').querySelectorAll('[data-prcity]').forEach(b=>b.onclick=()=>{profitSalCity=b.classList.contains('primary')?'':b.dataset.prcity;renderProfit();});
-  const sx=$('prSalReset');if(sx)sx.onclick=()=>{profitSalPos='';profitSalCity='';profitSalQ='';renderProfit();};
+  const sx=$('prSalReset');if(sx)sx.onclick=()=>{profitSalPos='';profitSalDept='';profitSalCity='';profitSalQ='';renderProfit();};
   $('main').querySelectorAll('[data-pssort]').forEach(th=>th.onclick=()=>{const k=th.dataset.pssort;
     if(profitSalSort.k!==k)profitSalSort={k,dir:k==='sum'?-1:1};          // сумма — сначала большие
     else if(profitSalSort.dir===(k==='sum'?-1:1))profitSalSort.dir*=-1;
     else profitSalSort={k:'',dir:1};                                       // третий щелчок — как было
     renderProfit();});
-  $('main').querySelectorAll('[data-prpos]').forEach(b=>b.onclick=()=>{profitSalPos=profitSalPos===b.dataset.prpos?'':b.dataset.prpos;profitSalCity='';renderProfit();});
+  $('main').querySelectorAll('[data-prpos]').forEach(b=>b.onclick=()=>{
+    // карточка должности внутри отдела ставит и отдел, и должность; повторное нажатие снимает должность
+    const dk=b.dataset.prposdept;
+    if(dk!==undefined){const same=profitSalPos===b.dataset.prpos&&profitSalDept===dk;profitSalDept=dk;profitSalPos=same?'':b.dataset.prpos;}
+    else profitSalPos=profitSalPos===b.dataset.prpos?'':b.dataset.prpos;
+    profitSalCity='';renderProfit();});
+  $('main').querySelectorAll('[data-prdept]').forEach(b=>b.onclick=()=>{profitSalDept=profitSalDept===b.dataset.prdept?'':b.dataset.prdept;profitSalPos='';profitSalCity='';renderProfit();});
   const sa=$('prSalAdd');if(sa)sa.onclick=()=>profitSalModal();
   const sr=$('prSalRetry');if(sr)sr.onclick=()=>{sr.disabled=true;profitSalLoad();};
   $('main').querySelectorAll('[data-psstaff]').forEach(a=>a.onclick=e=>{e.preventDefault();if(typeof staffModal==='function')staffModal(a.dataset.psstaff);});

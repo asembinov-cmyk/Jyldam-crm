@@ -3715,3 +3715,21 @@ body.dc2-lock #sfRoot{display:none}
 body.nav-collapsed .sidebar-refresh{font-size:0;padding:9px 0}
 body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 @media(max-width:760px){body.nav-collapsed .sidebar-refresh{font-size:14px;padding:9px 14px}body.nav-collapsed .sidebar-refresh::after{content:''}}
+
+/* ОТДЕЛЫ (js/43): блоки в «Прибыли», строка отдела в таблице зарплат, список сотрудников отдела */
+.prf-depts{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.prf-dept{border:1px solid var(--line);border-radius:14px;padding:8px 10px 10px;background:#fff}
+.prf-dept.on{border-color:#2747d8;box-shadow:0 0 0 2px rgba(39,71,216,.12)}
+.prf-dept .prf-pos{margin-top:8px}
+.prf-dept-head{font:inherit;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;width:100%;text-align:left;background:transparent;border:0;padding:2px 2px;cursor:pointer;color:var(--ink)}
+.prf-dept-head b{font-size:14px}
+.prf-dept-head span{font-size:12px;color:var(--muted)}
+.prf-dept-head:hover b{text-decoration:underline}
+.prf-dept-row td{background:#eef1fa;font-size:13px;padding-top:7px;padding-bottom:7px}
+.prf-dept-row td span{margin-left:10px;color:var(--muted);font-size:12px}
+.dp-list{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 0;overscroll-behavior:contain}
+.dp-row{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;font-size:14px}
+.dp-row:hover{background:#f5f7fc}
+.dp-row input{width:18px;height:18px;flex:none}
+.dp-other{font-size:11px;color:#b06a28;margin-left:6px}
+@media(max-width:760px){.prf-dept-row td{display:block}.dp-row{min-height:44px}}
