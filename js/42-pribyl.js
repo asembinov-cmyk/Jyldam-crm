@@ -166,6 +166,7 @@ async function profitCostDelete(id){
 let profitSalaries=null, profitSalaryMap=null, profitSalErr='', profitSalBusy=false, profitSalAt=0;
 let profitSalMonth='';
 let profitSalPos='';        // фильтр должности: '' — все, '-' — без должности
+let profitSalCity='';       // город внутри ВЫБРАННОЙ должности: '' — все, '-' — город не указан; без должности не действует
 let profitSalQ='';
 let profitSalSort={k:'',dir:1}; // сортировка по столбцу: '' — как добавляли          // поиск по ФИО или сумме        // ГГГГ-ММ, по умолчанию текущий
 let profitSalMonthRows=null;  // {profile_id: запись staff_salary_months} за выбранный месяц; null — не грузили
@@ -203,6 +204,11 @@ async function profitSalLoad(){
 }
 function profitStaffName(id){const p=(S.profiles||[]).find(x=>x.id===id);return p?(p.full_name||p.email||'—'):'сотрудник удалён';}
 function profitStaffPos(id){const p=(S.profiles||[]).find(x=>x.id===id);if(!p)return '';const r=(S.roles||[]).find(x=>x.id===p.role_id);return p.position||(r?r.name:'');}
+// город сотрудника — из его карточки (profiles.city_id); '' — не указан
+function profitStaffCityId(id){const p=(S.profiles||[]).find(x=>x.id===id);return p&&p.city_id?p.city_id:'';}
+function profitCityName(cid){const c=(S.cities||[]).find(x=>x.id===cid);return c?c.name:'город удалён';}
+// заборщик — сотрудник, у которого среди должностей есть «…заборщ…»; город в фильтре относится только к ним
+function profitCityOk(r){return !profitSalCity||profitStaffCityId(r.profile_id)===(profitSalCity==='-'?'':profitSalCity);}
 function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
 // ЗП за выбранный месяц: запись месяца из карточки, а если её нет — постоянный оклад
 function profitSalRecs(id){return (profitSalMonthRows&&profitSalMonthRows[id])||[];}
@@ -254,8 +260,16 @@ function profitSalHtml(){
   const posList=[...new Set(profitSalaries.flatMap(posOf))].sort((a,b)=>(!a)-(!b)||a.localeCompare(b,'ru'));
   if(profitSalPos&&!posList.includes(profitSalPos==='-'?'':profitSalPos))profitSalPos='';
   const q=profitSalQ.trim().toLowerCase(),qd=q.replace(/\D/g,'');
+  // У КАЖДОЙ ДОЛЖНОСТИ СВОЙ ФИЛЬТР ГОРОДА (поправка владельца 04.12.2026): ряд кнопок появляется, когда выбрана
+  // должность, и собирается из городов сотрудников ЭТОЙ должности. Без выбранной должности ряда нет.
+  const selPos=profitSalPos?(profitSalPos==='-'?'':profitSalPos):null;
+  const posRows=selPos===null?[]:profitSalaries.filter(r=>posOf(r).includes(selPos));
+  const cityRank=c=>!c?9:/^астана/i.test(profitCityName(c))?0:/^алматы/i.test(profitCityName(c))?1:2;
+  const cityIds=[...new Set(posRows.map(r=>profitStaffCityId(r.profile_id)))].sort((a,b)=>cityRank(a)-cityRank(b)||profitCityName(a).localeCompare(profitCityName(b),'ru'));
+  if(profitSalCity&&!cityIds.includes(profitSalCity==='-'?'':profitSalCity))profitSalCity='';
   const rowsAll=profitSalaries;
   const rows=rowsAll.filter(r=>{
+    if(!profitCityOk(r))return false;
     if(profitSalPos&&!posOf(r).includes(profitSalPos==='-'?'':profitSalPos))return false;
     if(!q)return true;
     if(profitStaffName(r.profile_id).toLowerCase().includes(q))return true;
@@ -267,7 +281,10 @@ function profitSalHtml(){
     rows.sort((a,b)=>{const x=val(a),y=val(b);return profitSalSort.dir*(typeof x==='number'?x-y:String(x).localeCompare(String(y),'ru'));});
   }
   const filtered=rows.length!==rowsAll.length;
-  const filtersHtml=`<div class="filters prf-filters">
+  const cityChip=(v,l,n)=>`<button class="btn ${profitSalCity===v?'primary':'ghost'}" data-prcity="${esc(v)}">${esc(l)} · ${n}</button>`;
+  // ряд нужен, только когда у должности есть хоть один сотрудник с городом
+  const cityHtml=cityIds.some(Boolean)?`<div class="prf-cities"><span class="muted">${esc(selPos||'Без должности')}:</span>${cityChip('','Все города',posRows.length)}${cityIds.map(c=>cityChip(c||'-',c?profitCityName(c):'Город не указан',posRows.filter(r=>profitStaffCityId(r.profile_id)===c).length)).join('')}</div>`:'';
+  const filtersHtml=cityHtml+`<div class="filters prf-filters">
       <input id="prSalQ" class="search" placeholder="🔍 Поиск по ФИО или сумме" value="${esc(profitSalQ)}">
       <select id="prSalPos"><option value="">Все должности (${posList.filter(Boolean).length}) · ${rowsAll.length} сотр.</option>
         ${posList.map(p=>{const v=p||'-';const n=rowsAll.filter(r=>posOf(r).includes(p)).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
@@ -390,14 +407,16 @@ function renderProfit(){
   $('main').querySelectorAll('[data-prdel]').forEach(b=>b.onclick=()=>profitCostDelete(b.dataset.prdel));
   const sm=$('prSalMonth');if(sm)sm.onchange=()=>{profitSalMonth=sm.value;profitSalMonthRows=null;renderProfit();};
   const sq=$('prSalQ');if(sq)sq.oninput=()=>{profitSalQ=sq.value;const c=sq.selectionStart;renderProfit();const n=$('prSalQ');if(n){n.focus();n.setSelectionRange(c,c);}};
-  const sp=$('prSalPos');if(sp)sp.onchange=()=>{profitSalPos=sp.value;renderProfit();};
-  const sx=$('prSalReset');if(sx)sx.onclick=()=>{profitSalPos='';profitSalQ='';renderProfit();};
+  const sp=$('prSalPos');if(sp)sp.onchange=()=>{profitSalPos=sp.value;profitSalCity='';renderProfit();};
+  // город внутри выбранной должности; повторное нажатие на выбранный город возвращает «Все города»
+  $('main').querySelectorAll('[data-prcity]').forEach(b=>b.onclick=()=>{profitSalCity=b.classList.contains('primary')?'':b.dataset.prcity;renderProfit();});
+  const sx=$('prSalReset');if(sx)sx.onclick=()=>{profitSalPos='';profitSalCity='';profitSalQ='';renderProfit();};
   $('main').querySelectorAll('[data-pssort]').forEach(th=>th.onclick=()=>{const k=th.dataset.pssort;
     if(profitSalSort.k!==k)profitSalSort={k,dir:k==='sum'?-1:1};          // сумма — сначала большие
     else if(profitSalSort.dir===(k==='sum'?-1:1))profitSalSort.dir*=-1;
     else profitSalSort={k:'',dir:1};                                       // третий щелчок — как было
     renderProfit();});
-  $('main').querySelectorAll('[data-prpos]').forEach(b=>b.onclick=()=>{profitSalPos=profitSalPos===b.dataset.prpos?'':b.dataset.prpos;renderProfit();});
+  $('main').querySelectorAll('[data-prpos]').forEach(b=>b.onclick=()=>{profitSalPos=profitSalPos===b.dataset.prpos?'':b.dataset.prpos;profitSalCity='';renderProfit();});
   const sa=$('prSalAdd');if(sa)sa.onclick=()=>profitSalModal();
   const sr=$('prSalRetry');if(sr)sr.onclick=()=>{sr.disabled=true;profitSalLoad();};
   $('main').querySelectorAll('[data-psstaff]').forEach(a=>a.onclick=e=>{e.preventDefault();if(typeof staffModal==='function')staffModal(a.dataset.psstaff);});
