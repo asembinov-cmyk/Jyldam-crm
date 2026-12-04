@@ -272,7 +272,25 @@ async function inbTrackSelected(){
 /* ---------- карточка заказа CPA ---------- */
 const INB_FIELD_RU={items:'Товары',delivery_kind:'Тип доставки',phone2:'Доп. номер',district_id:'Район города',courier_no:'Номер курьера',logist_admin:'Админ логистики',logistics_operator:'Оператор логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
   total_price:'Сумма (итого)',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
+/* ТЕЛЕФОН КЛИЕНТА В КАРТОЧКЕ CPA СКРЫТ (просьба владельца 04.12.2026). Видна полоса «скрыт»; кнопка
+   «Показать» есть только у администратора и превращает её в обычное поле (его можно править). Само поле
+   с номером в карточке есть всегда (скрытое), поэтому кнопка «Позвонить» звонит на номер из карточки,
+   даже когда он не показан. Остальным номер не виден и не правится. */
+function inbPhoneField(id,v,ph,dis){
+  const has=!!String(v||'').trim();
+  const adm=typeof isAdmin==='function'&&isAdmin();
+  return `<input type="hidden" id="${id}" value="${esc(v||'')}" data-ph="${esc(ph)}" data-dis="${dis?'1':''}">
+    <div class="inb-phmask" data-phfor="${id}"><span>${has?'•••• •••• ••':'нет номера'} <i>скрыт</i></span>${adm?`<button type="button" class="btn sm ghost" data-phshow="${id}">👁 Показать</button>`:''}</div>`;
+}
+function inbPhoneBind(){
+  document.querySelectorAll('[data-phshow]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.phshow,inp=$(id),mask=document.querySelector('[data-phfor="'+id+'"]');if(!inp)return;
+    inp.type='text';inp.setAttribute('inputmode','tel');inp.placeholder=inp.dataset.ph||'';if(inp.dataset.dis)inp.disabled=true;
+    if(mask)mask.remove();inp.focus();
+  });
+}
 function inbCardModal(id){
+  if(!_inbLogiAt){inbLogiLoad().then(()=>inbCardModal(id));return;}   // список админов и операторов логистики — до открытия карточки
   const o=(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return;
   const ro=!inbCanEdit();
   const dis=ro?'disabled':'';
@@ -294,8 +312,8 @@ function inbCardModal(id){
     </div>
     <div class="grid2">
       <div class="field"><label>Клиент</label><input id="ic_client" value="${esc(o.client||'')}" ${dis}></div>
-      <div class="field"><label>Телефон ${typeof callBtn==='function'?callBtn(o.phone,'','ic_phone'):''}</label><input id="ic_phone" inputmode="tel" value="${esc(o.phone||'')}" ${dis}></div>
-      <div class="field"><label>Доп. номер ${typeof callBtn==='function'?callBtn(o.phone2,'','ic_phone2'):''}</label><input id="ic_phone2" inputmode="tel" placeholder="второй номер клиента" value="${esc(o.phone2||'')}" ${dis}></div>
+      <div class="field"><label>Телефон ${typeof callBtn==='function'?callBtn(o.phone,'','ic_phone'):''}</label>${inbPhoneField('ic_phone',o.phone,'',dis)}</div>
+      <div class="field"><label>Доп. номер ${typeof callBtn==='function'?callBtn(o.phone2,'','ic_phone2'):''}</label>${inbPhoneField('ic_phone2',o.phone2,'второй номер клиента',dis)}</div>
       <div class="field"><label>Тип доставки</label><select id="ic_dkind" ${dis}>
         <option value="courier" ${inboundDeliveryType(o)==='courier'?'selected':''}>Курьерская</option>
         <option value="mail" ${inboundDeliveryType(o)==='mail'?'selected':''}>Почтовая</option></select></div>
@@ -316,9 +334,8 @@ function inbCardModal(id){
       <div class="field"><label>ИП</label><select id="ic_ip" ${dis}><option value="">— не выбран —</option>
         ${(S.post_ips||[]).map(x=>`<option value="${x.id}" ${o.post_ip_id===x.id?'selected':''}>${esc(x.name||'—')}</option>`).join('')}</select>
         ${!o.post_ip_id&&o.sender_ip?`<div class="hint" style="margin:4px 0 0">от отправителя: ${esc(o.sender_ip)}</div>`:''}</div>
-      <div class="field"><label>Админ логистики</label><input id="ic_admin" list="inbAdminList" value="${esc(o.logist_admin||'')}" ${dis}>
-        <datalist id="inbAdminList">${inbAdminNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
-      <div class="field"><label>Оператор логистики</label><input id="ic_oper" list="inbAdminList" value="${esc(o.logistics_operator||'')}" ${dis}></div>
+      <div class="field"><label>Админ логистики</label><select id="ic_admin" ${dis}>${inbLogiOptions('admin',o.logist_admin)}</select></div>
+      <div class="field"><label>Оператор логистики</label><select id="ic_oper" ${dis}>${inbLogiOptions('operator',o.logistics_operator)}</select></div>
       <div class="field full" style="grid-column:1/-1"><label>Комментарий</label><textarea id="ic_comment" rows="2" ${dis}>${esc(o.comment||'')}</textarea></div>
     </div>
     ${kept.length?`<div class="inbc-kept">✎ Исправлено вручную: <b>${esc(kept.map(f=>INB_FIELD_RU[f]||f).join(', '))}</b>${o.edited_by_name?' · '+esc(o.edited_by_name):''}${o.edited_at?' · '+esc(fmtDateTime(o.edited_at)):''}.
@@ -359,6 +376,7 @@ function inbCardModal(id){
       <div class="ohist" id="ic_hist" hidden></div></div>`;
   const title='Заказ CPA '+(o.code||o.external_id||'');
   const ov=ro?showInfo(title,body,{wide:true}):showModal(title,body,()=>inbCardSave(o),{wide:true});
+  inbPhoneBind();
   // тип доставки: пока его не выбрали руками, он следует за индексом (есть индекс — почтовая)
   const idx=ov.querySelector('#ic_index'),dk=ov.querySelector('#ic_dkind');
   let dkTouched=!!o.delivery_kind;
@@ -568,6 +586,48 @@ async function inbCardReset(o){
   return true;
 }
 
+/* ---------- админ и оператор логистики — из ролей (04.12.2026) ----------
+   Просьба владельца: «админ логистики» в CPA — сотрудники роли «Администратор логистики СРА трафик»,
+   «оператор логистики» — роли «Оператор Логистики СРА трафика». Список отдаёт функция базы
+   cpa_logistics_staff (db/129: только имя и вид, любому сотруднику); в заказ пишется имя текстом,
+   как и раньше. Имя, уже стоящее у заказа, но не из роли, остаётся в списке отдельным пунктом. */
+let _inbLogi=[],_inbLogiAt=0,_inbLogiBusy=null;
+function inbLogiLoad(){
+  if(Date.now()-_inbLogiAt<300000)return Promise.resolve(_inbLogi);
+  if(_inbLogiBusy)return _inbLogiBusy;
+  _inbLogiBusy=sb.rpc('cpa_logistics_staff').then(({data,error})=>{
+    if(!error){_inbLogi=(data||[]).map(r=>({name:String(r.name||'').trim(),kind:r.kind})).filter(r=>r.name);_inbLogiAt=Date.now();}
+    _inbLogiBusy=null;return _inbLogi;},()=>{_inbLogiBusy=null;return _inbLogi;});
+  return _inbLogiBusy;
+}
+function inbLogiNames(kind){return [...new Set(_inbLogi.filter(r=>r.kind===kind).map(r=>r.name))].sort((a,b)=>a.localeCompare(b,'ru'));}
+function inbLogiOptions(kind,cur){
+  cur=String(cur||'').trim();
+  const names=inbLogiNames(kind);
+  return `<option value="">— нет —</option>`
+    +(cur&&!names.includes(cur)?`<option value="${esc(cur)}" selected>${esc(cur)} (не из роли)</option>`:'')
+    +names.map(n=>`<option value="${esc(n)}" ${n===cur?'selected':''}>${esc(n)}</option>`).join('');
+}
+const INB_LOGI_FIELD={admin:'logist_admin',operator:'logistics_operator'};
+const INB_LOGI_LABEL={admin:'Админ логистики',operator:'Оператор логистики'};
+function inbLogiCell(kind,o){
+  const f=INB_LOGI_FIELD[kind],label=INB_LOGI_LABEL[kind],v=String(o[f]||'').trim();
+  if(!inbCanEdit())return `<td data-label="${label}">${esc(v||'—')}</td>`;
+  return `<td data-label="${label}"><div class="status-cell inb-lz" data-lz="l:${kind}" title="${label}: выбрать"><span class="inb-cellval${v?'':' is-empty'}">${v?esc(v):'— нет —'}</span></div></td>`;
+}
+async function inbLogiChange(sel,o,kind){
+  const f=INB_LOGI_FIELD[kind],label=INB_LOGI_LABEL[kind];
+  const old=String(o[f]||'').trim(),next=sel.value||'';
+  if(old===next)return;
+  sel.disabled=true;
+  const ok=await inbSaveField(o,f,next||null,label,old,next);
+  sel.disabled=false;
+  if(!ok){sel.value=old;return;}
+  const v=sel.parentElement.querySelector('.inb-cellval');
+  if(v){v.textContent=next||'— нет —';v.classList.toggle('is-empty',!next);}
+  toast(label+(next?': '+next:' снят'));
+}
+
 /* ---------- админ логистики ---------- */
 /* Колонка НАША (inbound_orders.logist_admin, db/91): отправитель такого поля не присылает.
    Это тот, кто у нас отвечает за заказ; имя пишется текстом. Подсказки — сотрудники (если их
@@ -579,13 +639,13 @@ function inbAdminNames(){
   return [...out].sort((a,b)=>a.localeCompare(b,'ru'));
 }
 function inbAssignAdminModal(){
+  if(!_inbLogiAt){inbLogiLoad().then(()=>inbAssignAdminModal());return;}
   const ids=[...inbSelected];
   if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
   showModal('Назначить админа логистики',`
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
-    <div class="field"><label>Админ логистики</label><input id="inbAdminName" list="inbAdminList2" placeholder="Имя сотрудника">
-      <datalist id="inbAdminList2">${inbAdminNames().map(n=>`<option value="${esc(n)}">`).join('')}</datalist></div>
-    <div class="hint">Оставьте поле пустым, чтобы снять админа у отмеченных заказов.</div>`,
+    <div class="field"><label>Админ логистики</label><select id="inbAdminName">${inbLogiOptions('admin','')}</select></div>
+    <div class="hint">Список — сотрудники роли «Администратор логистики СРА». «— нет —» снимает админа у отмеченных заказов.</div>`,
     async()=>{
       const name=String($('inbAdminName').value||'').trim();
       if(!name&&!confirm('Снять админа логистики у отмеченных заказов?'))return false;
@@ -604,6 +664,21 @@ function inbAssignAdminModal(){
       toast(done?`Админ логистики ${name?'назначен':'снят'}: ${done}`:'Ни один заказ не изменён');
       return true;
     },{mid:true});
+}
+
+/* ГАЛОЧКА ПРИМЕНЯЕТСЯ САМА (просьба владельца 04.12.2026: «не нажимая „Применить"»). Во всех окнах фильтров
+   с галочками: отметили или сняли — через 350 мс отбор применяется, окно остаётся открытым, можно отмечать
+   дальше. Кнопка «Применить» стала «Готово» (закрывает; если отбор ещё не ушёл — применяет и закрывает).
+   Поиск по тексту в окне по-прежнему по Enter. */
+function inbPopAuto(pop,apply,close){
+  const ok=pop.querySelector('.inb-city-foot .primary');
+  let t=0,pending=false;
+  if(ok){ok.textContent='Готово';ok.onclick=()=>{if(pending){clearTimeout(t);pending=false;apply();}else close();};}
+  pop.addEventListener('change',e=>{
+    if(!e.target||e.target.type!=='checkbox')return;
+    clearTimeout(t);pending=true;
+    t=setTimeout(()=>{pending=false;window._inbPopQuiet=Date.now()+2500;apply(true);},350);
+  });
 }
 
 /* ---------- фильтр «Город»: список городов с галочками и поиск ---------- */
@@ -657,17 +732,18 @@ function inbCityFilterPop(th){
     box.querySelectorAll('[data-city]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.city);else picked.delete(ch.dataset.city);});
   };
   let closed=false;
+  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
     document.removeEventListener('click',onDoc,{capture:true});
-    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    window.removeEventListener('scroll',_scr);window.removeEventListener('resize',close);
     if(_inbColFilterClose===close)_inbColFilterClose=null;
   };
-  const apply=async()=>{
+  const apply=async(keep)=>{
     if(picked.size){inbFilter.cities=[...picked];delete inbColFilters.city;}
     else{inbFilter.cities=[];const t=inp.value.trim();if(t)inbColFilters.city=t;else delete inbColFilters.city;}
-    close();
+    if(keep!==true)close();
     await inboundApplyFilterChange();
     drawInboundOrders();
   };
@@ -677,8 +753,9 @@ function inbCityFilterPop(th){
   pop.querySelector('#inbCityApply').onclick=apply;
   pop.querySelector('#inbCityClear').onclick=()=>{picked.clear();inp.value='';apply();};
   document.addEventListener('click',onDoc,{capture:true});
-  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  window.addEventListener('scroll',_scr,{passive:true});window.addEventListener('resize',close);
   _inbColFilterClose=close;
+  inbPopAuto(pop,apply,close);
   inp.focus();inp.select();
   inbCityLoad().then(l=>{list=l;if(!closed)draw();}).catch(e=>{fail='Список городов не загрузился: '+dbErrText(e)+'. Поиск по названию работает.';if(!closed)draw();});
 }
@@ -734,17 +811,18 @@ function inbKetTypeFilterPop(th){
     box.querySelectorAll('[data-ket]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ket);else picked.delete(ch.dataset.ket);});
   };
   let closed=false;
+  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
     document.removeEventListener('click',onDoc,{capture:true});
-    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    window.removeEventListener('scroll',_scr);window.removeEventListener('resize',close);
     if(_inbColFilterClose===close)_inbColFilterClose=null;
   };
-  const apply=async()=>{
+  const apply=async(keep)=>{
     if(picked.size){inbFilter.ketTypes=[...picked];delete inbColFilters.ket_delivery;}
     else{inbFilter.ketTypes=[];const t=inp.value.trim();if(t)inbColFilters.ket_delivery=t;else delete inbColFilters.ket_delivery;}
-    close();
+    if(keep!==true)close();
     await inboundApplyFilterChange();
     drawInboundOrders();
   };
@@ -754,8 +832,9 @@ function inbKetTypeFilterPop(th){
   pop.querySelector('#inbKetApply').onclick=apply;
   pop.querySelector('#inbKetClear').onclick=()=>{picked.clear();inp.value='';apply();};
   document.addEventListener('click',onDoc,{capture:true});
-  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  window.addEventListener('scroll',_scr,{passive:true});window.addEventListener('resize',close);
   _inbColFilterClose=close;
+  inbPopAuto(pop,apply,close);
   inp.focus();inp.select();
   inbKetTypeLoad().then(l=>{list=l;if(!closed)draw();}).catch(e=>{fail='Список городов доставки не загрузился: '+dbErrText(e)+'. Поиск по названию работает.';if(!closed)draw();});
 }
@@ -786,16 +865,17 @@ function inbDeliveryFilterPop(th){
     box.querySelectorAll('[data-dlv]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.dlv);else picked.delete(ch.dataset.dlv);});
   };
   let closed=false;
+  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
     document.removeEventListener('click',onDoc,{capture:true});
-    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    window.removeEventListener('scroll',_scr);window.removeEventListener('resize',close);
     if(_inbColFilterClose===close)_inbColFilterClose=null;
   };
-  const apply=async()=>{
+  const apply=async(keep)=>{
     inbFilter.delivery=picked.size===1?[...picked][0]:'';
-    close();
+    if(keep!==true)close();
     await inboundApplyFilterChange();
     drawInboundOrders();
   };
@@ -804,8 +884,9 @@ function inbDeliveryFilterPop(th){
   pop.querySelector('#inbDlvClear').onclick=()=>{picked.clear();apply();};
   pop.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')close();};
   document.addEventListener('click',onDoc,{capture:true});
-  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  window.addEventListener('scroll',_scr,{passive:true});window.addEventListener('resize',close);
   _inbColFilterClose=close;
+  inbPopAuto(pop,apply,close);
   draw();
   // числа — за тот же период, что и список заказов; не посчитались — в строке остаётся «…»
   const b=inboundQueryDateBounds();
@@ -855,16 +936,17 @@ function inbOrderStatusPop(btn){
     box.querySelectorAll('[data-ost]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ost);else picked.delete(ch.dataset.ost);});
   };
   let closed=false;
+  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
     document.removeEventListener('click',onDoc,{capture:true});
-    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    window.removeEventListener('scroll',_scr);window.removeEventListener('resize',close);
     if(_inbColFilterClose===close)_inbColFilterClose=null;
   };
-  const apply=async()=>{
+  const apply=async(keep)=>{
     inbFilter.orderStatus=list.filter(x=>picked.has(x.id)).map(x=>x.id).join(',');
-    close();
+    if(keep!==true)close();
     await inboundApplyFilterChange();
     drawInboundOrders();
   };
@@ -874,8 +956,9 @@ function inbOrderStatusPop(btn){
   pop.querySelector('#inbOstApply').onclick=apply;
   pop.querySelector('#inbOstClear').onclick=()=>{picked.clear();inp.value='';apply();};
   document.addEventListener('click',onDoc,{capture:true});
-  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  window.addEventListener('scroll',_scr,{passive:true});window.addEventListener('resize',close);
   _inbColFilterClose=close;
+  inbPopAuto(pop,apply,close);
   draw();inp.focus();
 }
 
@@ -911,22 +994,24 @@ function inbPickPop(anchor,o){
     box.querySelectorAll('[data-ppid]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ppid);else picked.delete(ch.dataset.ppid);});
   };
   let closed=false;
+  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
     document.removeEventListener('click',onDoc,{capture:true});
-    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    window.removeEventListener('scroll',_scr);window.removeEventListener('resize',close);
     if(_inbColFilterClose===close)_inbColFilterClose=null;
   };
-  const apply=()=>{const ids=list.filter(x=>picked.has(x.id)).map(x=>x.id);close();o.apply(ids);};
+  const apply=(keep)=>{const ids=list.filter(x=>picked.has(x.id)).map(x=>x.id);if(keep!==true)close();o.apply(ids);};
   function onDoc(ev){if(!pop.contains(ev.target)&&ev.target!==anchor)close();}
   inp.oninput=draw;
   inp.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')close();};
   pop.querySelector('[data-pp="ok"]').onclick=apply;
   pop.querySelector('[data-pp="clear"]').onclick=()=>{picked.clear();inp.value='';apply();};
   document.addEventListener('click',onDoc,{capture:true});
-  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  window.addEventListener('scroll',_scr,{passive:true});window.addEventListener('resize',close);
   _inbColFilterClose=close;
+  inbPopAuto(pop,apply,close);
   draw();inp.focus();
 }
 /* ---------- фильтр «Партнёр»: несколько партнёров ---------- */
@@ -1000,16 +1085,17 @@ function inbKetStatusPop(anchor,which){
     box.querySelectorAll('[data-ks]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ks);else picked.delete(ch.dataset.ks);});
   };
   let closed=false;
+  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
     document.removeEventListener('click',onDoc,{capture:true});
-    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    window.removeEventListener('scroll',_scr);window.removeEventListener('resize',close);
     if(_inbColFilterClose===close)_inbColFilterClose=null;
   };
-  const apply=async()=>{
+  const apply=async(keep)=>{
     inbFilter[which]=list.filter(x=>picked.has(x.id)).map(x=>x.id).join(',');
-    close();
+    if(keep!==true)close();
     await inboundApplyFilterChange();
     drawInboundOrders();
   };
@@ -1019,8 +1105,9 @@ function inbKetStatusPop(anchor,which){
   pop.querySelector('#inbKsApply').onclick=apply;
   pop.querySelector('#inbKsClear').onclick=()=>{picked.clear();inp.value='';apply();};
   document.addEventListener('click',onDoc,{capture:true});
-  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  window.addEventListener('scroll',_scr,{passive:true});window.addEventListener('resize',close);
   _inbColFilterClose=close;
+  inbPopAuto(pop,apply,close);
   draw();inp.focus();
 }
 
@@ -1270,6 +1357,11 @@ function inbLazyMake(cell){
     sel.dataset.xkind=kind;sel.title=EXTRA_STATUS_KINDS[kind]+': изменить';
     sel.innerHTML=extraStatusOptions(kind,extraStatusEff(kind,o)||'');
     sel.onchange=()=>extraStatusSet(sel,'inbound_orders',o,'Заказ CPA '+(o.code||o.external_id||''));
+  }else if(lz.indexOf('l:')===0){
+    const kind=lz.slice(2);
+    sel.title=INB_LOGI_LABEL[kind]+': выбрать';
+    sel.innerHTML=inbLogiOptions(kind,o[INB_LOGI_FIELD[kind]]);
+    sel.onchange=()=>inbLogiChange(sel,o,kind);
   }else if(lz.indexOf('k:')===0){
     // статусы KET («Статус отправки», «Статус посылки»): пустого пункта нет — стереть статус нельзя, только сменить
     const field=lz.slice(2),d=field==='send_status'?KET_SEND_STATUS:KET_STATUS_KZ;
@@ -1395,6 +1487,7 @@ async function inbSaveField(o,field,next,label,oldText,newText){
 function inbBindCells(){
   const box=$('inboundTable');if(!box)return;
   inbCourierDirLoad();
+  inbLogiLoad();
   const row=id=>(S.inbound_orders||[]).find(x=>x.id===id);
   // список в ячейке появляется раньше нажатия: при наведении мыши или касании
   const make=e=>{const c=e.target&&e.target.closest&&e.target.closest('.inb-lz');if(c)inbLazyMake(c);};

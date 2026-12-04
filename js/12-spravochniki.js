@@ -40,6 +40,7 @@ const SET_GROUPS=[
   // статусы (просьба владельца), и такой список слово в слово повторял бы общий.
   ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses_courier','Статус заказа JYLDAM','check'],...(INB_ORDER_STATUS_ON?[['order_statuses_cpa','Статус заказа СРА к/с','check']]:[]),
                      ['order_statuses','Статус заказа — общие','check'],['xst_courier','Статус курьера','check'],['xst_check','Статус проверки','check'],['xst_control','Статус контроля','check'],
+                     ['ket_send','Статус отправки (KET)','check'],['ket_kz','Статус посылки (KET)','check'],
                      ['delivery','Тип доставки','bag']]],
   ['Партнёры и склады',[['post_ips','ИП для Почты','box'],['warehouses','Склады отправки','house']]],
   // Категории расходов и приходов и партнёры финансов с 30.11.2026 живут в самом модуле
@@ -103,7 +104,7 @@ function renderSettings(){
   const map={partners:dirPartners,cities:dirCities,districts:dirDistricts,couriers:dirCouriers,
     order_couriers:dirOrderCouriers,sales:dirSales,processors:dirProcessors,statuses:dirStatuses,order_statuses:()=>dirOrderStatuses(''),
     order_statuses_courier:()=>dirOrderStatuses('courier'),order_statuses_cpa:()=>dirOrderStatuses('cpa'),order_statuses_post:()=>dirOrderStatuses('post'),
-    xst_courier:()=>dirExtraStatuses('courier'),xst_check:()=>dirExtraStatuses('check'),xst_control:()=>dirExtraStatuses('control'),
+    ket_send:()=>dirKetStatuses('send_status'),ket_kz:()=>dirKetStatuses('status_kz'),xst_courier:()=>dirExtraStatuses('courier'),xst_check:()=>dirExtraStatuses('check'),xst_control:()=>dirExtraStatuses('control'),
     delivery:dirDelivery,courier_cities:dirCourierCities,post_ips:dirPostIp,warehouses:dirWarehouses,
     fin_kassa:dirFinanceKassa,fin_categories:dirFinanceCategories,fin_income_categories:dirFinanceIncomeCategories,fin_partners:dirFinancePartners,
     maillabel:dirMailLabel,blanks:renderBlanks,apidocs:renderApiDocsSettings,pay:renderPayReminders,kaspi:renderKaspiSettings,robot:renderRobotSettings,courier_pay:()=>renderCourierPay(),logins:()=>renderLoginEvents(),
@@ -962,6 +963,19 @@ function orderStatusModal(id){
    extra_statuses, три списка — по колонке kind. Статус курьера ставится заказу в «Заказах» и
    в «CPA трафике», статусы проверки и контроля — заказу CPA. Помощники — в js/01-yadro.js. */
 let dirExtraKind='courier';
+/* «Статус отправки» и «Статус посылки» — статусы KET (просьба владельца 04.12.2026: «выведи в настройках
+   со своими статусами»). Список ведёт KET, у нас он в словарях KET_SEND_STATUS / KET_STATUS_KZ (js/15),
+   поэтому экран только показывает: код, название и сколько заказов CPA в загруженной странице. */
+function dirKetStatuses(field){
+  const d=field==='send_status'?KET_SEND_STATUS:KET_STATUS_KZ,title=field==='send_status'?'Статус отправки (KET)':'Статус посылки (KET)';
+  const cnt={};(S.inbound_orders||[]).forEach(o=>{const c=o[field]==null?'':String(o[field]);cnt[c]=(cnt[c]||0)+1;});
+  const codes=Object.keys(d).sort((a,b)=>(+a)-(+b));
+  $('dirContent').innerHTML=`<div class="panel"><div class="panel-head"><h2>${esc(title)}</h2><span class="count">${codes.length}</span></div>
+    <div class="hint" style="margin:10px 20px 12px;font-size:12.5px;color:var(--muted)">Статусы ставит KET и присылает синхронизация; в «CPA трафике» их можно сменить в ячейке.
+      Список задан KET — добавлять и удалять здесь нечего.${field==='send_status'?' Смена статуса отправки ставит «Статус заказа СРА к/с» по своей таблице соответствий.':''}</div>
+    <div class="table-scroll"><table class="dir-ket"><thead><tr><th style="width:80px">Код</th><th>Статус</th><th style="width:220px">Заказов (на загруженной странице)</th></tr></thead>
+    <tbody>${codes.map(c=>`<tr><td>${esc(c)}</td><td><b>${esc(d[c])}</b></td><td>${cnt[c]||0}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
 function dirExtraStatuses(kind){
   dirExtraKind=kind;
   const field=EXTRA_STATUS_FIELD[kind];
@@ -980,12 +994,12 @@ function dirExtraStatuses(kind){
       ...(kind==='courier'&&extraPayReady()?[
         {key:'buyout',label:'Выкуп',filter:'none',text:s=>s.buyout?'да':'—'},
         {key:'pay',label:'Касса',filter:'none',text:s=>s.pay_kind==='cash'?'наличные':s.pay_kind==='kaspi'?'Kaspi Pay':'—'},
-        {key:'closed',label:'Закрывает заказ',filter:'none',text:s=>s.closed?'да':'—'},
-        {key:'tone',label:'Цвет в кабинете',filter:'none',text:s=>s.tone==='green'?'зелёный':s.tone==='red'?'красный':'—'},
+        {key:'closed',label:'Закрыт',filter:'none',text:s=>s.closed?'да':'—'},
+        {key:'tone',label:'Цвет',filter:'none',text:s=>s.tone==='green'?'зелёный':s.tone==='red'?'красный':'—'},
         // db/111: клиент перезванивает на номер компании — станция отдаёт звонок курьеру заказа
         ...((S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'call_courier'))?[
-          {key:'route',label:'Звонок клиента',filter:'none',text:s=>s.call_courier?'курьеру':'—'}]:[])]:[]),
-      {key:'cnt',label:'Заказов (в загруженных)',filter:'none',text:s=>String(cnt(s))},
+          {key:'route',label:'Звонок',filter:'none',text:s=>s.call_courier?'курьеру':'—'}]:[])]:[]),
+      {key:'cnt',label:'Заказов',filter:'none',text:s=>String(cnt(s))},
     ]});
 }
 // колонки «выкуп» и «касса» у статусов курьера (db/107) — поля шлём, только когда они есть в базе

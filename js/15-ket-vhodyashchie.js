@@ -1079,7 +1079,7 @@ const INB_COLUMNS=[
   {key:'pay_date',label:'Дата оплаты',text:o=>o.pay_date?fmtDate(o.pay_date):'',
     cell:o=>`<td data-label="Дата оплаты">${o.pay_date?esc(fmtDate(o.pay_date)):'—'}</td>`},
   {key:'client',label:'Клиент',text:o=>o.client||'',cell:o=>`<td data-label="Клиент">${esc(o.client||'—')}</td>`},
-  {key:'phone',label:'Телефон',text:o=>o.phone||'',cell:o=>`<td data-label="Телефон">${o.phone?phoneLink(o.phone):'—'}</td>`},
+  // колонки «Телефон» в гриде нет (просьба владельца 04.12.2026): номер скрыт, звонят кнопкой «Звонок»
   // Звонок клиенту из грида — тем же телефоном CRM, что кнопка в карточке (js/24-softfon.js)
   {key:'call',label:'Звонок',text:()=>'',
     cell:o=>{const d=typeof phoneStored==='function'?phoneStored(String(o.phone||'')):'';
@@ -1107,7 +1107,7 @@ const INB_COLUMNS=[
   {key:'ket_delivery',label:'Город доставки',text:o=>o.ket_delivery||'',cell:o=>`<td data-label="Город доставки">${esc(o.ket_delivery||'—')}</td>`},
   {key:'shop',label:'Партнёр',text:o=>inboundOrderShopLabel(o),cell:o=>`<td data-label="Партнёр">${esc(inboundOrderShopLabel(o))}</td>`},
   // Админ логистики — наше поле (db/91): отправитель его не присылает, ставится в карточке и через «Действие»
-  {key:'logist_admin',label:'Админ логистики',text:o=>o.logist_admin||'',cell:o=>`<td data-label="Админ логистики">${esc(o.logist_admin||'—')}</td>`},
+  {key:'logist_admin',label:'Админ логистики',text:o=>o.logist_admin||'',cell:o=>typeof inbLogiCell==='function'?inbLogiCell('admin',o):`<td data-label="Админ логистики">${esc(o.logist_admin||'—')}</td>`},
   // НАШ статус заказа (01.12.2026): у курьерских — набор «СРА к/с», у почтовых — «Почта».
   // Статусы KET рядом остаются как есть — их присылает KET, этот ставим мы.
   // С 01.12.2026 (вечер) — ДВЕ колонки, по одной на набор: у курьерского заказа статус стоит
@@ -1142,7 +1142,7 @@ const INB_COLUMNS=[
   // все звонки клиенту и статус курьера за сегодня — окно по кнопке (inbCallHistModal в js/37-cpa.js)
   {key:'call_hist',label:'История звонка',text:()=>'',
     cell:o=>`<td data-label="История звонка"><button type="button" class="btn sm ghost inb-chbtn" data-inbcallhist="${o.id}">Просмотр</button></td>`},
-  {key:'logistics_operator',label:'Оператор логистики',text:o=>o.logistics_operator||'',cell:o=>`<td data-label="Оператор логистики">${esc(o.logistics_operator||'—')}</td>`},
+  {key:'logistics_operator',label:'Оператор логистики',text:o=>o.logistics_operator||'',cell:o=>typeof inbLogiCell==='function'?inbLogiCell('operator',o):`<td data-label="Оператор логистики">${esc(o.logistics_operator||'—')}</td>`},
   {key:'sender_ip',label:'Отправитель ИП',text:o=>typeof inbIpName==='function'?inbIpName(o):(o.sender_ip||''),cell:o=>`<td data-label="Отправитель ИП">${esc((typeof inbIpName==='function'?inbIpName(o):o.sender_ip)||'—')}</td>`},
   {key:'kz_code',label:'Трек номер',text:o=>o.kz_code||'',
     cell:o=>`<td data-label="Трек номер">${o.kz_code?`<span class="id-copy"><span class="idc-t">${esc(o.kz_code)}</span>${typeof copyBtn==='function'?copyBtn(o.kz_code,'Скопировать трек-номер'):''}</span>`:'—'}</td>`},
