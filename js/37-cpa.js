@@ -332,8 +332,8 @@ function inbCardModal(id){
         ?`<b>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
         :`<select id="ic_x${k}">${extraStatusOptions(k,extraStatusEff(k,o)||'')}</select>`}</div>`).join('')}
       ${stRow('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—')}
-      ${stRow('Статус KET · отправка',esc(ketSendLabel(o.send_status)))}
-      ${stRow('Статус KET · посылка',esc(ketKzLabel(o.status_kz)))}
+      ${stRow('Статус отправки',esc(ketSendLabel(o.send_status)))}
+      ${stRow('Статус посылки',esc(ketKzLabel(o.status_kz)))}
       ${stRow('Статус KET · звонок',o.call_status!=null?esc(ketCallLabel(o.call_status)):'—')}
       ${stRow('Статус почтового возврата',o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—')}
       ${stRow('Звонков клиенту','всего '+(o.calls_total!=null?esc(o.calls_total):'—')+' · сегодня '+(o.calls_today!=null?esc(o.calls_today):'—'))}
@@ -879,6 +879,72 @@ function inbOrderStatusPop(btn){
   draw();inp.focus();
 }
 
+/* ---------- фильтры «Статус отправки» и «Статус посылки» — статусы KET под их же названиями ---------- */
+/* Просьба владельца 04.12.2026: «наименование столбцов „Статус отправки", „Статус посылки" сделать так же в CPA,
+   чтобы мы не путались». Это статусы, которые ставит KET (send_status, status_kz; у нас хранятся кодами,
+   словари KET_SEND_STATUS / KET_STATUS_KZ в js/15). Окно то же, что у статуса заказа: поиск и галочки,
+   можно несколько; выбранные коды лежат в inbFilter.status / inbFilter.statusKz через запятую. */
+function inbKetStatusDict(which){return which==='status'?KET_SEND_STATUS:KET_STATUS_KZ;}
+function inbKetStatusTitle(which){return which==='status'?'Статус отправки':'Статус посылки';}
+function inbKetStatusLabel(which){
+  const codes=inbKetPicked(which),d=inbKetStatusDict(which),t=inbKetStatusTitle(which);
+  if(!codes.length)return t+': все';
+  const names=codes.map(c=>d[c]||('код '+c));
+  return names.length===1?t+': '+names[0]:t+': '+names.length+' — '+names.join(', ');
+}
+function inbKetStatusPop(anchor,which){
+  if(_inbColFilterClose){_inbColFilterClose();_inbColFilterClose=null;}
+  const pop=document.createElement('div');
+  pop.className='inb-city-pop';
+  const r=anchor.getBoundingClientRect();
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-316))+'px';
+  const below=window.innerHeight-r.bottom-12,above=r.top-12;
+  const up=below<300&&above>below;
+  if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
+  const d=inbKetStatusDict(which),t=inbKetStatusTitle(which);
+  const list=Object.keys(d).map(c=>({id:c,name:d[c]}));
+  const picked=new Set(inbKetPicked(which));
+  pop.innerHTML=`<input type="text" id="inbKsQ" placeholder="Поиск по «${esc(t)}»…">
+    <div class="inb-city-hint">Названия — как в панели KET. Отметьте один или несколько; заказы покажутся за все даты</div>
+    <div class="inb-city-list" id="inbKsList"></div>
+    <div class="inb-city-foot"><button type="button" class="btn sm primary" id="inbKsApply">Применить</button>
+      <button type="button" class="btn sm ghost" id="inbKsClear">Сбросить</button></div>`;
+  document.body.appendChild(pop);
+  const inp=pop.querySelector('#inbKsQ'),box=pop.querySelector('#inbKsList');
+  box.style.maxHeight=listMax+'px';
+  const draw=()=>{
+    const q=inp.value.trim().toLowerCase();
+    const shown=list.filter(x=>!q||picked.has(x.id)||x.name.toLowerCase().includes(q));
+    box.innerHTML=shown.length?shown.map(x=>`<label class="excl-row"><input type="checkbox" data-ks="${esc(x.id)}" ${picked.has(x.id)?'checked':''}><span>${esc(x.name)}</span></label>`).join('')
+      :'<div class="hint" style="padding:10px">Такого статуса нет</div>';
+    box.querySelectorAll('[data-ks]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ks);else picked.delete(ch.dataset.ks);});
+  };
+  let closed=false;
+  const close=()=>{
+    if(closed)return;closed=true;
+    pop.remove();
+    document.removeEventListener('click',onDoc,{capture:true});
+    window.removeEventListener('scroll',close);window.removeEventListener('resize',close);
+    if(_inbColFilterClose===close)_inbColFilterClose=null;
+  };
+  const apply=async()=>{
+    inbFilter[which]=list.filter(x=>picked.has(x.id)).map(x=>x.id).join(',');
+    close();
+    await inboundApplyFilterChange();
+    drawInboundOrders();
+  };
+  function onDoc(ev){if(!pop.contains(ev.target)&&ev.target!==anchor)close();}
+  inp.oninput=draw;
+  inp.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')close();};
+  pop.querySelector('#inbKsApply').onclick=apply;
+  pop.querySelector('#inbKsClear').onclick=()=>{picked.clear();inp.value='';apply();};
+  document.addEventListener('click',onDoc,{capture:true});
+  window.addEventListener('scroll',close,{passive:true});window.addEventListener('resize',close);
+  _inbColFilterClose=close;
+  draw();inp.focus();
+}
+
 /* ---------- полоса прокрутки вбок, всегда под рукой ---------- */
 /* Таблица CPA шире экрана, а её собственная полоса прокрутки — в самом низу списка: чтобы
    сдвинуть колонки, приходилось листать страницу до конца. Пока низ таблицы за краем экрана,
@@ -1332,7 +1398,7 @@ async function inbBulkStatusApply(ids){
    доставки, станция звонок к нему не привязывает; запись слушается тем же плеером, что в
    «Заказах» (telRecBtn). */
 const INB_HIST_RU={item_add:'Товар добавлен',item_del:'Товар убран',item_qty:'Количество товара',order_status_id:'Статус заказа',courier_status_id:'Статус курьера',check_status_id:'Статус проверки',
-  control_status_id:'Статус контроля',send_status:'Статус KET · отправка',status_kz:'Статус KET · посылка',
+  control_status_id:'Статус контроля',send_status:'Статус отправки',status_kz:'Статус посылки',
   call_status:'Статус KET · звонок',return_status:'Статус почт. возврата'};
 const INB_HIST_ICO={order_status_id:'🔁',courier_status_id:'🚚',check_status_id:'✔',control_status_id:'👁',courier_no:'🚚',
   district_id:'📍',kz_code:'📮',pay_date:'💰',post_ip_id:'🏷',send_status:'↗',status_kz:'↗',call_status:'↗',return_status:'↩'};
@@ -1628,7 +1694,7 @@ document.addEventListener('click',e=>{
 /* ---------- фильтры, скрытые сотруднику (карточка сотрудника → «Что видит…») ---------- */
 /* Скрытый фильтр ещё и сбрасывается: оставленное значение продолжало бы отсекать заказы, а
    поля, которым его видно, на экране нет. [ключ: id элементов, поля состояния inbFilter] */
-const INB_HIDE_MAP={partner:[['inbpartner'],['partner']],delivery:[['inbdelivery'],['delivery']],orderStatus:[['inborderstatus'],['orderStatus']],
+const INB_HIDE_MAP={partner:[['inbpartner'],['partner']],delivery:[['inbdelivery'],['delivery']],orderStatus:[['inborderstatus'],['orderStatus']],sendStatus:[['inbsendstatus'],['status']],kzStatus:[['inbkzstatus'],['statusKz']],
   courierStatus:[['inbcourierstatus'],['courierStatus']],courierNo:[['inbcourierno'],['courierNo']],
   addDates:[['inbdatefrom','inbYday'],['dateFrom','dateTo']],delDates:[['inbdelfrom','inbDelToday','inbDelTomorrow'],['delFrom','delTo']],
   payDates:[['inbpayfrom'],['payFrom','payTo']]};

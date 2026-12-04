@@ -367,7 +367,7 @@ const VIEW_FILTERS={
   orders:[['status','Статус заказа'],['pickStatus','Статус заборщика'],['cstatus','Статус курьера'],['delivery','Тип доставки'],
     ['partner','Партнёр'],['pickupCity','Город забора'],['destCity','Город получения'],['manager','Менеджер'],
     ['missing','Заполненность'],['paid','Оплата'],['payer','Кто оплачивает'],['pickDates','Даты забора'],['delDates','Даты доставки']],
-  cpa:[['partner','Партнёр'],['delivery','Тип доставки'],['orderStatus','Статус заказа'],['courierStatus','Статус курьера'],
+  cpa:[['partner','Партнёр'],['delivery','Тип доставки'],['orderStatus','Статус заказа'],['sendStatus','Статус отправки'],['kzStatus','Статус посылки'],['courierStatus','Статус курьера'],
     ['courierNo','Номер курьера'],['addDates','Даты добавления'],['delDates','Даты доставки'],['payDates','Даты оплаты']],
 };
 function viewPrefs(mod){
