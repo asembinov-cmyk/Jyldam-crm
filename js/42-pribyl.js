@@ -286,7 +286,8 @@ function profitPartSrc(x){const id=x.r.profile_id,rs=profitSalRecs(id);
 // приписка к расшифровке записи: перенесена ли она с прошлого месяца и чего в ней не хватает
 function profitRecTail(r){if(!r)return '';
   return (r.virtual?' · перенесено из записи за '+(typeof zpMonthName==='function'?zpMonthName(r.carried_from):r.carried_from):'')
-    +((r.need_volume||[]).length?' · объём за месяц не вписан — нажмите ✎':'');}
+    +((r.manual_carried||[]).length?' · объём вписан руками, как в прошлой записи':'')
+    +((r.need_volume||[]).length?' · объём за месяц не посчитался — нажмите ✎':'');}
 function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
 // ЗП за выбранный месяц: запись месяца из карточки, а если её нет — постоянный оклад
 function profitSalRecs(id){return (profitSalMonthRows&&profitSalMonthRows[id])||[];}

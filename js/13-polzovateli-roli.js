@@ -622,10 +622,10 @@ function staffZpBind(pid,opts){
     ZP_MAN.forEach(([k,f])=>{const el=$(k),se=$('zp_src_'+f);
       const src=vs[f]&&ZP_SRC.some(x=>x[0]===vs[f])?vs[f]:(mf.includes(f)?'manual':'');
       if(se)se.value=src;
-      // объём своей записи — как записан; у перенесённой считается заново, а вписанный руками не переносится
-      el.value=r&&r[f]!=null?r[f]:'';
+      // объём своей записи — как записан; у перенесённой считается заново, а вписанный руками (фиксированный) переходит как есть
+      el.value=r&&r[f]!=null?r[f]:(tpl&&src==='manual'&&tpl[f]!=null?tpl[f]:'');
       if(src==='manual')el.dataset.man='1';else delete el.dataset.man;
-      el.dataset.was=(!r&&tpl&&src==='manual'&&tpl[f]!=null)?String(tpl[f]):'';});
+      el.dataset.was=(!r&&tpl&&src==='manual'&&tpl[f]!=null)?zpMonthName(tpl.month):'';});
     ['zp_count_hint','zp_count_hint_cs','zp_count_hint_diff'].forEach(k=>$(k).textContent='');
     dirty=false;shownM=cur();shownP=pos()||'';paintMode();};
   const paintList=()=>{const el=$('zp_list');if(!el)return;
@@ -655,7 +655,7 @@ function staffZpBind(pid,opts){
     if(!(opts&&opts.month)&&!rows.some(r=>r.month===cm)){const last=rows.find(r=>r.month<=cm);if(last&&[...$('zp_month').options].some(o=>o.value===last.month))$('zp_month').value=last.month;}
     paintList();fill();};
   $('zp_mode').onchange=()=>{dirty=true;paintMode();};
-  ['zp_amount','zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].forEach(k=>$(k).oninput=()=>{dirty=true;if(/^zp_orders/.test(k)&&String($(k).value).trim()!==''){$(k).dataset.man='1';const se=$('zp_src_'+k.slice(3));if(se)se.value='manual';}paintTotal();});
+  ['zp_amount','zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].forEach(k=>$(k).oninput=()=>{dirty=true;if(/^zp_orders/.test(k)&&String($(k).value).trim()!==''){$(k).dataset.man='1';$(k).dataset.was='';const se=$('zp_src_'+k.slice(3));if(se)se.value='manual';}paintTotal();});
   // стёрли объём и ушли из поля — отметка «вписано руками» снимается, подставляется посчитанное
   ZP_MAN.forEach(([k,f])=>$(k).onchange=()=>{if(String($(k).value).trim()===''){delete $(k).dataset.man;const se=$('zp_src_'+f);if(se&&se.value==='manual')se.value='';zpAuto();}});
   // сменили источник объёма: «вписать руками» — число остаётся и ждёт ввода, остальное — считается заново
@@ -668,7 +668,7 @@ function staffZpBind(pid,opts){
     [['zp_orders','zp_count_hint',sl?'sales':'all',zpHasRate(md)],['zp_orders_cs','zp_count_hint_cs',sl?'sales_cs':'cs',zpHasRate(md)],['zp_orders_diff','zp_count_hint_diff',sl?'sales_diff':'all',zpHasDiff(md)]].forEach(([inp,hid,kind,on])=>{
       if(!on)return;const el=$(inp),hint=$(hid);
       const se=$('zp_src_'+inp.slice(3)),src=se?se.value:'';
-      if(src==='manual'){hint.textContent=String(el.value).trim()===''?('впишите объём за этот месяц'+(el.dataset.was?' — в прошлой записи было '+el.dataset.was:'')):'число вписано руками — оно и считается';return;}
+      if(src==='manual'){hint.textContent=String(el.value).trim()===''?'впишите объём за этот месяц':(el.dataset.was?'число вписано руками — перенесено из записи за '+el.dataset.was+'; за этот месяц другое — впишите его':'число вписано руками — оно и считается');return;}
       if(src){const key2=m+'|src:'+src;hint.textContent='считаем…';
         if(!zpCnt[key2])zpCnt[key2]=sb.rpc('staff_month_volume',{p_month:m,p_src:src}).then(({data,error})=>{if(error||data==null)throw error||new Error('нет ответа');return +data||0;});
         zpCnt[key2].then(n=>{if(cur()!==m||se.value!==src)return;hint.textContent='посчитано: '+zpSrcName(src)+' за '+zpMonthName(m);
