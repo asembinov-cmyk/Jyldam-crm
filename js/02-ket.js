@@ -1618,13 +1618,11 @@ const ICONS={
 
 // цвета групп бокового меню (акцент у заголовка и активного пункта)
 const NAV_COLORS={
-  'Основное':'#2546c9',            // синий
-  'Доставка':'#e07b2a',            // оранжевый
-  'Деньги':'#2e7d32',              // зелёный
-  'Деньги/Склад':'#2e7d32',
-  'Партнёры':'#8e44ad',            // фиолетовый
-  'История':'#0e7490',             // бирюзовый
-  'Команда и настройки':'#6b7280', // серый
+  'Основное':'#2546c9',
+  'Склад':'#e07b2a',
+  'Финансы':'#2e7d32',
+  'История':'#0e7490',
+  'Команда и настройки':'#6b7280',
 };
 // счётчик заявок на СЕГОДНЯ в работе (Новая / В пути) — для бейджа в меню
 function pickupsTodayActive(){
@@ -1679,58 +1677,43 @@ function buildNav(opts){
   // структура: группы и пункты. active:false — нарисован, но неактивен
   const groups=[];
   if(!courier){
-    // Статистика (только staff/admin)
+    // Сетка меню — как в таблице владельца 04.12.2026. Ключи вкладок и права те же,
+    // меняется только место пункта.
     const main=[];
     if(canMod('dashboard'))main.push({k:'dashboard',label:'Статистика',icon:'stats'});
     if(canMod('pickups'))main.push({k:'pickups',label:'Заявки на забор',icon:'pickups'});
     if(canMod('orders'))main.push({k:'orders',label:'Заказы',icon:'orders'});
     else if(canMod('baraholka'))main.push({k:'baraholka',label:'Заказы',icon:'orders'});
     else if(canMod('ket_orders'))main.push({k:'ket_orders',label:'Заказы',icon:'orders'});
-    // Телефония — журнал звонков и операторы; звонки пишет сервер АТС (раздел 15 в CLAUDE.md).
-    if(canMod('telephony'))main.push({k:'telephony',label:'Телефония',icon:'phone'});
+    if(canMod('partners'))main.push({k:'partners',label:'Партнёры',icon:'partners'});
+    if(canMod('whatsapp'))main.push({k:'whatsapp',label:'WhatsApp СЗК',icon:'whatsapp'});
+    if(canMod('greenapi'))main.push({k:'greenapi',label:'WhatsApp Ассистент приёма заявок',icon:'assistant'});
     if(main.length)groups.push({title:'Основное',items:main});
 
-    const delivery=[];
-    // «Курьерская доставка» и «Почтовая доставка» из меню убраны: это те же заказы,
-    // что в разделе «Заказы», только отфильтрованные по типу. Отдельными пунктами они
-    // больше не нужны.
-    // Барахолка и CPA-трафик (раньше «SPA трафик») ушли из меню: оба открываются
-    // кнопками наверху раздела «Заказы». Ключи вкладок и права не менялись.
-    if(canMod('intercity'))delivery.push({k:'intercity',label:'Отправки межгород',icon:'intercity'});
-    // кабинет курьера-доставщика глазами офиса (js/41): заказы любого курьера по его номеру
-    if(isAdmin()||canMod('ket_orders'))delivery.push({k:'mydelivery',label:'Кабинет доставщика',icon:'courier'});
-    if(delivery.length)groups.push({title:'Доставка',items:delivery});
+    const warehouse=[];
+    if(canMod('cash'))warehouse.push({k:'cash',label:'Склад',icon:'warehouse'});
+    if(canMod('sorting'))warehouse.push({k:'sorting',label:'Сортировка',icon:'scan'});
+    if(canMod('intercity'))warehouse.push({k:'intercity',label:'Отправки межгород',icon:'intercity'});
+    if(warehouse.length)groups.push({title:'Склад',items:warehouse});
 
-    // раздел «Деньги»
     const money=[];
-    if(canMod('cash'))money.push({k:'cash',label:'Склад',icon:'warehouse'});
-    if(canMod('sorting'))money.push({k:'sorting',label:'Сортировка',icon:'scan'});
     if(canMod('finance'))money.push({k:'finance',label:'Финансы',icon:'finance'});
     if(canMod('settlements'))money.push({k:'settlements',label:'Взаиморасчёты',icon:'settlements'});
     if(canMod('baraholka')&&canMod('settlements'))money.push({k:'barsettlements',label:'Взаиморасчёты барахолки',icon:'settlements'});
     if(canMod('calc'))money.push({k:'calc',label:'Калькуляция',icon:'calc'});
-    if(money.length)groups.push({title:'Деньги/Склад',items:money});
+    if(money.length)groups.push({title:'Финансы',items:money});
 
-    const partnerItems=[];
-    if(canMod('partners'))partnerItems.push({k:'partners',label:'Партнёры',icon:'partners'});
-    if(typeof salesHead==='function'&&salesHead())partnerItems.push({k:'sales',label:'Отдел продаж',icon:'handshake'});
-    if(partnerItems.length)groups.push({title:'Партнёры',items:partnerItems});
     const histItems=[];
     if(canMod('history'))histItems.push({k:'history',label:'История изменений',icon:'history'});
     if(canMod('notify'))histItems.push({k:'notify',label:'Центр контроля',icon:'bell'});
     if(canMod('filling'))histItems.push({k:'filling',label:'Заполнение',icon:'fill'});
-    // WhatsApp переехал сюда из «Основного» 23.11.2026 по просьбе владельца — рядом с
-    // «Заполнением». Место в меню, не больше: ключ `whatsapp` и права не тронуты.
-    if(canMod('whatsapp'))histItems.push({k:'whatsapp',label:'WhatsApp СЗК',icon:'whatsapp'});
-    // Второй канал WhatsApp — через Green API (js/30), 24.11.2026. Стоит сразу под первым:
-    // оба про переписку с клиентом. Право своё (`greenapi`), по умолчанию только админу.
-    if(canMod('greenapi'))histItems.push({k:'greenapi',label:'WhatsApp Ассистент приёма заявок',icon:'assistant'});
     if(histItems.length)groups.push({title:'История',items:histItems});
 
     const team=[];
     if(canMod('users'))team.push({k:'users',label:'Сотрудники',icon:'users'});
+    // Телефония — журнал звонков и операторы; звонки пишет сервер АТС.
+    if(canMod('telephony'))team.push({k:'telephony',label:'Телефония',icon:'phone'});
     if(canMod('settings'))team.push({k:'settings',label:'Настройки',icon:'settings'});
-    // (пункт «Документация API» перенесён в Настройки)
     if(team.length)groups.push({title:'Команда и настройки',items:team});
   }else{
     // Курьер: свои разделы плюс то, что роли выдали ЯВНО.
@@ -1782,6 +1765,10 @@ function buildNav(opts){
   // счёл бы вкладку чужой и увёл бы человека на первый пункт меню.
   if(canMod('baraholka')&&!activeKeys.includes('baraholka'))activeKeys.push('baraholka');
   if(canMod('ket_orders')&&!activeKeys.includes('ket_orders'))activeKeys.push('ket_orders');
+  // Кабинет доставщика и отдел продаж в боковом меню больше не висят, но открытая
+  // вкладка и прямая ссылка остаются рабочими.
+  if((isAdmin()||canMod('ket_orders'))&&!activeKeys.includes('mydelivery'))activeKeys.push('mydelivery');
+  if(typeof salesHead==='function'&&salesHead()&&!activeKeys.includes('sales'))activeKeys.push('sales');
   if(!activeKeys.length)activeKeys.push('none');
   // подмену текущей вкладки на первую доступную делаем ТОЛЬКО не в фоновом вызове — иначе фоновое
   // обновление (например, от Realtime по заказам КЕТ) может незаметно перекинуть человека с открытой
