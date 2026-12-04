@@ -234,7 +234,7 @@ function calcExtraRowHtml(ex){
   return `<div class="calc-extra-row" data-postextra="${esc(id)}">
     <input type="text" data-exname value="${esc(ex.name||'')}" placeholder="Название расхода" maxlength="80">
     <div class="cn-input"><input type="number" min="0" step="0.01" data-examount value="${amount}" placeholder="0"> ₸</div>
-    <button type="button" class="btn ghost sm" data-exdel title="Убрать расход">✕</button>
+    <button type="button" class="btn ghost sm calc-extra-del" data-exdel>Удалить</button>
   </div>`;
 }
 function bindPostExtras(){
@@ -1552,16 +1552,20 @@ function renderCalcNorms(){
   // общие фонды справа.
   const postExtras=(Array.isArray(cs.post_extra)?cs.post_extra:[]).filter(x=>x&&(x.name||x.amount));
   const postBlock=`<div class="panel calc-panel calc-post-top">
-          <h3 class="calc-h">Почтовая доставка — фиксированные расходы (за заказ)</h3>
-          <p class="calc-note">Применяются к заказам с типом доставки «почта».</p>
+          <div class="calc-post-head">
+            <div>
+              <h3 class="calc-h">Почтовая доставка — фиксированные расходы (за заказ)</h3>
+              <p class="calc-note">Применяются к заказам с типом доставки «почта».</p>
+            </div>
+            <button type="button" class="btn ghost sm" id="postExtraAdd">＋ Добавить расход</button>
+          </div>
           ${CALC_POST_FIELDS.map(fieldRow).join('')}
           ${CALC_POST_KG_FIELDS.map(fieldRow).join('')}
           <p class="calc-note" style="margin:10px 0 0">Перевес считается от веса заказа: за каждый начатый кг свыше ${typeof priceNorm==='function'?priceNorm('weight_free_kg'):2} кг.
             С клиента берём ${typeof priceNorm==='function'?priceNorm('weight_step_fee'):100} ₸ за кг (меняется в «Размеры пакетов и перевес»), почте платим ставку из этого поля — разница остаётся нам.</p>
           <h3 class="calc-h" style="margin-top:18px">Свои расходы</h3>
-          <p class="calc-note">Добавьте статью: название и сумма за один почтовый заказ. Она вычитается из каждого такого заказа этого месяца.</p>
+          <p class="calc-note">Название и сумма за один почтовый заказ. «Удалить» убирает строку, «Сохранить нормативы» записывает список.</p>
           <div id="postExtraList">${postExtras.map(calcExtraRowHtml).join('')}</div>
-          <button type="button" class="btn ghost sm" id="postExtraAdd">＋ Добавить расход</button>
         </div>`;
   const html=`
     ${postBlock}
