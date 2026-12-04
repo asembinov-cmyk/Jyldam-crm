@@ -485,11 +485,13 @@ function zpMonthList(){const t=localToday().slice(0,7);let [y,m]=t.split('-').ma
   for(let i=0;i<14;i++){out.push(y+'-'+String(m).padStart(2,'0'));m--;if(m<1){m=12;y--;}}return out;}
 function zpNum(v){const r=String(v??'').replace(/\s/g,'').replace(',','.');if(r==='')return null;const n=parseFloat(r);return isFinite(n)&&n>=0?n:NaN;}
 function zpMoney(n){return Math.round(n||0).toLocaleString('ru-RU')+' ₸';}
+function staffPosList(v){return String(v||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i);}
 function staffZpHtml(){
   const cur=localToday().slice(0,7);
   return `<div class="field full" id="u_zp" style="border:1px solid var(--line,#e3e6ee);border-radius:12px;padding:12px">
     <label style="font-size:15px">ЗП</label>
     <div class="grid2" style="margin-top:6px">
+      <div class="field"><label>Должность</label><select id="zp_pos"></select><span class="hint">ЗП записывается отдельно по каждой должности</span></div>
       <div class="field"><label>Месяц</label><select id="zp_month">${zpMonthList().map(m=>`<option value="${m}" ${m===cur?'selected':''}>${zpMonthName(m)}</option>`).join('')}</select></div>
       <div class="field"><label>Как считать</label><select id="zp_mode"><option value="manual">Полученная ЗП вручную</option><option value="per_order">Тариф за заказ</option></select></div>
       <div class="field" id="zp_f_amount"><label>Полученная ЗП за месяц, ₸</label><input id="zp_amount" inputmode="decimal" placeholder="0"></div>
@@ -499,7 +501,7 @@ function staffZpHtml(){
         <span class="hint" id="zp_count_hint"></span></div>
     </div>
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px">
-      <div>Итого за месяц: <b id="zp_total">0 ₸</b></div>
+      <div>Итого по должности: <b id="zp_total">0 ₸</b> <span class="muted" id="zp_month_all"></span></div>
       <button type="button" class="btn primary" id="zp_save">Сохранить месяц</button>
       <span class="hint" id="zp_state"></span>
     </div>
@@ -509,25 +511,38 @@ function staffZpHtml(){
 }
 function staffZpBind(pid){
   let rows=[];
-  const cur=()=>$('zp_month').value, mode=()=>$('zp_mode').value;
+  const cur=()=>$('zp_month').value, mode=()=>$('zp_mode').value, pos=()=>$('zp_pos').value;
+  // должности для выбора: основная и дополнительные из полей карточки (как набраны сейчас)
+  // плюс должности, по которым за выбранный месяц уже есть запись
+  const posOpts=()=>{const out=[];const add=v=>{v=String(v||'').trim();if(!out.includes(v))out.push(v);};
+    add($('u_pos')?$('u_pos').value:'');
+    staffPosList($('u_pos2')?$('u_pos2').value:'').forEach(add);
+    rows.filter(r=>r.month===cur()).forEach(r=>add(r.position));
+    return out;};
+  const paintPos=()=>{const el=$('zp_pos');if(!el)return;const was=el.value;const list=posOpts();
+    el.innerHTML=list.map(v=>`<option value="${esc(v)}">${esc(v||'— без должности —')}</option>`).join('');
+    el.value=list.includes(was)?was:list[0];};
   const total=()=>{if(mode()==='manual'){const a=zpNum($('zp_amount').value);return isNaN(a)?NaN:(a||0);}
     const r=zpNum($('zp_rate').value),n=zpNum($('zp_orders').value);if(isNaN(r)||isNaN(n))return NaN;return Math.round((r||0)*(n||0)*100)/100;};
   const paintMode=()=>{const po=mode()==='per_order';$('zp_f_amount').style.display=po?'none':'';$('zp_f_rate').style.display=po?'':'none';$('zp_f_orders').style.display=po?'':'none';paintTotal();};
   const paintTotal=()=>{const t=total();$('zp_total').textContent=isNaN(t)?'— проверьте числа':zpMoney(t);};
-  const fill=()=>{const r=rows.find(x=>x.month===cur());
+  const fill=()=>{paintPos();const r=rows.find(x=>x.month===cur()&&(x.position||'')===pos());
+    const mAll=rows.filter(x=>x.month===cur());
+    $('zp_month_all').textContent=mAll.length>1?'· всего за месяц по '+mAll.length+' должн.: '+zpMoney(mAll.reduce((a,x)=>a+(+x.total||0),0)):'';
     $('zp_mode').value=r?r.mode:'manual';
     $('zp_amount').value=r&&r.amount!=null?r.amount:'';$('zp_rate').value=r&&r.rate!=null?r.rate:'';$('zp_orders').value=r&&r.orders!=null?r.orders:'';
-    $('zp_state').textContent=r?'сохранено '+fmtDateTime(r.updated_at):'за этот месяц ещё не записано';$('zp_count_hint').textContent='';paintMode();};
+    $('zp_state').textContent=r?'сохранено '+fmtDateTime(r.updated_at):'за этот месяц по этой должности ещё не записано';$('zp_count_hint').textContent='';paintMode();};
   const paintList=()=>{const el=$('zp_list');if(!el)return;
     if(!rows.length){el.innerHTML='<span class="muted">Записанных месяцев пока нет.</span>';return;}
-    el.innerHTML=`<table class="resp-table" style="font-size:13px"><thead><tr><th>Месяц</th><th>Расчёт</th><th>Итого</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr>
-      <td data-label="Месяц"><a href="#" data-zpm="${esc(r.month)}">${esc(zpMonthName(r.month))}</a></td>
+    el.innerHTML=`<table class="resp-table" style="font-size:13px"><thead><tr><th>Месяц</th><th>Должность</th><th>Расчёт</th><th>Итого</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr>
+      <td data-label="Месяц"><a href="#" data-zpm="${esc(r.month)}" data-zpp="${esc(r.position||'')}">${esc(zpMonthName(r.month))}</a></td>
+      <td data-label="Должность">${esc(r.position||'—')}</td>
       <td data-label="Расчёт">${r.mode==='per_order'?`${zpMoney(r.rate)} × ${(+r.orders||0).toLocaleString('ru-RU')} зак.`:'вручную'}</td>
       <td data-label="Итого"><b>${zpMoney(r.total)}</b></td>
       <td><button type="button" class="btn ghost" data-zpdel="${esc(r.id)}" style="color:#c0392b">Удалить</button></td></tr>`).join('')}</tbody></table>`;
-    el.querySelectorAll('[data-zpm]').forEach(a=>a.onclick=e=>{e.preventDefault();$('zp_month').value=a.dataset.zpm;fill();});
+    el.querySelectorAll('[data-zpm]').forEach(a=>a.onclick=e=>{e.preventDefault();$('zp_month').value=a.dataset.zpm;paintPos();$('zp_pos').value=a.dataset.zpp;fill();});
     el.querySelectorAll('[data-zpdel]').forEach(b=>b.onclick=async()=>{const r=rows.find(x=>x.id===b.dataset.zpdel);if(!r)return;
-      if(!confirm('Удалить ЗП за '+zpMonthName(r.month)+'?'))return;
+      if(!confirm('Удалить ЗП за '+zpMonthName(r.month)+(r.position?' · '+r.position:'')+'?'))return;
       const {error}=await sb.from('staff_salary_months').delete().eq('id',r.id);
       if(error){toast(dbErrText(error));return;}
       rows=rows.filter(x=>x.id!==r.id);logAction&&logAction('delete','staff_salary_months',{entity_id:pid,entity_label:r.month,meta:{total:r.total}});
@@ -540,7 +555,8 @@ function staffZpBind(pid){
     const cm=localToday().slice(0,7);
     if(!rows.some(r=>r.month===cm)){const last=rows.find(r=>r.month<=cm);if(last&&[...$('zp_month').options].some(o=>o.value===last.month))$('zp_month').value=last.month;}
     paintList();fill();};
-  $('zp_month').onchange=fill;$('zp_mode').onchange=paintMode;
+  $('zp_month').onchange=fill;$('zp_pos').onchange=fill;$('zp_mode').onchange=paintMode;
+  ['u_pos','u_pos2'].forEach(k=>{const el=$(k);if(el)el.addEventListener('change',fill);});
   ['zp_amount','zp_rate','zp_orders'].forEach(k=>$(k).oninput=paintTotal);
   $('zp_count').onclick=async()=>{const b=$('zp_count');b.disabled=true;$('zp_count_hint').textContent='считаем…';
     const {data,error}=await sb.rpc('staff_month_orders',{p_profile:pid,p_month:cur()});b.disabled=false;
@@ -548,22 +564,22 @@ function staffZpBind(pid){
     $('zp_orders').value=data.orders;paintTotal();
     $('zp_count_hint').textContent=data.basis==='courier'?'заказы CPA со статусом курьера «выкуп» за месяц (по номеру курьера)':'заказы, заполненные сотрудником в «Заполнении» за месяц';};
   $('zp_save').onclick=async()=>{
-    const m=cur(),md=mode(),t=total();
+    const m=cur(),md=mode(),t=total(),ps=pos()||'';
     if(isNaN(t)){toast('Проверьте числа: только цифры, не меньше нуля');return;}
-    const row={profile_id:pid,month:m,mode:md,total:t,updated_at:new Date(nowMs()).toISOString(),updated_by:(S.me&&S.me.id)||null,
+    const row={profile_id:pid,month:m,position:ps,mode:md,total:t,updated_at:new Date(nowMs()).toISOString(),updated_by:(S.me&&S.me.id)||null,
       amount:md==='manual'?(zpNum($('zp_amount').value)||0):null,
       rate:md==='per_order'?(zpNum($('zp_rate').value)||0):null,
       orders:md==='per_order'?Math.round(zpNum($('zp_orders').value)||0):null};
     if(md==='manual'&&zpNum($('zp_amount').value)===null){toast('Впишите полученную ЗП');return;}
     if(md==='per_order'&&zpNum($('zp_rate').value)===null){toast('Впишите тариф за заказ');return;}
     const b=$('zp_save');b.disabled=true;
-    const {data,error}=await sb.from('staff_salary_months').upsert(row,{onConflict:'profile_id,month'}).select().single();
+    const {data,error}=await sb.from('staff_salary_months').upsert(row,{onConflict:'profile_id,month,position'}).select().single();
     b.disabled=false;
     if(error){toast('Не сохранилось: '+dbErrText(error));return;}
-    rows=rows.filter(x=>x.month!==m);rows.push(data);rows.sort((a,c)=>c.month.localeCompare(a.month));
-    logAction&&logAction('update','staff_salary_months',{entity_id:pid,entity_label:zpMonthName(m),meta:{mode:md,total:t}});
+    rows=rows.filter(x=>!(x.month===m&&(x.position||'')===ps));rows.push(data);rows.sort((a,c)=>c.month.localeCompare(a.month)||(a.position||'').localeCompare(c.position||'','ru'));
+    logAction&&logAction('update','staff_salary_months',{entity_id:pid,entity_label:zpMonthName(m)+(ps?' · '+ps:''),meta:{mode:md,total:t,position:ps}});
     if(typeof profitSalMonthRows!=='undefined'){profitSalMonthRows=null;if(S.tab==='profit'&&typeof renderProfit==='function')renderProfit();}
-    paintList();fill();toast('ЗП за '+zpMonthName(m)+' сохранена: '+zpMoney(t));};
+    paintList();fill();toast('ЗП за '+zpMonthName(m)+(ps?' ('+ps+')':'')+' сохранена: '+zpMoney(t));};
   paintMode();load();
 }
 function staffModal(id){
@@ -579,6 +595,7 @@ function staffModal(id){
       <div class="field full" id="u_kaspi_field"><label>Номер для удалённых счетов Kaspi</label><input id="u_kaspi" inputmode="numeric"><span class="hint">Только для заборщика, доставщика и администратора. Это не телефон входа и не WhatsApp. Номер пишется в карточку курьера или администратора, история хранится на сервере.</span></div>
       <div class="field"><label>Город</label><select id="u_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${u.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Должность</label><input id="u_pos" value="${esc(u.position||'')}"></div>
+      ${Object.prototype.hasOwnProperty.call(u,'extra_positions')?`<div class="field full"><label>Дополнительные должности</label><input id="u_pos2" value="${esc((u.extra_positions||[]).join(', '))}" placeholder="Например: Техперсонал, Привлекатель"><span class="hint">Если сотрудник работает на нескольких должностях — через запятую. ЗП по каждой пишется в блоке «ЗП» ниже.</span></div>`:''}
       <div class="field full"><label>Роль</label><select id="u_role">
         <option value="">— не назначена —</option>
         ${S.roles.map(r=>`<option value="${r.id}" ${u.role_id===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select>
@@ -627,7 +644,7 @@ function staffModal(id){
         if(out.email)u.email=out.email;
       }
       const row={full_name:val('u_name').trim(),phone:newPhone,city_id:val('u_city')||null,
-        position:val('u_pos').trim(),role_id:roleId||null,role:legacy,courier_kind,
+        position:val('u_pos').trim(),...($('u_pos2')?{extra_positions:staffPosList($('u_pos2').value).filter(x=>x!==val('u_pos').trim())}:{}),role_id:roleId||null,role:legacy,courier_kind,
         works_baraholka:!!($('u_bar')&&$('u_bar').checked)};
       // номер курьера — у доставщика и у заборщика; пустое поле база заполнит следующим свободным
       if(baseType==='courier'&&isAdmin()&&$('u_cno')){

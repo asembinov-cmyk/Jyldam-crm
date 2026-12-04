@@ -180,8 +180,9 @@ async function profitSalMonthLoad(){
       profitSalMonth=(data&&data[0]&&data[0].month)||cur;}catch(e){profitSalMonth=localToday().slice(0,7);}
   }
   const m=profitSalMonth;
-  try{const {data,error}=await sb.from('staff_salary_months').select('profile_id,mode,total,rate,orders').eq('month',m);
-    profitSalMonthRows={};if(!error)(data||[]).forEach(r=>profitSalMonthRows[r.profile_id]=r);}
+  try{const {data,error}=await sb.from('staff_salary_months').select('profile_id,position,mode,total,rate,orders').eq('month',m);
+    // у сотрудника на нескольких должностях записей за месяц несколько — по одной на должность
+    profitSalMonthRows={};if(!error)(data||[]).forEach(r=>(profitSalMonthRows[r.profile_id]=profitSalMonthRows[r.profile_id]||[]).push(r));}
   catch(e){profitSalMonthRows={};}
   profitSalMonthBusy=false;if(S.tab==='profit')renderProfit();
 }
@@ -204,17 +205,32 @@ function profitStaffName(id){const p=(S.profiles||[]).find(x=>x.id===id);return 
 function profitStaffPos(id){const p=(S.profiles||[]).find(x=>x.id===id);if(!p)return '';const r=(S.roles||[]).find(x=>x.id===p.role_id);return p.position||(r?r.name:'');}
 function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
 // ЗП за выбранный месяц: запись месяца из карточки, а если её нет — постоянный оклад
-function profitSalOf(id){const r=profitSalMonthRows&&profitSalMonthRows[id];return r?(+r.total||0):profitOkladOf(id);}
-function profitSalSrc(id){const r=profitSalMonthRows&&profitSalMonthRows[id];
-  if(r)return r.mode==='per_order'?`тариф ${profitMoney(r.rate)} × ${(+r.orders||0).toLocaleString('ru-RU')} зак.`:'вручную за месяц';
+function profitSalRecs(id){return (profitSalMonthRows&&profitSalMonthRows[id])||[];}
+function profitSalOf(id){const rs=profitSalRecs(id);return rs.length?rs.reduce((a,r)=>a+(+r.total||0),0):profitOkladOf(id);}
+function profitSalSrc(id){const rs=profitSalRecs(id);
+  const one=r=>r.mode==='per_order'?`тариф ${profitMoney(r.rate)} × ${(+r.orders||0).toLocaleString('ru-RU')} зак.`:'вручную за месяц';
+  if(rs.length===1)return one(rs[0]);
+  if(rs.length)return rs.map(r=>(r.position||'без должности')+': '+profitMoney(r.total)).join('; ');
   return profitOkladOf(id)?'постоянный оклад':'';}
+// все должности сотрудника: основная, дополнительные из карточки и те, по которым есть ЗП за месяц
+function profitStaffPositions(id){const out=[];const add=v=>{v=String(v||'').trim();if(v&&!out.includes(v))out.push(v);};
+  add(profitStaffPos(id));const p=(S.profiles||[]).find(x=>x.id===id);(p&&p.extra_positions||[]).forEach(add);
+  profitSalRecs(id).forEach(r=>add(r.position));return out;}
+function profitStaffPosText(id){return profitStaffPositions(id).join(', ');}
+// сумма по каждой должности сотрудника за месяц: по записям месяца, а без них — оклад на основную
+function profitSalByPos(id){const rs=profitSalRecs(id);const m={};
+  if(rs.length)rs.forEach(r=>{const k=String(r.position||'').trim();m[k]=(m[k]||0)+(+r.total||0);});
+  else m[profitStaffPos(id)||'']=profitOkladOf(id);
+  return m;}
 
 /* Карточки по должностям над блоками (просьба владельца 04.12.2026): должность, сколько
    сотрудников и сумма ЗП за месяц, выбранный в «Зарплатах». Нажатие — фильтр «Зарплат». */
 function profitPosCardsHtml(){
   if(!profitSalaries||!profitSalaries.length||profitSalErr)return '';
   const g={};
-  profitSalaries.forEach(r=>{const p=profitStaffPos(r.profile_id)||'';(g[p]=g[p]||{n:0,s:0});g[p].n++;g[p].s+=profitSalOf(r.profile_id);});
+  profitSalaries.forEach(r=>{const byPos=profitSalByPos(r.profile_id);
+    const keys=new Set([...Object.keys(byPos),...(profitStaffPositions(r.profile_id).length?profitStaffPositions(r.profile_id):[''])]);
+    keys.forEach(p=>{(g[p]=g[p]||{n:0,s:0});g[p].n++;g[p].s+=byPos[p]||0;});});
   const list=Object.entries(g).sort((a,b)=>b[1].s-a[1].s||a[0].localeCompare(b[0],'ru'));
   return `<div class="prf-pos">${list.map(([p,v])=>{const k=p||'-';return `<button class="prf-pos-card${profitSalPos===k?' on':''}" data-prpos="${esc(k)}" title="Показать в «Зарплатах»">
     <span class="prf-pos-name">${esc(p||'Без должности')}</span>
@@ -234,19 +250,19 @@ function profitSalHtml(){
   const tot={post:0,courier:0,common:0,baraholka:0,post_bar:0};let all=0;
   profitSalaries.forEach(r=>{const a=profitSalOf(r.profile_id);all+=a;if(tot[r.kind]!=null)tot[r.kind]+=a;});
   // фильтр по должности и поиск по ФИО или сумме (просьба владельца 04.12.2026)
-  const posList=[...new Set(profitSalaries.map(r=>profitStaffPos(r.profile_id)||''))].sort((a,b)=>(!a)-(!b)||a.localeCompare(b,'ru'));
+  const posOf=r=>{const l=profitStaffPositions(r.profile_id);return l.length?l:[''];};
+  const posList=[...new Set(profitSalaries.flatMap(posOf))].sort((a,b)=>(!a)-(!b)||a.localeCompare(b,'ru'));
   if(profitSalPos&&!posList.includes(profitSalPos==='-'?'':profitSalPos))profitSalPos='';
   const q=profitSalQ.trim().toLowerCase(),qd=q.replace(/\D/g,'');
   const rowsAll=profitSalaries;
   const rows=rowsAll.filter(r=>{
-    const pos=profitStaffPos(r.profile_id)||'';
-    if(profitSalPos&&(profitSalPos==='-'?pos!=='':pos!==profitSalPos))return false;
+    if(profitSalPos&&!posOf(r).includes(profitSalPos==='-'?'':profitSalPos))return false;
     if(!q)return true;
     if(profitStaffName(r.profile_id).toLowerCase().includes(q))return true;
     return !!qd&&/^[\d\s]+$/.test(q)&&String(Math.round(profitSalOf(r.profile_id))).includes(qd);
   });
   if(profitSalSort.k){
-    const val={name:r=>profitStaffName(r.profile_id),pos:r=>profitStaffPos(r.profile_id)||'',kind:r=>profitKindName(r.kind),
+    const val={name:r=>profitStaffName(r.profile_id),pos:r=>profitStaffPosText(r.profile_id),kind:r=>profitKindName(r.kind),
       sum:r=>profitSalOf(r.profile_id),src:r=>profitSalSrc(r.profile_id)||''}[profitSalSort.k];
     rows.sort((a,b)=>{const x=val(a),y=val(b);return profitSalSort.dir*(typeof x==='number'?x-y:String(x).localeCompare(String(y),'ru'));});
   }
@@ -254,7 +270,7 @@ function profitSalHtml(){
   const filtersHtml=`<div class="filters prf-filters">
       <input id="prSalQ" class="search" placeholder="🔍 Поиск по ФИО или сумме" value="${esc(profitSalQ)}">
       <select id="prSalPos"><option value="">Все должности (${posList.filter(Boolean).length}) · ${rowsAll.length} сотр.</option>
-        ${posList.map(p=>{const v=p||'-';const n=rowsAll.filter(r=>(profitStaffPos(r.profile_id)||'')===p).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
+        ${posList.map(p=>{const v=p||'-';const n=rowsAll.filter(r=>posOf(r).includes(p)).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
       ${filtered?'<button class="filters-btn" id="prSalReset">✕ Сброс</button>':''}
     </div>`;
   const zero=rows.filter(r=>!profitSalOf(r.profile_id)).length;
@@ -264,7 +280,7 @@ function profitSalHtml(){
     ${rows.map((r,i)=>{const a=profitSalOf(r.profile_id);return `<tr>
       <td data-label="№" class="muted">${i+1}</td>
       <td data-label="Сотрудник">${(S.profiles||[]).some(p=>p.id===r.profile_id)?`<a href="#" data-psstaff="${esc(r.profile_id)}" title="Открыть карточку сотрудника">${esc(profitStaffName(r.profile_id))}</a>`:esc(profitStaffName(r.profile_id))}</td>
-      <td data-label="Должность">${esc(profitStaffPos(r.profile_id)||'—')}</td>
+      <td data-label="Должность">${esc(profitStaffPosText(r.profile_id)||'—')}</td>
       <td data-label="Тип"><span class="pill">${esc(profitKindName(r.kind))}</span></td>
       <td data-label="ЗП за месяц" style="font-weight:600">${a?profitMoney(a):'<span class="muted" style="font-weight:400">не указана в карточке</span>'}</td>
       <td data-label="Откуда" class="muted" style="font-size:12px">${esc(profitSalSrc(r.profile_id)||'—')}</td>
