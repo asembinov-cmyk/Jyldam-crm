@@ -2558,10 +2558,23 @@ function barRegistryWorkbook(rows,opts){
   XLSX.utils.book_append_sheet(wb,ws,'srirmam'); // имя листа как в реестре
   return wb;
 }
-function exportBaraholkaRegistry(rows){
-  const wb=barRegistryWorkbook(rows);
-  XLSX.writeFile(wb,`Реестр_Барахолка_${localToday()}.xls`,{bookType:'biff8'});
-  toast(`Выгружено в реестр заказов: ${rows.length}`);
+/* ДВА РЕЕСТРА ПО КАТЕГОРИИ РПО (правило владельца 05.12.2026): категория 4 — заказы с наложенным платежом
+   (сумма заказа больше нуля), категория 3 — заказы «по нулю». В одном файле они идти не должны. В реестре
+   «по нулю» обе суммы — ноль: цена доставки из order_sum_orig туда НЕ подставляется, иначе почта взяла бы
+   её с получателя, хотя платит отправитель. Реестр партнёру в WhatsApp (js/21) этим не затронут. */
+async function exportBaraholkaRegistry(rows){
+  const paid=rows.filter(o=>Number(orderSum(o))>0),zero=rows.filter(o=>!(Number(orderSum(o))>0));
+  if(paid.length){
+    XLSX.writeFile(barRegistryWorkbook(paid,{reg:{ctg:4}}),`Реестр_Барахолка_кат4_${localToday()}.xls`,{bookType:'biff8'});
+  }
+  if(zero.length){
+    if(paid.length)await new Promise(r=>setTimeout(r,450));   // браузеры глотают загрузки, идущие вплотную
+    XLSX.writeFile(barRegistryWorkbook(zero,{reg:{ctg:3},
+      map:o=>({client:o.client,index:o.index,address:o.address,track:o.track,weight:parseWeight(o.weight),sum:0,phone:o.phone})}),
+      `Реестр_Барахолка_кат3_${localToday()}.xls`,{bookType:'biff8'});
+  }
+  toast(paid.length&&zero.length?`Выгружено два реестра: с наложенным платежом (кат. 4) — ${paid.length}, по нулю (кат. 3) — ${zero.length}`
+    :`Выгружено в реестр заказов: ${rows.length} · категория ${paid.length?4:3}`,6000);
 }
 
 /* ДОГРУЗИТЬ ЗАКАЗЫ ЗА ОКНО ДАТ ПРЯМО ИЗ БАЗЫ (24.10.2026).

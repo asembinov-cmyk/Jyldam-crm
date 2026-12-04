@@ -19,11 +19,11 @@
    Номер и дата договора в шапке — из карточки ИП, когда договор у него свой (kpRegContract).
 
    СВЕРЕНО С ЖИВЫМ РЕЕСТРОМ KET (файл «…_ALL.xls» от 05.12.2026, 60 посылок Барахолки): шапка совпала
-   строка в строку; категория РПО там 4; колонок 11, последняя — «Менеджер»; строки «итог» нет.
+   строка в строку; категория РПО там 4 (все 60 заказов с суммой); колонок 11, последняя — «Менеджер»; строки «итог» нет.
    Единственное намеренное отличие: KET пишет в «Телефон» только последние 4 цифры, мы — номер целиком.
 
-   Категория РПО и индекс ОПС места приёма задаются в окне: в разных живых реестрах они разные,
-   угадывать их нельзя. Последние значения запоминаются у сотрудника (userPref 'kpRegHead'). */
+   КАТЕГОРИЯ РПО — ПО СУММЕ ЗАКАЗА, двумя отдельными файлами на ИП: 4 — с наложенным платежом, 3 — «по нулю»
+   (kpRegSplit). Индекс ОПС места приёма задаётся в окне и запоминается у сотрудника (userPref 'kpRegHead'). */
 
 // отправитель в шапке — как на бланке и как в KET: «ТОО QP Service (ИП Жадыра)»
 function kpRegSender(ip,common){
@@ -67,9 +67,15 @@ function kpRegFromInbound(rows){
   });
   return out;
 }
-function kpRegFileName(ipName,n){
+/* КАТЕГОРИЯ РПО ЗАВИСИТ ОТ СУММЫ, И ЭТО РАЗНЫЕ РЕЕСТРЫ (правило владельца 05.12.2026):
+   4 — с наложенным платежом (сумма заказа больше нуля), 3 — заказ идёт «по нулю».
+   Поэтому заказы одного ИП делятся на два файла, а категорию человек не выбирает. */
+function kpRegSplit(rows){
+  return {paid:rows.filter(r=>Number(r.sum)>0),zero:rows.filter(r=>!(Number(r.sum)>0))};
+}
+function kpRegFileName(ipName,ctg,n){
   const safe=String(ipName||'ИП').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim();
-  return `Реестр_Казпочта_${safe}_${localToday()}_${n}.xls`;
+  return `Реестр_Казпочта_${safe}_кат${ctg}_${localToday()}_${n}.xls`;
 }
 /* src: 'orders' | 'cpa'. rows — отмеченные заказы раздела. */
 async function kpRegOpen(src,rows){
@@ -86,50 +92,52 @@ async function kpRegOpen(src,rows){
     groups.get(ip.id).rows.push(r);
   });
   const list=[...groups.values()].sort((a,b)=>String(a.ip.name||'').localeCompare(String(b.ip.name||''),'ru'));
+  list.forEach(g=>Object.assign(g,kpRegSplit(g.rows)));
+  const filesN=list.reduce((a,g)=>a+(g.paid.length?1:0)+(g.zero.length?1:0),0);
   const saved=(typeof userPref==='function'&&userPref('kpRegHead'))||{};
-  const ctg0=String(saved.ctg||4),ops0=String(saved.ops||BAR_REG.ops);   // 4 — как в живом реестре KET от 05.12.2026
+  const ops0=String(saved.ops||BAR_REG.ops);
   const n=v=>Number(v||0).toLocaleString('ru-RU');
   const warn=[];
   if(pack.courier)warn.push(`курьерских и без типа доставки — <b>${pack.courier}</b>: в реестр почты не идут`);
   if(pack.noTrack)warn.push(`без трек-номера — <b>${pack.noTrack}</b>: сначала присвойте трек`);
   if(noIp)warn.push(`без ИП — <b>${noIp}</b>: сначала «Действие» → «Присвоить ИП»`);
   const body=list.length?`
-    <div class="table-scroll"><table class="resp-table"><thead><tr><th>ИП (отправитель)</th><th>Заказов</th><th>Сумма, ₸</th><th>Без веса</th><th>Без индекса</th></tr></thead><tbody>
-      ${list.map(g=>{const s=g.rows.reduce((a,r)=>a+(Number(r.sum)||0),0),nw=g.rows.filter(r=>!r.weight).length,ni=g.rows.filter(r=>!/^\d{6}$/.test(r.index)).length;
+    <div class="table-scroll"><table class="resp-table"><thead><tr><th>ИП (отправитель)</th><th>Категория 4 · с наложенным платежом</th><th>Категория 3 · по нулю</th><th>Сумма, ₸</th><th>Без веса</th><th>Без индекса</th></tr></thead><tbody>
+      ${list.map(g=>{const s=g.paid.reduce((a,r)=>a+(Number(r.sum)||0),0),nw=g.rows.filter(r=>!r.weight).length,ni=g.rows.filter(r=>!/^\d{6}$/.test(r.index)).length;
         const own=kpRegContract(g.ip);
-        return `<tr><td data-label="ИП"><b>${esc(g.ip.name||'—')}</b>${own?`<div class="hint" style="font-size:12px">свой договор: ${esc(own.dea)}</div>`:''}</td><td data-label="Заказов">${g.rows.length}</td><td data-label="Сумма">${n(s)}</td>
+        return `<tr><td data-label="ИП"><b>${esc(g.ip.name||'—')}</b>${own?`<div class="hint" style="font-size:12px">свой договор: ${esc(own.dea)}</div>`:''}</td>
+          <td data-label="Категория 4">${g.paid.length||'—'}</td><td data-label="Категория 3">${g.zero.length||'—'}</td><td data-label="Сумма">${n(s)}</td>
           <td data-label="Без веса">${nw?`<span style="color:var(--rust)">${nw}</span>`:'0'}</td><td data-label="Без индекса">${ni?`<span style="color:var(--rust)">${ni}</span>`:'0'}</td></tr>`;}).join('')}
     </tbody></table></div>
-    <div class="grid2" style="margin-top:14px">
-      <div class="field"><label>Категория РПО</label><select id="kpr_ctg">
-        <option value="3" ${ctg0==='3'?'selected':''}>3</option><option value="4" ${ctg0==='4'?'selected':''}>4 — с объявленной ценностью и наложенным платежом</option></select>
-        <span class="hint">Стоит в шапке каждого файла. В реестре, который сейчас уходит на почту из KET, — «4».</span></div>
-      <div class="field"><label>Индекс ОПС места приёма</label><input id="kpr_ops" inputmode="numeric" maxlength="6" value="${esc(ops0)}">
-        <span class="hint">Отделение почты, которое принимает посылки по этому реестру.</span></div>
-    </div>
-    <div class="hint" style="margin-top:6px">На каждый ИП скачается свой файл — всего файлов: <b>${list.length}</b>. Браузер может один раз спросить разрешение на несколько загрузок.</div>`
+    <div class="field" style="margin-top:14px;max-width:320px"><label>Индекс ОПС места приёма</label><input id="kpr_ops" inputmode="numeric" maxlength="6" value="${esc(ops0)}">
+      <span class="hint">Отделение почты, которое принимает посылки по этому реестру.</span></div>
+    <div class="hint" style="margin-top:6px">Заказы с суммой идут в реестр категории 4 (наложенный платёж), заказы «по нулю» — отдельным реестром категории 3. Всего файлов: <b>${filesN}</b>. Браузер может один раз спросить разрешение на несколько загрузок.</div>`
     :`<div class="empty" style="padding:18px"><div class="big">В реестр нечего выгружать</div>Среди отмеченных нет почтовых заказов с трек-номером и выбранным ИП.</div>`;
   showModal('Реестр Казпочты по ИП',`
     <p style="color:var(--muted);font-size:13px;margin:0 0 10px">Отмечено заказов: <b>${rows.length}</b>, в реестр идёт: <b>${list.reduce((a,g)=>a+g.rows.length,0)}</b>.</p>
     ${warn.length?`<div class="hint" style="border-left:3px solid var(--rust);padding:8px 10px;margin:0 0 12px;background:#fdf3f1">Не попадут в реестр:<br>${warn.map(w=>'• '+w).join('<br>')}</div>`:''}
     ${body}`,
     list.length?async()=>{
-      const ctg=parseInt($('kpr_ctg').value,10)||BAR_REG.ctg;
       const ops=String($('kpr_ops').value||'').replace(/\D/g,'');
       if(ops.length!==6){toast('Индекс ОПС — шесть цифр');return false;}
-      if(typeof userPrefSet==='function')userPrefSet('kpRegHead',{ctg,ops});
+      if(typeof userPrefSet==='function')userPrefSet('kpRegHead',{ops});
       let common=null;
       try{common=typeof loadMailLabelSettings==='function'?await loadMailLabelSettings():null;}catch(e){common=null;}
       let files=0,total=0;
+      const out=[];
       for(const g of list){
-        const wb=barRegistryWorkbook(g.rows,{noTotal:true,reg:Object.assign({ctg,ops,sender:kpRegSender(g.ip,common)},kpRegContract(g.ip)||{}),
-          map:r=>({client:r.client,index:r.index,address:r.address,track:r.track,weight:r.weight,sum:r.sum,phone:r.phone,manager:r.mgr||''})});
-        XLSX.writeFile(wb,kpRegFileName(g.ip.name,g.rows.length),{bookType:'biff8'});
-        files++;total+=g.rows.length;
-        await new Promise(r=>setTimeout(r,450));       // браузеры глотают загрузки, идущие вплотную
+        for(const [ctg,part] of [[4,g.paid],[3,g.zero]]){
+          if(!part.length)continue;
+          const wb=barRegistryWorkbook(part,{noTotal:true,reg:Object.assign({ctg,ops,sender:kpRegSender(g.ip,common)},kpRegContract(g.ip)||{}),
+            // в реестре «по нулю» обе суммы — ноль: получатель на почте ничего не платит
+            map:r=>({client:r.client,index:r.index,address:r.address,track:r.track,weight:r.weight,sum:ctg===4?r.sum:0,phone:r.phone,manager:r.mgr||''})});
+          XLSX.writeFile(wb,kpRegFileName(g.ip.name,ctg,part.length),{bookType:'biff8'});
+          files++;total+=part.length;out.push({ip:g.ip.name,ctg,n:part.length});
+          await new Promise(r=>setTimeout(r,450));       // браузеры глотают загрузки, идущие вплотную
+        }
       }
       logAction('export',src==='cpa'?'inbound_orders':'orders',{entity_label:`Реестр Казпочты по ИП: файлов ${files}, заказов ${total}`,
-        meta:{files,total,ctg,ops,ips:list.map(g=>({ip:g.ip.name,n:g.rows.length}))}});
+        meta:{files,total,ops,ips:out}});
       toast(`Реестр выгружен: файлов ${files}, заказов ${total}`,5000);
       return true;
     }:null,list.length?{mid:true,saveLabel:'Скачать реестр'}:{mid:true,readonly:true});
