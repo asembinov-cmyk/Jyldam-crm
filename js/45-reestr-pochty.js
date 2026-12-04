@@ -18,6 +18,10 @@
 
    Номер и дата договора в шапке — из карточки ИП, когда договор у него свой (kpRegContract).
 
+   СВЕРЕНО С ЖИВЫМ РЕЕСТРОМ KET (файл «…_ALL.xls» от 05.12.2026, 60 посылок Барахолки): шапка совпала
+   строка в строку; категория РПО там 4; колонок 11, последняя — «Менеджер»; строки «итог» нет.
+   Единственное намеренное отличие: KET пишет в «Телефон» только последние 4 цифры, мы — номер целиком.
+
    Категория РПО и индекс ОПС места приёма задаются в окне: в разных живых реестрах они разные,
    угадывать их нельзя. Последние значения запоминаются у сотрудника (userPref 'kpRegHead'). */
 
@@ -35,6 +39,10 @@ function kpRegContract(ip){
   if(!m||m[1]===BAR_REG.dea)return null;
   return {dea:m[1],deaDate:m[2]?m[2]+(m[3].length===2?'20'+m[3]:m[3]):''};
 }
+/* КОЛОНКА «МЕНЕДЖЕР» — номер аккаунта KET, под которым заказ числится (в живом реестре KET она есть:
+   у Барахолки 19987924). «Заказы»: аккаунт, под которым заказ уходит в KET (ketAccountForOrder);
+   «CPA трафик»: номер партнёра у KET из самого заказа (raw.staff_id, дочитывается в inbKpRegistry). */
+const KP_REG_MGR={astana:'55048143',almaty:'75747498',baraholka:'19987924'};
 // строки заказов «Заказов» → общий вид строки реестра
 function kpRegFromOrders(rows){
   const out={ok:[],courier:0,noTrack:0};
@@ -42,7 +50,8 @@ function kpRegFromOrders(rows){
     if(!o.delivery_id||isCourierDelivery(o.delivery_id)){out.courier++;return;}
     if(!String(o.track||'').trim()){out.noTrack++;return;}
     out.ok.push({id:o.id,code:o.code,ipId:o.post_ip_id||'',client:o.client||'',index:String(o.index||''),address:o.address||'',
-      track:String(o.track||'').trim(),weight:parseWeight(o.weight)||'',sum:Number(orderSum(o))||'',phone:o.phone||''});
+      track:String(o.track||'').trim(),weight:parseWeight(o.weight)||'',sum:Number(orderSum(o))||'',phone:o.phone||'',
+      mgr:(typeof ketAccountForOrder==='function'&&KP_REG_MGR[ketAccountForOrder(o)])||''});
   });
   return out;
 }
@@ -54,7 +63,7 @@ function kpRegFromInbound(rows){
     if(!String(o.kz_code||'').trim()){out.noTrack++;return;}
     const w=typeof inbWeightKg==='function'?inbWeightKg(o):'';
     out.ok.push({id:o.id,code:o.code||o.external_id,ipId:o.post_ip_id||'',client:o.client||'',index:String(o.index||''),address:o.address||'',
-      track:String(o.kz_code||'').trim(),weight:w||'',sum:Number(o.price!=null&&o.price!==''?o.price:o.total_price)||'',phone:o.phone||''});
+      track:String(o.kz_code||'').trim(),weight:w||'',sum:Number(o.price!=null&&o.price!==''?o.price:o.total_price)||'',phone:o.phone||'',mgr:String(o._kpStaff||'')});
   });
   return out;
 }
@@ -78,7 +87,7 @@ async function kpRegOpen(src,rows){
   });
   const list=[...groups.values()].sort((a,b)=>String(a.ip.name||'').localeCompare(String(b.ip.name||''),'ru'));
   const saved=(typeof userPref==='function'&&userPref('kpRegHead'))||{};
-  const ctg0=String(saved.ctg||BAR_REG.ctg),ops0=String(saved.ops||BAR_REG.ops);
+  const ctg0=String(saved.ctg||4),ops0=String(saved.ops||BAR_REG.ops);   // 4 — как в живом реестре KET от 05.12.2026
   const n=v=>Number(v||0).toLocaleString('ru-RU');
   const warn=[];
   if(pack.courier)warn.push(`курьерских и без типа доставки — <b>${pack.courier}</b>: в реестр почты не идут`);
@@ -94,7 +103,7 @@ async function kpRegOpen(src,rows){
     <div class="grid2" style="margin-top:14px">
       <div class="field"><label>Категория РПО</label><select id="kpr_ctg">
         <option value="3" ${ctg0==='3'?'selected':''}>3</option><option value="4" ${ctg0==='4'?'selected':''}>4 — с объявленной ценностью и наложенным платежом</option></select>
-        <span class="hint">Стоит в шапке каждого файла. В реестрах Барахолки сейчас «3».</span></div>
+        <span class="hint">Стоит в шапке каждого файла. В реестре, который сейчас уходит на почту из KET, — «4».</span></div>
       <div class="field"><label>Индекс ОПС места приёма</label><input id="kpr_ops" inputmode="numeric" maxlength="6" value="${esc(ops0)}">
         <span class="hint">Отделение почты, которое принимает посылки по этому реестру.</span></div>
     </div>
@@ -113,8 +122,8 @@ async function kpRegOpen(src,rows){
       try{common=typeof loadMailLabelSettings==='function'?await loadMailLabelSettings():null;}catch(e){common=null;}
       let files=0,total=0;
       for(const g of list){
-        const wb=barRegistryWorkbook(g.rows,{noManager:true,reg:Object.assign({ctg,ops,sender:kpRegSender(g.ip,common)},kpRegContract(g.ip)||{}),
-          map:r=>({client:r.client,index:r.index,address:r.address,track:r.track,weight:r.weight,sum:r.sum,phone:r.phone})});
+        const wb=barRegistryWorkbook(g.rows,{noTotal:true,reg:Object.assign({ctg,ops,sender:kpRegSender(g.ip,common)},kpRegContract(g.ip)||{}),
+          map:r=>({client:r.client,index:r.index,address:r.address,track:r.track,weight:r.weight,sum:r.sum,phone:r.phone,manager:r.mgr||''})});
         XLSX.writeFile(wb,kpRegFileName(g.ip.name,g.rows.length),{bookType:'biff8'});
         files++;total+=g.rows.length;
         await new Promise(r=>setTimeout(r,450));       // браузеры глотают загрузки, идущие вплотную
@@ -133,5 +142,15 @@ async function inbKpRegistry(){
   let rows=[];
   try{rows=await inbSelectedRows();if(typeof inbEnsureItems==='function')await inbEnsureItems(rows);}
   catch(e){toast('Не удалось прочитать отмеченные заказы: '+dbErrText(e),6000);return;}
+  // номер партнёра у KET для колонки «Менеджер»; не прочитался — колонка останется пустой, реестр всё равно соберётся
+  try{
+    const ids=rows.map(o=>o.id),st=new Map();
+    for(let i=0;i<ids.length;i+=200){
+      const {data,error}=await sb.from('inbound_orders').select('id,staff:raw->>staff_id').in('id',ids.slice(i,i+200));
+      if(error)throw error;
+      (data||[]).forEach(x=>st.set(x.id,x.staff||''));
+    }
+    rows.forEach(o=>{o._kpStaff=st.get(o.id)||'';});
+  }catch(e){console.warn('реестр: номер менеджера KET не прочитан',e);}
   kpRegOpen('cpa',rows);
 }

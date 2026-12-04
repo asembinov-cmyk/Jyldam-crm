@@ -1918,7 +1918,9 @@ function mailLabelCfgFor(order,common){
   const out=Object.assign({},common);
   if(ip){
     // «приставка» + название ИП складываются в строку «От кого», как в KET
-    const sender=[ip.label_prefix,ip.name].map(v=>(v||'').trim()).filter(Boolean).join(' ');
+    // вид как на бланке KET (сверено с его живым бланком 05.12.2026): «ТОО QP Service (ИП Бэтмен)»
+    const lpf=(ip.label_prefix||'').trim(),lnm=(ip.name||'').trim();
+    const sender=lpf&&lnm?`${lpf} (${lnm})`:(lpf||lnm);
     if(sender)out.sender=sender;
     MAIL_LABEL_KEYS.forEach(k=>{if(k!=='sender'&&ip[k]!=null&&String(ip[k]).trim())out[k]=String(ip[k]).trim();});
   }
@@ -2503,7 +2505,8 @@ function barRegistryWorkbook(rows,opts){
   /* ТУ ЖЕ КНИГУ собирает «Реестр Казпочты по ИП» (js/45-reestr-pochty.js, 05.12.2026) — формат у почты один.
      Его отличия передаются опциями и на реестр Барахолки не влияют:
        reg       — поля шапки поверх BAR_REG (отправитель с ИП, категория РПО, индекс ОПС);
-       noManager — без колонки «Менеджер» (в реестре для почты её нет);
+       noManager — без колонки «Менеджер»;  noTotal — без строки «итог» в конце;
+       map может вернуть и manager — номер менеджера KET для своей строки;
        map       — как из строки достать поля (у заказов CPA трек лежит в kz_code, вес считается по товарам). */
   const R=Object.assign({},BAR_REG,(opts&&opts.reg)||{});
   const noMgr=!!(opts&&opts.noManager);
@@ -2539,13 +2542,16 @@ function barRegistryWorkbook(rows,opts){
       R.qty,
       barRegPhone(r.phone),
     ];
-    if(!noMgr)line.push(R.manager);
+    if(!noMgr)line.push(r.manager!=null?r.manager:R.manager);
     aoa.push(line);
   });
   // строка «итог» — как в присланном реестре: подпись в колонке объявленной ценности,
   // сумма в колонке наложенного платежа
-  aoa.push([]);
-  aoa.push(['','','','','','','итог',total]);
+  // noTotal — без неё: в реестре, который KET отдаёт почте, строки «итог» нет (js/45)
+  if(!(opts&&opts.noTotal)){
+    aoa.push([]);
+    aoa.push(['','','','','','','итог',total]);
+  }
   const ws=XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols']=xlsxAutoCols(aoa,7,60);
   const wb=XLSX.utils.book_new();
