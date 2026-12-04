@@ -203,7 +203,8 @@ function telCallsHtml(){
         <option value="failed"${f.status==='failed'?' selected':''}>не прошёл</option>
       </select>
       <button class="btn ghost" id="telReset" type="button">Сбросить</button>
-    </div>`;
+      ${isAdmin()?'<button class="btn ghost" id="telWho" type="button" title="Кому показывать звонки всех сотрудников, а не только свои">👁 Кто видит все звонки</button>':''}
+    </div>${telSeesAll()?'':'<div class="hint" style="margin:-4px 20px 12px">Вы видите только свои звонки. Показывать ли звонки всех сотрудников, решает администратор.</div>'}`;
   return filters+`<div id="telCallsBox">${telCallsTableHtml()}</div>`;
 }
 
@@ -287,7 +288,60 @@ function telCallsBind(){
   if($('telDir'))$('telDir').onchange=e=>{f.dir=e.target.value;go();};
   if($('telStatus'))$('telStatus').onchange=e=>{f.status=e.target.value;go();};
   if($('telReset'))$('telReset').onclick=()=>{telF=null;full();};
+  if($('telWho'))$('telWho').onclick=()=>telWhoModal();
   telCallsBindPager();
+}
+
+/* КТО ВИДИТ ЧУЖИЕ ЗВОНКИ (решение владельца 05.12.2026). Журнал «Звонки» каждому сотруднику отдаёт только ЕГО
+   звонки — те, где оператором записан он сам (правило базы tel_calls_select: tel_calls.operator_id = вошедший).
+   Все звонки видят администраторы и те, кому это включено здесь: отметка profiles.tel_all_calls, читает её
+   функция базы tel_sees_all_calls(). Счётчики в синей плашке считаются по тем же строкам, что и таблица.
+   Звонки без оператора (пропущенные входящие) видят только те, кому открыты все звонки.
+   НЕ ЗАТРОНУТО: «История» в карточке заказа по-прежнему показывает все звонки по этому заказу. */
+function telSeesAll(){return isAdmin()||!!(S.me&&S.me.tel_all_calls);}
+async function telWhoModal(){
+  if(!isAdmin())return;
+  let people=[];
+  try{
+    const {data,error}=await sb.from('profiles').select('id,full_name,email,role,role_id,tel_all_calls').order('full_name',{ascending:true});
+    if(error)throw error;people=data||[];
+  }catch(e){toast('Список сотрудников не загрузился: '+dbErrText(e));return;}
+  const roleOf=p=>(S.roles||[]).find(r=>r.id===p.role_id)||null;
+  const isAdm=p=>p.role==='admin'||((roleOf(p)||{}).base_type==='admin');
+  const canTel=p=>{const r=roleOf(p);return !!(r&&r.perms&&r.perms.telephony&&r.perms.telephony.view);};
+  // в списке — те, кому раздел «Телефония» вообще открыт: остальным отметка ничего не даст
+  const list=people.filter(p=>isAdm(p)||canTel(p)||p.tel_all_calls);
+  const nm=p=>p.full_name||p.email||'—';
+  const row=p=>{
+    const a=isAdm(p),r=roleOf(p);
+    return `<label class="excl-row" data-telwho="${esc((nm(p)+' '+((r&&r.name)||'')).toLowerCase())}"><input type="checkbox" value="${esc(p.id)}" ${a||p.tel_all_calls?'checked':''} ${a?'disabled':''}>
+      <span>${esc(nm(p))} <span class="hint" style="margin:0">· ${esc(a?'администратор — видит все всегда':((r&&r.name)||'без роли')+(canTel(p)?'':' · раздел «Телефония» роли не открыт'))}</span></span></label>`;
+  };
+  const ov=showModal('Кто видит все звонки',`
+    <p class="hint" style="margin:0 0 10px">Отмеченные видят в «Телефонии» → «Звонки» звонки всех сотрудников. Остальные — только свои. В списке те, кому открыт раздел «Телефония».</p>
+    <div class="field"><input type="search" id="telWhoQ" placeholder="Поиск по имени или роли"></div>
+    <div id="telWhoList" style="max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 0">
+      ${list.length?list.map(row).join(''):'<div class="hint" style="padding:12px">Сотрудников с доступом к «Телефонии» нет</div>'}</div>`,
+    async()=>{
+      const on=[],off=[];
+      list.forEach(p=>{
+        if(isAdm(p))return;
+        const ch=ov.querySelector('#telWhoList input[value="'+p.id+'"]');if(!ch)return;
+        if(ch.checked&&!p.tel_all_calls)on.push(p.id);
+        if(!ch.checked&&p.tel_all_calls)off.push(p.id);
+      });
+      if(!on.length&&!off.length)return true;
+      try{
+        if(on.length){const r=await sb.from('profiles').update({tel_all_calls:true}).in('id',on).select('id');if(r.error)throw r.error;if((r.data||[]).length!==on.length)throw new Error('записалось не всем — нет прав');}
+        if(off.length){const r=await sb.from('profiles').update({tel_all_calls:false}).in('id',off).select('id');if(r.error)throw r.error;if((r.data||[]).length!==off.length)throw new Error('записалось не всем — нет прав');}
+      }catch(e){toast('Не сохранено: '+dbErrText(e));return false;}
+      (S.profiles||[]).forEach(p=>{if(on.includes(p.id))p.tel_all_calls=true;if(off.includes(p.id))p.tel_all_calls=false;});
+      logAction('update','profiles',{entity_label:'Телефония: кто видит все звонки — включено '+on.length+', выключено '+off.length,meta:{on,off}});
+      toast('Сохранено. Сотрудник увидит изменение после обновления страницы');
+      return true;
+    },{mid:true});
+  const q=ov.querySelector('#telWhoQ');
+  if(q)q.oninput=()=>{const v=q.value.trim().toLowerCase();ov.querySelectorAll('#telWhoList [data-telwho]').forEach(l=>{l.style.display=!v||l.dataset.telwho.includes(v)?'':'none';});};
 }
 
 /* ---------- Перезвонить ---------- */
