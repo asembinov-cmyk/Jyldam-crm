@@ -47,7 +47,8 @@ function cdBodyHtml(){
 function cdParamsText(p){
   const out=[];
   if(p.delivery)out.push(p.delivery==='courier'?'курьерская':'почтовая');
-  if(+p.added_days>0)out.push('добавлен за '+p.added_days+' дн.');
+  if(p.added_from||p.added_to){const f=d=>d?d.split('-').reverse().join('.'):'…';out.push('добавлен '+(p.added_from===p.added_to?f(p.added_from):f(p.added_from)+' — '+f(p.added_to)));}
+  else if(+p.added_days>0)out.push('добавлен за '+p.added_days+' дн.');
   if(p.deliv_day)out.push('доставка: '+(CD_DELIV_DAY[p.deliv_day]||p.deliv_day));
   const nm=(arr,f)=>(arr||[]).map(f).filter(Boolean);
   if((p.order_status_names||[]).length)out.push('статус заказа: '+p.order_status_names.join(', '));
@@ -107,6 +108,7 @@ function cdModal(id){
   const s=id?(cdScen||[]).find(x=>x.id===id):{name:'',params:{},active:true};
   if(!s)return;
   const p=s.params||{};
+  cdKeepDays=(!p.added_from&&!p.added_to&&+p.added_days>0)?+p.added_days:null;
   const og=cdOrderStatusGroups();
   const ogPicked=og.filter(g=>g.ids.some(x=>(p.order_status||[]).includes(x))).map(g=>g.id);
   const dict=d=>Object.keys(d).sort((a,b)=>(+a)-(+b)).map(c=>({id:c,name:d[c]}));
@@ -117,7 +119,7 @@ function cdModal(id){
       <div class="field full" style="grid-column:1/-1"><label>Название сценария</label><input id="cd_name" value="${esc(s.name||'')}" placeholder="например: Курьерские — доставка завтра, не подтверждены"></div>
       <div class="field"><label>Тип доставки</label><select id="cd_dlv"><option value="">Все</option>
         <option value="courier" ${p.delivery==='courier'?'selected':''}>Курьерская</option><option value="mail" ${p.delivery==='mail'?'selected':''}>Почтовая</option></select></div>
-      <div class="field"><label>Добавлен за последние, дней</label><input id="cd_days" type="number" min="0" step="1" inputmode="numeric" value="${p.added_days||''}" placeholder="любые"></div>
+      <div class="field"><label>Дата добавления</label><div class="cd-dr"><input id="cd_af" type="date" value="${p.added_from||''}"><span>—</span><input id="cd_at" type="date" value="${p.added_to||''}"></div><div class="cd-dr-btns">${CD_ADD_PRESETS.map(([k,t])=>`<button type="button" class="btn ghost sm" data-cdadd="${k}">${t}</button>`).join('')}</div>${!p.added_from&&!p.added_to&&+p.added_days>0?`<div class="muted" id="cd_oldd" style="font-size:12px">сейчас: за последние ${p.added_days} дн. — выберите даты, чтобы заменить</div>`:''}</div>
       <div class="field"><label>Дата доставки</label><select id="cd_dday">${Object.keys(CD_DELIV_DAY).map(k=>`<option value="${k}" ${(p.deliv_day||'')===k?'selected':''}>${CD_DELIV_DAY[k]}</option>`).join('')}</select></div>
       <div class="field"><label>Город доставки (код KET, через запятую)</label><input id="cd_kd" value="${esc((p.ket_delivery||[]).join(', '))}" placeholder="ALMATA, ASTANA-KURER — пусто: все"></div>
     </div>
@@ -161,7 +163,8 @@ function cdReadParams(og){
   const groups=og.filter(g=>osNames.includes(g.id));
   return {
     delivery:val('cd_dlv')||'',
-    added_days:num('cd_days',0)||null,
+    added_from:val('cd_af')||null,added_to:val('cd_at')||null,
+    added_days:(!val('cd_af')&&!val('cd_at'))?(cdKeepDays||null):null,
     deliv_day:val('cd_dday')||'',
     ket_delivery:String(val('cd_kd')||'').split(/[,;\s]+/).map(x=>x.trim().toUpperCase()).filter(Boolean),
     order_status:groups.flatMap(g=>g.ids),order_status_names:groups.map(g=>g.name),
@@ -283,3 +286,16 @@ async function cdCardAttach(ov,o){
     if(typeof drawInboundOrders==='function'&&S.tab==='ket_orders')drawInboundOrders();
   };
 }
+
+/* дата добавления в сценарии: «с — по» и быстрые периоды (день — по серверному «сегодня») */
+const CD_ADD_PRESETS=[['today','Сегодня'],['yday','Вчера'],['d7','7 дней'],['d30','30 дней'],['month','Этот месяц'],['any','Любая']];
+let cdKeepDays=null;
+function cdAddPreset(k){
+  const t=localToday(),ago=n=>localDaysAgo(n);let f='',to='';
+  if(k==='today'){f=to=t;}else if(k==='yday'){f=to=ago(1);}else if(k==='d7'){f=ago(6);to=t;}
+  else if(k==='d30'){f=ago(29);to=t;}else if(k==='month'){f=t.slice(0,8)+'01';to=t;}
+  $('cd_af').value=f;$('cd_at').value=to;cdKeepDays=null;if($('cd_oldd'))$('cd_oldd').remove();
+  ['cd_af','cd_at'].forEach(id=>$(id).dispatchEvent(new Event('change',{bubbles:true})));
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cdadd]');if(b){e.preventDefault();cdAddPreset(b.dataset.cdadd);}});
+document.addEventListener('change',e=>{if(e.target&&(e.target.id==='cd_af'||e.target.id==='cd_at')){cdKeepDays=null;if($('cd_oldd'))$('cd_oldd').remove();}});

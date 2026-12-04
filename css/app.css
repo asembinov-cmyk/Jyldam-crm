@@ -3888,3 +3888,9 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .cd-card-h{font-weight:700;margin-bottom:10px}
 .cd-card-g{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
 @media(max-width:760px){.cd-card-g{grid-template-columns:1fr}}
+/* сценарий обзвона: дата добавления «с — по» */
+.cd-dr{display:flex;align-items:center;gap:8px}
+.cd-dr input{flex:1 1 0;min-width:0;width:auto}
+.cd-dr span{color:var(--muted,#8a8f9c)}
+.cd-dr-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.cd-dr-btns .btn{padding:4px 10px;font-size:12px}
