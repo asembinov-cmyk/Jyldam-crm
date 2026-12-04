@@ -92,7 +92,8 @@ function cdBind(){
 /* ---------- окно сценария ---------- */
 function cdChecks(name,list,picked){
   const set=new Set(picked||[]);
-  return `<div class="cd-checks" data-cdname="${name}">${list.length?list.map(x=>`<label><input type="checkbox" value="${esc(x.id)}" ${set.has(x.id)?'checked':''}><span>${esc(x.name)}</span></label>`).join(''):'<span class="cd-mut">список пуст</span>'}</div>`;
+  const bar=list.length?`<span class="cd-allbar"><button type="button" class="btn ghost sm" data-cdall="${name}" data-v="1">Выбрать все</button><button type="button" class="btn ghost sm" data-cdall="${name}" data-v="0">Снять все</button></span>`:'';
+  return bar+`<div class="cd-checks" data-cdname="${name}">${list.length?list.map(x=>`<label><input type="checkbox" value="${esc(x.id)}" ${set.has(x.id)?'checked':''}><span>${esc(x.name)}</span></label>`).join(''):'<span class="cd-mut">список пуст</span>'}</div>`;
 }
 function cdPicked(name){return [...document.querySelectorAll(`[data-cdname="${name}"] input:checked`)].map(i=>i.value);}
 // статусы заказа CPA: «СРА к/с», «Почта» и общие — одной строкой на название (одноимённые разных наборов вместе)
@@ -354,3 +355,7 @@ function cdAddPreset(k){
 }
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cdadd]');if(b){e.preventDefault();cdAddPreset(b.dataset.cdadd);}});
 document.addEventListener('change',e=>{if(e.target&&(e.target.id==='cd_af'||e.target.id==='cd_at')){cdKeepDays=null;if($('cd_oldd'))$('cd_oldd').remove();}});
+
+/* «Выбрать все» / «Снять все» в блоках сценария обзвона */
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cdall]');if(!b)return;e.preventDefault();
+  const on=b.dataset.v==='1';document.querySelectorAll(`[data-cdname="${b.dataset.cdall}"] input[type=checkbox]`).forEach(i=>{if(i.checked!==on){i.checked=on;i.dispatchEvent(new Event('change',{bubbles:true}));}});});
