@@ -3,6 +3,7 @@
    — все выставленные, «Оплачено» — оплаченные. Касса счёта — касса того кассира,
    который его выставил. Первый кассир — ИП Зонова Наталья. */
 let settlementsTab = "summary";
+let settlementsPane = "main"; // main | bar — барахолка живёт вкладкой внутри этого модуля
 let settlementsModel = null;
 let stSummaryByOrder = false;
 const stSummaryOpen = new Set();
@@ -108,6 +109,33 @@ function stInView(o, view) {
   return true;
 }
 
+/* Барахолка остаётся тем же модулем с теми же правами: вкладка видна только тому,
+   кому раньше был доступен отдельный пункт «Взаиморасчёты барахолки». */
+function stBarAllowed() {
+  return typeof canMod !== "function" || (canMod("baraholka") && canMod("settlements")) || (typeof isAdmin === "function" && isAdmin());
+}
+function stModuleTabs() {
+  if (!stBarAllowed()) return "";
+  const bar = settlementsPane === "bar";
+  return `<div class="wh3-tabs st-mod-tabs">
+    <button type="button" data-stpane="main" class="${bar ? "" : "active"}">Взаиморасчёты</button>
+    <button type="button" data-stpane="bar" class="${bar ? "active" : ""}">Барахолка</button>
+  </div>`;
+}
+function stBindModuleTabs(root) {
+  if (!root) return;
+  root.querySelectorAll("[data-stpane]").forEach((b) => b.onclick = () => {
+    const next = b.dataset.stpane === "bar" ? "bar" : "main";
+    if (next === "bar" && !stBarAllowed()) return;
+    if (next === settlementsPane) return;
+    settlementsPane = next;
+    if (next === "bar") {
+      stStopPayWatch();
+      if (typeof renderBarSettlements === "function") renderBarSettlements();
+    } else renderSettlements();
+  });
+}
+
 function settlementsMarkup(m) {
   m = m || settlementsDemo();
   if (!ST_SUBVIEWS[settlementsTab]) settlementsTab = "summary";
@@ -126,9 +154,9 @@ function settlementsMarkup(m) {
   const settings = stModeOpen && !m.load_error
     ? `<div class="st2-settings">${settlementsModeForm(m)}${m.preview ? "" : settlementsAdminForm()}</div>` : "";
   if (m.load_error) {
-    return `<div class="wh3 st2">${head}<div class="empty"><div class="big">Список не загрузился</div>${stEsc(m.load_error)} Нажмите «Обновить». Заказы на месте, режим из-за этой ошибки не менялся.</div></div>`;
+    return `<div class="wh3 st2">${stModuleTabs()}${head}<div class="empty"><div class="big">Список не загрузился</div>${stEsc(m.load_error)} Нажмите «Обновить». Заказы на месте, режим из-за этой ошибки не менялся.</div></div>`;
   }
-  return `<div class="wh3 st2">${head}${settings}${stFlow(m)}${stHoldersCard(m)}${stAttention(m, cat)}${stMainCard(m, cat)}</div>`;
+  return `<div class="wh3 st2">${stModuleTabs()}${head}${settings}${stFlow(m)}${stHoldersCard(m)}${stAttention(m, cat)}${stMainCard(m, cat)}</div>`;
 }
 
 function stFlow(m) {
@@ -1266,6 +1294,7 @@ async function stOpenWaChat(phone) {
 
 function settlementsBind(root) {
   if (!root) return;
+  stBindModuleTabs(root);
   const keep = () => {
     const y = window.scrollY;
     return Promise.resolve(stRedraw()).then(() => window.scrollTo(0, y));
@@ -1576,6 +1605,13 @@ async function renderSettlements() {
     stStopPayWatch();
     main.innerHTML = '<div class="empty"><div class="big">Нет доступа к взаиморасчётам</div></div>';
     return;
+  }
+  if (settlementsPane === "bar") {
+    if (stBarAllowed() && typeof renderBarSettlements === "function") {
+      stStopPayWatch();
+      return renderBarSettlements();
+    }
+    settlementsPane = "main";
   }
   if (!settlementsModel) {
     main.innerHTML = '<div class="empty"><div class="big">Загружаем взаиморасчёты…</div></div>';

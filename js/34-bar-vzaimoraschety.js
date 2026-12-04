@@ -582,7 +582,7 @@ function barSetMarkup() {
   const bills = barSetBills(model.invoices, model.kassa);
   const docs = model.error ? "" : `<details class="st2-docs" id="barSetDocs" ${barSetDocsOpen ? "open" : ""}><summary>Удалённые счета Kaspi Pay: ${bills.length} · касса ${barSetEsc(model.kassa || "Второй кассир")}</summary>
       <div class="st2-docs-body">${barSetKaspiBlock(bills, model.kassa)}</div></details>`;
-  return `<div class="wh3 st2">
+  return `<div class="wh3 st2">${typeof stModuleTabs === "function" ? stModuleTabs() : ""}
     <div class="wh3-head"><div><h1 class="wh3-title">Взаиморасчёты барахолки</h1>
       <div class="st2-mode"><span class="st2-dot live"></span><span>Только заказы, которые оплачивает партнёр · сумма — тариф из его карточки · счёт уходит со второй кассы Kaspi</span></div></div>
       <div class="wh3-head-r"><button class="wh3-btn" id="barSetExcel" type="button" title="Реестр: партнёр и под ним заказы, за которые долг">⬇ Реестр Excel</button><button class="wh3-btn" id="barSetReload" type="button">⟳ Обновить</button></div></div>
@@ -772,7 +772,7 @@ function barSetRegistry() {
 
 function barSetPaint(focus) {
   const main = $("main");
-  if (!main || (typeof S !== "undefined" && S.tab !== "barsettlements")) return;
+  if (!main || !barSetOnScreen()) return;
   const pos = focus && typeof focus.selectionStart === "number" ? focus.selectionStart : null;
   const barKey = focus && focus.dataset ? focus.dataset.bar : "";
   const scope = focus && focus.dataset ? focus.dataset.stscope : "";
@@ -1021,7 +1021,11 @@ async function barSetCancel(kaspiId) {
     barSetBusy = false;
   }
 }
+function barSetOnScreen() {
+  return typeof S !== "undefined" && (S.tab === "barsettlements" || (S.tab === "settlements" && typeof settlementsPane !== "undefined" && settlementsPane === "bar"));
+}
 function barSetBind(root) {
+  if (typeof stBindModuleTabs === "function") stBindModuleTabs(root);
   root.querySelectorAll("[data-stscope]").forEach((el) => {
     const run = () => barSetFindInput(el);
     if (el.tagName === "SELECT" || el.type === "date") el.onchange = run;
@@ -1149,7 +1153,11 @@ function barSetBind(root) {
 async function renderBarSettlements() {
   const main = $("main");
   if (!main) return;
-  const allowed = typeof canMod !== "function" || (canMod("baraholka") && canMod("settlements")) || (typeof isAdmin === "function" && isAdmin());
+  if (typeof S !== "undefined" && S.tab && S.tab !== "settlements" && S.tab !== "barsettlements") return;
+  if (typeof S !== "undefined" && S.tab === "settlements" && typeof settlementsPane !== "undefined" && settlementsPane !== "bar") return;
+  const allowed = typeof stBarAllowed === "function"
+    ? stBarAllowed()
+    : (typeof canMod !== "function" || (canMod("baraholka") && canMod("settlements")) || (typeof isAdmin === "function" && isAdmin()));
   if (!allowed) {
     main.innerHTML = '<div class="empty"><div class="big">Нет доступа к взаиморасчётам барахолки</div></div>';
     return;
@@ -1179,12 +1187,12 @@ async function renderBarSettlements() {
     barSetCache = cache;
     gen = ++barSetGen;
   }
-  if (typeof S !== "undefined" && S.tab !== "barsettlements") return;
+  if (!barSetOnScreen()) return;
   barSetPaint();
   const ids = ((barSetCache && barSetCache.orders) || []).map((o) => o.id).filter(Boolean);
   if (!ids.length || typeof callEdge !== "function") return;
   const synced = await callEdge("kaspi-pay", { action: "bar_sync", order_ids: ids.slice(0, 200) });
-  if (gen !== barSetGen || (typeof S !== "undefined" && S.tab !== "barsettlements")) return;
+  if (gen !== barSetGen || !barSetOnScreen()) return;
   if (!synced || !synced.ok || !synced.checked) return;
   try {
     const invoices = await barSetInvoices(barSetCache && barSetCache.orders);

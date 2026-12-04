@@ -854,6 +854,11 @@ async function enterApp(){
   // свою память не делит со старой и должна открыться именно на выбранном пункте.
   const urlTab=tabFromLocation();
   if(urlTab)S.tab=urlTab;
+  // Старая ссылка «Взаиморасчёты барахолки» открывает ту же вкладку внутри взаиморасчётов.
+  if(S.tab==='barsettlements'){
+    S.tab='settlements';
+    if(typeof settlementsPane!=='undefined')settlementsPane='bar';
+  }
   // Курьер-доставщик (номер есть и это не заборщик) при входе попадает в «Мои доставки» (js/41), а не в
   // «Мои заказы»: тот раздел у доставщиков пуст, а адрес ?tab=orders и запомненная вкладка
   // остаются от прежнего пользователя этого браузера. Другой раздел из адреса не трогаем.
@@ -1671,6 +1676,10 @@ function navItemActive(k){
 }
 function buildNav(opts){
   opts=opts||{};
+  if(S.tab==='barsettlements'){
+    S.tab='settlements';
+    if(typeof settlementsPane!=='undefined')settlementsPane='bar';
+  }
   // восстановить свёрнутые группы меню из localStorage (один раз)
   if(!window._navCollapsed){try{window._navCollapsed=JSON.parse(localStorage.getItem('navCollapsed')||'{}');}catch(e){window._navCollapsed={};}}
   const courier=isCourierBase();
@@ -1699,7 +1708,6 @@ function buildNav(opts){
     const money=[];
     if(canMod('finance'))money.push({k:'finance',label:'Финансы',icon:'finance'});
     if(canMod('settlements'))money.push({k:'settlements',label:'Взаиморасчёты',icon:'settlements'});
-    if(canMod('baraholka')&&canMod('settlements'))money.push({k:'barsettlements',label:'Взаиморасчёты барахолки',icon:'settlements'});
     if(canMod('calc'))money.push({k:'calc',label:'Калькуляция',icon:'calc'});
     if(money.length)groups.push({title:'Финансы',items:money});
 
@@ -1742,7 +1750,7 @@ function buildNav(opts){
       else if(can('baraholka','view'))items.push({k:'baraholka',label:'Мои заказы',icon:'orders'});
       else if(can('ket_orders','view'))items.push({k:'ket_orders',label:'Мои заказы',icon:'orders'});
     }
-    if(can('baraholka','view')&&can('settlements','view'))items.push({k:'barsettlements',label:'Взаиморасчёты барахолки',icon:'settlements'});
+    if(can('baraholka','view')&&can('settlements','view'))items.push({k:'settlements',label:'Взаиморасчёты',icon:'settlements'});
     const COURIER_EXTRA=[
       ['whatsapp','WhatsApp СЗК','whatsapp'],['greenapi','WhatsApp Ассистент приёма заявок','assistant'],['telephony','Телефония','phone'],
       ['intercity','Отправки межгород','intercity'],['sorting','Сортировка','scan'],

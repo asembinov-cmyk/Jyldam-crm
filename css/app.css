@@ -2666,6 +2666,7 @@ td .chat-tag{margin-left:0}
 .wh3-btn.big{min-height:46px;font-size:15px}
 .wh3-btn:disabled{background:#e6e8ee;border-color:#e6e8ee;color:#8c93a3;cursor:default}
 .wh3-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 18px;overflow-x:auto;scrollbar-width:none}
+.st-mod-tabs{margin:0 0 16px}
 .wh3-tabs::-webkit-scrollbar{display:none}
 .wh3-tabs button{font:inherit;font-size:14.5px;font-weight:500;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
 .wh3-tabs button:hover{color:var(--ink)}
