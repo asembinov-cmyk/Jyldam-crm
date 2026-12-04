@@ -1086,6 +1086,7 @@ function renderOrders(mode){
             ${(canOrder('create')&&isStaff())?'<button type="button" class="act-item" id="kazpostAssignSel">📮 Присвоить трек-номер</button>':''}
             ${(canOrder('edit')&&isStaff())?'<button type="button" class="act-item" id="ordersAssignIp">🏷 Присвоить ИП</button>':''}
             ${(canOrder('edit')&&isStaff()&&!bar&&orderCourierNoReady())?'<button type="button" class="act-item" id="ordersAssignCourier">🚚 Назначить курьера</button>':''}
+            ${(isStaff()&&!bar&&typeof kpRegOpen==='function')?'<button type="button" class="act-item" id="ordersKpReg">📄 Реестр Казпочты по ИП</button>':''}
             ${(typeof robotCanQueue==='function'&&robotCanQueue())?'<button type="button" class="act-item" id="ordersRobot">🤖 Робот-обзвон</button>':''}
             ${(isStaff()&&(bar||!ordersMode))?'<button type="button" class="act-item" id="ordersTrackDup">🔁 Дубль — повторы трек-кода</button>':''}
             ${canOrder('delete')?'<button type="button" class="act-item act-danger" id="ordersDelSel">🗑 Удалить выделенные</button>':''}
@@ -1242,6 +1243,7 @@ function renderOrders(mode){
   };
   if($('ordersAssignIp'))$('ordersAssignIp').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersAssignIpModal();};
   if($('ordersAssignCourier'))$('ordersAssignCourier').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersAssignCourierModal();};
+  if($('ordersKpReg'))$('ordersKpReg').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersKpRegistry();};
   if($('kazpostAssignSel'))$('kazpostAssignSel').onclick=async()=>{
     if(actMenu){actMenu.style.display='none';if(actBtn)actBtn.classList.remove('active');}   // кнопка теперь в меню «Действие»
     let list,source;
@@ -2498,36 +2500,47 @@ function barRegistryWorkbook(rows,opts){
      лежат НАШИ реквизиты — номер договора, БИН, контрагент, отправитель, — и партнёру
      они ни к чему. Складская выгрузка шапку сохраняет: это документ для Казпочты. */
   const noHead=!!(opts&&opts.noHead);
+  /* ТУ ЖЕ КНИГУ собирает «Реестр Казпочты по ИП» (js/45-reestr-pochty.js, 05.12.2026) — формат у почты один.
+     Его отличия передаются опциями и на реестр Барахолки не влияют:
+       reg       — поля шапки поверх BAR_REG (отправитель с ИП, категория РПО, индекс ОПС);
+       noManager — без колонки «Менеджер» (в реестре для почты её нет);
+       map       — как из строки достать поля (у заказов CPA трек лежит в kz_code, вес считается по товарам). */
+  const R=Object.assign({},BAR_REG,(opts&&opts.reg)||{});
+  const noMgr=!!(opts&&opts.noManager);
+  const cols=noMgr?BAR_REG_COLS.filter(c=>c!=='Менеджер'):BAR_REG_COLS.slice();
+  const get=(opts&&opts.map)||(o=>({client:o.client,index:o.index,address:o.address,track:o.track,weight:parseWeight(o.weight),sum:barRegSum(o),phone:o.phone}));
   // Индекс и ШПИ — СТРОКАМИ: у индекса бывает ведущий ноль (021500), числом он
   // превратился бы в 21500 — ровно та беда, которую при загрузке реестра чиним обратно.
-  const aoa=noHead?[BAR_REG_COLS.slice()]:[
-    ['Направление',BAR_REG.napravlenie,'','','Номер договора',BAR_REG.dea],
-    ['Вид РПО',BAR_REG.vid,'','','Дата договора',BAR_REG.deaDate],
-    ['Категория РПО',BAR_REG.ctg,'','','Контрагент',BAR_REG.kontragent],
-    ['Отправитель',BAR_REG.sender,'','','БИН',BAR_REG.bin],
-    ['Регион назначения',BAR_REG.region],
-    ['Индекс ОПС места приема',BAR_REG.ops],
+  const aoa=noHead?[cols.slice()]:[
+    ['Направление',R.napravlenie,'','','Номер договора',R.dea],
+    ['Вид РПО',R.vid,'','','Дата договора',R.deaDate],
+    ['Категория РПО',R.ctg,'','','Контрагент',R.kontragent],
+    ['Отправитель',R.sender,'','','БИН',R.bin],
+    ['Регион назначения',R.region],
+    ['Индекс ОПС места приема',R.ops],
     ['Всего РПО',rows.length],
-    BAR_REG_COLS.slice(),
+    cols.slice(),
   ];
   let total=0;
   rows.forEach((o,i)=>{
-    const w=parseWeight(o.weight);
-    const sum=barRegSum(o);
-    if(sum)total+=sum;
-    aoa.push([
+    const r=get(o);
+    const w=r.weight;
+    const sum=r.sum;
+    if(sum)total+=Number(sum)||0;
+    const line=[
       i+1,
-      o.client||'',
-      String(o.index||''),
-      o.address||'',
-      String(o.track||''),
+      r.client||'',
+      String(r.index||''),
+      r.address||'',
+      String(r.track||''),
       w||'',
       sum,
       sum,
-      BAR_REG.qty,
-      barRegPhone(o.phone),
-      BAR_REG.manager,
-    ]);
+      R.qty,
+      barRegPhone(r.phone),
+    ];
+    if(!noMgr)line.push(R.manager);
+    aoa.push(line);
   });
   // строка «итог» — как в присланном реестре: подпись в колонке объявленной ценности,
   // сумма в колонке наложенного платежа

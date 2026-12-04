@@ -67,6 +67,7 @@ function inbActHtml(){
         ${wa.map(b=>`<button type="button" class="act-item" data-inbwa="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
+        ${typeof kpRegOpen==='function'?'<button type="button" class="act-item" id="inbActKpReg">📄 Реестр Казпочты по ИП</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActAdmin">👤 Назначить админа логистики</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActStatus">🔁 Изменить статус</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActCourier">🚚 Назначить номер курьера</button>':''}
@@ -103,6 +104,7 @@ function inbBindActions(){
   document.querySelectorAll('[data-inbwa]').forEach(b=>b.onclick=()=>{inbActClose();inbWaNotify(b.dataset.inbwa);});
   if($('inbActTrack'))$('inbActTrack').onclick=()=>{inbActClose();inbTrackSelected();};
   if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
+  if($('inbActKpReg'))$('inbActKpReg').onclick=()=>{inbActClose();inbKpRegistry();};
   if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
   if($('inbActStatus'))$('inbActStatus').onclick=()=>{inbActClose();inbBulkStatusModal();};
   if($('inbActCourier'))$('inbActCourier').onclick=()=>{inbActClose();inbAssignCourierModal();};
