@@ -560,10 +560,10 @@ function inboundOrderShopLabel(o){
 /* ТИП ДОСТАВКИ ЗАКАЗА CPA. Раньше — только по индексу (есть индекс — почтовая). С 02.12.2026
    тип можно выбрать в карточке (inbound_orders.delivery_kind, db/95): отправитель присылает
    индекс и курьерским заказам, и они считались почтовыми. Пусто — по-прежнему по индексу. */
-// ТИП ДОСТАВКИ CPA (04.12.2026): выбранный в карточке → тип из KET (ket_delivery, 32 = почта) → есть трек — почта,
+// ТИП ДОСТАВКИ CPA (04.12.2026): выбранный в карточке → тип из KET (ket_delivery: «Почта» или курьерский город KET) → есть трек — почта,
 // иначе курьерская. Индекс больше не решает: KET ставит его и курьерским. В базе то же правило — inb_delivery_of(),
 // колонка delivery_eff (генерируемая); по ней и идут запросы.
-function inbAutoType(o){const k=String((o&&o.ket_delivery)||'').trim();if(k&&k!=='0')return k==='32'?'mail':'courier';return String((o&&o.kz_code)||'').trim()?'mail':'courier';}
+function inbAutoType(o){const k=String((o&&o.ket_delivery)||'').trim();if(k&&k!=='0')return (k==='32'||/^(почт|pocht)/i.test(k))?'mail':'courier';return String((o&&o.kz_code)||'').trim()?'mail':'courier';}
 function inboundDeliveryType(o){const k=o&&o.delivery_kind;if(k==='mail'||k==='courier')return k;return inbAutoType(o);}
 // то же правило для запроса к базе
 function inbDeliveryQ(q,type){
