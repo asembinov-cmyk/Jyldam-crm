@@ -485,14 +485,17 @@ function staffKaspiHolder(profileId,courierKind){
    «нажимаю „Изменить" — открывается два окна»). Раньше карточка курьера ждала ответа сервера
    взаиморасчётов (номер Kaspi) ДО показа: несколько секунд на экране ничего не менялось, человек
    нажимал второй раз — и открывались две карточки. */
-/* БЛОК «ЗП» В КАРТОЧКЕ СОТРУДНИКА (04.12.2026) — только администратору.
+/* БЛОК «ЗП» СОТРУДНИКА (04.12.2026) — только администратору.
+   С 04.12.2026 (вечер) блок живёт НЕ в карточке сотрудника, а в окне зарплаты «Прибыли»
+   (profitSalModal, js/42): в «Сотрудниках» человека заводят и назначают должность и отдел,
+   зарплату вписывают в «Прибыли» (просьба владельца). Разметку и логику окно берёт отсюда.
    Запись на месяц (staff_salary_months, db/118): сумма вручную ИЛИ тариф за заказ × заказов.
    Число заказов считает база (staff_month_orders): есть номер курьера — заказы CPA со статусом
    «выкуп» за месяц, иначе — заполненные им в «Заполнении». Число можно поправить руками.
-   Месяц пишется кнопкой «Сохранить» карточки (staffZpApi) — отдельной кнопки «Сохранить месяц» нет
+   Месяц пишется кнопкой «Сохранить» окна (staffZpApi) — отдельной кнопки «Сохранить месяц» нет
    (просьба владельца 04.12.2026).
    Постоянный оклад (staff_salaries, db/117) — запасной: берётся, если месяц не заполнен. */
-let staffZpApi=null;    // проверка и запись ЗП за месяц для кнопки «Сохранить» карточки; ставит staffZpBind
+let staffZpApi=null;    // проверка и запись ЗП за месяц для кнопки «Сохранить» окна зарплаты; ставит staffZpBind
 let zpManReady=null;   // есть ли колонка staff_salary_months.manual_fields (db/122)
 const ZP_MONTHS_RU=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
 function zpMonthName(m){const [y,mm]=String(m||'').split('-');return (ZP_MONTHS_RU[(+mm||1)-1]||'')+' '+y;}
@@ -522,15 +525,16 @@ function zpCalcText(r,sep){if(!r||r.mode==='manual'||!r.mode)return 'вручн�
   if(r.rate_cs!=null)add('CPA заказы',(+r.rate_cs||0)*(+r.orders_cs||0));
   if(zpHasDiff(r.mode))add('разница',r.rate_diff!=null?(+r.rate_diff||0)*(+r.orders_diff||0):(+r.diff||0));
   return out.join(sep||' + ')||'0 ₸';}
-function staffZpHtml(){
-  const cur=localToday().slice(0,7);
+function staffZpHtml(opts){
+  // месяц по умолчанию — тот, что смотрят в «Прибыли»: иначе ЗП за ноябрь легко записать в декабрь
+  const cur=(opts&&opts.month)||localToday().slice(0,7);
+  const months=zpMonthList();if(!months.includes(cur))months.push(cur);
   return `<div class="field full" id="u_zp" style="border:1px solid var(--line,#e3e6ee);border-radius:12px;padding:12px">
     <label style="font-size:15px">ЗП</label>
     <div class="grid2" style="margin-top:6px">
-      <div class="field"><label>Должность</label><div style="display:flex;gap:6px"><select id="zp_pos" style="flex:1;min-width:0"></select><button type="button" class="btn ghost" id="zp_addpos" title="Добавить сотруднику ещё одну должность">＋ Должность</button><button type="button" class="btn ghost" id="zp_delpos" title="Удалить выбранную должность у сотрудника" style="color:#c0392b">✕</button></div>
-        <select id="zp_newpos" hidden style="margin-top:6px;width:100%"></select>
-        <span class="hint">ЗП записывается отдельно по каждой должности</span></div>
-      <div class="field"><label>Месяц</label><select id="zp_month">${zpMonthList().map(m=>`<option value="${m}" ${m===cur?'selected':''}>${zpMonthName(m)}</option>`).join('')}</select></div>
+      <div class="field"><label>Должность</label><select id="zp_pos"></select>
+        <span class="hint">ЗП записывается отдельно по каждой должности. Должности назначаются в «Сотрудниках».</span></div>
+      <div class="field"><label>Месяц</label><select id="zp_month">${months.map(m=>`<option value="${m}" ${m===cur?'selected':''}>${zpMonthName(m)}</option>`).join('')}</select></div>
       <div class="field"><label>Как считать</label><select id="zp_mode">${ZP_MODES.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></div>
       <div class="field" id="zp_f_base" style="display:none"><label>Оклад за месяц, ₸</label><input id="zp_base" inputmode="decimal" placeholder="0"></div>
       <div class="field" id="zp_f_amount"><label>Полученная ЗП за месяц, ₸</label><input id="zp_amount" inputmode="decimal" placeholder="0"></div>
@@ -552,20 +556,20 @@ function staffZpHtml(){
       <span class="hint" id="zp_state"></span>
     </div>
     <div id="zp_list" style="margin-top:10px"><span class="muted">Загружаем…</span></div>
-    <div class="field" style="margin-top:10px"><label>Постоянный оклад, ₸ (если месяц не заполнен)</label><input id="u_salary" inputmode="decimal" placeholder="загружаем…" disabled><span class="hint">Пишется кнопкой «Сохранить» карточки. Видит только администратор.</span></div>
+    <div class="field" style="margin-top:10px"><label>Постоянный оклад, ₸ (если месяц не заполнен)</label><input id="u_salary" inputmode="decimal" placeholder="загружаем…" disabled><span class="hint">Берётся, когда за месяц запись не сделана. Пишется кнопкой «Сохранить».</span></div>
   </div>`;
 }
-function staffZpBind(pid){
+function staffZpBind(pid,opts){
   let rows=[],loaded=false,dirty=false,shownM='',shownP='';   // shownM/shownP — чей месяц и должность сейчас в полях
   // объёмы заказов, которые можно вписать руками: поле → колонка записи
   const ZP_MAN=[['zp_orders','orders'],['zp_orders_cs','orders_cs'],['zp_orders_diff','orders_diff']];
   const cur=()=>$('zp_month').value, mode=()=>$('zp_mode').value, pos=()=>$('zp_pos').value;
   const recNow=()=>rows.find(x=>x.month===cur()&&(x.position||'')===pos());
-  // должности для выбора: основная и дополнительные из полей карточки (как набраны сейчас)
+  // должности для выбора: основная и дополнительные из карточки сотрудника
   // плюс должности, по которым за выбранный месяц уже есть запись
   const posOpts=()=>{const out=[];const add=v=>{v=String(v||'').trim();if(!out.includes(v))out.push(v);};
-    add($('u_pos')?$('u_pos').value:'');
-    staffPosList($('u_pos2')?$('u_pos2').value:'').forEach(add);
+    const pr=(S.profiles||[]).find(x=>x.id===pid)||{};
+    add(pr.position);(Array.isArray(pr.extra_positions)?pr.extra_positions:[]).forEach(add);
     rows.filter(r=>r.month===cur()).forEach(r=>add(r.position));
     return out;};
   const paintPos=()=>{const el=$('zp_pos');if(!el)return;const was=el.value;const list=posOpts();
@@ -613,78 +617,9 @@ function staffZpBind(pid){
     rows=data||[];loaded=true;
     // за текущий месяц ничего нет — открываем последний записанный
     const cm=localToday().slice(0,7);
-    if(!rows.some(r=>r.month===cm)){const last=rows.find(r=>r.month<=cm);if(last&&[...$('zp_month').options].some(o=>o.value===last.month))$('zp_month').value=last.month;}
+    if(!(opts&&opts.month)&&!rows.some(r=>r.month===cm)){const last=rows.find(r=>r.month<=cm);if(last&&[...$('zp_month').options].some(o=>o.value===last.month))$('zp_month').value=last.month;}
     paintList();fill();};
-  // «＋ Должность» — дописывает в «Дополнительные должности» карточки и сразу выбирает её;
-  // в базу должность уходит кнопкой «Сохранить» карточки (и вместе с записью ЗП — при «Сохранить месяц»)
-  // «＋ Должность» открывает ВЫПАДАЮЩИЙ СПИСОК должностей, которые уже есть у сотрудников (просьба владельца
-  // 04.12.2026); новую можно вписать пунктом «Другая…». Раньше название вписывали руками, и одна и та же
-  // должность расходилась по написанию.
-  const addPos=v=>{v=String(v||'').trim();if(!v)return;
-    const el=$('u_pos2');
-    if(el){const l=staffPosList(el.value);if(!l.includes(v)&&v!==($('u_pos')?$('u_pos').value.trim():''))l.push(v);el.value=l.join(', ');}
-    paintPos();if(![...$('zp_pos').options].some(o=>o.value===v)){const o=document.createElement('option');o.value=v;o.textContent=v;$('zp_pos').appendChild(o);}
-    $('zp_pos').value=v;go();toast('Должность «'+v+'» добавлена — нажмите «Сохранить» карточки, чтобы она осталась у сотрудника');};
-  $('zp_addpos').onclick=()=>{const sel=$('zp_newpos');if(!sel)return;
-    if(!sel.hidden){sel.hidden=true;return;}                      // повторное нажатие прячет список
-    const have=new Set([($('u_pos')?$('u_pos').value.trim():''),...staffPosList($('u_pos2')?$('u_pos2').value:'')]);
-    const list=staffAllPositions().filter(x=>!have.has(x));
-    sel.innerHTML=`<option value="">— выберите должность —</option>${list.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}<option value="__new">✎ Другая — вписать название…</option>`;
-    sel.hidden=false;sel.focus();};
-  // «✕» — УДАЛИТЬ ВЫБРАННУЮ ДОЛЖНОСТЬ (просьба владельца 04.12.2026). Удаляется сразу, не дожидаясь «Сохранить»:
-  // вместе с должностью уходят её записи ЗП, иначе должность осталась бы жить в «Прибыли» по этим записям.
-  $('zp_delpos').onclick=async()=>{
-    const ps=String(pos()||'').trim(),p=(S.profiles||[]).find(x=>x.id===pid);if(!p)return;
-    const main=($('u_pos')?$('u_pos').value:'').trim(),extra=staffPosList($('u_pos2')?$('u_pos2').value:'').filter(x=>x!==main);
-    if(!ps){toast('У сотрудника нет должности — удалять нечего');return;}
-    const isMain=ps===main;
-    if(isMain&&!extra.length){toast('Это единственная должность. Измените её в поле «Должность» выше — удалить можно, когда должностей несколько');return;}
-    const recs=rows.filter(r=>String(r.position||'').trim()===ps);
-    // должность только что добавили кнопкой и ещё не сохраняли — в базе её нет, убираем с экрана
-    const savedHas=String(p.position||'').trim()===ps||(p.extra_positions||[]).includes(ps);
-    if(!confirm('Удалить должность «'+ps+'» у сотрудника?'
-      +(recs.length?'\n\nВместе с ней удалятся записи ЗП по этой должности: '+recs.map(r=>zpMonthName(r.month)+' — '+zpMoney(r.total)).join('; ')+'.':'')
-      +(isMain?'\n\nОсновной должностью станет «'+extra[0]+'».':'')
-      +(savedHas||recs.length?'\n\nУдаляется сразу, отменить нельзя.':'')))return;
-    const b=$('zp_delpos');b.disabled=true;
-    try{
-      if(recs.length){const {error}=await sb.from('staff_salary_months').delete().eq('profile_id',pid).eq('position',ps);
-        if(error){toast('Не удалилось: '+dbErrText(error));return;}
-        rows=rows.filter(r=>String(r.position||'').trim()!==ps);
-        if(typeof profitSalMonthRows!=='undefined')profitSalMonthRows=null;}
-      const newMain=isMain?extra[0]:main, newExtra=isMain?extra.slice(1):extra.filter(x=>x!==ps);
-      if(savedHas){
-        const patch={position:newMain,extra_positions:newExtra};
-        // отделы: у оставшихся должностей всё остаётся как было (оклад и проценты), запись удалённой должности стирается
-        const dOn=typeof deptReady==='function'&&deptReady()&&deptAll().length>0;
-        if(dOn){const keep=[newMain,...newExtra];
-          const m=Object.fromEntries(keep.map(x=>[x,typeof deptOfPos==='function'?deptOfPos(pid,x):deptOf(pid)]));
-          const c=Object.fromEntries(keep.map(x=>[x,typeof deptPctOfPos==='function'?deptPctOfPos(pid,x):'']));
-          patch.department_id=m[newMain]||null;
-          if(typeof deptPosReady==='function'&&deptPosReady()){const map={};newExtra.forEach(x=>{if(m[x]!==(m[newMain]||''))map[x]=m[x]||'-';});patch.dept_by_position=map;}
-          if(typeof deptPctReady==='function'&&deptPctReady()){const pm={};keep.forEach(x=>{if(c[x])pm[x]=c[x];});patch.pct_dept_by_position=pm;}}
-        const {data,error}=await sb.from('profiles').update(patch).eq('id',pid).select('id');
-        if(error||!(data||[]).length){toast('Должность не удалилась: '+(error?dbErrText(error):'нет прав'));return;}
-        Object.assign(p,patch);
-        logAction&&logAction('update','profiles',{entity_id:pid,entity_label:p.full_name||'',meta:{position_removed:ps,zp_records:recs.length}});}
-      toast('Должность «'+ps+'» удалена'+(recs.length?' вместе с записями ЗП: '+recs.length:''));
-      if(savedHas&&isMain){
-        // основная должность сменилась — карточку открываем заново: поля отделов в ней были под прежние должности
-        const ov=$('zp_delpos').closest('.overlay');const x=ov&&ov.querySelector('.x');if(x)x.click();
-        if(S.tab==='profit'&&typeof renderProfit==='function')renderProfit();else if(typeof renderUsers==='function')renderUsers();
-        staffModal(pid);return;}
-      if($('u_pos'))$('u_pos').value=newMain;if($('u_pos2'))$('u_pos2').value=newExtra.join(', ');
-      // поля отделов удалённой должности убираем из карточки, чтобы «Сохранить» не записал их обратно
-      document.querySelectorAll('[data-udeptx],[data-udeptpct]').forEach(el=>{if((el.dataset.udeptx||el.dataset.udeptpct)===ps){const f=el.closest('.field');if(f)f.remove();}});
-      paintPos();paintList();fill();
-      if(S.tab==='profit'&&typeof renderProfit==='function')renderProfit();
-    }finally{const bb=$('zp_delpos');if(bb)bb.disabled=false;}
-  };
-  $('zp_newpos').onchange=()=>{const sel=$('zp_newpos');let v=sel.value;if(!v)return;
-    if(v==='__new')v=String(prompt('Название новой должности')||'').trim();
-    sel.hidden=true;sel.value='';addPos(v);};
   $('zp_mode').onchange=()=>{dirty=true;paintMode();};
-  ['u_pos','u_pos2'].forEach(k=>{const el=$(k);if(el)el.addEventListener('change',fill);});
   ['zp_amount','zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].forEach(k=>$(k).oninput=()=>{dirty=true;if(/^zp_orders/.test(k)&&String($(k).value).trim()!=='')$(k).dataset.man='1';paintTotal();});
   // стёрли объём и ушли из поля — отметка «вписано руками» снимается, подставляется посчитанное
   ZP_MAN.forEach(([k])=>$(k).onchange=()=>{if(String($(k).value).trim()===''){delete $(k).dataset.man;zpAuto();}});
@@ -763,6 +698,35 @@ function staffZpBind(pid){
   $('zp_month').onchange=go;$('zp_pos').onchange=go;
   paintMode();load();
 }
+// ПОСТОЯННЫЙ ОКЛАД (staff_salaries, db/117) — поле u_salary внутри блока ЗП
+function staffSalaryLoad(pid){
+  const el0=$('u_salary');if(!el0)return;el0.dataset.pid=pid;
+  sb.from('staff_salaries').select('salary').eq('profile_id',pid).maybeSingle().then(({data,error})=>{
+    const el=$('u_salary');if(!el||el.dataset.pid!==pid)return;
+    if(error){el.placeholder='не загрузилось';return;}
+    const v=data?(+data.salary||0):0;
+    el.dataset.was=String(v);el.value=v?String(v):'';el.placeholder='0';el.disabled=false;
+  }).catch(()=>{const el=$('u_salary');if(el&&el.dataset.pid===pid)el.placeholder='не загрузилось';});
+}
+// что в поле оклада: {} — писать нечего (не загрузилось или не меняли), {error}, {value,was}
+function staffSalaryRead(){
+  const el=$('u_salary');if(!el||el.disabled)return {};
+  const raw=String(el.value||'').replace(/\s/g,'').replace(',','.');
+  const v=raw===''?0:parseFloat(raw);
+  if(!isFinite(v)||v<0)return {error:'Постоянный оклад — число не меньше нуля'};
+  const was=+el.dataset.was||0;
+  return v===was?{}:{value:v,was};
+}
+// запись оклада; возвращает текст ошибки или ''
+async function staffSalaryWrite(pid,name,value,was){
+  const {error}=await sb.from('staff_salaries').upsert({profile_id:pid,salary:value,updated_at:new Date(nowMs()).toISOString(),updated_by:(S.me&&S.me.id)||null});
+  if(error)return dbErrText(error);
+  const el=$('u_salary');if(el&&el.dataset.pid===pid)el.dataset.was=String(value);
+  if(typeof profitSalaryMap!=='undefined'&&profitSalaryMap)profitSalaryMap[pid]=value;
+  if(value>0&&typeof profitSalaries!=='undefined'&&Array.isArray(profitSalaries)&&!profitSalaries.some(x=>x.profile_id===pid))profitSalaries=null;
+  logAction&&logAction('update','staff_salaries',{entity_id:pid,entity_label:name||'',meta:{was:was||0,now:value}});
+  return '';
+}
 function staffModal(id){
   const u=S.profiles.find(x=>x.id===id);if(!u)return;
   const kindNow=u.courier_kind||courierKindByRole(S.roles.find(r=>r.id===u.role_id));
@@ -785,7 +749,10 @@ function staffModal(id){
         const raw=(u.dept_by_position||{})[ps];const cur=raw==='-'?'-':(raw&&deptAll().some(d=>d.id===raw)?raw:'');
         return `<div class="field"><label>Отдел · ${esc(ps)}</label><select data-udeptx="${esc(ps)}" ${isAdmin()?'':'disabled'}>
           <option value="">— как у основной должности —</option>${deptAll().map(d=>`<option value="${esc(d.id)}" ${cur===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="-" ${cur==='-'?'selected':''}>— без отдела —</option></select></div>`;}).join(''):''}
-      ${isAdmin()||Object.prototype.hasOwnProperty.call(u,'extra_positions')?`<div class="field full"><label>Дополнительные должности</label><input id="u_pos2" value="${esc((u.extra_positions||[]).join(', '))}" placeholder="Например: Техперсонал, Привлекатель"><span class="hint">Если сотрудник работает на нескольких должностях — через запятую. ЗП по каждой пишется в блоке «ЗП» ниже.</span></div>`:''}
+      ${isAdmin()||Object.prototype.hasOwnProperty.call(u,'extra_positions')?`<div class="field full"><label>Дополнительные должности</label><input type="hidden" id="u_pos2" value="${esc((u.extra_positions||[]).join(', '))}">
+        <div id="u_pos2_box" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
+        <select id="u_newpos" hidden style="margin-top:6px;width:100%"></select>
+        <span class="hint">Если сотрудник работает на нескольких должностях. Зарплата по каждой должности вписывается в разделе «Прибыль» → «Зарплаты».</span></div>`:''}
       <div class="field full"><label>Роль</label><select id="u_role">
         <option value="">— не назначена —</option>
         ${S.roles.map(r=>`<option value="${r.id}" ${u.role_id===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select>
@@ -805,13 +772,9 @@ function staffModal(id){
         ${isAdmin()&&Object.prototype.hasOwnProperty.call(u,'app_calls')?`<label class="pom-paid" style="margin-top:10px"><input type="checkbox" id="u_appcalls" ${u.app_calls?'checked':''}> Звонки через приложение <span class="pom-paidhint">(курьер звонит клиенту из приложения через интернет, а не со своей сим-карты; без галочки — как раньше, через номер компании)</span></label>`:''}</div>
       <div class="field full"><label class="pom-paid"><input type="checkbox" id="u_bar" ${u.works_baraholka?'checked':''}> Работает по заявкам на забор, заказам и партнёрам Барахолки</label>
         <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
-      ${isAdmin()?staffZpHtml():''}
       ${isAdmin()?staffViewPrefsHtml(u):''}
     </div>`,
     async()=>{
-      // ЗП за месяц пишется этой же кнопкой: числа проверяем ДО записи карточки, пишем после неё
-      const zp=(isAdmin()&&$('u_zp')&&staffZpApi)?staffZpApi.check():null;
-      if(zp&&zp.error){toast(zp.error);return false;}
       const roleId=val('u_role');
       const baseType=(S.roles.find(r=>r.id===roleId)||{}).base_type||'';
       // синхронизируем старое текстовое поле role для серверного RLS (current_role_name)
@@ -865,25 +828,36 @@ function staffModal(id){
         if(JSON.stringify(pmap)!==JSON.stringify(u.pct_dept_by_position||{}))row.pct_dept_by_position=pmap;}
       if(isAdmin()&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
       if(isAdmin()&&$('u_vp')&&staffViewPrefsReady())row.view_prefs=staffViewPrefsRead();
-      // оклад — только администратору, в отдельной таблице staff_salaries (db/117)
-      let salaryNew;
-      if(isAdmin()&&$('u_salary')&&!$('u_salary').disabled){
-        const raw=String($('u_salary').value||'').replace(/\s/g,'').replace(',','.');
-        salaryNew=raw===''?0:parseFloat(raw);
-        if(!isFinite(salaryNew)||salaryNew<0){toast('Зарплата — число не меньше нуля');return false;}
+      /* ДОЛЖНОСТЬ УБРАЛИ ИЛИ ПЕРЕИМЕНОВАЛИ, а по ней записана ЗП (вписывается в «Прибыли»).
+         Основную переименовали (новой у сотрудника раньше не было) — записи ЗП идут за ней.
+         Должность убрали — её записи ЗП удаляются вместе с ней, после вопроса: иначе должность
+         продолжала бы жить в «Прибыли» по этим записям. Таблицу читает только администратор. */
+      const oldMain=String(u.position||'').trim();
+      const oldPs=[oldMain,...(u.extra_positions||[])].filter(Boolean);
+      const newPs=[row.position,...(row.extra_positions||u.extra_positions||[])].filter(Boolean);
+      const gone=oldPs.filter(x=>!newPs.includes(x));
+      let zpRename=null,zpDrop=[];
+      if(isAdmin()&&gone.length){
+        const {data:zr,error:ze}=await sb.from('staff_salary_months').select('id,month,position,total').eq('profile_id',id).in('position',gone);
+        if(!ze&&(zr||[]).length){
+          if(gone.includes(oldMain)&&row.position&&!oldPs.includes(row.position))zpRename=[oldMain,row.position];
+          zpDrop=zr.filter(r=>!(zpRename&&r.position===zpRename[0]));
+          if(zpDrop.length&&!confirm('У сотрудника убраны должности: '+[...new Set(zpDrop.map(r=>r.position))].join(', ')
+            +'.\n\nПо ним записана зарплата: '+zpDrop.map(r=>zpMonthName(r.month)+' · '+r.position+' — '+zpMoney(r.total)).join('; ')
+            +'.\n\nЭти записи удалятся вместе с должностью. Продолжить?'))return false;
+          if(!(zr||[]).some(r=>zpRename&&r.position===zpRename[0]))zpRename=null;
+        }
       }
       const u2=await dbUpdate('profiles',id,row);if(!u2)return false;Object.assign(u,u2);
-      if(salaryNew!==undefined&&salaryNew!==(+$('u_salary').dataset.was||0)){
-        const {error:se}=await sb.from('staff_salaries').upsert({profile_id:id,salary:salaryNew,updated_at:new Date(nowMs()).toISOString(),updated_by:(S.me&&S.me.id)||null});
-        if(se){toast('Карточка сохранена, но зарплата — нет: '+dbErrText(se));return false;}
-        if(typeof profitSalaryMap!=='undefined'&&profitSalaryMap)profitSalaryMap[id]=salaryNew;
-        if(salaryNew>0&&typeof profitSalaries!=='undefined'&&Array.isArray(profitSalaries)&&!profitSalaries.some(x=>x.profile_id===id))profitSalaries=null;
-        logAction&&logAction('update','staff_salaries',{entity_id:id,entity_label:row.full_name||u.full_name||'',meta:{was:+$('u_salary').dataset.was||0,now:salaryNew}});
-      }
       let zpNote='';
-      if(zp&&zp.need){const z=await staffZpApi.save(zp.row);
-        if(z.error){toast('Карточка сохранена, но ЗП за месяц — нет: '+z.error);return false;}
-        zpNote=z.note;}
+      if(zpRename){const {error:re}=await sb.from('staff_salary_months').update({position:zpRename[1]}).eq('profile_id',id).eq('position',zpRename[0]);
+        if(re)toast('Карточка сохранена, но записи ЗП не переименовались: '+dbErrText(re));
+        else zpNote='записи ЗП перешли на должность «'+zpRename[1]+'»';}
+      if(zpDrop.length){const {error:de}=await sb.from('staff_salary_months').delete().in('id',zpDrop.map(r=>r.id));
+        if(de)toast('Карточка сохранена, но записи ЗП убранной должности не удалились: '+dbErrText(de));
+        else{zpNote=(zpNote?zpNote+', ':'')+'удалено записей ЗП: '+zpDrop.length;
+          logAction&&logAction('delete','staff_salary_months',{entity_id:id,entity_label:row.full_name||u.full_name||'',meta:{positions_removed:[...new Set(zpDrop.map(r=>r.position))],records:zpDrop.length}});}}
+      if((zpRename||zpDrop.length)&&typeof profitSalMonthRows!=='undefined')profitSalMonthRows=null;
       const kaspiPhone=phoneVal('u_kaspi');
       if(kaspiPhone&&typeof settlementsSaveKaspi==='function'){
         const holder=staffKaspiHolder(id,courier_kind);
@@ -898,16 +872,23 @@ function staffModal(id){
       if(S.tab==='profit'&&typeof renderProfit==='function')renderProfit();else renderUsers();return true;});
   attachPhone('u_phone',u.phone);
   attachPhone('u_kaspi',kaspi);
-  staffZpApi=null;
-  if(isAdmin()&&$('u_zp'))staffZpBind(id);
-  if(isAdmin()&&$('u_salary')){
-    sb.from('staff_salaries').select('salary').eq('profile_id',id).maybeSingle().then(({data,error})=>{
-      const el=$('u_salary');if(!el)return;
-      if(error){el.placeholder='не загрузилось';return;}
-      const v=data?(+data.salary||0):0;
-      el.dataset.was=String(v);el.value=v?String(v):'';el.placeholder='0';el.disabled=false;
-    }).catch(()=>{const el=$('u_salary');if(el)el.placeholder='не загрузилось';});
-  }
+  // ДОПОЛНИТЕЛЬНЫЕ ДОЛЖНОСТИ — плашками: «✕» убирает, «＋ Должность» открывает список должностей,
+  // которые уже есть у сотрудников (одна и та же должность должна называться одинаково).
+  // В базу уходит кнопкой «Сохранить» карточки.
+  const paintPos2=()=>{const box=$('u_pos2_box'),inp=$('u_pos2');if(!box||!inp)return;
+    box.innerHTML=staffPosList(inp.value).map(x=>`<span class="pill" style="display:inline-flex;align-items:center;gap:6px">${esc(x)}<button type="button" data-upos2del="${esc(x)}" title="Убрать должность" aria-label="Убрать должность" style="border:0;background:none;color:#c0392b;cursor:pointer;font-size:14px;line-height:1;padding:2px 4px">✕</button></span>`).join('')
+      +`<button type="button" class="btn ghost" id="u_addpos" title="Добавить сотруднику ещё одну должность">＋ Должность</button>`;
+    box.querySelectorAll('[data-upos2del]').forEach(b=>b.onclick=()=>{inp.value=staffPosList(inp.value).filter(x=>x!==b.dataset.upos2del).join(', ');paintPos2();});
+    $('u_addpos').onclick=()=>{const sel=$('u_newpos');if(!sel)return;
+      if(!sel.hidden){sel.hidden=true;return;}                      // повторное нажатие прячет список
+      const have=new Set([val('u_pos').trim(),...staffPosList(inp.value)]);
+      sel.innerHTML=`<option value="">— выберите должность —</option>${staffAllPositions().filter(x=>!have.has(x)).map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}<option value="__new">✎ Другая — вписать название…</option>`;
+      sel.hidden=false;sel.focus();};};
+  paintPos2();
+  if($('u_newpos'))$('u_newpos').onchange=()=>{const sel=$('u_newpos'),inp=$('u_pos2');let v=sel.value;if(!v||!inp)return;
+    if(v==='__new')v=String(prompt('Название новой должности')||'').trim();
+    sel.hidden=true;sel.value='';if(!v)return;
+    const l=staffPosList(inp.value);if(!l.includes(v)&&v!==val('u_pos').trim())l.push(v);inp.value=l.join(', ');paintPos2();};
   // номер Kaspi приходит с сервера взаиморасчётов уже в открытую карточку; если человек успел
   // начать вводить свой — не трогаем
   const kEl=$('u_kaspi');
