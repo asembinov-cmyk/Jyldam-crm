@@ -817,7 +817,7 @@ async function refreshForTab(tab){
     }else if(tab==='intercity'){
       // Отправок немного — их перезагружаем. Заказы не трогаем: их доносит Realtime.
       try{S.shipments=await dbList('shipments',{});}catch(e){}
-    }else if(tab==='calc'){
+    }else if(tab==='calc'||tab==='profit'){
       // нормативы грузим параллельно (быстрее, чем по очереди)
       try{
         const [cs,cc,cn,sn,pn]=await Promise.all([
@@ -1618,6 +1618,7 @@ const ICONS={
   intercity:'<svg viewBox="0 0 24 24" fill="none"><path d="M3 8l9-4 9 4-9 4-9-4z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M3 8v8l9 4 9-4V8" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 12v8" stroke="currentColor" stroke-width="1.7"/></svg>',
   fill:'<svg viewBox="0 0 24 24" fill="none"><path d="M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M8 8h6M8 12h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M19.4 10.6l2 2-6.1 6.1-2.7.6.6-2.7 6.2-6z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
   traffic:'<svg viewBox="0 0 24 24" fill="none"><path d="M7 21V4M7 4L3.5 7.5M7 4l3.5 3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 3v17M17 20l3.5-3.5M17 20l-3.5-3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  profit:'<svg viewBox="0 0 24 24" fill="none"><path d="M3 20h18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 16l5-5 4 3 7-8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 6h5v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   scan:'<svg viewBox="0 0 24 24" fill="none"><path d="M4 8V6a2 2 0 012-2h2M18 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M6 20H4a2 2 0 01-2-2v-2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="7" y="8" width="10" height="8" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg>',
 };
 
@@ -1709,6 +1710,8 @@ function buildNav(opts){
     if(canMod('finance'))money.push({k:'finance',label:'Финансы',icon:'finance'});
     if(canMod('settlements'))money.push({k:'settlements',label:'Взаиморасчёты',icon:'settlements'});
     if(canMod('calc'))money.push({k:'calc',label:'Калькуляция',icon:'calc'});
+    // «Прибыль» — только администратору, в «Ролях и правах» её нет (js/42)
+    if(isAdmin())money.push({k:'profit',label:'Прибыль',icon:'profit'});
     if(money.length)groups.push({title:'Финансы',items:money});
 
     const histItems=[];

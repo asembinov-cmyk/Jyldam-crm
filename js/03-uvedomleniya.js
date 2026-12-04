@@ -1010,6 +1010,7 @@ function render(){
     renderSettlements();
   }
   else if(S.tab==='calc')renderCalc();
+  else if(S.tab==='profit')renderProfit();
   else if(S.tab==='intercity')renderIntercity();
   else if(S.tab==='whatsapp')renderWhatsapp();
   else if(S.tab==='greenapi')renderGreen();
