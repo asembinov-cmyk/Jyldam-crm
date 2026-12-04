@@ -182,9 +182,16 @@ async function profitSalMonthLoad(){
       profitSalMonth=(data&&data[0]&&data[0].month)||cur;}catch(e){profitSalMonth=localToday().slice(0,7);}
   }
   const m=profitSalMonth;
-  try{const {data,error}=await sb.from('staff_salary_months').select('profile_id,position,mode,total,rate,orders,rate_cs,orders_cs,base,diff,rate_diff,orders_diff').eq('month',m);
+  /* ЗП за месяц отдаёт база (staff_salary_month_rows, db/126): записи месяца + ПЕРЕНЕСЁННЫЕ — у должности
+     за этот месяц записи нет, и берётся последняя более ранняя (оклад, тарифы, источники объёма), а объём
+     заказов посчитан за этот месяц. Функции ещё нет — читаем одни записи месяца, как раньше. */
+  try{let list=null;
+    const a=await sb.rpc('staff_salary_month_rows',{p_month:m});
+    if(!a.error&&Array.isArray(a.data))list=a.data;
+    else{const {data,error}=await sb.from('staff_salary_months').select('profile_id,position,mode,total,rate,orders,rate_cs,orders_cs,base,diff,rate_diff,orders_diff').eq('month',m);
+      list=error?[]:(data||[]);}
     // у сотрудника на нескольких должностях записей за месяц несколько — по одной на должность
-    profitSalMonthRows={};if(!error)(data||[]).forEach(r=>(profitSalMonthRows[r.profile_id]=profitSalMonthRows[r.profile_id]||[]).push(r));}
+    profitSalMonthRows={};list.forEach(r=>(profitSalMonthRows[r.profile_id]=profitSalMonthRows[r.profile_id]||[]).push(r));}
   catch(e){profitSalMonthRows={};}
   profitSalMonthBusy=false;if(S.tab==='profit')renderProfit();
 }
@@ -269,19 +276,23 @@ function profitSalList(){
 
 // откуда сумма этой строки: запись месяца по её должности, а без записей — постоянный оклад
 function profitPartSrc(x){const id=x.r.profile_id,rs=profitSalRecs(id);
-  const one=r=>r.mode==='manual'||!r.mode?'вручную за месяц':(typeof zpCalcText==='function'?zpCalcText(r):'тариф');
+  const one=r=>(r.mode==='manual'||!r.mode?'вручную за месяц':(typeof zpCalcText==='function'?zpCalcText(r):'тариф'))+profitRecTail(r);
   if(!rs.length)return x.sum?'постоянный оклад':'';
-  const mine=rs.filter(r=>String(r.position||'').trim()===(x.key||''));
+  const pk=x.key!=null?x.key:String((x.pos&&x.pos[0])||'').trim();const mine=rs.filter(r=>String(r.position||'').trim()===pk);
   // строка «только оклад» называет оклад, «только проценты» — расшифровку записи без оклада
-  if(x.kind==='base')return mine.length?'оклад':'';
+  if(x.kind==='base')return mine.length?'оклад'+profitRecTail(mine[0]):'';
   if(x.kind==='pct')return mine.map(r=>one(Object.assign({},r,{base:0}))).join('; ');
   return mine.map(one).join('; ');}
+// приписка к расшифровке записи: перенесена ли она с прошлого месяца и чего в ней не хватает
+function profitRecTail(r){if(!r)return '';
+  return (r.virtual?' · перенесено из записи за '+(typeof zpMonthName==='function'?zpMonthName(r.carried_from):r.carried_from):'')
+    +((r.need_volume||[]).length?' · объём за месяц не вписан — нажмите ✎':'');}
 function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
 // ЗП за выбранный месяц: запись месяца из карточки, а если её нет — постоянный оклад
 function profitSalRecs(id){return (profitSalMonthRows&&profitSalMonthRows[id])||[];}
 function profitSalOf(id){const rs=profitSalRecs(id);return rs.length?rs.reduce((a,r)=>a+(+r.total||0),0):profitOkladOf(id);}
 function profitSalSrc(id){const rs=profitSalRecs(id);
-  const one=r=>r.mode==='manual'||!r.mode?'вручную за месяц':(typeof zpCalcText==='function'?zpCalcText(r):'тариф');
+  const one=r=>(r.mode==='manual'||!r.mode?'вручную за месяц':(typeof zpCalcText==='function'?zpCalcText(r):'тариф'))+profitRecTail(r);
   if(rs.length===1)return one(rs[0]);
   if(rs.length)return rs.map(r=>(r.position||'без должности')+': '+profitMoney(r.total)).join('; ');
   return profitOkladOf(id)?'постоянный оклад':'';}
