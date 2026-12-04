@@ -485,6 +485,7 @@ function staffModal(id){
       <div class="field full" id="u_kaspi_field"><label>Номер для удалённых счетов Kaspi</label><input id="u_kaspi" inputmode="numeric"><span class="hint">Только для заборщика, доставщика и администратора. Это не телефон входа и не WhatsApp. Номер пишется в карточку курьера или администратора, история хранится на сервере.</span></div>
       <div class="field"><label>Город</label><select id="u_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${u.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Должность</label><input id="u_pos" value="${esc(u.position||'')}"></div>
+      ${isAdmin()?`<div class="field"><label>Зарплата (оклад в месяц), ₸</label><input id="u_salary" inputmode="decimal" placeholder="загружаем…" disabled><span class="hint">Видит только администратор. Отсюда сумма идёт в блок «Зарплаты» модуля «Прибыль».</span></div>`:''}
       <div class="field full"><label>Роль</label><select id="u_role">
         <option value="">— не назначена —</option>
         ${S.roles.map(r=>`<option value="${r.id}" ${u.role_id===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select>
@@ -544,7 +545,20 @@ function staffModal(id){
       // звонки из приложения — и доставщику, и заборщику; меняет администратор
       if(isAdmin()&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
       if(isAdmin()&&$('u_vp')&&staffViewPrefsReady())row.view_prefs=staffViewPrefsRead();
+      // оклад — только администратору, в отдельной таблице staff_salaries (db/117)
+      let salaryNew;
+      if(isAdmin()&&$('u_salary')&&!$('u_salary').disabled){
+        const raw=String($('u_salary').value||'').replace(/\s/g,'').replace(',','.');
+        salaryNew=raw===''?0:parseFloat(raw);
+        if(!isFinite(salaryNew)||salaryNew<0){toast('Зарплата — число не меньше нуля');return false;}
+      }
       const u2=await dbUpdate('profiles',id,row);if(!u2)return false;Object.assign(u,u2);
+      if(salaryNew!==undefined&&salaryNew!==(+$('u_salary').dataset.was||0)){
+        const {error:se}=await sb.from('staff_salaries').upsert({profile_id:id,salary:salaryNew,updated_at:new Date(nowMs()).toISOString(),updated_by:(S.me&&S.me.id)||null});
+        if(se){toast('Карточка сохранена, но зарплата — нет: '+dbErrText(se));return false;}
+        if(typeof profitSalaryMap!=='undefined'&&profitSalaryMap)profitSalaryMap[id]=salaryNew;
+        logAction&&logAction('update','staff_salaries',{entity_id:id,entity_label:row.full_name||u.full_name||'',meta:{was:+$('u_salary').dataset.was||0,now:salaryNew}});
+      }
       const kaspiPhone=phoneVal('u_kaspi');
       if(kaspiPhone&&typeof settlementsSaveKaspi==='function'){
         const holder=staffKaspiHolder(id,courier_kind);
@@ -557,6 +571,14 @@ function staffModal(id){
       toast(kaspiPhone?'Сохранено, номер Kaspi записан':'Сохранено');renderUsers();return true;});
   attachPhone('u_phone',u.phone);
   attachPhone('u_kaspi',kaspi);
+  if(isAdmin()&&$('u_salary')){
+    sb.from('staff_salaries').select('salary').eq('profile_id',id).maybeSingle().then(({data,error})=>{
+      const el=$('u_salary');if(!el)return;
+      if(error){el.placeholder='не загрузилось';return;}
+      const v=data?(+data.salary||0):0;
+      el.dataset.was=String(v);el.value=v?String(v):'';el.placeholder='0';el.disabled=false;
+    }).catch(()=>{const el=$('u_salary');if(el)el.placeholder='не загрузилось';});
+  }
   // номер Kaspi приходит с сервера взаиморасчётов уже в открытую карточку; если человек успел
   // начать вводить свой — не трогаем
   const kEl=$('u_kaspi');

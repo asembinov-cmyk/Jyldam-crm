@@ -158,11 +158,112 @@ async function profitCostDelete(id){
   renderProfit();
 }
 
+/* ---------- Зарплаты (04.12.2026) ----------
+   Строка блока — сотрудник и тип расхода (profit_salaries). Сумму в строке не храним:
+   она берётся из карточки сотрудника — поле «Зарплата» (таблица staff_salaries, db/117).
+   Поменяли оклад в карточке — блок показывает новую сумму. */
+let profitSalaries=null, profitSalaryMap=null, profitSalErr='', profitSalBusy=false, profitSalAt=0;
+
+async function profitSalLoad(){
+  if(profitSalBusy)return;
+  profitSalBusy=true;profitSalAt=Date.now();
+  try{
+    const [a,b]=await Promise.all([
+      sb.from('profit_salaries').select('*').order('created_at',{ascending:true}),
+      sb.from('staff_salaries').select('profile_id,salary')]);
+    const err=a.error||b.error;
+    if(err){profitSalErr=err.message||'ошибка';profitSalaries=[];profitSalaryMap={};}
+    else{profitSalErr='';profitSalaries=a.data||[];profitSalaryMap={};(b.data||[]).forEach(r=>profitSalaryMap[r.profile_id]=+r.salary||0);}
+  }catch(e){profitSalErr=(e&&e.message)||'нет связи';profitSalaries=[];profitSalaryMap={};}
+  profitSalBusy=false;
+  if(S.tab==='profit')renderProfit();
+}
+function profitStaffName(id){const p=(S.profiles||[]).find(x=>x.id===id);return p?(p.full_name||p.email||'—'):'сотрудник удалён';}
+function profitStaffPos(id){const p=(S.profiles||[]).find(x=>x.id===id);if(!p)return '';const r=(S.roles||[]).find(x=>x.id===p.role_id);return p.position||(r?r.name:'');}
+function profitSalOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
+
+function profitSalHtml(){
+  if(profitSalaries===null)return '<div class="loading" style="padding:30px">Загружаем…</div>';
+  if(profitSalErr){
+    const noTable=/profit_salaries|staff_salaries|does not exist|schema cache/i.test(profitSalErr);
+    return `<div class="empty" style="padding:24px"><div class="big">${noTable?'Таблиц зарплат ещё нет':'Не удалось загрузить зарплаты'}</div>
+      ${noTable?'Нужно выполнить SQL db/117 в Supabase.':''}
+      <div class="muted" style="font-size:12px;margin-top:8px">Ответ базы: ${esc(profitSalErr)}</div>
+      <div style="margin-top:12px"><button class="btn primary" id="prSalRetry">Проверить снова</button></div></div>`;
+  }
+  if(!profitSalaries.length)return '<p class="muted" style="padding:14px 0">Зарплат пока нет — нажмите «＋ Добавить зарплату» и выберите сотрудника.</p>';
+  const tot={post:0,courier:0,common:0,baraholka:0,post_bar:0};let all=0;
+  profitSalaries.forEach(r=>{const a=profitSalOf(r.profile_id);all+=a;if(tot[r.kind]!=null)tot[r.kind]+=a;});
+  const zero=profitSalaries.filter(r=>!profitSalOf(r.profile_id)).length;
+  return `<div class="table-scroll"><table class="resp-table"><thead><tr>
+      <th>Сотрудник</th><th>Должность / роль</th><th>Тип</th><th>Зарплата в месяц</th><th></th></tr></thead><tbody>
+    ${profitSalaries.map(r=>{const a=profitSalOf(r.profile_id);return `<tr>
+      <td data-label="Сотрудник">${esc(profitStaffName(r.profile_id))}</td>
+      <td data-label="Должность">${esc(profitStaffPos(r.profile_id)||'—')}</td>
+      <td data-label="Тип"><span class="pill">${esc(profitKindName(r.kind))}</span></td>
+      <td data-label="Зарплата в месяц" style="font-weight:600">${a?profitMoney(a):'<span class="muted" style="font-weight:400">не указана в карточке</span>'}</td>
+      <td data-label="" style="white-space:nowrap"><button class="btn ghost" data-psedit="${esc(r.id)}">Изменить</button> <button class="btn ghost" data-psdel="${esc(r.id)}" style="color:#c0392b">Удалить</button></td>
+    </tr>`;}).join('')}
+    </tbody></table></div>
+    ${zero?`<p class="muted" style="font-size:12px;margin:8px 0 0">У ${zero} сотр. зарплата в карточке не указана — впишите её в «Сотрудники» → карточка → «Зарплата (оклад в месяц)».</p>`:''}
+    <div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:12px;font-size:14px">
+      ${PROFIT_COST_KINDS.filter(([k])=>tot[k]).map(([k,l])=>`<div>${l}: <b>${profitMoney(tot[k])}</b></div>`).join('')}
+      <div>Итого зарплат: <b>${profitMoney(all)}</b></div>
+    </div>`;
+}
+
+function profitSalModal(id){
+  const ed=id?(profitSalaries||[]).find(x=>x.id===id):null;
+  if(id&&!ed)return;
+  const used=new Set((profitSalaries||[]).filter(r=>!ed||r.id!==ed.id).map(r=>r.profile_id));
+  const staff=(S.profiles||[]).filter(p=>!used.has(p.id)).slice().sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||'','ru'));
+  if(!ed&&!staff.length){toast((S.profiles||[]).length?'Все сотрудники уже в списке':'Список сотрудников не загружен');return;}
+  const sel=(a,b)=>a===b?'selected':'';
+  showModal(ed?'Изменить зарплату':'Новая зарплата',`
+    <div class="field"><label>Сотрудник *</label><select id="ps_staff" ${ed?'disabled':''}>
+      ${ed?`<option value="${esc(ed.profile_id)}">${esc(profitStaffName(ed.profile_id))}</option>`:`<option value="">— выберите —</option>${staff.map(p=>`<option value="${p.id}">${esc(p.full_name||p.email||'—')}${profitSalOf(p.id)?' · '+profitMoney(profitSalOf(p.id)):''}</option>`).join('')}`}
+    </select></div>
+    <div class="field"><label>Зарплата в месяц (из карточки сотрудника)</label><div id="ps_sum" style="font-weight:600;padding:6px 0">—</div>
+      <div class="muted" style="font-size:12px">Сумма берётся из карточки сотрудника и меняется там: «Сотрудники» → карточка → «Зарплата (оклад в месяц)».</div></div>
+    <div class="field"><label>Тип *</label><select id="ps_kind">
+      ${PROFIT_COST_KINDS.map(([k,l])=>`<option value="${k}" ${sel((ed&&ed.kind)||'common',k)}>${l}</option>`).join('')}
+    </select></div>`,async()=>{
+    const pid=$('ps_staff').value, kind=$('ps_kind').value;
+    if(!pid){toast('Выберите сотрудника');return false;}
+    if(ed){
+      const row=await dbUpdate('profit_salaries',ed.id,{kind});if(!row)return false;
+      Object.assign(ed,row);
+      logAction&&logAction('update','profit_salaries',{entity_id:ed.id,entity_label:profitStaffName(pid)});
+      toast('Сохранено');renderProfit();return true;
+    }
+    const row=await dbInsert('profit_salaries',{profile_id:pid,kind,created_by:(S.me&&S.me.id)||null});
+    if(!row)return false;
+    (profitSalaries=profitSalaries||[]).push(row);
+    logAction&&logAction('create','profit_salaries',{entity_id:row.id,entity_label:profitStaffName(pid)});
+    toast('Зарплата добавлена');renderProfit();return true;
+  },{saveLabel:ed?'Сохранить':'Добавить'});
+  const paint=()=>{const v=$('ps_staff').value,el=$('ps_sum');if(!el)return;
+    if(!v){el.textContent='—';return;}
+    const a=profitSalOf(v);el.innerHTML=a?esc(profitMoney(a)):'<span class="muted" style="font-weight:400">в карточке не указана — впишите в «Сотрудники»</span>';};
+  $('ps_staff').onchange=paint;paint();
+}
+
+async function profitSalDelete(id){
+  const r=(profitSalaries||[]).find(x=>x.id===id);if(!r)return;
+  const nm=profitStaffName(r.profile_id);
+  if(!confirm(`Убрать зарплату сотрудника «${nm}» из списка? Оклад в карточке сотрудника останется.`))return;
+  const ok=await dbDelete('profit_salaries',id);if(!ok)return;
+  profitSalaries=profitSalaries.filter(x=>x.id!==id);
+  logAction&&logAction('delete','profit_salaries',{entity_id:id,entity_label:nm});
+  toast('Удалено');renderProfit();
+}
+
 function renderProfit(){
   if(!isAdmin()){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div>Раздел «Прибыль» виден только администратору.</div>';return;}
   // после отказа (таблицу могли только что создать) проверяем снова при каждом заходе
   if(profitCosts===null||(profitCostsErr&&Date.now()-profitCostsAt>5000))profitCostsLoad();
   if(!profitVol&&!profitVolBusy&&(profitCosts||[]).some(c=>c.calc_mode==='per_order'))profitVolLoad();
+  if(profitSalaries===null||(profitSalErr&&Date.now()-profitSalAt>5000))profitSalLoad();
   $('main').innerHTML=`
     ${moduleHead({title:'Прибыль',sub:'Только для администратора'})}
     <div class="panel" style="padding:16px;margin-top:14px">
@@ -171,10 +272,21 @@ function renderProfit(){
         <button class="btn primary" id="prAdd" ${profitCostsErr?'disabled':''}>＋ Создать расход</button>
       </div>
       ${profitCostsHtml()}
+    </div>
+    <div class="panel" style="padding:16px;margin-top:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+        <h3 style="margin:0">Зарплаты</h3>
+        <button class="btn primary" id="prSalAdd" ${profitSalErr?'disabled':''}>＋ Добавить зарплату</button>
+      </div>
+      ${profitSalHtml()}
     </div>`;
   const add=$('prAdd');if(add)add.onclick=()=>profitCostModal();
   $('main').querySelectorAll('[data-predit]').forEach(b=>b.onclick=()=>profitCostModal(b.dataset.predit));
   const rt=$('prRetry');if(rt)rt.onclick=()=>{rt.disabled=true;profitCostsLoad();};
   $('main').querySelectorAll('[data-prf]').forEach(b=>b.onclick=()=>{profitKindFilter=b.dataset.prf;renderProfit();});
   $('main').querySelectorAll('[data-prdel]').forEach(b=>b.onclick=()=>profitCostDelete(b.dataset.prdel));
+  const sa=$('prSalAdd');if(sa)sa.onclick=()=>profitSalModal();
+  const sr=$('prSalRetry');if(sr)sr.onclick=()=>{sr.disabled=true;profitSalLoad();};
+  $('main').querySelectorAll('[data-psedit]').forEach(b=>b.onclick=()=>profitSalModal(b.dataset.psedit));
+  $('main').querySelectorAll('[data-psdel]').forEach(b=>b.onclick=()=>profitSalDelete(b.dataset.psdel));
 }
