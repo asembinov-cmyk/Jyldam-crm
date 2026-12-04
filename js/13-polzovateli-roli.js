@@ -478,6 +478,7 @@ function staffKaspiHolder(profileId,courierKind){
    «выкуп» за месяц, иначе — заполненные им в «Заполнении». Число можно поправить руками.
    Месяц пишется сразу кнопкой «Сохранить месяц», не дожидаясь «Сохранить» карточки.
    Постоянный оклад (staff_salaries, db/117) — запасной: берётся, если месяц не заполнен. */
+let zpManReady=null;   // есть ли колонка staff_salary_months.manual_fields (db/122)
 const ZP_MONTHS_RU=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
 function zpMonthName(m){const [y,mm]=String(m||'').split('-');return (ZP_MONTHS_RU[(+mm||1)-1]||'')+' '+y;}
 function zpMonthList(){const t=localToday().slice(0,7);let [y,m]=t.split('-').map(Number);const out=[];
@@ -533,6 +534,8 @@ function staffZpHtml(){
 }
 function staffZpBind(pid){
   let rows=[];
+  // объёмы заказов, которые можно вписать руками: поле → колонка записи
+  const ZP_MAN=[['zp_orders','orders'],['zp_orders_cs','orders_cs'],['zp_orders_diff','orders_diff']];
   const cur=()=>$('zp_month').value, mode=()=>$('zp_mode').value, pos=()=>$('zp_pos').value;
   // должности для выбора: основная и дополнительные из полей карточки (как набраны сейчас)
   // плюс должности, по которым за выбранный месяц уже есть запись
@@ -559,7 +562,7 @@ function staffZpBind(pid){
     $('zp_amount').value=r&&r.amount!=null?r.amount:'';$('zp_rate').value=r&&r.rate!=null?r.rate:'';$('zp_orders').value=r&&r.orders!=null?r.orders:'';
     $('zp_rate_cs').value=r&&r.rate_cs!=null?r.rate_cs:'';$('zp_orders_cs').value=r&&r.orders_cs!=null?r.orders_cs:'';$('zp_count_hint_cs').textContent='';
     $('zp_base').value=r&&r.base!=null?r.base:'';$('zp_rate_diff').value=r&&r.rate_diff!=null?r.rate_diff:'';$('zp_orders_diff').value=r&&r.orders_diff!=null?r.orders_diff:'';$('zp_count_hint_diff').textContent='';
-    ['zp_orders','zp_orders_cs','zp_orders_diff'].forEach(k=>delete $(k).dataset.man);$('zp_state').textContent=r?'сохранено '+fmtDateTime(r.updated_at):'за этот месяц по этой должности ещё не записано';$('zp_count_hint').textContent='';paintMode();};
+    {const mf=r&&Array.isArray(r.manual_fields)?r.manual_fields:[];ZP_MAN.forEach(([k,f])=>{if(mf.includes(f))$(k).dataset.man='1';else delete $(k).dataset.man;});}$('zp_state').textContent=r?'сохранено '+fmtDateTime(r.updated_at):'за этот месяц по этой должности ещё не записано';$('zp_count_hint').textContent='';paintMode();};
   const paintList=()=>{const el=$('zp_list');if(!el)return;
     if(!rows.length){el.innerHTML='<span class="muted">Записанных месяцев пока нет.</span>';return;}
     el.innerHTML=`<table class="resp-table" style="font-size:13px"><thead><tr><th>Месяц</th><th>Должность</th><th>Расчёт</th><th>Итого</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr>
@@ -576,6 +579,8 @@ function staffZpBind(pid){
       rows=rows.filter(x=>x.id!==r.id);logAction&&logAction('delete','staff_salary_months',{entity_id:pid,entity_label:r.month,meta:{total:r.total}});
       paintList();fill();toast('Удалено');});};
   const load=async()=>{const {data,error}=await sb.from('staff_salary_months').select('*').eq('profile_id',pid).order('month',{ascending:false});
+    // колонка manual_fields (db/122): пока её нет, поле в запись не шлём — иначе не сохранится весь месяц
+    if(zpManReady===null){const t=await sb.from('staff_salary_months').select('manual_fields').limit(1);zpManReady=!t.error;}
     if(!$('zp_list'))return;
     if(error){$('zp_list').innerHTML=`<span class="muted">Не загрузилось: ${esc(dbErrText(error))}</span>`;$('zp_save').disabled=true;return;}
     rows=data||[];
@@ -592,7 +597,9 @@ function staffZpBind(pid){
     $('zp_pos').value=v;fill();toast('Должность «'+v+'» добавлена — нажмите «Сохранить» карточки, чтобы она осталась у сотрудника');};
   $('zp_month').onchange=fill;$('zp_pos').onchange=fill;$('zp_mode').onchange=paintMode;
   ['u_pos','u_pos2'].forEach(k=>{const el=$(k);if(el)el.addEventListener('change',fill);});
-  ['zp_amount','zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].forEach(k=>$(k).oninput=()=>{if(/^zp_orders/.test(k))$(k).dataset.man='1';paintTotal();});
+  ['zp_amount','zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].forEach(k=>$(k).oninput=()=>{if(/^zp_orders/.test(k)&&String($(k).value).trim()!=='')$(k).dataset.man='1';paintTotal();});
+  // стёрли объём и ушли из поля — отметка «вписано руками» снимается, подставляется посчитанное
+  ZP_MAN.forEach(([k])=>$(k).onchange=()=>{if(String($(k).value).trim()===''){delete $(k).dataset.man;zpAuto();}});
   // объём заказов считается сам: пустое поле заполняется подсчётом за месяц (правка руками остаётся)
   const zpCnt={};
   const zpAuto=()=>{const md=mode();if(!zpHasRate(md))return;const m=cur();const sl=/привлек/i.test(pos()||'');
@@ -600,7 +607,8 @@ function staffZpBind(pid){
       if(!on)return;const el=$(inp),hint=$(hid);const key=m+'|'+kind;
       const put=d=>{if(cur()!==m)return;if(d.basis==='sales_none'){hint.textContent='сотрудника нет в справочнике «Менеджеры по продажам» (по ФИО и телефону) — впишите руками';return;}hint.textContent=(d.basis==='sales'?'посчитано: заказы, где он стоит менеджером по продажам (месяц по дате забора)':d.basis==='sales_diff'?'посчитано: его почтовые заказы у партнёров с заполненной «Долей менеджера · почта»':d.basis==='sales_cpa'?'посчитано: заказы «CPA трафика» за месяц у партнёров CPA, где он указан привлекателем (Партнёры → CPA трафик)':d.basis==='courier'?'посчитано: заказы CPA со статусом курьера «выкуп» за месяц':d.basis==='filled_cs'?'посчитано: курьерские заказы, заполненные сотрудником за месяц':'посчитано: все заказы, заполненные сотрудником за месяц')+' — '+d.orders;
         if(!el.dataset.man&&String(el.value).trim()!==String(d.orders)){const was=el.value.trim();el.value=d.orders;paintTotal();
-          if(was!==''&&was!=='0')hint.textContent+=' · было сохранено '+was+' — нажмите «Сохранить месяц»';}};
+          if(was!==''&&was!=='0')hint.textContent+=' · было сохранено '+was+' — нажмите «Сохранить месяц»';}
+        else if(el.dataset.man&&String(el.value).trim()!==String(d.orders))hint.textContent+=' · в поле число, вписанное руками, — оно и считается. Сотрите его, чтобы подставилось посчитанное';};
       hint.textContent='считаем…';
       if(!zpCnt[key])zpCnt[key]=sb.rpc('staff_month_orders',{p_profile:pid,p_month:m,p_kind:kind}).then(({data,error})=>{if(error||!data)throw error||new Error('нет ответа');return data;});
       zpCnt[key].then(put,e=>{delete zpCnt[key];if(cur()===m)hint.textContent='не удалось посчитать: '+dbErrText(e)+' — впишите руками';});});};
@@ -617,6 +625,8 @@ function staffZpBind(pid){
       rate_diff:zpHasDiff(md)?(zpNum($('zp_rate_diff').value)||0):null,
       orders_diff:zpHasDiff(md)?Math.round(zpNum($('zp_orders_diff').value)||0):null,
       diff:zpHasDiff(md)?Math.round((zpNum($('zp_rate_diff').value)||0)*(zpNum($('zp_orders_diff').value)||0)*100)/100:null};
+    // объём, вписанный руками, запоминается в записи: при следующем открытии подсчёт его не заменит
+    if(zpManReady)row.manual_fields=ZP_MAN.filter(([k,f])=>$(k).dataset.man&&row[f]!=null).map(([,f])=>f);
     if(md==='manual'&&zpNum($('zp_amount').value)===null){toast('Впишите полученную ЗП');return;}
     if(md==='per_order'&&zpNum($('zp_rate').value)===null&&zpNum($('zp_rate_cs').value)===null){toast('Впишите тариф за заказы или за CPA заказы');return;}
     if(zpHasBase(md)&&zpNum($('zp_base').value)===null){toast('Впишите оклад');return;}
