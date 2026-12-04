@@ -557,7 +557,7 @@ function staffZpBind(pid){
     $('zp_amount').value=r&&r.amount!=null?r.amount:'';$('zp_rate').value=r&&r.rate!=null?r.rate:'';$('zp_orders').value=r&&r.orders!=null?r.orders:'';
     $('zp_rate_cs').value=r&&r.rate_cs!=null?r.rate_cs:'';$('zp_orders_cs').value=r&&r.orders_cs!=null?r.orders_cs:'';$('zp_count_hint_cs').textContent='';
     $('zp_base').value=r&&r.base!=null?r.base:'';$('zp_rate_diff').value=r&&r.rate_diff!=null?r.rate_diff:'';$('zp_orders_diff').value=r&&r.orders_diff!=null?r.orders_diff:'';$('zp_count_hint_diff').textContent='';
-    $('zp_state').textContent=r?'сохранено '+fmtDateTime(r.updated_at):'за этот месяц по этой должности ещё не записано';$('zp_count_hint').textContent='';paintMode();};
+    ['zp_orders','zp_orders_cs','zp_orders_diff'].forEach(k=>delete $(k).dataset.man);$('zp_state').textContent=r?'сохранено '+fmtDateTime(r.updated_at):'за этот месяц по этой должности ещё не записано';$('zp_count_hint').textContent='';paintMode();};
   const paintList=()=>{const el=$('zp_list');if(!el)return;
     if(!rows.length){el.innerHTML='<span class="muted">Записанных месяцев пока нет.</span>';return;}
     el.innerHTML=`<table class="resp-table" style="font-size:13px"><thead><tr><th>Месяц</th><th>Должность</th><th>Расчёт</th><th>Итого</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr>
@@ -590,14 +590,15 @@ function staffZpBind(pid){
     $('zp_pos').value=v;fill();toast('Должность «'+v+'» добавлена — нажмите «Сохранить» карточки, чтобы она осталась у сотрудника');};
   $('zp_month').onchange=fill;$('zp_pos').onchange=fill;$('zp_mode').onchange=paintMode;
   ['u_pos','u_pos2'].forEach(k=>{const el=$(k);if(el)el.addEventListener('change',fill);});
-  ['zp_amount','zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].forEach(k=>$(k).oninput=paintTotal);
+  ['zp_amount','zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].forEach(k=>$(k).oninput=()=>{if(/^zp_orders/.test(k))$(k).dataset.man='1';paintTotal();});
   // объём заказов считается сам: пустое поле заполняется подсчётом за месяц (правка руками остаётся)
   const zpCnt={};
   const zpAuto=()=>{const md=mode();if(!zpHasRate(md))return;const m=cur();const sl=/привлек/i.test(pos()||'');
     [['zp_orders','zp_count_hint',sl?'sales':'all',true],['zp_orders_cs','zp_count_hint_cs',sl?'sales_cs':'cs',true],['zp_orders_diff','zp_count_hint_diff',sl?'sales_diff':'all',md==='salary_rate_diff']].forEach(([inp,hid,kind,on])=>{
       if(!on)return;const el=$(inp),hint=$(hid);const key=m+'|'+kind;
       const put=d=>{if(cur()!==m)return;if(d.basis==='sales_none'){hint.textContent='сотрудника нет в справочнике «Менеджеры по продажам» (по ФИО и телефону) — впишите руками';return;}hint.textContent=(d.basis==='sales'?'посчитано: заказы, где он стоит менеджером по продажам (месяц по дате забора)':d.basis==='sales_diff'?'посчитано: его почтовые заказы у партнёров с заполненной «Долей менеджера · почта»':d.basis==='sales_cpa'?'посчитано: заказы «CPA трафика» за месяц у партнёров CPA, где он указан привлекателем (Партнёры → CPA трафик)':d.basis==='courier'?'посчитано: заказы CPA со статусом курьера «выкуп» за месяц':d.basis==='filled_cs'?'посчитано: курьерские заказы, заполненные сотрудником за месяц':'посчитано: все заказы, заполненные сотрудником за месяц')+' — '+d.orders;
-        if(el.value.trim()===''||el.value.trim()==='0'){el.value=d.orders;paintTotal();}};
+        if(!el.dataset.man&&String(el.value).trim()!==String(d.orders)){const was=el.value.trim();el.value=d.orders;paintTotal();
+          if(was!==''&&was!=='0')hint.textContent+=' · было сохранено '+was+' — нажмите «Сохранить месяц»';}};
       hint.textContent='считаем…';
       if(!zpCnt[key])zpCnt[key]=sb.rpc('staff_month_orders',{p_profile:pid,p_month:m,p_kind:kind}).then(({data,error})=>{if(error||!data)throw error||new Error('нет ответа');return data;});
       zpCnt[key].then(put,e=>{delete zpCnt[key];if(cur()===m)hint.textContent='не удалось посчитать: '+dbErrText(e)+' — впишите руками';});});};
