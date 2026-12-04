@@ -237,11 +237,17 @@ function buildPickupOrderRows(p,count){
   // сумму по тарифу партнёра — курьеру останется вручную поменять только исключения (M/L), а не
   // выбирать размер для каждого заказа с нуля
   const defaultSizes=packageSizesFor(partner);
-  const defaultCost=courierDelivery?defaultSizes.S.courier:defaultSizes.S.mail;
+  /* ЗАЯВКА БАРАХОЛКИ — ЗАКАЗЫ СРАЗУ ПОЧТОВЫЕ (просьба владельца 04.12.2026). Барахолка вся почтовая,
+     а в её карточке заказа тип доставки скрыт: заказ, созданный курьерским, поменять было нечем, и цена
+     у него стояла курьерская. Партнёр Барахолки — по галочке в карточке партнёра (как calc_group ниже). */
+  const barPartner=!!(partner&&partner.is_baraholka&&typeof baraholkaReady==='function'&&baraholkaReady());
+  const mailDelivery=barPartner?S.delivery.find(x=>/почт/i.test(x.name)):null;
+  const rowDelivery=mailDelivery||courierDelivery;
+  const defaultCost=mailDelivery?defaultSizes.S.mail:(courierDelivery?defaultSizes.S.courier:defaultSizes.S.mail);
   // «Оплачено отправителем» в карточке партнёра (partners.sender_pays): заказ сразу с отметкой,
   // получателю 0, цена доставки — долгом партнёра (см. partnerSenderPays в js/01)
   const spay=partnerSenderPays(partner);
-  const zeroCour=!!(partner&&isExplicitZero(partner.tariff_courier));
+  const zeroCour=!!(partner&&isExplicitZero(mailDelivery?partner.tariff_post:partner.tariff_courier));   // у Барахолки — почтовый тариф
   const rows=[];
   for(let i=0;i<count;i++){
     rows.push({
@@ -258,7 +264,7 @@ function buildPickupOrderRows(p,count){
       address:isFizlicoName(p.name)?(p.delivery_address||''):'',
       fizlico_pickup_address:isFizlicoName(p.name)?(p.address||(partner&&partner.address)||''):null,
       client:'',weight:null,qty:1,
-      delivery_id:courierDelivery?courierDelivery.id:null,
+      delivery_id:rowDelivery?rowDelivery.id:null,
       courier_city_id:null,
       /* ГОРОД ЗАБОРА — ИЗ ЗАЯВКИ, И ТОЛЬКО ПОТОМ ИЗ КАРТОЧКИ ПАРТНЁРА (20.10.2026).
          Было наоборот — партнёр главнее, — и это уводило посылки на чужой склад. Живой
@@ -2635,7 +2641,8 @@ function drawOrders(){
   if(ketSelectAll)allRows.forEach(o=>ketSelected.add(o.id));
   // В Барахолке колонки «Фото» нет: заказы приходят готовым реестром, бланк никто не
   // фотографирует — столбец был бы пустым на всю страницу.
-  const noPhoto=ordersMode==='baraholka';
+  // С 04.12.2026 колонка есть и в Барахолке: у заказов из её заявок на забор фото накладной снимает заборщик.
+  const noPhoto=false;
   /* В БАРАХОЛКЕ НЕТ КОЛОНОК «Дата доставки» и «Город» (просьба владельца 21.10.2026):
      доставка там почтовая и даты доставки у неё не бывает, а город — всегда Алматы и
      ставится заготовкой, то есть обе колонки показывали бы прочерк во всех строках. */
@@ -3565,7 +3572,8 @@ function orderModal(id,readonly){
      сканера его ещё нет — и карточка открывалась с пустой колонкой под фото, хотя фото у
      этих заказов не бывает вовсе. Сканер кладёт признак прямо в заготовку, и дальше по
      нему прячутся и остальные поля (ниже). */
-  const cardNoPhoto=cardBar;   // объявлен выше, рядом с проверкой прав
+  // С 04.12.2026: у заказа Барахолки из заявки на забор фото есть — тогда карточка обычная, с фото слева.
+  const cardNoPhoto=cardBar&&!(o&&typeof pickupPhotos==='function'&&pickupPhotos(o).length);
   /* ЧЕГО В КАРТОЧКЕ БАРАХОЛКИ НЕТ (просьба владельца 21.10.2026, со скриншотом):
      город забора — там всегда Алматы и ставится сам; размер пакета — надбавок за размер у
      этой ветки нет; тип доставки — она вся почтовая; ИП для Почты — при создании не нужен;
@@ -3905,7 +3913,7 @@ function orderModal(id,readonly){
     /* ОКНО У БАРАХОЛКИ УЖЕ (просьба владельца 21.10.2026: «сделай её как-то удобнее, не
        такую большую широкую»). Широкое окно в 1240 px нужно было ради колонки с фото;
        без фото и без пяти скрытых полей оно просто растягивало четыре поля на весь экран. */
-    }),{readonly:ro,wide:!cardBar,mid:cardBar});
+    }),{readonly:ro,wide:!cardNoPhoto,mid:cardNoPhoto});
   /* ДВЕ КОЛОНКИ В КАРТОЧКЕ БАРАХОЛКИ: слева то, что надо заполнить (ФИО, телефон, индекс,
      адрес, вес), справа — то, что подставилось само. Просьба владельца со скриншотом.
 
