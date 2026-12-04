@@ -322,7 +322,7 @@ function createStaffModal(){
   showModal('Новый сотрудник',`
     <div class="grid2">
       <div class="field"><label>ФИО</label><input id="n_name" placeholder="Фамилия Имя"></div>
-      <div class="field"><label>Должность</label><input id="n_pos" placeholder="Напр. Оператор"></div>
+      <div class="field"><label>Должность</label><input id="n_pos" list="staffPosDl" placeholder="Напр. Оператор">${staffPosDatalist()}</div>
       <div class="field"><label>Телефон (логин)</label><input id="n_phone" inputmode="numeric"></div>
       <div class="field"><label>Пароль</label><input id="n_pass" type="text" autocomplete="off" placeholder="мин. 6 символов"></div>
       <div class="field"><label>Роль</label><select id="n_role">${isAdmin()?'<option value="">— не назначена —</option>':''}${roleOptions.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('')}</select>
@@ -501,6 +501,13 @@ function zpMonthList(){const t=localToday().slice(0,7);let [y,m]=t.split('-').ma
   for(let i=0;i<14;i++){out.push(y+'-'+String(m).padStart(2,'0'));m--;if(m<1){m=12;y--;}}return out;}
 function zpNum(v){const r=String(v??'').replace(/\s/g,'').replace(',','.');if(r==='')return null;const n=parseFloat(r);return isFinite(n)&&n>=0?n:NaN;}
 function zpMoney(n){return Math.round(n||0).toLocaleString('ru-RU')+' ₸';}
+// все должности, которые уже есть у сотрудников (основные и дополнительные), по алфавиту —
+// для выпадающего списка «＋ Должность» и подсказок в поле «Должность»: одна и та же должность
+// должна называться одинаково, иначе в «Прибыли» она распадается на две
+function staffAllPositions(){const out=new Set();(S.profiles||[]).forEach(p=>{const a=String(p.position||'').trim();if(a)out.add(a);
+  (Array.isArray(p.extra_positions)?p.extra_positions:[]).forEach(x=>{x=String(x||'').trim();if(x)out.add(x);});});
+  return [...out].sort((a,b)=>a.localeCompare(b,'ru'));}
+function staffPosDatalist(){return `<datalist id="staffPosDl">${staffAllPositions().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;}
 function staffPosList(v){return String(v||'').split(/[,;\n]/).map(x=>x.trim()).filter(Boolean).filter((x,i,a)=>a.indexOf(x)===i);}
 const ZP_MODES=[['manual','Полученная ЗП вручную'],['per_order','Тариф за заказ'],['salary_rate','Оклад + тариф'],['salary_rate_diff','Оклад + тариф + разница'],['rate_diff','Тариф за заказ + разница'],['salary','Оклад']];
 function zpHasRate(m){return m==='per_order'||m==='salary_rate'||m==='salary_rate_diff'||m==='rate_diff';}
@@ -520,7 +527,9 @@ function staffZpHtml(){
   return `<div class="field full" id="u_zp" style="border:1px solid var(--line,#e3e6ee);border-radius:12px;padding:12px">
     <label style="font-size:15px">ЗП</label>
     <div class="grid2" style="margin-top:6px">
-      <div class="field"><label>Должность</label><div style="display:flex;gap:6px"><select id="zp_pos" style="flex:1;min-width:0"></select><button type="button" class="btn ghost" id="zp_addpos" title="Добавить сотруднику ещё одну должность">＋ Должность</button></div><span class="hint">ЗП записывается отдельно по каждой должности</span></div>
+      <div class="field"><label>Должность</label><div style="display:flex;gap:6px"><select id="zp_pos" style="flex:1;min-width:0"></select><button type="button" class="btn ghost" id="zp_addpos" title="Добавить сотруднику ещё одну должность">＋ Должность</button></div>
+        <select id="zp_newpos" hidden style="margin-top:6px;width:100%"></select>
+        <span class="hint">ЗП записывается отдельно по каждой должности</span></div>
       <div class="field"><label>Месяц</label><select id="zp_month">${zpMonthList().map(m=>`<option value="${m}" ${m===cur?'selected':''}>${zpMonthName(m)}</option>`).join('')}</select></div>
       <div class="field"><label>Как считать</label><select id="zp_mode">${ZP_MODES.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></div>
       <div class="field" id="zp_f_base" style="display:none"><label>Оклад за месяц, ₸</label><input id="zp_base" inputmode="decimal" placeholder="0"></div>
@@ -608,11 +617,23 @@ function staffZpBind(pid){
     paintList();fill();};
   // «＋ Должность» — дописывает в «Дополнительные должности» карточки и сразу выбирает её;
   // в базу должность уходит кнопкой «Сохранить» карточки (и вместе с записью ЗП — при «Сохранить месяц»)
-  $('zp_addpos').onclick=()=>{const v=String(prompt('Название дополнительной должности')||'').trim();if(!v)return;
+  // «＋ Должность» открывает ВЫПАДАЮЩИЙ СПИСОК должностей, которые уже есть у сотрудников (просьба владельца
+  // 04.12.2026); новую можно вписать пунктом «Другая…». Раньше название вписывали руками, и одна и та же
+  // должность расходилась по написанию.
+  const addPos=v=>{v=String(v||'').trim();if(!v)return;
     const el=$('u_pos2');
     if(el){const l=staffPosList(el.value);if(!l.includes(v)&&v!==($('u_pos')?$('u_pos').value.trim():''))l.push(v);el.value=l.join(', ');}
     paintPos();if(![...$('zp_pos').options].some(o=>o.value===v)){const o=document.createElement('option');o.value=v;o.textContent=v;$('zp_pos').appendChild(o);}
-    $('zp_pos').value=v;fill();toast('Должность «'+v+'» добавлена — нажмите «Сохранить» карточки, чтобы она осталась у сотрудника');};
+    $('zp_pos').value=v;go();toast('Должность «'+v+'» добавлена — нажмите «Сохранить» карточки, чтобы она осталась у сотрудника');};
+  $('zp_addpos').onclick=()=>{const sel=$('zp_newpos');if(!sel)return;
+    if(!sel.hidden){sel.hidden=true;return;}                      // повторное нажатие прячет список
+    const have=new Set([($('u_pos')?$('u_pos').value.trim():''),...staffPosList($('u_pos2')?$('u_pos2').value:'')]);
+    const list=staffAllPositions().filter(x=>!have.has(x));
+    sel.innerHTML=`<option value="">— выберите должность —</option>${list.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('')}<option value="__new">✎ Другая — вписать название…</option>`;
+    sel.hidden=false;sel.focus();};
+  $('zp_newpos').onchange=()=>{const sel=$('zp_newpos');let v=sel.value;if(!v)return;
+    if(v==='__new')v=String(prompt('Название новой должности')||'').trim();
+    sel.hidden=true;sel.value='';addPos(v);};
   $('zp_mode').onchange=()=>{dirty=true;paintMode();};
   ['u_pos','u_pos2'].forEach(k=>{const el=$(k);if(el)el.addEventListener('change',fill);});
   ['zp_amount','zp_rate','zp_orders','zp_rate_cs','zp_orders_cs','zp_base','zp_rate_diff','zp_orders_diff'].forEach(k=>$(k).oninput=()=>{dirty=true;if(/^zp_orders/.test(k)&&String($(k).value).trim()!=='')$(k).dataset.man='1';paintTotal();});
@@ -703,7 +724,7 @@ function staffModal(id){
       <div class="field"><label>Телефон для входа</label><input id="u_phone" inputmode="numeric"></div>
       <div class="field full" id="u_kaspi_field"><label>Номер для удалённых счетов Kaspi</label><input id="u_kaspi" inputmode="numeric"><span class="hint">Только для заборщика, доставщика и администратора. Это не телефон входа и не WhatsApp. Номер пишется в карточку курьера или администратора, история хранится на сервере.</span></div>
       <div class="field"><label>Город</label><select id="u_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${u.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
-      <div class="field"><label>Должность</label><input id="u_pos" value="${esc(u.position||'')}"></div>
+      <div class="field"><label>Должность</label><input id="u_pos" list="staffPosDl" value="${esc(u.position||'')}">${staffPosDatalist()}</div>
       ${typeof deptReady==='function'&&deptReady()&&deptAll().length?`<div class="field"><label>Отдел</label><select id="u_dept" ${isAdmin()?'':'disabled'}>${deptOptions(deptOf(u.id))}</select>${isAdmin()?'':'<span class="hint">Отдел меняет администратор.</span>'}</div>`:''}
       ${typeof deptPctReady==='function'&&deptReady()&&deptAll().length&&deptPctReady()?deptPositions(u).map((ps,i)=>{
         const cur=deptPctOfPos(u.id,ps);
