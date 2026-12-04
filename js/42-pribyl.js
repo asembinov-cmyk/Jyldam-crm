@@ -166,6 +166,7 @@ async function profitCostDelete(id){
 let profitSalaries=null, profitSalaryMap=null, profitSalErr='', profitSalBusy=false, profitSalAt=0;
 let profitSalMonth='';
 let profitSalPos='';        // фильтр должности: '' — все, '-' — без должности
+let profitSalCity='';       // фильтр города сотрудника: '' — все, '-' — город не указан
 let profitSalQ='';
 let profitSalSort={k:'',dir:1}; // сортировка по столбцу: '' — как добавляли          // поиск по ФИО или сумме        // ГГГГ-ММ, по умолчанию текущий
 let profitSalMonthRows=null;  // {profile_id: запись staff_salary_months} за выбранный месяц; null — не грузили
@@ -203,6 +204,10 @@ async function profitSalLoad(){
 }
 function profitStaffName(id){const p=(S.profiles||[]).find(x=>x.id===id);return p?(p.full_name||p.email||'—'):'сотрудник удалён';}
 function profitStaffPos(id){const p=(S.profiles||[]).find(x=>x.id===id);if(!p)return '';const r=(S.roles||[]).find(x=>x.id===p.role_id);return p.position||(r?r.name:'');}
+// город сотрудника — из его карточки (profiles.city_id); '' — не указан
+function profitStaffCityId(id){const p=(S.profiles||[]).find(x=>x.id===id);return p&&p.city_id?p.city_id:'';}
+function profitCityName(cid){const c=(S.cities||[]).find(x=>x.id===cid);return c?c.name:'город удалён';}
+function profitCityOk(r){return !profitSalCity||profitStaffCityId(r.profile_id)===(profitSalCity==='-'?'':profitSalCity);}
 function profitOkladOf(id){return profitSalaryMap&&profitSalaryMap[id]!=null?profitSalaryMap[id]:0;}
 // ЗП за выбранный месяц: запись месяца из карточки, а если её нет — постоянный оклад
 function profitSalRecs(id){return (profitSalMonthRows&&profitSalMonthRows[id])||[];}
@@ -228,7 +233,7 @@ function profitSalByPos(id){const rs=profitSalRecs(id);const m={};
 function profitPosCardsHtml(){
   if(!profitSalaries||!profitSalaries.length||profitSalErr)return '';
   const g={};
-  profitSalaries.forEach(r=>{const byPos=profitSalByPos(r.profile_id);
+  profitSalaries.filter(profitCityOk).forEach(r=>{const byPos=profitSalByPos(r.profile_id);
     const keys=new Set([...Object.keys(byPos),...(profitStaffPositions(r.profile_id).length?profitStaffPositions(r.profile_id):[''])]);
     keys.forEach(p=>{(g[p]=g[p]||{n:0,s:0});g[p].n++;g[p].s+=byPos[p]||0;});});
   const list=Object.entries(g).sort((a,b)=>b[1].s-a[1].s||a[0].localeCompare(b[0],'ru'));
@@ -254,8 +259,12 @@ function profitSalHtml(){
   const posList=[...new Set(profitSalaries.flatMap(posOf))].sort((a,b)=>(!a)-(!b)||a.localeCompare(b,'ru'));
   if(profitSalPos&&!posList.includes(profitSalPos==='-'?'':profitSalPos))profitSalPos='';
   const q=profitSalQ.trim().toLowerCase(),qd=q.replace(/\D/g,'');
+  // фильтр по городу сотрудника (просьба владельца 04.12.2026); варианты — из самих сотрудников списка
+  const cityIds=[...new Set(profitSalaries.map(r=>profitStaffCityId(r.profile_id)))].sort((a,b)=>(!a)-(!b)||profitCityName(a).localeCompare(profitCityName(b),'ru'));
+  if(profitSalCity&&!cityIds.includes(profitSalCity==='-'?'':profitSalCity))profitSalCity='';
   const rowsAll=profitSalaries;
   const rows=rowsAll.filter(r=>{
+    if(!profitCityOk(r))return false;
     if(profitSalPos&&!posOf(r).includes(profitSalPos==='-'?'':profitSalPos))return false;
     if(!q)return true;
     if(profitStaffName(r.profile_id).toLowerCase().includes(q))return true;
@@ -270,7 +279,9 @@ function profitSalHtml(){
   const filtersHtml=`<div class="filters prf-filters">
       <input id="prSalQ" class="search" placeholder="🔍 Поиск по ФИО или сумме" value="${esc(profitSalQ)}">
       <select id="prSalPos"><option value="">Все должности (${posList.filter(Boolean).length}) · ${rowsAll.length} сотр.</option>
-        ${posList.map(p=>{const v=p||'-';const n=rowsAll.filter(r=>posOf(r).includes(p)).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
+        ${posList.map(p=>{const v=p||'-';const n=rowsAll.filter(r=>profitCityOk(r)&&posOf(r).includes(p)).length;return `<option value="${esc(v)}" ${profitSalPos===v?'selected':''}>${esc(p||'— без должности —')} · ${n} сотр.</option>`;}).join('')}</select>
+      <select id="prSalCity"><option value="">Все города · ${rowsAll.length} сотр.</option>
+        ${cityIds.map(c=>{const v=c||'-';const n=rowsAll.filter(r=>profitStaffCityId(r.profile_id)===c).length;return `<option value="${esc(v)}" ${profitSalCity===v?'selected':''}>${esc(c?profitCityName(c):'— город не указан —')} · ${n} сотр.</option>`;}).join('')}</select>
       ${filtered?'<button class="filters-btn" id="prSalReset">✕ Сброс</button>':''}
     </div>`;
   const zero=rows.filter(r=>!profitSalOf(r.profile_id)).length;
@@ -391,7 +402,8 @@ function renderProfit(){
   const sm=$('prSalMonth');if(sm)sm.onchange=()=>{profitSalMonth=sm.value;profitSalMonthRows=null;renderProfit();};
   const sq=$('prSalQ');if(sq)sq.oninput=()=>{profitSalQ=sq.value;const c=sq.selectionStart;renderProfit();const n=$('prSalQ');if(n){n.focus();n.setSelectionRange(c,c);}};
   const sp=$('prSalPos');if(sp)sp.onchange=()=>{profitSalPos=sp.value;renderProfit();};
-  const sx=$('prSalReset');if(sx)sx.onclick=()=>{profitSalPos='';profitSalQ='';renderProfit();};
+  const sc=$('prSalCity');if(sc)sc.onchange=()=>{profitSalCity=sc.value;renderProfit();};
+  const sx=$('prSalReset');if(sx)sx.onclick=()=>{profitSalPos='';profitSalCity='';profitSalQ='';renderProfit();};
   $('main').querySelectorAll('[data-pssort]').forEach(th=>th.onclick=()=>{const k=th.dataset.pssort;
     if(profitSalSort.k!==k)profitSalSort={k,dir:k==='sum'?-1:1};          // сумма — сначала большие
     else if(profitSalSort.dir===(k==='sum'?-1:1))profitSalSort.dir*=-1;
