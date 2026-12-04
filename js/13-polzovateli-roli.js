@@ -329,7 +329,7 @@ function createStaffModal(){
         ${!isAdmin()?'<span class="hint">Доступны только курьерские роли</span>':''}</div>
       <div class="field" id="n_kind_field" style="display:none"><label>Тип курьера</label><select id="n_kind"${isAdmin()?'':' disabled'}>
         <option value="pickup">Курьер заборщик</option>
-        <option value="order">Курьер по заказам</option></select>
+        <option value="order">Курьер доставщик</option></select>
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
       <div class="field" id="n_cno_field" style="display:none"><label>Номер курьера</label><input id="n_cno" inputmode="numeric" maxlength="6" value="${staffNextCourierNo()}">
         <span class="hint" id="n_cno_hint"></span></div>
@@ -797,7 +797,7 @@ function staffModal(id){
           // Теперь при пустом берём тип из названия роли.
           const k=u.courier_kind||courierKindByRole(S.roles.find(r=>r.id===u.role_id));
           return `<option value="pickup" ${k==='pickup'?'selected':''}>Курьер заборщик</option>
-        <option value="order" ${k==='order'?'selected':''}>Курьер по заказам</option>`;
+        <option value="order" ${k==='order'?'selected':''}>Курьер доставщик</option>`;
         })()}</select>
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
       <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${isAdmin()?'':'disabled'}>

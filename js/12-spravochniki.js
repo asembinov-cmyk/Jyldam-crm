@@ -836,7 +836,7 @@ function courierAccountField(fieldId,current,kind){
   const kindLabel=p=>p.courier_kind==='pickup'?'заборщик':p.courier_kind==='order'?'по заказам':(p.position||'тип не задан');
   const optLabel=p=>esc((p.full_name||p.email||'аккаунт')+' · '+kindLabel(p));
   const noteEmpty=kind==='pickup'?'Нет нужного? Создайте пользователя с ролью «Курьер» и типом «Курьер заборщик» во вкладке «Пользователи».'
-                                  :'Нет нужного? Создайте пользователя с ролью «Курьер» и типом «Курьер по заказам» во вкладке «Пользователи».';
+                                  :'Нет нужного? Создайте пользователя с ролью «Курьер» и типом «Курьер доставщик» во вкладке «Пользователи».';
   return `<div class="field"><label>Привязанный аккаунт (логин курьера)</label>
     <select id="${fieldId}"><option value="">— не привязан —</option>${list.map(p=>`<option value="${p.id}" ${current===p.id?'selected':''}>${optLabel(p)}</option>`).join('')}</select>
     <span class="hint">${noteEmpty}</span></div>`;
