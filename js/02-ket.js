@@ -817,7 +817,7 @@ async function refreshForTab(tab){
     }else if(tab==='intercity'){
       // Отправок немного — их перезагружаем. Заказы не трогаем: их доносит Realtime.
       try{S.shipments=await dbList('shipments',{});}catch(e){}
-    }else if(tab==='calc'||tab==='profit'){
+    }else if(tab==='calc'){
       // нормативы грузим параллельно (быстрее, чем по очереди)
       try{
         const [cs,cc,cn,sn,pn]=await Promise.all([
