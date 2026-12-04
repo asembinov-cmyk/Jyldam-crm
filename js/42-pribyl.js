@@ -309,13 +309,18 @@ function profitPosCardsHtml(){
     return `<button class="prf-pos-card${on?' on':''}" data-prpos="${esc(k)}"${dk===null?'':` data-prposdept="${esc(dk)}"`} title="Показать в «Зарплатах»">
     <span class="prf-pos-name">${esc(p||'Без должности')}</span>
     <b>${profitMoney(v.s)}</b><span class="muted">${v.n} сотр.</span></button>`;};
-  if(!profitDeptOn())return `<div class="prf-pos">${byPosOf(parts).map(([p,v])=>card(p,v,null)).join('')}</div>`;
+  // ПЕРВАЯ КАРТОЧКА — «Всего зарплат» по всему модулю (просьба владельца 04.12.2026); нажатие снимает фильтры
+  const allSum=parts.reduce((a,x)=>a+x.sum,0),allPeople=new Set(parts.map(x=>x.r.profile_id)).size;
+  const total=`<button class="prf-pos-card prf-dept-card prf-total-card${!profitSalDept&&!profitSalPos?' on':''}" data-prall="1" title="Показать всех в «Зарплатах»">
+    <span class="prf-pos-name">Всего зарплат</span>
+    <b>${profitMoney(allSum)}</b><span class="muted">${allPeople} сотр.</span></button>`;
+  if(!profitDeptOn())return `<div class="prf-pos">${total}${byPosOf(parts).map(([p,v])=>card(p,v,null)).join('')}</div>`;
   // ПО ОТДЕЛАМ: одна карточка на отдел — без разбивки по должностям (просьба владельца 04.12.2026)
   // порядок — по сумме ЗП на убывание (просьба владельца 04.12.2026); «Без отдела» всегда последней.
   // Сотрудник с должностями в разных отделах входит в каждый своей частью ЗП (profitParts).
   const dsum=id=>parts.filter(x=>x.dept===id).reduce((a,x)=>a+x.sum,0);
   const dkeys=profitDeptKeysOf(parts.map(x=>x.dept)).sort((a,b)=>(!a)-(!b)||dsum(b)-dsum(a));
-  return `<div class="prf-pos">${dkeys.map(id=>{const dk=id||'-';
+  return `<div class="prf-pos">${total}${dkeys.map(id=>{const dk=id||'-';
     const people=new Set(parts.filter(x=>x.dept===id).map(x=>x.r.profile_id)).size;
     return `<button class="prf-pos-card prf-dept-card${profitSalDept===dk?' on':''}" data-prdept="${esc(dk)}" title="Показать отдел в «Зарплатах»">
       <span class="prf-pos-name">${esc(profitDeptLabel(id))}</span>
@@ -551,6 +556,7 @@ function renderProfit(){
     if(dk!==undefined){const same=profitSalPos===b.dataset.prpos&&profitSalDept===dk;profitSalDept=dk;profitSalPos=same?'':b.dataset.prpos;}
     else profitSalPos=profitSalPos===b.dataset.prpos?'':b.dataset.prpos;
     profitSalCity='';renderProfit();});
+  $('main').querySelectorAll('[data-prall]').forEach(b=>b.onclick=()=>{profitSalDept='';profitSalPos='';profitSalCity='';renderProfit();});
   $('main').querySelectorAll('[data-prdept]').forEach(b=>b.onclick=()=>{profitSalDept=profitSalDept===b.dataset.prdept?'':b.dataset.prdept;profitSalPos='';profitSalCity='';renderProfit();});
   const sa=$('prSalAdd');if(sa)sa.onclick=()=>profitSalModal();
   const sr=$('prSalRetry');if(sr)sr.onclick=()=>{sr.disabled=true;profitSalLoad();};
