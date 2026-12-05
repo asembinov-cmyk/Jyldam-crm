@@ -114,6 +114,7 @@ function inbActHtml(){
     <span class="act-wrap"><button type="button" class="filters-btn" id="inbActBtn" title="Выгрузка, печать и действия с отмеченными заказами">⚙︎ Действие ▾</button>
       <span class="act-menu" id="inbActMenu" style="display:none">
         <button type="button" class="act-item" id="inbExportXlsx">⬇ Выгрузить Excel</button>
+        <button type="button" class="act-item" id="inbActNobuy" title="Заказы со статусом курьера из набора «Невыкуп курьера»: отмеченные галочками, а без отметок — все по текущим фильтрам. С товаром, без телефона клиента">📄 Реестр невыкупленных заказов</button>
         <button type="button" class="act-item" id="inbPrintWaybills">🖨 Накладные (курьер)</button>
         <button type="button" class="act-item" id="inbPrintLabels">🖨 Печать бланков (почта)</button>
         <span class="act-note">Выгрузка и печать — по отмеченным заказам, а без отметок — по всему списку.</span>
@@ -163,6 +164,7 @@ function inbBindActions(){
   if($('inbActStatus'))$('inbActStatus').onclick=()=>{inbActClose();inbBulkStatusModal();};
   if($('inbActCourier'))$('inbActCourier').onclick=()=>{inbActClose();inbAssignCourierModal();};
   if($('inbActDelDate'))$('inbActDelDate').onclick=()=>{inbActClose();inbDeliveryDateModal();};
+  if($('inbActNobuy'))$('inbActNobuy').onclick=()=>{inbActClose();inbNobuyRegistry();};
   if($('inbActPay'))$('inbActPay').onclick=()=>{inbActClose();inbPayDateModal();};
   if($('inbActDel'))$('inbActDel').onclick=()=>{inbActClose();
     if(!inbSelected.size){toast('Сначала отметьте заказы галочками');return;}
@@ -1170,6 +1172,7 @@ function inbPickPop(anchor,o){
   const list=o.list||[],picked=new Set(o.picked||[]);
   const groups=o.groups||null;let grp='',srt='';
   pop.innerHTML=`${groups?`<div class="inb-pp-groups">${groups.map(g=>`<button type="button" class="inb-pp-grp${g.key===''?' on':''}" data-ppg="${esc(g.key)}">${esc(g.label)}${g.count!=null?` <i>${g.count}</i>`:''}</button>`).join('')}</div>`:''}
+    ${(o.presets&&o.presets.length)?`<div class="inb-pp-groups inb-pp-presets">${o.presets.map((g,i)=>`<button type="button" class="inb-pp-grp" data-ppp="${i}" title="${esc(g.title||'')}">${esc(g.label)} <i>${g.ids.length}</i></button>`).join('')}</div>`:''}
     <input type="text" class="inb-pp-q" placeholder="${esc(o.placeholder||'Поиск…')}">
     <div class="inb-city-hint">${esc(o.hint||'Отметьте одно или несколько')}</div>
     ${o.counts?'<div class="inb-city-total inb-pp-total">Считаем заказы…</div><div class="inb-pp-sort">Сортировать: <button type="button" class="inb-pp-grp on" data-pps="">по списку</button><button type="button" class="inb-pp-grp" data-pps="desc">больше заказов ↓</button><button type="button" class="inb-pp-grp" data-pps="asc">меньше заказов ↑</button></div>':''}
@@ -1187,8 +1190,12 @@ function inbPickPop(anchor,o){
     if(srt)shown=shown.map((x,i)=>[x,i]).sort((A,B)=>((srt==='desc'?(B[0].n||0)-(A[0].n||0):(A[0].n||0)-(B[0].n||0)))||A[1]-B[1]).map(z=>z[0]);
     box.innerHTML=shown.length?shown.map(x=>`<label class="excl-row"><input type="checkbox" data-ppid="${esc(x.id)}" ${picked.has(x.id)?'checked':''}><span>${x.html||esc(x.name||'—')}</span>${x.n!=null?`<b class="${x.n?'':'inb-pp-zero'}">${x.n}</b>`:''}</label>`).join('')
       :`<div class="hint" style="padding:10px">${esc(list.length?'Ничего не найдено':(o.empty||'Список пуст'))}</div>`;
-    box.querySelectorAll('[data-ppid]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ppid);else picked.delete(ch.dataset.ppid);});
+    box.querySelectorAll('[data-ppid]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ppid);else picked.delete(ch.dataset.ppid);paintPresets();});
+    paintPresets();
   };
+  // кнопка-набор (например «Невыкуп курьера»): горит, когда отмечены все её статусы
+  const presets=o.presets||[];
+  function paintPresets(){pop.querySelectorAll('[data-ppp]').forEach(b=>{const g=presets[+b.dataset.ppp];b.classList.toggle('on',!!g&&g.ids.length>0&&g.ids.every(id=>picked.has(id)));});}
   let closed=false;
   const _scr=inbPopFollow(pop,anchor);   // прокрутка страницы окно не закрывает — оно едет за кнопкой (05.12.2026)
   const close=()=>{
@@ -1205,6 +1212,15 @@ function inbPickPop(anchor,o){
   pop.querySelector('[data-pp="ok"]').onclick=apply;
   pop.querySelector('[data-pp="clear"]').onclick=()=>{picked.clear();inp.value='';apply();};
   pop.querySelectorAll('[data-pps]').forEach(b=>b.onclick=()=>{srt=b.dataset.pps;pop.querySelectorAll('[data-pps]').forEach(x=>x.classList.toggle('on',x===b));draw();});
+  // нажатие на набор отмечает все его строки разом; повторное — снимает их
+  pop.querySelectorAll('[data-ppp]').forEach(b=>b.onclick=()=>{
+    const g=presets[+b.dataset.ppp];if(!g||!g.ids.length)return;
+    const all=g.ids.every(id=>picked.has(id));
+    g.ids.forEach(id=>{if(all)picked.delete(id);else picked.add(id);});
+    draw();
+    const ch=box.querySelector('input[type=checkbox]');
+    if(ch)ch.dispatchEvent(new Event('change',{bubbles:true}));else apply(true);   // применяется само, как галочки
+  });
   pop.querySelectorAll('[data-ppg]').forEach(b=>b.onclick=()=>{grp=b.dataset.ppg;pop.querySelectorAll('[data-ppg]').forEach(x=>x.classList.toggle('on',x===b));draw();});
   document.addEventListener('click',onDoc,{capture:true});
   window.addEventListener('scroll',_scr,{passive:true});window.addEventListener('resize',close);
@@ -1237,15 +1253,117 @@ function inbPartnerPop(btn){
 function inbCourierStLabel(){
   const ids=inbCourierStPicked();
   if(!ids.length)return 'Статус курьера: все';
+  const nb=inbNobuyIds();
+  if(nb.length&&ids.length===nb.length&&nb.every(id=>ids.includes(id)))return 'Статус курьера: Невыкуп курьера ('+nb.length+')';
   const names=ids.map(id=>id==='-none'?'без статуса':((extraStatusObj(id)||{}).name||'')).filter(Boolean);
   return names.length===1?'Статус курьера: '+names[0]:'Статус курьера: '+ids.length+(names.length?' — '+names.join(', '):'');
 }
 function inbCourierStPop(btn){
   const list=extraStatusList('courier').map(s=>({id:s.id,name:s.name||'—'}));
   list.push({id:'-none',name:'без статуса курьера',html:'<i>— без статуса курьера —</i>'});
+  const nb=inbNobuyIds();
   inbPickPop(btn,{list,picked:inbCourierStPicked(),placeholder:'Поиск по статусам курьера…',
+    presets:nb.length?[{label:'Невыкуп курьера',ids:nb,title:'Отметить все статусы с отметкой «Невыкуп курьера» (она ставится в карточке статуса в «Настройках»)'}]:[],
     hint:'Отметьте один или несколько статусов — покажутся заказы с любым из них',
     apply:async ids=>{inbFilter.courierStatus=ids.join(',');await inboundApplyFilterChange();drawInboundOrders();}});
+}
+
+/* ---------- «НЕВЫКУП КУРЬЕРА» И «РЕЕСТР НЕВЫКУПЛЕННЫХ ЗАКАЗОВ» (05.12.2026) ----------
+   Просьба владельца: набор статусов курьера «невыкуп» (НД, ОД, ОД оплатить, ОТКАЗ, ОТКАЗ проплатить,
+   ОПЛ располовинен, ОПЛ дальний располовинен, ВЫЕЗД ДВАЖДЫ РАСПОЛ, ПЕРЕНОС, ПЕРЕНОС ОПЛАТИТЬ) — одной
+   кнопкой в фильтре и реестром в «Действии». Какие статусы входят в набор, решает отметка
+   extra_statuses.nobuy («Невыкуп курьера» в карточке статуса курьера), а не список в коде.
+   РЕЕСТР: отмечены заказы галочками — берутся отмеченные; не отмечены — ВСЕ заказы по текущим
+   фильтрам, со всех страниц. В файл идут только заказы со статусом из набора. Телефона клиента в
+   реестре нет вовсе (и у администратора); товар обязателен — не прочитался состав, реестр не
+   формируется. */
+function inbNobuyIds(){return extraStatusList('courier').filter(s=>s.nobuy).map(s=>s.id);}
+const INB_NOBUY_MAX=20000;
+async function inbNobuyRows(){
+  const ids=inbNobuyIds(),set=new Set(ids);
+  if(inbSelected.size){
+    const rows=await inbSelectedRowsFull();
+    return {rows:rows.filter(o=>set.has(o.courier_status_id)),from:'sel',of:rows.length};
+  }
+  const lazy=!S.inbound_full_loaded&&!inboundNeedsFullLoad()&&!(typeof inbBulkOn==='function'&&inbBulkOn());
+  if(!lazy){const all=filteredInbound();return {rows:all.filter(o=>set.has(o.courier_status_id)),from:'filter',of:all.length};}
+  const out=[];
+  for(let a=0;a<INB_NOBUY_MAX;a+=1000){
+    const r=await inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('*')).in('courier_status_id',ids)
+      .order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,a+999));
+    if(r.error)throw r.error;
+    (r.data||[]).forEach(o=>{delete o.raw;delete o.inbound_order_items;out.push(o);});
+    if(!r.data||r.data.length<1000)break;
+  }
+  return {rows:out,from:'filter',of:null};
+}
+let _inbNobuyBusy=false;
+async function inbNobuyRegistry(){
+  if(_inbNobuyBusy)return;
+  if(!window.XLSX){toast('Библиотека Excel ещё загружается, попробуйте снова');return;}
+  if(!inbNobuyIds().length){waBlockModal('Набор «Невыкуп курьера» пуст','Ни у одного статуса курьера не стоит отметка «Невыкуп курьера». Она ставится в «Настройках» → «Статус курьера» → карточка статуса. Если отметки там нет вовсе — обновите страницу.');return;}
+  _inbNobuyBusy=true;
+  toast('Собираем реестр невыкупленных заказов…',20000);
+  try{
+    let got;
+    try{got=await inbNobuyRows();}catch(e){toast('Не удалось прочитать заказы: '+dbErrText(e),7000);return;}
+    const rows=got.rows;
+    if(!rows.length){
+      waBlockModal('Невыкупленных заказов нет',got.from==='sel'
+        ?`Среди отмеченных заказов (${got.of}) нет ни одного со статусом курьера из набора «Невыкуп курьера».`
+        :'По текущим фильтрам нет заказов со статусом курьера из набора «Невыкуп курьера». Проверьте даты и остальные фильтры.');
+      return;
+    }
+    // товар обязателен: без состава реестр не делаем
+    const itemsOk=await inbEnsureItems(rows);
+    if(!itemsOk){waBlockModal('Реестр не сформирован','Не удалось прочитать состав заказов, а без товара реестр не нужен. Попробуйте ещё раз через минуту.');return;}
+    refreshInboundLookups();
+    try{await inbCourierDirLoad();}catch(e){}
+    const L=typeof _inboundLookups!=='undefined'&&_inboundLookups?_inboundLookups.productById:null;
+    const prod=id=>id?(L?L.get(id):(S.products||[]).find(x=>x.id===id)):null;
+    const cour=o=>String(o.courier_no||'').trim()?inbCourierLabel(o.courier_no):'курьер не назначен';
+    const sorted=[...rows].sort((a,b)=>cour(a).localeCompare(cour(b),'ru')
+      ||extraStatusName(a.courier_status_id).localeCompare(extraStatusName(b.courier_status_id),'ru')
+      ||String(b.created_at||'').localeCompare(String(a.created_at||'')));
+    const head=['№','Курьер','Статус курьера','Статус поставлен','Внутренний ID','Внешний ID','Партнёр','Клиент','Город доставки','Адрес','Товар','Кол-во товаров','Сумма итого','Дата доставки','Дата добавления','Комментарий курьера','Комментарий'];
+    const aoa=[head];let noGoods=0,sum=0;
+    const goods=new Map(),byC=new Map();
+    sorted.forEach((o,i)=>{
+      const items=inboundItemsFor(o.id);
+      let txt=inbGoodsText(o),qty=items.reduce((a,it)=>a+(+it.qty||1),0);
+      if(!txt){txt=String(o.offer||'').trim();if(!txt){txt='товар не указан';noGoods++;}}
+      const shop=inboundOrderShopLabel(o)||'';
+      items.forEach(it=>{
+        const p=prod(it.product_id),nm=(p&&p.name)||it.ket_sku||'?',k=nm+'|'+shop;
+        const g=goods.get(k)||{name:nm,shop,qty:0,orders:new Set()};
+        g.qty+=(+it.qty||1);g.orders.add(o.id);goods.set(k,g);
+      });
+      const amt=+inbTotalSum(o)||0;sum+=amt;
+      const c=cour(o),bc=byC.get(c)||{n:0,sum:0,qty:0};bc.n++;bc.sum+=amt;bc.qty+=qty;byC.set(c,bc);
+      const dd=inbDeliveryDay(o);
+      aoa.push([i+1,c,extraStatusName(o.courier_status_id),o.courier_status_at?fmtDateTime(o.courier_status_at):'',
+        o.code||'',o.external_id||'',shop,o.client||'',o.city||o.ket_delivery||'',o.address||'',txt,qty||'',amt||'',
+        dd?fmtDate(dd):'',o.created_at?fmtDateTime(o.created_at):'',o.courier_note||'',o.comment||'']);
+    });
+    aoa.push([]);aoa.push(['','','','','','','','','','','Итого заказов: '+sorted.length,'',sum]);
+    const wb=XLSX.utils.book_new();
+    const ws=XLSX.utils.aoa_to_sheet(aoa);
+    if(typeof xlsxAutoCols==='function')ws['!cols']=xlsxAutoCols(aoa,6,60);
+    XLSX.utils.book_append_sheet(wb,ws,'Невыкуп');
+    // свод по товарам — что должно вернуться на склад
+    const ga=[['Товар','Партнёр','Кол-во','Заказов']];
+    [...goods.values()].sort((a,b)=>b.qty-a.qty||a.name.localeCompare(b.name,'ru')).forEach(g=>ga.push([g.name,g.shop,g.qty,g.orders.size]));
+    const wg=XLSX.utils.aoa_to_sheet(ga);if(typeof xlsxAutoCols==='function')wg['!cols']=xlsxAutoCols(ga,8,60);
+    XLSX.utils.book_append_sheet(wb,wg,'Товары');
+    const ca=[['Курьер','Заказов','Товаров','Сумма итого']];
+    [...byC.entries()].sort((a,b)=>b[1].n-a[1].n).forEach(([k,v])=>ca.push([k,v.n,v.qty,v.sum]));
+    const wc=XLSX.utils.aoa_to_sheet(ca);if(typeof xlsxAutoCols==='function')wc['!cols']=xlsxAutoCols(ca,8,50);
+    XLSX.utils.book_append_sheet(wb,wc,'По курьерам');
+    XLSX.writeFile(wb,`Реестр_невыкуп_${localToday()}.xlsx`);
+    const skipped=got.from==='sel'&&got.of>rows.length?` · из отмеченных ${got.of} остальные не в наборе «Невыкуп»`:'';
+    toast(`Реестр невыкупленных: ${sorted.length} ${sorted.length>=INB_NOBUY_MAX?'(предел — сузьте фильтр) ':''}${got.from==='sel'?'из отмеченных':'по текущим фильтрам'}${skipped}${noGoods?` · без товара в заказе: ${noGoods}`:''}`,7000);
+    logAction('export','inbound_orders',{entity_label:'Реестр невыкупленных заказов: '+sorted.length,meta:{count:sorted.length,from:got.from}});
+  }finally{_inbNobuyBusy=false;}
 }
 
 /* ---------- фильтр «Курьер»: несколько курьеров (05.12.2026) ---------- */

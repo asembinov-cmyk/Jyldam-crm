@@ -1205,7 +1205,7 @@ function renderOrders(mode){
           :c==='cno'
           ?`<select id="ofcno" title="Курьер-доставщик, которому назначен заказ">${ordersCourierFilterOptions()}</select>`
           :c==='cstatus'
-          ?`<select id="ofcstatus" title="Статус курьера (справочник в «Настройках»)">${extraStatusOptions('courier',of.cstatus==='-none'?'':of.cstatus,'Статус курьера: все')}<option value="-none" ${of.cstatus==='-none'?'selected':''}>— без статуса курьера —</option></select>`
+          ?`<select id="ofcstatus" title="Статус курьера (справочник в «Настройках»)">${extraStatusOptions('courier',(of.cstatus==='-none'||of.cstatus==='-nobuy')?'':of.cstatus,'Статус курьера: все')}<option value="-none" ${of.cstatus==='-none'?'selected':''}>— без статуса курьера —</option>${extraStatusList('courier').some(x=>x.nobuy)?`<option value="-nobuy" ${of.cstatus==='-nobuy'?'selected':''}>Невыкуп курьера (набор статусов)</option>`:''}</select>`
           :`<select id="ofstatus" title="Статус заказа: одноимённые статусы курьерских и почтовых заказов отбираются вместе">${orderStatusFilterOptions(of.status,bar,ordersStatusFilterKind(),null,ordersStatusColLabel('')+': все')}</select>`).join('')}
         ${ordersMode?'':`<select id="ofdelivery"><option value="">Все типы доставки</option>${S.delivery.map(dx=>`<option value="${dx.id}" ${of.delivery===dx.id?'selected':''}>${esc(dx.name)}</option>`).join('')}</select>`}
         ${isStaff()?`<input id="ofpartner" list="ofPartnersList" placeholder="Партнёр: поиск…" value="${esc(of.partnerQ||'')}" autocomplete="off"><datalist id="ofPartnersList">${S.partners.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>`:''}
@@ -1842,7 +1842,8 @@ function filteredOrders(){
   return ordersDateScopedList().filter(o=>{
     if(stAct.length&&!stAct.includes(o.status_id))return false;
     if(pickSt&&orderPickupStatusId(o,pkMapF)!==pickSt)return false;
-    if(cSt&&(cSt==='-none'?!!o.courier_status_id:o.courier_status_id!==cSt))return false;
+    if(cSt==='-nobuy'){const _x=o.courier_status_id&&extraStatusObj(o.courier_status_id);if(!(_x&&_x.nobuy))return false;}   // набор «Невыкуп курьера»
+    else if(cSt&&(cSt==='-none'?!!o.courier_status_id:o.courier_status_id!==cSt))return false;
     if(cNo&&(cNo==='-'?!!String(o.courier_no||'').trim():cnoKey(o.courier_no)!==cnoKey(cNo)))return false;
     if(kSend&&(kSend==='-none'?!(o.ket_send_status==null||o.ket_send_status===''):String(o.ket_send_status==null?'':o.ket_send_status)!==kSend))return false;
     if(kKz&&(kKz==='-none'?!(o.ket_status_kz==null||o.ket_status_kz===''):String(o.ket_status_kz==null?'':o.ket_status_kz)!==kKz))return false;
