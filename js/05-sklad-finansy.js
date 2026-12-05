@@ -208,15 +208,17 @@ function finCatWide(id){const el=document.getElementById(id);const w=el&&el.pare
   const fit=()=>{const d=w.querySelector('.ac-dropdown');if(!d)return;const r=w.getBoundingClientRect();const right=r.left+Math.min(460,innerWidth-32)>innerWidth-16;d.style.left=right?'auto':'0';d.style.right=right?'0':'auto';};
   if(!w._finFit){w._finFit=1;el.addEventListener('focus',fit);el.addEventListener('input',fit);}fit();}
 function finCityList(){return (S.courier_cities||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru')).map(c=>({id:c.id,name:c.name}));}
+// название категории + «✎ Переименовать» (просьба владельца 05.12.2026): кнопка «Изм.» в конце строки не всем видна
+function finCatNameCell(c){return `<strong>${esc(c.name)}</strong>`+(dirCan('edit')?` <button class="btn sm ghost fin-rename" data-e="${c.id}" title="Переименовать">✎ Переименовать</button>`:'');}
 /* Справочник категорий ПРИХОДА — отдельный от категорий расхода */
 function dirFinanceIncomeCategories(){
   if(!finCatsUsed){finCatsUsedLoad().then(ok=>{if(ok&&$('dirContent'))(dirFinanceIncomeCategories)();});}
   dirGrid({title:'Категории приходов',filterRows:finCatRowsKeep,arrKey:'finance_income_categories',table:'finance_income_categories',modalFn:financeIncomeCategoryModal,emptyText:'Нет категорий',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
-    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:c=>`<strong>${esc(c.name)}</strong>`},FIN_CAT_N_COL]});
+    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:finCatNameCell},FIN_CAT_N_COL]});
 }
 function financeIncomeCategoryModal(id){const c=id?S.finance_income_categories.find(x=>x.id===id):{name:''};
-  showModal(id?'Категория прихода':'Новая категория прихода',`<div class="field"><label>Название</label><input id="fic_name" value="${esc(c.name)}"></div>`,
+  showModal(id?'Переименовать категорию прихода':'Новая категория прихода',`<div class="field"><label>Название</label><input id="fic_name" value="${esc(c.name)}"></div>`,
     async()=>{const name=val('fic_name').trim();if(!name){toast('Укажите название');return false;}
       if(id){const u=await dbUpdate('finance_income_categories',id,{name});if(!u)return false;Object.assign(S.finance_income_categories.find(x=>x.id===id),u);}
       else{const u=await dbInsert('finance_income_categories',{name});if(!u)return false;S.finance_income_categories.push(u);}
@@ -987,10 +989,10 @@ function dirFinanceCategories(){
   if(!finCatsUsed){finCatsUsedLoad().then(ok=>{if(ok&&$('dirContent'))(dirFinanceCategories)();});}
   dirGrid({title:'Категории расходов',filterRows:finCatRowsKeep,arrKey:'finance_categories',table:'finance_categories',modalFn:financeCategoryModal,emptyText:'Нет категорий',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
-    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:c=>`<strong>${esc(c.name)}</strong>`},FIN_CAT_N_COL]});
+    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:finCatNameCell},FIN_CAT_N_COL]});
 }
 function financeCategoryModal(id){const c=id?S.finance_categories.find(x=>x.id===id):{name:''};
-  showModal(id?'Категория':'Новая категория',`<div class="field"><label>Название</label><input id="fc_name" value="${esc(c.name)}"></div>`,
+  showModal(id?'Переименовать категорию расхода':'Новая категория',`<div class="field"><label>Название</label><input id="fc_name" value="${esc(c.name)}"></div>`,
     async()=>{const name=val('fc_name').trim();if(!name){toast('Укажите название');return false;}
       if(id){const u=await dbUpdate('finance_categories',id,{name});if(!u)return false;Object.assign(S.finance_categories.find(x=>x.id===id),u);}
       else{const u=await dbInsert('finance_categories',{name});if(!u)return false;S.finance_categories.push(u);}
