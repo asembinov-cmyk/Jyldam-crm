@@ -725,7 +725,8 @@ async function inbCityLoad(){
   if(_inbCityCache.key===key&&_inbCityCache.list)return _inbCityCache.list;
   const {data,error}=await sb.rpc('inb_city_list',{p_gte:b.gte||null,p_lt:b.lt||null});
   if(error)throw error;
-  const list=(data||[]).map(r=>({key:String(r.key),label:String(r.label||r.key),n:+r.n||0,variants:Array.isArray(r.variants)?r.variants:[]}));
+  const list=(data||[]).map(r=>({key:String(r.key),label:String(r.label||r.key),n:+r.n||0,variants:Array.isArray(r.variants)?r.variants:[]}))
+    .filter(c=>!inbKetIsKg(c.key));
   list.forEach(c=>_inbCityVariants.set(c.key,c.variants.length?c.variants:[c.label]));
   _inbCityCache={key,list};
   return list;
@@ -799,13 +800,18 @@ let _inbKetCache={key:'',list:null};
 function inbKetTypeVariantList(){
   return (inbFilter.ketTypes||[]).flatMap(k=>_inbKetVariants.get(k)||[k]);
 }
+/* Киргизские направления KET («БИШКЕК КУРЬЕР», «ОШ КУРЬЕР», «СУЗАК ПОЧТА»…) в фильтр «Город доставки»
+   не выводим — просьба владельца 05.12.2026. Признак: кириллица и окончание « КУРЬЕР» / « ПОЧТА»;
+   казахстанские коды KET латиницей, а наша «Почта» — одно слово. Заказы при этом не скрываются. */
+function inbKetIsKg(k){k=String(k||'').trim().toUpperCase();return /[А-ЯЁ]/.test(k)&&/\s(КУРЬЕР|ПОЧТА)$/.test(k);}
 async function inbKetTypeLoad(){
   const b=inboundQueryDateBounds();
   const key=JSON.stringify(b);
   if(_inbKetCache.key===key&&_inbKetCache.list)return _inbKetCache.list;
   const {data,error}=await sb.rpc('inb_ket_delivery_list',{p_gte:b.gte||null,p_lt:b.lt||null});
   if(error)throw error;
-  const list=(data||[]).map(r=>({key:String(r.key),label:String(r.label||r.key),n:+r.n||0,variants:Array.isArray(r.variants)?r.variants:[]}));
+  const list=(data||[]).map(r=>({key:String(r.key),label:String(r.label||r.key),n:+r.n||0,variants:Array.isArray(r.variants)?r.variants:[]}))
+    .filter(c=>!inbKetIsKg(c.key));
   list.forEach(c=>_inbKetVariants.set(c.key,c.variants.length?c.variants:[c.label]));
   _inbKetCache={key,list};
   return list;
