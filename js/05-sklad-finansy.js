@@ -1488,9 +1488,14 @@ async function finPartnerUsedLoad(){
 function finPartnerActive(p){return !!p&&!p.archived&&(!finPartnerUsed||finPartnerUsed.has(p.id)||finKassaFresh(p));}
 function dirFinancePartners(){
   if(!finPartnerUsed){finPartnerUsedLoad().then(ok=>{if(ok&&$('dirContent'))dirFinancePartners();});}
+  if(!S.finBal||Date.now()-(S.finBalAt||0)>60000)finBalLoad().then(()=>{if($('dirContent'))dirFinancePartners();});
   dirGrid({rowNum:true,title:'Партнёры (финансы)',filterRows:r=>r.filter(finPartnerActive),arrKey:'finance_partners',table:'finance_partners',modalFn:financePartnerModal,emptyText:'Нет партнёров',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:p=>p.name||'',cell:p=>`<strong>${esc(p.name)}</strong>${p.is_technical?' <span class="wh-cat">⚙ технический</span>':''}`},
+      // баланс партнёра сейчас (05.12.2026) — из fin_balances(); у технического не показывается
+      {key:'bal',label:'Баланс',sortNum:p=>p.is_technical?-1e18:currentPartnerBalance(p.id),text:p=>S.finBal?String(Math.round(currentPartnerBalance(p.id))):'',
+        cell:p=>p.is_technical?'<span style="color:var(--muted)">—</span>':!S.finBal?'…':(b=>`<span style="font-weight:700;color:${b>0?'#1a7f37':(b<0?'#c0392b':'inherit')}">${fmtNum(b)} ₸</span>`)(currentPartnerBalance(p.id)),
+        total:rows=>S.finBal?'<strong>'+fmtNum(rows.reduce((t,p)=>t+(p.is_technical?0:currentPartnerBalance(p.id)),0))+' ₸</strong>':''},
       {key:'n26',label:'Проводок с 2026',sortNum:p=>finPartnerUsed&&finPartnerUsed.get(p.id)||0,text:p=>String(finPartnerUsed&&finPartnerUsed.get(p.id)||0),cell:p=>finPartnerUsed?fmtNum(finPartnerUsed.get(p.id)||0):'…'}]});
 }
 function financePartnerModal(id){const p=id?S.finance_partners.find(x=>x.id===id):{name:'',is_technical:false};
