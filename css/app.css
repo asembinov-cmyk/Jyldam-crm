@@ -3961,3 +3961,12 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .st-card .st-sec{grid-column:1/-1;font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
 .st-card .st-sec:first-child{border-top:0;padding-top:0;margin-top:0}
 @media(max-width:760px){.grid2.st-card{grid-template-columns:minmax(0,1fr)}}
+
+/* Полоса «Обзвон включён / на паузе» для оператора обзвона над списком CPA (05.12.2026) */
+.cd-opbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 6px;padding:10px 16px;border:1px solid #DDE1F0;border-radius:14px;background:#fff;font-size:14px}
+.cd-opbar[hidden]{display:none}
+.cd-opbar .cd-sub{flex:1;min-width:220px;color:var(--muted);font-size:13px}
+.cd-opdot{width:10px;height:10px;border-radius:50%;flex:none}
+.cd-opdot.on{background:#16a34a}
+.cd-opdot.off{background:#b45309}
+@media(max-width:760px){.cd-opbar .btn{width:100%;min-height:44px}}

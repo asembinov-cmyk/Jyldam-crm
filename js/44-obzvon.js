@@ -73,11 +73,74 @@ async function cdLoad(){
   }catch(e){cdErr='Сценарии не загрузились: '+dbErrText(e);}
   cdBusy=false;cdRedraw();
 }
+/* ПАУЗА ОБЗВОНА ДЛЯ ОПЕРАТОРА (05.12.2026). Вопрос логиста: «как закрыть онлайн-звонок, чтобы позвонить клиенту
+   на доставке». Пока обзвон включён, станция шлёт оператору звонок за звонком, и набрать клиента самому некогда.
+   Полоса над списком «CPA трафика» видна только операторам обзвона (роль из «Настроек набора»): «⏸ Пауза» — станция
+   перестаёт давать звонки этому оператору (не дольше 30 минут, потом пауза снимается сама), сам он остаётся на
+   линии и звонит кнопкой «Звонок» в строке заказа. Служба набора перечитывает список операторов раз в 10 секунд.
+   База: tel_operators.dial_pause_until, функции cpa_dial_pause / cpa_dial_my_state. */
+const CD_PAUSE_MIN=30;
+let cdOp={state:null,at:0,busy:false,timer:null};
+function cdOpPausedUntil(){
+  const s=cdOp.state,t=s&&s.paused_until?new Date(s.paused_until).getTime():0;
+  return t>nowMs()?t:0;
+}
+function cdOpBarInner(){
+  const s=cdOp.state;
+  if(!s||!s.operator||!s.enabled||!s.has_ext)return '';
+  const until=cdOpPausedUntil();
+  if(until){
+    const hm=new Date(until).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+    return `<span class="cd-opdot off"></span><b>Обзвон на паузе до ${esc(hm)}</b>
+      <span class="cd-sub">звонки обзвона к вам не идут. Звоните клиенту кнопкой «Звонок» в строке заказа.</span>
+      <button type="button" class="btn primary" id="cdOpResume">▶ Принимать обзвон</button>`;
+  }
+  return `<span class="cd-opdot on"></span><b>Обзвон включён</b>
+    <span class="cd-sub">звонки приходят сами, пока вы на линии. Нужно позвонить клиенту самому — поставьте паузу.</span>
+    <button type="button" class="btn" id="cdOpPause">⏸ Пауза на ${CD_PAUSE_MIN} минут</button>`;
+}
+function cdOpBarHtml(){
+  // не оператору обзвона базу больше не спрашиваем; оператору — не чаще раза в полминуты
+  const known=cdOp.state&&cdOp.state.operator===false;
+  if(!known&&!cdOp.busy&&Date.now()-cdOp.at>30000)cdOpLoad();
+  const inner=cdOpBarInner();
+  return `<div class="cd-opbar" id="cdOpBar"${inner?'':' hidden'}>${inner}</div>`;
+}
+async function cdOpLoad(){
+  cdOp.busy=true;
+  try{const r=await sb.rpc('cpa_dial_my_state');if(!r.error&&r.data)cdOp.state=r.data;}catch(e){}
+  cdOp.busy=false;cdOp.at=Date.now();
+  cdOpRedraw();
+}
+function cdOpRedraw(){
+  const b=$('cdOpBar');
+  if(b){const inner=cdOpBarInner();b.hidden=!inner;b.innerHTML=inner;cdOpBind();}
+  // пауза кончается сама — в этот момент полоса должна вернуться к «Обзвон включён»
+  clearTimeout(cdOp.timer);
+  const until=cdOpPausedUntil();
+  if(until)cdOp.timer=setTimeout(cdOpRedraw,Math.max(1000,until-nowMs()+500));
+}
+function cdOpBind(){
+  if($('cdOpPause'))$('cdOpPause').onclick=()=>cdOpSet(true);
+  if($('cdOpResume'))$('cdOpResume').onclick=()=>cdOpSet(false);
+}
+async function cdOpSet(on){
+  const btn=$(on?'cdOpPause':'cdOpResume');if(btn)btn.disabled=true;
+  let d=null,err='';
+  try{const r=await sb.rpc('cpa_dial_pause',{p_on:!!on,p_minutes:CD_PAUSE_MIN});if(r.error)err=dbErrText(r.error);else d=r.data;}catch(e){err=dbErrText(e);}
+  if(!d){if(btn)btn.disabled=false;toast('Не получилось: '+(err||'нет ответа'),5000);return;}
+  if(d.has_ext===false){toast('Вас нет во вкладке «Телефония» → «Операторы» — звонки обзвона к вам и так не идут',6000);return;}
+  cdOp.state=Object.assign({},cdOp.state||{},{operator:true,has_ext:true,paused_until:d.paused_until||null});
+  cdOpRedraw();
+  toast(on?'Пауза включена. В течение 10 секунд звонки обзвона перестанут приходить':'Обзвон снова включён — звонки пойдут в течение 10 секунд',5000);
+}
+
 function cdRedraw(){
   const p=$('cdPanel');if(!p)return;
   p.outerHTML=cdPanelHtml();cdBind();
 }
 function cdBind(){
+  cdOpBind();
   const p=$('cdPanel');if(!p)return;
   $('cdToggle').onclick=()=>{cdOpen=!cdOpen;cdRedraw();if(cdOpen&&!cdScen)cdLoad();};
   if($('cdNew'))$('cdNew').onclick=()=>cdModal(null);
