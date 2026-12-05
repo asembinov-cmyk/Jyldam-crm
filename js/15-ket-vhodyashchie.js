@@ -182,7 +182,7 @@ function inboundOnlyDateFilterActive(){
 const INB_SERVER_COL={
   client:['client'], phone:['phone'], city:['city'], index:['index'],
   logistics_operator:['logistics_operator'], sender_ip:['sender_ip'], kz_code:['kz_code'], logist_admin:['logist_admin'], comment:['comment'],
-  code:['code'], courier_no:['courier_no'], ket_delivery:['ket_delivery'],
+  code:['code'], courier_no:['courier_no'], ket_delivery:['ket_delivery'], partner_ext_id:['partner_ext_id'],
   external_id:['external_id','source'],   // в интерфейсе это одна колонка из двух полей
 };
 // колонки, где в заказе лежит id из справочника: набранное в фильтре колонки ищем среди
@@ -327,7 +327,7 @@ function inboundApplyServerFilters(q){
     const terms=qs.split(/[\s,;]+/).filter(Boolean).map(inbEsc).filter(Boolean);
     const parts=[];
     for(const t of terms){
-      parts.push(`code.ilike.%${t}%`,`external_id.ilike.%${t}%`,`client.ilike.%${t}%`,`phone.ilike.%${t}%`,`kz_code.ilike.%${t}%`);
+      parts.push(`code.ilike.%${t}%`,`external_id.ilike.%${t}%`,`client.ilike.%${t}%`,`phone.ilike.%${t}%`,`kz_code.ilike.%${t}%`,`partner_ext_id.ilike.%${t}%`);
       const digits=t.replace(/\D/g,'');
       if(digits.length>=4)parts.push(`phone.ilike.%${digits}%`);
     }
@@ -1140,6 +1140,9 @@ const INB_COLUMNS=[
     cell:o=>`<td data-label="Внутренний ID"><span class="id-copy"><strong>${esc(o.code||'—')}</strong>${o.code&&typeof copyBtn==='function'?copyBtn(o.code,'Скопировать внутренний ID'):''}</span></td>`},
   {key:'external_id',label:'Внешний ID',text:o=>(o.external_id||'')+' '+(o.source||''),
     cell:o=>`<td data-label="Внешний ID"><span class="id-copy"><strong>${esc(o.external_id||'—')}</strong>${o.external_id&&typeof copyBtn==='function'?copyBtn(o.external_id,'Скопировать внешний ID'):''}</span><div class="wh-cat">${esc(o.source||'')}</div></td>`},
+  // внешний ID заказа у самого партнёра (staff_order.ext_id KET) — привозит ket-sync.py, db: partner_ext_id
+  {key:'partner_ext_id',label:'Внешний ID партнёра',text:o=>o.partner_ext_id||'',
+    cell:o=>`<td data-label="Внешний ID партнёра"><span class="id-copy"><strong>${esc(o.partner_ext_id||'—')}</strong>${o.partner_ext_id&&typeof copyBtn==='function'?copyBtn(o.partner_ext_id,'Скопировать внешний ID партнёра'):''}</span></td>`},
   {key:'created_at',label:'Дата добавления',text:o=>fmtDate(o.created_at),
     cell:o=>`<td data-label="Дата добавления">${esc(fmtDate(o.created_at))}${o.created_at?`<small class="cell-time">${esc((fmtLogTime(o.created_at)||{}).time||'')}</small>`:''}</td>`},
   {key:'date_delivery',label:'Дата доставки',text:o=>{const d=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):'';return d?fmtDate(d):'';},
@@ -1284,7 +1287,7 @@ async function inbSetOrderStatus(sel){
 }
 function inbColumnsInOrder(){inbColsSync();return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
-const INB_COL_DEFAULT_WIDTHS={send_status:150,status_kz:170,call_hist:130,district:152,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:116,call:72,comment:200,sent_city:190,code:124,external_id:124,created_at:132,date_delivery:116,client:224,phone:156,city:112,index:96,
+const INB_COL_DEFAULT_WIDTHS={send_status:150,status_kz:170,call_hist:130,district:152,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:116,call:72,comment:200,sent_city:190,code:124,external_id:124,partner_ext_id:140,created_at:132,date_delivery:116,client:224,phone:156,city:112,index:96,
   weight:90,amount:110,delivery:130,ket_delivery:150,shop:170,ket_status:170,return_status:170,calls_total:110,
   calls_today:120,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
 let inbColWidths={};

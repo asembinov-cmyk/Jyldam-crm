@@ -33,11 +33,12 @@ MAX_SEND = 5000      # строк за один проход (первый пр�
 FIELDS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "stcur_date"]
 # тип доставки KET (32 = почта); берётся, только если колонка есть в staff_order — иначе
 # SELECT упал бы целиком и остановил бы перенос статусов (проверка has_col при запуске)
-OPT_FIELDS = ["kz_delivery", "deliv_desc", "kz_curier"]
+OPT_FIELDS = ["kz_delivery", "deliv_desc", "kz_curier", "ext_id"]
 # deliv_desc - comment of delivery in KET -> our comment column (ket_sync_apply).
 # LATE_FIELDS enter the row signature only when not empty: otherwise, after the script is updated,
 # every order would look changed and all of them would be sent again.
-LATE_FIELDS = ["deliv_desc", "kz_curier"]
+LATE_FIELDS = ["deliv_desc", "kz_curier", "ext_id"]
+# ext_id — внешний ID заказа у партнёра -> наш «Внешний ID партнёра» (partner_ext_id, 05.12.2026)
 # kz_curier — номер курьера KET -> наш «Номер курьера» (ket_sync_apply, 05.12.2026)
 
 
