@@ -4144,3 +4144,5 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .fe-pr-cur{color:var(--muted);font-size:13px}
 .fe-pr-tot{font-size:13px;color:var(--ink,#14112b)}
 .fe-pr-err{color:#c0392b;font-size:13px;margin-top:6px}
+/* итог колонки в справочниках (dirGrid, c.total) */
+.dir-total td{background:#F3F5FB;border-top:2px solid var(--line,#E2E6F0);font-weight:600}

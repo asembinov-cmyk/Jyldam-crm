@@ -1406,7 +1406,8 @@ function dirFinanceKassa(){
         cell:k=>k.kassa_type==='cashless'?'<span class="pill">Безналичная касса</span>':'<span class="pill moss">Касса городов</span>'},
       // аренда за ИП — только у безналичных касс (05.12.2026); пусто — аренды нет
       {key:'iprent',label:'Аренда за ИП',text:k=>k.kassa_type==='cashless'&&k.ip_rent!=null?String(k.ip_rent):'',
-        cell:k=>k.kassa_type!=='cashless'?'':(k.ip_rent!=null&&k.ip_rent!==''?fmtNum(+k.ip_rent)+' ₸':'<span style="color:var(--muted)">—</span>')},
+        cell:k=>k.kassa_type!=='cashless'?'':(k.ip_rent!=null&&k.ip_rent!==''?fmtNum(+k.ip_rent)+' ₸':'<span style="color:var(--muted)">—</span>'),
+        total:rows=>'<strong>'+fmtNum(rows.reduce((t,k)=>t+(k.kassa_type==='cashless'&&k.ip_rent!=null&&k.ip_rent!==''?+k.ip_rent||0:0),0))+' ₸</strong>'},
       {key:'n26',label:'Проводок с 2026',text:k=>String(finKassaUsed&&finKassaUsed.get(k.id)||0),cell:k=>finKassaUsed?fmtNum(finKassaUsed.get(k.id)||0):'…'}]});
 }
 function finKassaRentReady(){return (S.finance_kassa||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'ip_rent'));}

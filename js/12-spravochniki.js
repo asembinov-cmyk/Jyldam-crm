@@ -315,7 +315,9 @@ function dirGrid(cfg){
   const head=`<tr>${numTh}${cfg.cols.map(c=>`<th>${esc(c.label)}</th>`).join('')}<th></th></tr>`;
   const body=filtered.length?filtered.map((row,i)=>`<tr data-dirrow="${row.id}" style="cursor:pointer">${cfg.rowNum?`<td class="dir-num">${filtered.length-i}</td>`:''}${cfg.cols.map(c=>`<td>${c.cell?c.cell(row):esc(c.text?c.text(row):'')||'—'}</td>`).join('')}<td>${dirActions(row.id)}</td></tr>`).join('')
     :`<tr><td colspan="${cfg.cols.length+1+(cfg.rowNum?1:0)}" style="text-align:center;color:var(--muted);padding:30px">Ничего не найдено</td></tr>`;
-  const table=arr.length?`<div class="table-scroll"><table><thead>${head}${filterRow}</thead><tbody>${body}</tbody></table></div>`
+  // c.total(rows) — итог колонки по ВИДИМЫМ строкам, строкой под таблицей (05.12.2026, «Аренда за ИП» в кассах)
+  const foot=cfg.cols.some(c=>c.total)&&filtered.length?`<tfoot><tr class="dir-total">${cfg.rowNum?'<td></td>':''}${cfg.cols.map((c,i)=>`<td>${c.total?c.total(filtered):(i===0?'<strong>Итого</strong>':'')}</td>`).join('')}<td></td></tr></tfoot>`:'';
+  const table=arr.length?`<div class="table-scroll"><table><thead>${head}${filterRow}</thead><tbody>${body}</tbody>${foot}</table></div>`
     :`<div class="empty"><div class="big">${esc(cfg.emptyText||'Список пуст')}</div></div>`;
   // счётчик: при активном фильтре показываем «найдено / всего», иначе просто всего
   const anyFilter=cfg.cols.some(c=>f[c.key]);
