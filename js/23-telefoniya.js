@@ -166,7 +166,7 @@ async function telCbsLoad(){
   telCbsErr='';
   try{
     const {data,error}=await sb.from('tel_callbacks')
-      .select('id,phone10,caller_name,due_at,status,created_at').eq('status','open')
+      .select('id,phone10,caller_name,due_at,status,created_at,missed_count,last_call_at,order_code,order_kind').eq('status','open')
       .order('due_at',{ascending:true}).limit(200);
     if(error)throw error;
     telCbs=data||[];
@@ -366,24 +366,39 @@ function telCbsHtml(){
   if(telCbs===null)return '<div class="hint" style="margin:0 20px 14px">Загружаем…</div>';
   if(telCbsErr)return `<div class="hint" style="margin:0 20px 14px;color:var(--rust)">${esc(telCbsErr)}</div>`;
   if(!telCbs.length)return `<div class="empty" style="margin:0 20px 18px"><div class="big">Перезванивать некому</div>
-    Сюда попадают пропущенные звонки и просьбы «перезвоните мне» — их кладёт сервер телефонии.</div>`;
+    Сюда сам встаёт каждый пропущенный входящий звонок и сам уходит, когда с этим номером состоялся разговор.</div>`;
   const now=nowMs();
   const edit=telCanEdit();
-  return `<div class="table-scroll"><table class="resp-table"><thead><tr>
-      <th>Перезвонить до</th><th>Номер</th><th>Кто</th><th>Появилось</th><th></th>
+  // Один номер — одна строка: сколько раз звонил и когда в последний раз. Строка уходит сама,
+  // когда с этим номером состоялся разговор (триггер базы tel_calls_callback_auto, db/139).
+  return `<div class="hint" style="margin:0 20px 10px">Пропущенные входящие. Перезвонили и поговорили — номер уйдёт из списка сам; «✓ Перезвонили» убирает его вручную.</div>
+    <div class="table-scroll"><table class="resp-table"><thead><tr>
+      <th>Перезвонить до</th><th>Номер</th><th>Кто</th><th>Звонил</th><th></th>
     </tr></thead><tbody>${telCbs.map(c=>{
       const late=new Date(c.due_at).getTime()<now;
       const p10=String(c.phone10||'').replace(/\D/g,'');
+      const n=+c.missed_count||1;
+      const ord=c.order_code?`<div style="margin-top:2px"><button type="button" class="btn sm ghost" data-telcbord="${esc(p10)}" title="Открыть заказ этого клиента">заказ ${esc(c.order_code)}</button></div>`:'';
       return `<tr>
         <td data-label="Перезвонить до"><span style="${late?'color:#dc2626;font-weight:600':''}">${esc(fmtDateTime(c.due_at))}</span>${late?'<div class="hint" style="margin:2px 0 0;color:#dc2626">просрочено</div>':''}</td>
-        <td data-label="Номер"><a href="tel:+7${esc(p10)}">${esc(telPhone(p10))}</a>${copyBtn('+7'+p10,'Скопировать номер')}</td>
-        <td data-label="Кто">${esc(c.caller_name||'—')}</td>
-        <td data-label="Появилось">${esc(fmtDateTime(c.created_at))}</td>
+        <td data-label="Номер"><a href="tel:+7${esc(p10)}">${esc(telPhone(p10))}</a>${copyBtn('+7'+p10,'Скопировать номер')}${typeof callBtn==='function'?' '+callBtn(p10):''}</td>
+        <td data-label="Кто">${esc(c.caller_name||'—')}${ord}</td>
+        <td data-label="Звонил">${n>1?`<b>${n} ${n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'раза':'раз'}</b>`:'1 раз'}<div class="hint" style="margin:2px 0 0">последний — ${esc(fmtDateTime(c.last_call_at||c.created_at))}</div></td>
         <td data-label="">${edit?`<button class="btn sm ghost" data-telcb="${esc(String(c.id))}">✓ Перезвонили</button>`:''}</td>
       </tr>`;
     }).join('')}</tbody></table></div>`;
 }
 function telCbsBind(){
+  // «заказ N» — карточка самого свежего заказа этого номера (CPA или «Заказы»), как при входящем звонке
+  $('main').querySelectorAll('[data-telcbord]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true;
+    let rows=null;
+    try{const r=await sb.rpc('tel_incoming_orders',{p_phone:b.dataset.telcbord});if(!r.error)rows=r.data;}catch(e){}
+    b.disabled=false;
+    if(!rows||!rows.length){toast('Заказ по этому номеру не нашёлся',4000);return;}
+    rows.sort((x,y)=>String(y.created_at||'').localeCompare(String(x.created_at||'')));
+    if(typeof cdAnyGo==='function')cdAnyGo(rows[0]);
+  });
   $('main').querySelectorAll('[data-telcb]').forEach(b=>b.onclick=async()=>{
     b.disabled=true;
     const {error}=await sb.from('tel_callbacks')
