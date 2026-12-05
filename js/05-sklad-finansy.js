@@ -1394,10 +1394,10 @@ async function finKassaUsedLoad(){
 }
 function dirFinanceKassa(){
   if(!finKassaUsed){finKassaUsedLoad().then(ok=>{if(ok&&$('dirContent'))dirFinanceKassa();});}
-  // в справочнике — только кассы с движением за 2026 год и заведённые у нас (без legacy_id); кассы,
+  // в справочнике — только кассы с движением за 2026 год (с 05.12.2026 и заведённые у нас — тоже только с проводками); кассы,
   // чьё название начинается с цифры (курьерские), не показываются (05.12.2026). Это только экран:
   // в проводках, фильтрах и «Общей сводке» кассы прежние
-  dirGrid({rowNum:true,title:'Кассы',filterRows:r=>r.filter(k=>!k.archived&&!/^\s*\d/.test(k.name||'')&&(!finKassaUsed||finKassaUsed.has(k.id)||!k.legacy_id)), // кассы, чьё название начинается с цифры (курьерские), в справочнике не показываются (05.12.2026)
+  dirGrid({rowNum:true,title:'Кассы',filterRows:r=>r.filter(k=>!k.archived&&!/^\s*\d/.test(k.name||'')&&(!finKassaUsed||finKassaUsed.has(k.id))), // кассы, чьё название начинается с цифры (курьерские), в справочнике не показываются (05.12.2026)
     arrKey:'finance_kassa',table:'finance_kassa',modalFn:financeKassaModal,emptyText:'Нет касс',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:k=>k.name||'',cell:k=>`<strong>${esc(k.name)}</strong>${k.is_technical?' <span class="wh-cat">⚙ техническая</span>':''}`},
