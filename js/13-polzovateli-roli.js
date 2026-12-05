@@ -792,6 +792,10 @@ async function staffSalaryWrite(pid,name,value,was){
 }
 function staffModal(id){
   const u=S.profiles.find(x=>x.id===id);if(!u)return;
+  /* курьера правит не только администратор: тот, у кого «Сотрудники → редактирование»
+     (руководитель отдела К/С), меняет курьеру логин, номер курьера, номер в KET и звонки из приложения.
+     База и update-user проверяют то же самое: только карточки курьеров. */
+  const cOk=isAdmin()||(can('users','edit')&&(u.role==='courier'||((S.roles.find(r=>r.id===u.role_id)||{}).base_type==='courier')));
   const kindNow=u.courier_kind||courierKindByRole(S.roles.find(r=>r.id===u.role_id));
   const holderNow=staffKaspiHolder(id,kindNow);
   const kaspi='';
@@ -830,11 +834,11 @@ function staffModal(id){
         <option value="order" ${k==='order'?'selected':''}>Курьер доставщик</option>`;
         })()}</select>
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
-      <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${isAdmin()?'':'disabled'}>
+      <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${cOk?'':'disabled'}>
         <span class="hint" id="u_cno_hint"></span>
-        ${isAdmin()&&Object.prototype.hasOwnProperty.call(u,'ket_courier_ids')?`<label style="margin-top:10px">Номер курьера в KET</label><input id="u_ketcno" placeholder="например 1212 · несколько через запятую" value="${esc(u.ket_courier_ids||'')}">
+        ${cOk&&Object.prototype.hasOwnProperty.call(u,'ket_courier_ids')?`<label style="margin-top:10px">Номер курьера в KET</label><input id="u_ketcno" placeholder="например 1212 · несколько через запятую" value="${esc(u.ket_courier_ids||'')}">
         <span class="hint">Номер этого курьера в панели KET. По нему синхронизация ставит наш номер курьера в заказы «CPA трафика», которые KET присвоил ему.</span>`:''}
-        ${isAdmin()&&Object.prototype.hasOwnProperty.call(u,'app_calls')?`<label class="pom-paid" style="margin-top:10px"><input type="checkbox" id="u_appcalls" ${u.app_calls?'checked':''}> Звонки через приложение <span class="pom-paidhint">(курьер звонит клиенту из приложения через интернет, а не со своей сим-карты; без галочки — как раньше, через номер компании)</span></label>`:''}</div>
+        ${cOk&&Object.prototype.hasOwnProperty.call(u,'app_calls')?`<label class="pom-paid" style="margin-top:10px"><input type="checkbox" id="u_appcalls" ${u.app_calls?'checked':''}> Звонки через приложение <span class="pom-paidhint">(курьер звонит клиенту из приложения через интернет, а не со своей сим-карты; без галочки — как раньше, через номер компании)</span></label>`:''}</div>
       <div class="field full"><label class="pom-paid"><input type="checkbox" id="u_bar" ${u.works_baraholka?'checked':''}> Работает по заявкам на забор, заказам и партнёрам Барахолки</label>
         <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
       ${isAdmin()?staffViewPrefsHtml(u):''}
@@ -851,7 +855,7 @@ function staffModal(id){
       const phoneChanged=newPhone!==(u.phone||'');
       const emailChanged=newEmail!==(u.email||'')&&newEmail!=='';
       if(phoneChanged||emailChanged){
-        if(!isAdmin()){toast('Менять логин может только администратор');return false;}
+        if(!cOk||baseType!=='courier'){toast('Менять логин может только администратор (курьерам — и руководитель с правом «Сотрудники»)');return false;}
         toast('Обновляем данные входа…');
         const payload={user_id:id};
         if(phoneChanged&&newPhone)payload.phone=newPhone;
@@ -868,7 +872,7 @@ function staffModal(id){
         position:val('u_pos').trim(),...($('u_pos2')?{extra_positions:staffPosList($('u_pos2').value).filter(x=>x!==val('u_pos').trim())}:{}),role_id:roleId||null,role:legacy,courier_kind,
         works_baraholka:!!($('u_bar')&&$('u_bar').checked)};
       // номер курьера — у доставщика и у заборщика; пустое поле база заполнит следующим свободным
-      if(baseType==='courier'&&isAdmin()&&$('u_cno')){
+      if(baseType==='courier'&&cOk&&$('u_cno')){
         const no=staffCourierNoVal('u_cno');
         if(no===null){toast('Номер курьера — целое число');return false;}
         if(no){const hb=staffCourierNoBusy(no,id);if(hb){toast('Номер '+no+' уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
@@ -891,9 +895,9 @@ function staffModal(id){
           const key=el.dataset.udeptpctmain==='1'?val('u_pos').trim():el.dataset.udeptpct;
           if(el.dataset.udeptpctmain==='1'||(row.extra_positions||u.extra_positions||[]).includes(key))pmap[key]=el.value;});
         if(JSON.stringify(pmap)!==JSON.stringify(u.pct_dept_by_position||{}))row.pct_dept_by_position=pmap;}
-      if(isAdmin()&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
+      if(cOk&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
       let ketBackfill=false;
-      if(isAdmin()&&$('u_ketcno')){const v=val('u_ketcno').split(/[\s,;]+/).filter(Boolean);
+      if(cOk&&$('u_ketcno')){const v=val('u_ketcno').split(/[\s,;]+/).filter(Boolean);
         if(v.some(x=>!/^\d{1,9}$/.test(x))){toast('Номер курьера в KET — числа через запятую');return false;}
         const j=v.join(', ')||null;
         if(j){const hb=(S.profiles||[]).find(p=>p.id!==id&&String(p.ket_courier_ids||'').split(/[\s,;]+/).some(x=>v.includes(x)));
