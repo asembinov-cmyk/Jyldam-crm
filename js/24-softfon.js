@@ -395,23 +395,7 @@ function sfDialOrder(id,which,label){
 
 // Выход из CRM и закрытие вкладки: уходим с линии, иначе АТС до истечения регистрации
 // будет считать человека доступным и звонить в никуда.
-/* ОТМЕТКА «НА ЛИНИИ» ДЛЯ ВКЛАДКИ «ОПЕРАТОРЫ» (05.12.2026). Телефон оператора сообщает базе своё состояние
-   (tel_op_ping: online / talking / offline) при каждой его смене и раз в 45 секунд, пока вкладка жива.
-   Отметка старше двух с половиной минут в списке операторов считается «не в сети» — так закрытая вкладка
-   и уснувший ноутбук уходят с линии сами. Курьерскому телефону (sfCourier) отметка не нужна. */
-let sfPresLast='', sfPresAt=0, sfPresTimer=null;
-function sfPresNow(){return sfState==='online'?((sfCall==='talk'||sfCall==='out')?'talking':'online'):'offline';}
-function sfPresence(force){
-  if(!sfOp||sfCourier)return;
-  const st=sfPresNow(),now=Date.now();
-  if(st==='offline'&&(sfPresLast===''||sfPresLast==='offline'))return;   // на линию не выходил — отмечать нечего
-  if(!force&&st===sfPresLast&&now-sfPresAt<40000)return;
-  sfPresLast=st;sfPresAt=now;
-  try{sb.rpc('tel_op_ping',{p_status:st}).then(()=>{},()=>{});}catch(e){}
-  if(!sfPresTimer)sfPresTimer=setInterval(()=>sfPresence(),45000);
-}
 function sfShutdown(){
-  try{if(sfOp&&sfPresLast&&sfPresLast!=='offline'){sfPresLast='offline';sb.rpc('tel_op_ping',{p_status:'offline'}).then(()=>{},()=>{});}}catch(e){}
   sfStopTone();
   try{if(sfSession)sfSession.terminate();}catch(e){}
   try{if(sfUA)sfUA.stop();}catch(e){}
@@ -841,7 +825,6 @@ function sfPanelHtml(){
 function sfRender(){
   // кабинет доставщика рисует свой экран звонка и узнаёт о каждой смене состояния отсюда
   if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}
-  sfPresence();
   const box=document.getElementById('sfBox');
   if(!box)return;
   // Поле номера может быть в фокусе: запоминаем набранное и каретку, чтобы перерисовка

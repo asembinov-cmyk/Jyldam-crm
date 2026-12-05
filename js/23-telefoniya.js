@@ -435,8 +435,9 @@ function telCbsBind(){
 
 /* ---------- Операторы ---------- */
 
-/* КТО НА ЛИНИИ. Телефон CRM оператора раз в 45 секунд отмечается в базе (tel_op_ping из js/24: на линии /
-   разговаривает / ушёл). Отметка старше TEL_OP_STALE_MS считается «не в сети»: вкладку закрыли, ноутбук уснул.
+/* КТО НА ЛИНИИ. Состояние внутренних номеров раз в 10 секунд сообщает СТАНЦИЯ (служба jyldam-presence на сервере
+   АТС → функция базы tel_ops_station): зарегистрирован и свободен — «на линии», в разговоре — «разговаривает».
+   Отметка старше TEL_OP_STALE_MS считается «не в сети» (оператор ушёл с линии или служба замолчала).
    Список на экране перечитывается сам раз в 20 секунд, пока открыта вкладка «Операторы». */
 const TEL_OP_STALE_MS=150000;
 let telOpQ='', telOpSt='';
@@ -459,7 +460,7 @@ function telOpsListHtml(){
   const canEd=telOpCan('edit');
   const list=telOpsFiltered();
   const on=(telOps||[]).filter(o=>telOpEff(o)!=='offline').length;
-  const sum=`<div class="hint" style="margin:0 20px 10px">На линии сейчас: <b style="color:${on?'#16a34a':'#6b7280'}">${on}</b> из ${(telOps||[]).length}</div>`;
+  const sum=`<div class="hint" style="margin:0 20px 10px">На линии сейчас: <b style="color:${on?'#16a34a':'#6b7280'}">${on}</b> из ${(telOps||[]).length}. Это сообщает сама станция: «на линии» — у сотрудника в разделе «Телефония» нажато «Выйти на линию» (кнопка телефона справа внизу). Вход в CRM сам по себе на линию не выводит.</div>`;
   if(!list.length)return sum+'<div class="hint" style="margin:0 20px 16px">По этому отбору операторов нет.</div>';
   return sum+`<div class="table-scroll"><table class="resp-table"><thead><tr>
       <th>Внутр. номер</th><th>Сотрудник</th><th>Очереди</th><th>Звонки в браузере</th><th>Сейчас</th><th></th>
@@ -467,7 +468,8 @@ function telOpsListHtml(){
       const eff=telOpEff(o),st=TEL_OP_RU[eff]||[eff,'#6b7280'];
       const t=o.status_changed_at?fmtLogTime(o.status_changed_at):null;
       const since=eff!=='offline'&&t&&t.time?`<div class="hint" style="margin:2px 0 0">с ${esc(t.time)}</div>`
-        :(eff==='offline'&&o.seen_at?`<div class="hint" style="margin:2px 0 0">был(а) ${esc(fmtDateTime(o.seen_at))}</div>`:'');
+        :(o.seen_at?`<div class="hint" style="margin:2px 0 0">был(а) на линии ${esc(fmtDateTime(o.seen_at))}</div>`
+          :'<div class="hint" style="margin:2px 0 0">на линию ещё не выходил(а)</div>');
       return `<tr>
         <td data-label="Внутр. номер"><b>${esc(o.extension)}</b></td>
         <td data-label="Сотрудник">${esc(telUserName(o.user_id))}</td>
