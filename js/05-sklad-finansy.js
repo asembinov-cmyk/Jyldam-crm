@@ -776,11 +776,23 @@ function renderFinance(){
     return;
   }
   if(finTab==='summary'){
+    // дата сводки: остатки на конец дня (fin_balances_at), без даты — текущие
+    if(finSumDate&&(!finSumBal||finSumBal.date!==finSumDate)&&_finSumBalLoading!==finSumDate){
+      const d=finSumDate;_finSumBalLoading=d;
+      sb.rpc('fin_balances_at',{p_date:d}).then(({data,error})=>{if(error)throw error;finSumBal={date:d,data:data||{kassa:{},partner:{}}};})
+        .catch(e=>{toast('Остатки на дату не загрузились: '+((e&&e.message)||e));finSumDate='';})
+        .finally(()=>{_finSumBalLoading=null;if(S.tab==='finance'&&finTab==='summary')renderFinance();});
+    }
+    const sumBal=finSumDate?(finSumBal&&finSumBal.date===finSumDate?finSumBal.data:null):S.finBal;
+    const sumDateRu=finSumDate?finSumDate.split('-').reverse().join('.'):'';
+    const balK=id=>{const b=sumBal&&sumBal.kassa;return b&&b[id]!=null?Number(b[id]):0;};
+    const balP=id=>{const b=sumBal&&sumBal.partner;return b&&b[id]!=null?Number(b[id]):0;};
+    const balHead=finSumDate?'Остаток на конец '+sumDateRu:'Текущий остаток';
     // общая сводка: по каждому партнёру — текущий остаток (последняя проводка по дате/времени),
     // сколько всего проводок, дата последней. Показываем ВСЕХ партнёров, даже с нулём проводок.
     const byPartner=new Map();
     // только партнёры из справочника (проводки за 2026 год) — просьба владельца 05.12.2026
-    (S.finance_partners||[]).filter(p=>finPartnerActive(p)&&!FIN_PARTNER_NOBAL.includes(p.id)).forEach(p=>byPartner.set(p.id,{partner:p,balance:currentPartnerBalance(p.id)}));
+    (S.finance_partners||[]).filter(p=>finPartnerActive(p)&&!FIN_PARTNER_NOBAL.includes(p.id)).forEach(p=>byPartner.set(p.id,{partner:p,balance:balP(p.id)}));
     // плюсовые остатки сверху, минусовые снизу, по убыванию — во всех сводках
     const summaryRows=[...byPartner.values()].sort((a,b)=>b.balance-a.balance);
     const sTotalPages=Math.max(1,Math.ceil(summaryRows.length/finPerPage));
@@ -790,11 +802,11 @@ function renderFinance(){
     // балансы касс — отдельно от партнёров, и отдельно кассы городов от безналичной (ИП/ТОО);
     // касс обычно немного, показываем все разом без страниц
     // кассы с нулевым остатком не показываем (просьба владельца 05.12.2026)
-    const kassaRowsAll=(S.finance_kassa||[]).map(k=>({kassa:k,balance:currentKassaBalance(k.id)})).filter(k=>finKassaActive(k.kassa)&&k.kassa.in_summary!==false&&Math.round(k.balance)!==0).sort((a,b)=>b.balance-a.balance);
+    const kassaRowsAll=(S.finance_kassa||[]).map(k=>({kassa:k,balance:balK(k.id)})).filter(k=>finKassaActive(k.kassa)&&k.kassa.in_summary!==false&&Math.round(k.balance)!==0).sort((a,b)=>b.balance-a.balance);
     const kassaRowsCity=kassaRowsAll.filter(k=>k.kassa.kassa_type!=='cashless');
     const kassaRowsCashless=kassaRowsAll.filter(k=>k.kassa.kassa_type==='cashless');
     const kassaTableHtml=(rows,emptyText)=>`<div class="table-scroll">
-      <table class="resp-table"><thead><tr><th>Касса</th><th>Текущий остаток</th></tr></thead><tbody>
+      <table class="resp-table"><thead><tr><th>Касса</th><th>${balHead}</th></tr></thead><tbody>
       ${rows.length?rows.map(k=>`<tr>
         <td data-label="Касса"><strong>${esc(k.kassa.name)}</strong>${k.kassa.is_technical?' <span class="wh-cat">⚙ техническая</span>':''}</td>
         <td data-label="Текущий остаток">${k.kassa.is_technical?'<span class="wh-cat">не показывается</span>':`<span style="font-weight:700;color:${k.balance>0?'#1a7f37':(k.balance<0?'#c0392b':'inherit')}">${fmtNum(k.balance)}</span>`}</td>
@@ -809,27 +821,35 @@ function renderFinance(){
         <tr class="ft-total dir-total"><td data-label="В минусе"><strong style="color:#c0392b">В минусе: ${mn} партн.</strong></td><td data-label="Сумма"><strong style="color:#c0392b">${fmtNum(ms)}</strong></td></tr></tfoot>`;}
     // «Прибыль курслужбы» = остаток всех касс сводки + долг партнёров (минусовые остатки, по модулю)
     // − остаток плюсовых партнёров (формула владельца 05.12.2026). Технические кассы и партнёры не считаются.
-    function finCourierProfitHtml(kRows,pRows){if(!S.finBal)return '';
+    function finCourierProfitHtml(kRows,pRows){if(!sumBal)return '';
       const kt=kRows.filter(k=>!k.kassa.is_technical).reduce((t,k)=>t+(k.balance||0),0);
       let debt=0,plus=0;pRows.forEach(x=>{if(x.partner.is_technical)return;const b=x.balance||0;if(b<0)debt+=-b;else plus+=b;});
       const r=kt+debt-plus,c=r>0?'#1a7f37':(r<0?'#c0392b':'inherit');
       return `<div style="margin:14px 16px;padding:14px 16px;border:2px solid var(--line,#E2E6F0);border-radius:12px;background:#F3F5FB">
-        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline"><strong style="font-size:17px">Прибыль курслужбы</strong><strong style="font-size:20px;color:${c}">${fmtNum(r)} ₸</strong></div>
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline"><strong style="font-size:17px">Прибыль курслужбы${finSumDate?' на конец '+sumDateRu:''}</strong><strong style="font-size:20px;color:${c}">${fmtNum(r)} ₸</strong></div>
         <div class="hint" style="margin-top:6px">касса общая ${fmtNum(kt)} + долг партнёров ${fmtNum(debt)} − баланс плюсовых партнёров ${fmtNum(plus)}</div></div>`;}
     function finSumFoot(sum,n){return n?`<tfoot><tr class="ft-total dir-total"><td data-label="Итого"><strong>Итого</strong></td><td data-label="Остаток"><strong style="color:${sum>0?'#1a7f37':(sum<0?'#c0392b':'inherit')}">${fmtNum(sum)}</strong></td></tr></tfoot>`:'';}
+    const today=localToday();
     $('main').innerHTML=head+`
+    <div class="filters" style="margin-bottom:14px;align-items:center">
+      <span style="font-weight:600">Остатки на конец дня:</span>
+      <input type="date" id="finSumDate" value="${esc(finSumDate)}" max="${today}" style="min-width:150px">
+      <button type="button" class="btn sm ghost${!finSumDate?' active':''}" id="finSumNow">Сейчас</button>
+      <button type="button" class="btn sm ghost${finSumDate===localDaysAgo(1)?' active':''}" id="finSumYday">Вчера</button>
+      ${finSumDate&&!sumBal?'<span class="hint">Считаем остатки на '+sumDateRu+'…</span>':''}
+    </div>
     <div class="panel" style="margin-bottom:18px">
       <div class="panel-head"><h2>Касса городов</h2><span class="count">${kassaRowsCity.length}</span></div>
-      ${kassaTableHtml(kassaRowsCity,S.finBal?'Касс с ненулевым остатком нет.':'Загружаем остатки…')}
+      ${kassaTableHtml(kassaRowsCity,sumBal?'Касс с ненулевым остатком нет.':'Загружаем остатки…')}
     </div>
     <div class="panel" style="margin-bottom:18px">
       <div class="panel-head"><h2>Безналичная касса</h2><span class="count">${kassaRowsCashless.length}</span></div>
-      ${kassaTableHtml(kassaRowsCashless,S.finBal?'Касс с ненулевым остатком нет.':'Загружаем остатки…')}
+      ${kassaTableHtml(kassaRowsCashless,sumBal?'Касс с ненулевым остатком нет.':'Загружаем остатки…')}
     </div>
     <div class="panel">
       <div class="panel-head"><h2>Общая сводка по партнёрам</h2><span class="count">${summaryRows.length}</span></div>
       <div class="table-scroll">
-      <table class="resp-table"><thead><tr><th>Партнёр</th><th>Текущий остаток</th></tr></thead><tbody>
+      <table class="resp-table"><thead><tr><th>Партнёр</th><th>${balHead}</th></tr></thead><tbody>
       ${summaryPageRows.length?summaryPageRows.map(s=>`<tr>
         <td data-label="Партнёр"><strong>${esc(s.partner.name)}</strong>${s.partner.is_technical?' <span class="wh-cat">⚙ технический</span>':''}</td>
         <td data-label="Текущий остаток">${s.partner.is_technical?'<span class="wh-cat">не показывается</span>':`<span style="font-weight:700;color:${s.balance>0?'#1a7f37':(s.balance<0?'#c0392b':'inherit')}">${fmtNum(s.balance)}</span>`}</td>
@@ -847,7 +867,11 @@ function renderFinance(){
       </div>
     </div>`;
     $('main').querySelectorAll('[data-fintab]').forEach(b=>b.onclick=()=>{finTab=b.dataset.fintab;renderFinance();});
-    if($('finRefresh'))$('finRefresh').onclick=refreshFinanceData;
+    if($('finRefresh'))$('finRefresh').onclick=()=>{finSumBal=null;refreshFinanceData();};
+    const setSumDate=d=>{finSumDate=(d&&d<today)?d:'';finSummaryPage=1;renderFinance();};
+    $('finSumDate').onchange=e=>setSumDate(e.target.value);
+    $('finSumNow').onclick=()=>setSumDate('');
+    $('finSumYday').onclick=()=>setSumDate(localDaysAgo(1));
     if($('finSPgFirst'))$('finSPgFirst').onclick=()=>{finSummaryPage=1;renderFinance();};
     if($('finSPgPrev'))$('finSPgPrev').onclick=()=>{finSummaryPage=Math.max(1,finSummaryPage-1);renderFinance();};
     if($('finSPgNext'))$('finSPgNext').onclick=()=>{finSummaryPage=Math.min(sTotalPages,finSummaryPage+1);renderFinance();};
@@ -1497,6 +1521,8 @@ function financeCategoryModal(id){const c=id?S.finance_categories.find(x=>x.id==
 /* Справочник партнёров финансов — ОТДЕЛЬНЫЙ от общего справочника «Партнёры» (логистика/забор
    заказов) — здесь партнёры именно для финансового учёта, свой собственный список */
 /* справочник партнёров финансов — только партнёры с проводками за 2026 год (05.12.2026) и заведённые у нас за 7 дней */
+// «Общая сводка» на конец выбранного дня (05.12.2026): пусто — сейчас; остатки дня — fin_balances_at
+let finSumDate='',finSumBal=null,_finSumBalLoading=null;
 let finPartnerUsed=null;
 // партнёры, чей баланс в справочнике не показываем (05.12.2026): «Вывод», «кур служба» — у них баланс не имеет смысла
 const FIN_PARTNER_NOBAL=['fe4958a7-4919-443c-a04d-840465276c67','7f383908-589f-4b72-97c8-affcb8273355'];
