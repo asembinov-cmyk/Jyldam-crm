@@ -3943,3 +3943,5 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 /* широкое окно фильтра (курьеры): строка переносится, а не обрезается — город виден целиком */
 .inb-pp-wide .excl-row span{white-space:normal;overflow:visible;text-overflow:clip}
 .inb-pp-wide .inb-pp-city{white-space:nowrap}
+.inb-pp-zero{opacity:.45}
+.inb-city-pop .excl-row b{flex:none}

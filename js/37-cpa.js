@@ -895,13 +895,15 @@ function inbKetCityLabel(){
 }
 function inbKetTypeFilterPop(th){
   const pop=document.createElement('div');
-  pop.className='inb-city-pop';
+  pop.className='inb-city-pop inb-pp-wide';
   const r=th.getBoundingClientRect();
-  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-316))+'px';
+  // шире и выше прежнего: название города не обрезается, список — по содержимому, до края экрана
+  const pw=Math.min(440,window.innerWidth-16);pop.style.width=pw+'px';
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-pw-16))+'px';
   const below=window.innerHeight-r.bottom-12,above=r.top-12;
   const up=below<300&&above>below;
   if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
-  const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
+  const listMax=Math.max(160,(up?above:below)-200);
   pop.innerHTML=`<input type="text" id="inbKetQ" placeholder="Поиск по «Город доставки»…" value="${esc(inbColFilters.ket_delivery||'')}">
     <div class="inb-city-hint">Отметьте города — или наберите часть названия и нажмите Enter</div>
     <div class="inb-city-total" id="inbKetTotal"></div>
@@ -1091,12 +1093,14 @@ function inbPickPop(anchor,o){
   const below=window.innerHeight-r.bottom-12,above=r.top-12;
   const up=below<300&&above>below;
   if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
-  const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
+  // список — по высоте содержимого, до края экрана (просьба владельца 05.12.2026: «не укороченным»)
+  const listMax=Math.max(160,(up?above:below)-(o.groups?280:190));
   const list=o.list||[],picked=new Set(o.picked||[]);
   const groups=o.groups||null;let grp='';
   pop.innerHTML=`${groups?`<div class="inb-pp-groups">${groups.map(g=>`<button type="button" class="inb-pp-grp${g.key===''?' on':''}" data-ppg="${esc(g.key)}">${esc(g.label)}${g.count!=null?` <i>${g.count}</i>`:''}</button>`).join('')}</div>`:''}
     <input type="text" class="inb-pp-q" placeholder="${esc(o.placeholder||'Поиск…')}">
     <div class="inb-city-hint">${esc(o.hint||'Отметьте одно или несколько')}</div>
+    ${o.counts?'<div class="inb-city-total inb-pp-total">Считаем заказы…</div>':''}
     <div class="inb-city-list"></div>
     <div class="inb-city-foot"><button type="button" class="btn sm primary" data-pp="ok">Применить</button>
       <button type="button" class="btn sm ghost" data-pp="clear">Сбросить</button></div>`;
@@ -1107,7 +1111,7 @@ function inbPickPop(anchor,o){
   const draw=()=>{
     const q=norm(inp.value.trim());
     const shown=list.filter(x=>(!grp||x.group===grp||picked.has(x.id))&&(!q||picked.has(x.id)||norm(x.name).includes(q)));
-    box.innerHTML=shown.length?shown.map(x=>`<label class="excl-row"><input type="checkbox" data-ppid="${esc(x.id)}" ${picked.has(x.id)?'checked':''}><span>${x.html||esc(x.name||'—')}</span></label>`).join('')
+    box.innerHTML=shown.length?shown.map(x=>`<label class="excl-row"><input type="checkbox" data-ppid="${esc(x.id)}" ${picked.has(x.id)?'checked':''}><span>${x.html||esc(x.name||'—')}</span>${x.n!=null?`<b class="${x.n?'':'inb-pp-zero'}">${x.n}</b>`:''}</label>`).join('')
       :`<div class="hint" style="padding:10px">${esc(list.length?'Ничего не найдено':(o.empty||'Список пуст'))}</div>`;
     box.querySelectorAll('[data-ppid]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ppid);else picked.delete(ch.dataset.ppid);});
   };
@@ -1132,6 +1136,13 @@ function inbPickPop(anchor,o){
   _inbColFilterClose=close;
   inbPopAuto(pop,apply,close);
   draw();inp.focus();
+  if(o.counts)o.counts().then(m=>{
+    if(closed)return;
+    list.forEach(x=>{x.n=m.map[x.id]!=null?m.map[x.id]:0;});
+    const t=pop.querySelector('.inb-pp-total');
+    if(t)t.innerHTML=`${esc(o.countLabel||'Строк')}: <b>${list.filter(x=>x.n>0).length}</b> · заказов: <b>${list.reduce((a,x)=>a+(x.n||0),0)}</b>${m.filtered?' <span>— с учётом выбранных фильтров</span>':''}`;
+    draw();
+  }).catch(e=>{const t=pop.querySelector('.inb-pp-total');if(t)t.textContent='Число заказов не посчиталось: '+dbErrText(e);});
 }
 /* ---------- фильтр «Партнёр»: несколько партнёров ---------- */
 function inbPartnerLabel(){
@@ -1181,10 +1192,32 @@ async function inbCourierNoPop(btn){
   const groups=[{key:'',label:'Все города',count:list.length},...cities.map(k=>({key:k,label:k,count:cc[k]})),...(cc['-']?[{key:'-',label:'Город не указан',count:cc['-']}]:[])];
   inbCourierNoPicked().forEach(k=>{if(k!=='-'&&!list.some(x=>x.id===k))list.push({id:k,name:'№ '+k});});
   list.push({id:'-',name:'курьер не назначен',html:'<i>— курьер не назначен —</i>'});
-  inbPickPop(btn,{list,groups,width:440,picked:inbCourierNoPicked(),placeholder:'Поиск по курьерам…',
+  inbPickPop(btn,{list,groups,width:440,counts:()=>inbCourierCounts(list),countLabel:'Курьеров с заказами',picked:inbCourierNoPicked(),placeholder:'Поиск по курьерам…',
     hint:'Отметьте одного или нескольких курьеров — покажутся их заказы за любые даты',
     empty:'Курьеров нет — номер курьера задаётся в карточке сотрудника',
     apply:async ids=>{inbFilter.courierNo=ids.join(',');await inboundApplyFilterChange();drawInboundOrders();}});
+}
+
+/* Сколько заказов у каждого курьера — С УЧЁТОМ остальных выбранных фильтров (просьба владельца 05.12.2026):
+   запрос-счётчик на курьера теми же условиями, что у списка, но без самого фильтра «Курьер». */
+async function inbCourierCounts(list){
+  const cn=inbFilter.courierNo;let qs;
+  inbFilter.courierNo='';
+  const filtered=inboundHasActiveFilters()||Object.keys(inbColFilters).some(k=>String(inbColFilters[k]||'').trim());
+  try{
+    qs=list.map(x=>{
+      const q=inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}));
+      if(x.id==='-')return q.is('courier_no',null);
+      const k=x.id,vs=/^\d+$/.test(k)&&k.length<4?[...new Set([k,k.padStart(2,'0'),k.padStart(3,'0')])]:[k];
+      return q.in('courier_no',vs);
+    });
+  }finally{inbFilter.courierNo=cn;}
+  const map={};
+  for(let i=0;i<qs.length;i+=6){
+    const res=await Promise.all(qs.slice(i,i+6));
+    res.forEach((r,j)=>{if(r.error)throw r.error;map[list[i+j].id]=r.count||0;});
+  }
+  return {map,filtered};
 }
 
 /* ---------- фильтры «Статус отправки» и «Статус посылки» — статусы KET под их же названиями ---------- */
