@@ -256,6 +256,7 @@ function bindDir(table,arrKey,modalFn,deps){
 /* ---- Универсальный построитель справочника с фильтром по каждой графе ---- */
 // состояние фильтров по справочникам: { arrKey: { colKey: value } }
 const dirFilters={};
+const dirSortState={};
 function dirGrid(cfg){
   // cfg: {title, arrKey, table, modalFn, cols:[{key,label,text(row),cell(row)?,filter:'text'|'select',options(rows)?}], emptyText, filterRows?}
   // filterRows — отбор ДО фильтров пользователя: одна таблица показывается на двух
@@ -288,6 +289,10 @@ function dirGrid(cfg){
     return cellText.toLowerCase().includes(fv.toLowerCase());
   }));
   if(cfg.sort)filtered.sort(cfg.sort);
+  // c.sortNum(row) — колонку можно сортировать нажатием на заголовок (05.12.2026, «Проводок с 2026» в кассах):
+  // по убыванию → по возрастанию → как было
+  const sk=dirSortState[fkey];const sc=sk&&cfg.cols.find(c=>c.key===sk.key&&c.sortNum);
+  if(sc)filtered.sort((a,b)=>(sc.sortNum(a)-sc.sortNum(b))*(sk.dir==='asc'?1:-1));
   // строка фильтров
   // cfg.rowNum — колонка с номером строки слева (просьба владельца 30.11.2026, грид партнёров).
   // Номер считается по ВИДИМОМУ списку, большее число сверху: в полном списке из 200
@@ -312,7 +317,7 @@ function dirGrid(cfg){
     if(c.filter==='none')return `<th></th>`;
     return `<th><input class="dir-filter" data-fk="${c.key}" placeholder="фильтр…" value="${esc(f[c.key]||'')}"></th>`;
   }).join('')}<th></th></tr>`;
-  const head=`<tr>${numTh}${cfg.cols.map(c=>`<th>${esc(c.label)}</th>`).join('')}<th></th></tr>`;
+  const head=`<tr>${numTh}${cfg.cols.map(c=>c.sortNum?`<th data-dirsort="${c.key}" style="cursor:pointer;user-select:none" title="Сортировать">${esc(c.label)} ${sc&&sc.key===c.key?(sk.dir==='asc'?'↑':'↓'):'<span style="opacity:.35">↕</span>'}</th>`:`<th>${esc(c.label)}</th>`).join('')}<th></th></tr>`;
   const body=filtered.length?filtered.map((row,i)=>`<tr data-dirrow="${row.id}" style="cursor:pointer">${cfg.rowNum?`<td class="dir-num">${filtered.length-i}</td>`:''}${cfg.cols.map(c=>`<td>${c.cell?c.cell(row):esc(c.text?c.text(row):'')||'—'}</td>`).join('')}<td>${dirActions(row.id)}</td></tr>`).join('')
     :`<tr><td colspan="${cfg.cols.length+1+(cfg.rowNum?1:0)}" style="text-align:center;color:var(--muted);padding:30px">Ничего не найдено</td></tr>`;
   // c.total(rows) — итог колонки по ВИДИМЫМ строкам, строкой под таблицей (05.12.2026, «Аренда за ИП» в кассах)
@@ -335,6 +340,13 @@ function dirGrid(cfg){
     const ev=el.tagName==='SELECT'?'onchange':'oninput';
     el[ev]=()=>{f[el.dataset.fk]=el.value;redrawDirGrid(cfg);};
   });
+  $('dirContent').querySelectorAll('[data-dirsort]').forEach(th=>th.onclick=()=>{
+    const k=th.dataset.dirsort,cur=dirSortState[fkey];
+    dirSortState[fkey]=!cur||cur.key!==k?{key:k,dir:'desc'}:(cur.dir==='desc'?{key:k,dir:'asc'}:null);
+    dirGrid(cfg);
+  });
+  // cfg.after — привязки самого справочника; зовётся и при перерисовке от фильтров
+  if(cfg.after)cfg.after();
 }
 function redrawDirGrid(cfg){
   // перерисовываем только тело+фильтры, сохраняя фокус — проще целиком, но вернём фокус

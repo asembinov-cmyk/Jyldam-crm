@@ -1411,7 +1411,10 @@ function dirFinanceKassa(){
       // «Отражать в сводке» — галочка прямо в строке (05.12.2026): снятая убирает кассу из «Общей сводки»
       {key:'insum',label:'Отражать в сводке',filter:'select',text:k=>k.in_summary===false?'нет':'да',
         cell:k=>`<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer" title="Показывать кассу в «Общей сводке»"><input type="checkbox" data-kinsum="${k.id}" ${k.in_summary===false?'':'checked'} ${dirCanEdit()?'':'disabled'} style="width:auto;min-width:0;margin:0"></label>`},
-      {key:'n26',label:'Проводок с 2026',text:k=>String(finKassaUsed&&finKassaUsed.get(k.id)||0),cell:k=>finKassaUsed?fmtNum(finKassaUsed.get(k.id)||0):'…'}]});
+      {key:'n26',label:'Проводок с 2026',sortNum:k=>finKassaUsed&&finKassaUsed.get(k.id)||0,text:k=>String(finKassaUsed&&finKassaUsed.get(k.id)||0),cell:k=>finKassaUsed?fmtNum(finKassaUsed.get(k.id)||0):'…'}],
+    after:dirKassaBind});
+}
+function dirKassaBind(){
   // галочка «Отражать в сводке» пишется сразу, без окна
   ($('dirContent')?$('dirContent').querySelectorAll('[data-kinsum]'):[]).forEach(cb=>{
     cb.onclick=e=>e.stopPropagation();
