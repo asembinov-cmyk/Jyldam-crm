@@ -1719,7 +1719,7 @@ function buildNav(opts){
     if(warehouse.length)groups.push({title:'Склад',items:warehouse});
 
     const money=[];
-    if(canMod('finance'))money.push({k:'finance',label:'Финансы',icon:'finance'});
+    if(canMod('finance'))money.push({k:'finance',label:'Движение денежных средств',icon:'finance'});
     if(canMod('settlements'))money.push({k:'settlements',label:'Взаиморасчёты с отправителями',icon:'settlements'});
     if(canMod('calc'))money.push({k:'calc',label:'Калькуляция',icon:'calc'});
     // «Прибыль» — только администратору, в «Ролях и правах» её нет (js/42)
@@ -1773,7 +1773,7 @@ function buildNav(opts){
       ['intercity','Отправки межгород','intercity'],['sorting','Сортировка','scan'],
       ['cash','Склад','warehouse'],['filling','Заполнение','fill'],
       ['dashboard','Статистика','stats'],['calc','Калькуляция','calc'],
-      ['finance','Финансы','finance'],['partners','Партнёры','partners'],
+      ['finance','Движение денежных средств','finance'],['partners','Партнёры','partners'],
       ['history','История изменений','history'],
       ['notify','Центр контроля','bell'],
     ];

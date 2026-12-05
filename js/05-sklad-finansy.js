@@ -415,7 +415,7 @@ function renderFinance(){
   const pageRows=pgReady?finPageData.rows:[];
   const finHasFilter=!!(finFilter.dateFrom||finFilter.dateTo||finFilter.kassa||finFilter.partner||finFilter.type||finFilter.category||finFilter.q||(finFilter.managers||[]).length||finFilter.sumMin!==''||finFilter.sumMax!==''||finFilter.sumEq!=='');
   const head=`
-    <div class="page-head"><div><h1>Финансы</h1><p>Учёт проводок по кассам и партнёрам</p></div></div>
+    <div class="page-head"><div><h1>Движение денежных средств</h1><p>Учёт проводок по кассам и партнёрам</p></div></div>
     <div class="subtabs">
       <button data-fintab="entries" class="${finTab==='entries'?'active':''}">Проводки</button>
       <button data-fintab="summary" class="${finTab==='summary'?'active':''}">Общая сводка</button>

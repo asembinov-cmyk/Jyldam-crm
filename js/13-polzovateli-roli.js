@@ -15,7 +15,7 @@ const MODULES=[
   ['intercity','Отправки межгород'],
   ['cash','Склад'],
   ['sorting','Сортировка'],
-  ['finance','Финансы'],
+  ['finance','Движение денежных средств'],
   ['settlements','Взаиморасчёты с отправителями'],
   ['calc','Калькуляция'],
   ['partners','Партнёры'],
@@ -1026,7 +1026,7 @@ const PERM_LEVEL_LABEL={none:'нет доступа',view:'только прос
 // растянула бы шапку вдвое. Полное название всё равно видно в подсказке ячейки.
 const MODULE_SHORT={pickups:'Заявки',orders:'Jyldam',ket_orders:'Fullfilment',courier:'Курьерская',
   mail:'Почтовая',intercity:'Межгород',cash:'Склад',notify:'Контроль',history:'История',
-  directories:'Настройки',greenapi:'Green API'};
+  directories:'Настройки',finance:'ДДС',greenapi:'Green API'};
 const moduleShort=(m,lbl)=>MODULE_SHORT[m]||lbl;
 // Точный состав прав — в подсказке при наведении: в таблице он занимал бы место,
 // а нужен редко.
