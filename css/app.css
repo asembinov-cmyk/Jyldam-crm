@@ -4012,3 +4012,22 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 /* выпадающий список категорий в «Движении денежных средств» — шире поля, название до двух строк (05.12.2026) */
 .ac-wrap.ac-wide .ac-dropdown{right:auto;width:max(100%,min(460px,calc(100vw - 32px)));max-height:360px;overflow-y:auto}
 .ac-wrap.ac-wide .ac-item{white-space:normal;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+/* карточка проводки «Движения денежных средств» (05.12.2026) */
+.fe-card .fe-top{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:14px;border-radius:14px;background:#f4f6fb;margin-bottom:6px}
+.fe-type{display:inline-flex;background:#fff;border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+.fe-type button{border:0;background:transparent;padding:9px 14px;border-radius:9px;font-weight:600;font-size:14px;color:var(--muted);cursor:pointer}
+.fe-type button[data-fetype=income].on{background:#e3f4e8;color:#1e7a3c}
+.fe-type button[data-fetype=expense].on{background:#fde8e6;color:#b4392b}
+.fe-amount{flex:1;min-width:180px;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:4px 14px}
+.fe-amount input{border:0!important;outline:0;box-shadow:none!important;font-size:26px;font-weight:700;width:100%;padding:6px 0;background:transparent;min-height:0}
+.fe-amount span{font-size:22px;font-weight:600;color:var(--muted)}
+.fe-sec{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
+.fe-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px 14px}
+.fe-grid .field{margin:0;min-width:0}.fe-grid .fe-full{grid-column:1/-1}
+.fe-card .field input,.fe-card .field textarea{width:100%;box-sizing:border-box}
+.fe-req{color:var(--rust)}.fe-hint{color:var(--muted);font-weight:400}
+.fe-bal{font-size:12.5px;color:var(--muted);margin-top:5px;min-height:16px}
+.fe-bal b{color:var(--ink,#14112B);font-weight:600}.fe-arrow{margin:0 2px}
+.fe-up b{color:#1e7a3c}.fe-down b{color:#b4392b}
+.fe-meta{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+@media(max-width:760px){.fe-grid{grid-template-columns:minmax(0,1fr)}.fe-amount input{font-size:22px}}
