@@ -2304,7 +2304,64 @@ async function inbCallHistModal(o){
    Партнёр — по номеру у KET (raw.staff_id), а без него по товару в составе, как в «Прибыли».
    Нажатие на партнёра ставит фильтр «Партнёр», повторное — снимает. */
 let inbPartBar={key:null,rows:null,at:0,busy:false,err:''};
-function inbPartBarKey(){const b=inboundQueryDateBounds();return (b.gte||'')+'|'+(b.lt||'');}
+function inbPartBarKey(){const b=inboundQueryDateBounds();const k=(b.gte||'')+'|'+(b.lt||'');const o=inbPartBarOther();return o?k+'|'+o:k;}
+/* С 05.12.2026 разбивка считается С УЧЁТОМ остальных фильтров страницы (просьба владельца): статусы, тип
+   доставки, курьер, город, даты доставки и оплаты и т. д. Фильтр «Партнёр» не действует — плашки нужны,
+   чтобы выбирать партнёров. Без других фильтров — прежний быстрый счёт базой (inb_partner_breakdown);
+   с ними — запросы-счётчики на партнёра теми же условиями, что у списка (inboundApplyServerFilters):
+   номер у KET записан за партнёром — заказ его; номер ни за кем не записан — по товару в составе.
+   «Партнёр не определён» = всего по фильтрам минус сумма партнёров. */
+function inbPartBarOther(){
+  const sv={p:inbFilter.partner,df:inbFilter.dateFrom,dt:inbFilter.dateTo,sh:inbColFilters.shop};
+  inbFilter.partner='';inbFilter.dateFrom='';inbFilter.dateTo='';delete inbColFilters.shop;
+  try{
+    const on=inboundHasActiveFilters()||Object.keys(inbColFilters).some(k=>String(inbColFilters[k]||'').trim());
+    return on?JSON.stringify([{...inbFilter},{...inbColFilters}]):'';
+  }finally{inbFilter.partner=sv.p;inbFilter.dateFrom=sv.df;inbFilter.dateTo=sv.dt;if(sv.sh!=null)inbColFilters.shop=sv.sh;}
+}
+let _inbPbBase={key:null,rows:null};
+async function inbPartBarFiltered(baseKey){
+  if(_inbPbBase.key!==baseKey||!_inbPbBase.rows){
+    const [gte,lt]=baseKey.split('|');
+    const {data,error}=await sb.rpc('inb_partner_breakdown',{p_from:gte||null,p_to:lt||null});
+    if(error)throw error;
+    _inbPbBase={key:baseKey,rows:data||[]};
+  }
+  const parts=_inbPbBase.rows.filter(r=>r.partner_id);
+  const wp=new Map((S.warehouse_partners||[]).map(x=>[x.id,x]));
+  const nums=id=>String((wp.get(id)||{}).ket_staff_ids||'').split(/[^0-9]+/).filter(Boolean);
+  const allNums=[...new Set((S.warehouse_partners||[]).flatMap(x=>nums(x.id)))];
+  const dl=inbFilter.delivery;   // тип доставки выбран — почта считается без отдельного запроса
+  const sv={p:inbFilter.partner,sh:inbColFilters.shop};
+  const jobs=[];   // {i, kind:'t'|'m', q}
+  inbFilter.partner='';delete inbColFilters.shop;
+  try{
+    const base=()=>inboundApplyServerFilters(sb.from('inbound_orders').select('id',{count:'exact',head:true}));
+    const prod=(pid)=>{inbFilter.partner=pid;try{let q=inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}));
+      if(allNums.length)q=q.not('raw->>staff_id','in','('+allNums.join(',')+')');return q;}finally{inbFilter.partner='';}};
+    const add=(i,mk)=>{jobs.push({i,k:'t',q:mk()});if(!dl)jobs.push({i,k:'m',q:mk().eq('delivery_eff','mail')});};
+    add(-1,base);
+    parts.forEach((r,i)=>{
+      const ns=nums(r.partner_id);
+      if(ns.length)add(i,()=>base().in('raw->>staff_id',ns));
+      add(i,()=>prod(r.partner_id));
+    });
+  }finally{inbFilter.partner=sv.p;if(sv.sh!=null)inbColFilters.shop=sv.sh;}
+  const acc=new Map();const get=i=>{if(!acc.has(i))acc.set(i,{t:0,m:0});return acc.get(i);};
+  for(let j=0;j<jobs.length;j+=6){
+    const res=await Promise.all(jobs.slice(j,j+6).map(x=>x.q));
+    res.forEach((r,n)=>{if(r.error)throw r.error;const x=jobs[j+n];get(x.i)[x.k]+=r.count||0;});
+  }
+  const mailOf=a=>dl?(dl==='mail'?a.t:0):a.m;
+  const rows=parts.map((r,i)=>{const a=get(i),m=mailOf(a);return {partner_id:r.partner_id,name:r.name,total:a.t,courier:a.t-m,mail:m};})
+    .filter(r=>r.total>0||inbPartnerPicked().includes(r.partner_id));
+  const all=get(-1),allM=mailOf(all);
+  const st=rows.reduce((s,r)=>s+r.total,0),sm=rows.reduce((s,r)=>s+r.mail,0);
+  if(all.t-st>0)rows.push({partner_id:null,name:null,total:all.t-st,courier:Math.max(0,(all.t-st)-Math.max(0,allM-sm)),mail:Math.max(0,allM-sm)});
+  rows.sort((a,b)=>(a.partner_id?0:1)-(b.partner_id?0:1)||b.total-a.total);
+  rows.filtered=true;
+  return rows;
+}
 function inbPartBarPeriod(){
   const f=inbFilter.dateFrom,t=inbFilter.dateTo,d=s=>s?s.split('-').reverse().join('.'):'';
   if(f||t)return f&&t&&f===t?'за '+d(f):'добавлены '+(f?'с '+d(f)+' ':'')+(t?'по '+d(t):'');
@@ -2326,7 +2383,7 @@ function inbPartBarInner(){
       <span class="inbpb-name">${esc(r.name||'Партнёр не определён')}</span>
       <b>${n(r.total)}</b><span class="inbpb-pct">${pct}%</span>
       <span class="inbpb-sub">курьер ${n(r.courier)} · почта ${n(r.mail)}</span></button>`;}).join('');
-  return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())} · всего ${n(tot)}${inbFilter.partner?' · <a href="#" data-inbpb="">снять фильтр партнёра</a>':''}</div>
+  return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())}${st.rows.filtered?' · с учётом фильтров':''} · всего ${n(tot)}${inbFilter.partner?' · <a href="#" data-inbpb="">снять фильтр партнёра</a>':''}</div>
     <div class="inbpb-row">${chips||'<div class="inbpb-note">Заказов за период нет</div>'}</div>`;
 }
 function inbPartBarHtml(){
@@ -2344,10 +2401,11 @@ async function inbPartBarLoad(k){
   inbPartBar.busy=k;if(fresh){inbPartBar.key=k;inbPartBar.rows=null;inbPartBar.err='';}
   const [gte,lt]=k.split('|');
   try{
-    const {data,error}=await sb.rpc('inb_partner_breakdown',{p_from:gte||null,p_to:lt||null});
+    let rows;
+    if(k.split('|').length>2)rows=await inbPartBarFiltered(gte+'|'+lt);
+    else{const {data,error}=await sb.rpc('inb_partner_breakdown',{p_from:gte||null,p_to:lt||null});if(error)throw error;rows=data||[];}
     if(inbPartBar.key!==k)return;
-    if(error)throw error;
-    inbPartBar.rows=data||[];inbPartBar.err='';
+    inbPartBar.rows=rows;inbPartBar.err='';
   }catch(e){if(inbPartBar.key===k){inbPartBar.err=(e&&e.message)||String(e);}}
   finally{if(inbPartBar.busy===k)inbPartBar.busy=false;inbPartBar.at=Date.now();}
   const box=document.getElementById('inbPartBar');
