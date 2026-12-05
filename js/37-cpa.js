@@ -648,6 +648,26 @@ async function inbLogiChange(sel,o,kind){
   toast(label+(next?': '+next:' снят'));
 }
 
+/* ---------- фильтр «Админ логистики»: несколько админов (05.12.2026) ---------- */
+function inbAdminFilterLabel(){
+  const a=inbFilter.admins||[];
+  if(!a.length)return 'Админ логистики: все';
+  const names=a.map(x=>x==='-'?'не назначен':x);
+  return a.length===1?'Админ: '+names[0]:'Админы: '+a.length+' — '+names.join(', ');
+}
+async function inbAdminFilterPop(btn){
+  await inbLogiLoad();
+  const set=new Set(inbLogiNames('admin'));
+  (S.inbound_orders||[]).forEach(o=>{const n=String(o.logist_admin||'').trim();if(n)set.add(n);});
+  (inbFilter.admins||[]).forEach(n=>{if(n!=='-')set.add(n);});
+  const roleNames=new Set(inbLogiNames('admin'));
+  const list=[...set].sort((a,b)=>a.localeCompare(b,'ru')).map(n=>({id:n,name:n,html:esc(n)+(roleNames.has(n)?'':' <span class="inb-pp-city">· не из роли</span>')}));
+  list.push({id:'-',name:'админ не назначен',html:'<i>— админ не назначен —</i>'});
+  inbPickPop(btn,{list,picked:inbFilter.admins||[],placeholder:'Поиск по админам…',
+    hint:'Отметьте одного или нескольких админов логистики — покажутся их заказы',
+    apply:async ids=>{inbFilter.admins=ids;await inboundApplyFilterChange();drawInboundOrders();}});
+}
+
 /* ---------- админ логистики ---------- */
 /* Колонка НАША (inbound_orders.logist_admin, db/91): отправитель такого поля не присылает.
    Это тот, кто у нас отвечает за заказ; имя пишется текстом. Подсказки — сотрудники (если их
@@ -2129,7 +2149,7 @@ document.addEventListener('click',e=>{
 /* Скрытый фильтр ещё и сбрасывается: оставленное значение продолжало бы отсекать заказы, а
    поля, которым его видно, на экране нет. [ключ: id элементов, поля состояния inbFilter] */
 const INB_HIDE_MAP={partner:[['inbpartner'],['partner']],delivery:[['inbdelivery'],['delivery']],orderStatus:[['inborderstatus'],['orderStatus']],sendStatus:[['inbsendstatus'],['status']],kzStatus:[['inbkzstatus'],['statusKz']],
-  courierStatus:[['inbcourierstatus'],['courierStatus']],courierNo:[['inbcourierno'],['courierNo']],ketCity:[['inbketcity'],['ketTypes']],partnerExt:[['inbpartnerext'],['partnerExt']],
+  courierStatus:[['inbcourierstatus'],['courierStatus']],courierNo:[['inbcourierno'],['courierNo']],admin:[['inbadmin'],['admins']],ketCity:[['inbketcity'],['ketTypes']],partnerExt:[['inbpartnerext'],['partnerExt']],
   addDates:[['inbdatefrom','inbYday'],['dateFrom','dateTo']],delDates:[['inbdelfrom','inbDelToday','inbDelTomorrow'],['delFrom','delTo']],
   payDates:[['inbpayfrom'],['payFrom','payTo']]};
 function inbHiddenClear(){viewPrefs('cpa').hide.forEach(k=>{const m=INB_HIDE_MAP[k];if(m)m[1].forEach(f=>{inbFilter[f]=Array.isArray(inbFilter[f])?[]:'';});});}

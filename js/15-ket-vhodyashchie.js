@@ -161,7 +161,7 @@ function inbHeroLabel(){
 }
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
 // есть ли активный поиск/фильтр — при них нужен полный набор данных, постраничная подгрузка отключается
-function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||inbFilter.courierStatus||String(inbFilter.courierNo||'').trim()||inbPartnerExtList().length||(inbFilter.cities&&inbFilter.cities.length)||(inbFilter.ketTypes&&inbFilter.ketTypes.length));}
+function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||inbFilter.courierStatus||String(inbFilter.courierNo||'').trim()||inbPartnerExtList().length||(inbFilter.cities&&inbFilter.cities.length)||(inbFilter.ketTypes&&inbFilter.ketTypes.length)||(inbFilter.admins&&inbFilter.admins.length));}
 // если активен ТОЛЬКО диапазон дат (без остальных фильтров) — можно обойтись быстрым серверным
 // запросом по этому диапазону, не выкачивая всю историю целиком. Остальные фильтры (поиск,
 // партнёр, статусы) требуют полной загрузки для локального сопоставления.
@@ -314,6 +314,14 @@ function inboundApplyServerFilters(q){
       else if(none)q=q.is('courier_no',null);
       else if(vs.length===1)q=q.eq('courier_no',vs[0]);
       else q=q.in('courier_no',vs);
+    }}
+  // админ логистики (inbound_orders.logist_admin, имя текстом) — можно несколько; «-» — не назначен (05.12.2026)
+  {const ad=inbFilter.admins||[];
+    if(ad.length){
+      const vs=ad.filter(x=>x!=='-'),none=ad.includes('-'),qv=v=>'"'+String(v).replace(/["\\]/g,'')+'"';
+      if(none&&vs.length)q=q.or('logist_admin.is.null,logist_admin.in.('+vs.map(qv).join(',')+')');
+      else if(none)q=q.is('logist_admin',null);
+      else q=q.in('logist_admin',vs);
     }}
   // внешний ID партнёра — точное совпадение, можно списком (05.12.2026)
   {const pe=inbPartnerExtList();if(pe.length===1)q=q.eq('partner_ext_id',pe[0]);else if(pe.length)q=q.in('partner_ext_id',pe);}
@@ -708,7 +716,7 @@ function inbDeliveryQ(q,type){
   return q.eq('delivery_eff',type==='mail'?'mail':'courier');
 }
 function inboundDeliveryLabel(o){return inboundDeliveryType(o)==='mail'?'Почтовая':'Курьерская';}
-let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',cities:[]};
+let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',cities:[],admins:[]};
 let inbPage=1;      // текущая страница пагинации заказов КЕТ
 let inbPerPage=50;  // заказов КЕТ на страницу
 const inbSelected=new Set(); // id выбранных заказов КЕТ (для массовых действий, живёт между страницами)
@@ -734,6 +742,7 @@ function filteredInbound(){
     {const cp=inbCourierNoPicked();
       if(cp.length){const v=String(o.courier_no||'').trim();
         if(!(v?cp.includes(inbCourierKey(v)):cp.includes('-')))return false;}}
+    {const ad=inbFilter.admins||[];if(ad.length){const v=String(o.logist_admin||'').trim();if(!(v?ad.includes(v):ad.includes('-')))return false;}}
     {const pe=inbPartnerExtList();if(pe.length&&!pe.includes(String(o.partner_ext_id||'').trim()))return false;}
     if(inbFilter.payFrom&&(!o.pay_date||String(o.pay_date).slice(0,10)<inbFilter.payFrom))return false;
     if(inbFilter.payTo&&(!o.pay_date||String(o.pay_date).slice(0,10)>inbFilter.payTo))return false;
@@ -1496,6 +1505,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
         <button type="button" id="inbketcity" class="inbf-pick${((inbFilter.ketTypes||[]).length||inbColFilters.ket_delivery)?' on':''}" title="Город доставки (тип доставки KET): можно отметить несколько">${esc(typeof inbKetCityLabel==='function'?inbKetCityLabel():'Город доставки: все')}</button>
         <button type="button" id="inbcourierstatus" class="inbf-pick${inbCourierStPicked().length?' on':''}" title="Статус курьера (справочник в «Настройках»): можно отметить несколько">${esc(typeof inbCourierStLabel==='function'?inbCourierStLabel():'Статус курьера: все')}</button>
         <button type="button" id="inbcourierno" class="inbf-pick${inbCourierNoPicked().length?' on':''}" title="Курьеры: можно отметить несколько — покажутся все их заказы за любые даты">${esc(typeof inbCourierNoLabel==='function'?inbCourierNoLabel():'Курьер: все')}</button>
+        <button type="button" id="inbadmin" class="inbf-pick${(inbFilter.admins||[]).length?' on':''}" title="Админ логистики: можно отметить несколько">${esc(typeof inbAdminFilterLabel==='function'?inbAdminFilterLabel():'Админ логистики: все')}</button>
         <input id="inbpartnerext" class="inb-fpe${inbPartnerExtList().length?' on':''}" placeholder="Внешний ID партнёра" title="Внешний ID заказа у партнёра: можно несколько через пробел или запятую. Ищет по всем датам, применяется по Enter" value="${esc(inbFilter.partnerExt||'')}">
       </div>
       <div class="inb-dr-row">${['add','del','pay'].map(k=>{const v=inbDrValue(k);
@@ -1659,6 +1669,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if($('inbcourierstatus'))$('inbcourierstatus').onclick=e=>{e.stopPropagation();if(typeof inbCourierStPop==='function')inbCourierStPop(e.currentTarget);};
   // номер курьера — по Enter или уходу из поля, а не на каждую цифру: каждое изменение это запрос к базе
   if($('inbketcity'))$('inbketcity').onclick=e=>{e.stopPropagation();if(typeof inbKetTypeFilterPop==='function')inbKetTypeFilterPop(e.currentTarget);};
+  if($('inbadmin'))$('inbadmin').onclick=e=>{e.stopPropagation();if(typeof inbAdminFilterPop==='function')inbAdminFilterPop(e.currentTarget);};
   if($('inbcourierno'))$('inbcourierno').onclick=e=>{e.stopPropagation();if(typeof inbCourierNoPop==='function')inbCourierNoPop(e.currentTarget);};
   if($('inbpartnerext')){const pe=$('inbpartnerext');
     pe.onpaste=()=>setTimeout(()=>{pe.value=pe.value.replace(/[\r\n\t]+/g,' ');},0);
@@ -1698,7 +1709,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     else Object.assign(inbFilter,{delivery:'',status:'',statusKz:'',delFrom:'',delTo:''});
     redraw();};
   if($('inbclear'))$('inbclear').onclick=async()=>{
-    inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',cities:[]};
+    inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',cities:[],admins:[]};
     inbColFilters={};inbPage=1;inbSelectAll=false;
     if(typeof inbBulkLeave==='function')inbBulkLeave();
     // всё, что ещё грузится по прежним фильтрам, с этого момента устарело и в память не попадёт
