@@ -102,8 +102,21 @@ function sfWatchCall(s){
   const hook=()=>{if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}};
   s.on('connecting',()=>{if(sfSession!==s)return;if(!sfStage)sfStage='mic';if(sfStuck==='mic'){sfStuck='';hook();}});
   s.on('getusermediafailed',e=>{sfDiag('micfail',{err:String((e&&(e.name||e.message))||e||'').slice(0,80)});});
-  s.on('icecandidate',()=>{if(sfSession===s&&sfStage!=='sent')sfStage='ice';});
-  s.on('sending',()=>{if(sfSession!==s)return;sfStage='sent';sfDiag('sent',{ms:Date.now()-t0});if(sfStuck){sfStuck='';hook();}});
+  // какие адреса отдал телефон: свои (host), скрытые именем (mdns), внешние через STUN (srflx)
+  const cn={};
+  const cands=()=>Object.keys(cn).map(k=>k+':'+cn[k]).join(' ');
+  s.on('icecandidate',e=>{
+    if(sfSession!==s)return;
+    if(sfStage!=='sent')sfStage='ice';
+    try{
+      const c=String((e&&e.candidate&&e.candidate.candidate)||'');
+      const m=c.match(/ typ ([a-z]+)/);let k=m?m[1]:'?';
+      if(k==='host'&&/\.local /.test(c))k='mdns';
+      if(/ [0-9a-f]*:[0-9a-f:]+ \d+ typ /i.test(c))k+='6';
+      cn[k]=(cn[k]||0)+1;
+    }catch(x){}
+  });
+  s.on('sending',()=>{if(sfSession!==s)return;sfStage='sent';sfDiag('sent',{ms:Date.now()-t0,cands:cands()});if(sfStuck){sfStuck='';hook();}});
   const check=async n=>{
     if(sfSession!==s||sfCall!=='out'||sfProg)return;
     let st='';
@@ -115,7 +128,7 @@ function sfWatchCall(s){
       try{if(st==='mic'&&navigator.permissions&&navigator.permissions.query){const q=await navigator.permissions.query({name:'microphone'});perm=(q&&q.state)||'';}}catch(e){}
       let ice='';try{ice=String((s.connection&&s.connection.iceGatheringState)||'');}catch(e){}
       let ws='';try{ws=sfUA&&sfUA.isConnected()?'да':'нет';}catch(e){}
-      sfDiag('stuck',{stage:sfStage||'нет микрофона',ms:Date.now()-t0,perm,ice,ws,md:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)});
+      sfDiag('stuck',{stage:sfStage||'нет микрофона',ms:Date.now()-t0,perm,ice,ws,cands:cands(),md:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)});
       if(sfSession===s&&sfCall==='out')hook();
     }
     if(n<4)sfWatchT=setTimeout(()=>check(n+1),8000);
