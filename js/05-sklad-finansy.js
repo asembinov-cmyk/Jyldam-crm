@@ -673,8 +673,18 @@ function renderFinance(){
     apply:ids=>{finFilter[key]=ids.join(',');redraw();}});};
   pick('finfKassa','kassa',srt(S.finance_kassa||[]).map(k=>({id:k.id,name:k.name||'—'})),'Отметьте одну или несколько касс');
   pick('finfPartner','partner',srt(S.finance_partners||[]).map(p=>({id:p.id,name:p.name||'—'})),'Отметьте одного или нескольких партнёров');
-  pick('finfCategory','category',[...srt(S.finance_income_categories||[]).map(c=>({id:c.id,name:c.name||'—',group:'income',html:esc(c.name||'—')+' <span class="wh-cat">приход</span>'})),
-    ...srt(S.finance_categories||[]).map(c=>({id:c.id,name:c.name||'—',group:'expense',html:esc(c.name||'—')+' <span class="wh-cat">расход</span>'}))],'Отметьте одну или несколько категорий');
+  // категория — только использованные с 2026 года (просьба владельца 05.12.2026), с числом проводок;
+  // уже выбранная в фильтре остаётся в списке
+  if($('finfCategory'))$('finfCategory').onclick=async()=>{
+    const b=$('finfCategory');
+    if(!finCatsUsed){const {data,error}=await sb.rpc('fin_categories_used',{p_since:FIN_CAT_SINCE});if(error){toast('Список категорий не загрузился: '+dbErrText(error));return;}
+      finCatsUsed=new Map((data||[]).map(r=>[r.category_id,+r.n||0]));}
+    const picked=String(finFilter.category||'').split(',').filter(Boolean);
+    const ok=c=>finCatsUsed.has(c.id)||picked.includes(c.id);
+    const mk=(arr,g,t)=>srt(arr.filter(ok)).map(c=>({id:c.id,name:c.name||'—',group:g,n:finCatsUsed.get(c.id)||0,html:esc(c.name||'—')+' <span class="wh-cat">'+t+'</span>'}));
+    inbPickPop(b,{list:[...mk(S.finance_income_categories||[],'income','приход'),...mk(S.finance_categories||[],'expense','расход')],width:380,picked,placeholder:'Поиск…',
+      hint:'Категории, по которым были проводки с 2026 года',apply:ids=>{finFilter.category=ids.join(',');redraw();}});
+  };
   if($('finfManager'))$('finfManager').onclick=async()=>{
     const b=$('finfManager');
     if(!finManagers){const {data,error}=await sb.rpc('fin_managers');if(error){toast('Список менеджеров не загрузился: '+dbErrText(error));return;}finManagers=data||[];}
@@ -838,6 +848,7 @@ function financeEntryModal(id){
 }
 /* Подписи кнопок-фильтров «Финансов» и список менеджеров (05.12.2026) */
 let finManagers=null;
+let finCatsUsed=null;const FIN_CAT_SINCE='2026-01-01';
 function finPickLabel(one,many,v,nameOf,sep){
   const ids=String(v||'').split(sep||',').filter(Boolean);
   if(!ids.length)return one+': все';
