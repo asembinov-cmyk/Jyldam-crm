@@ -830,6 +830,7 @@ function staffModal(id){
         <select id="u_newpos" hidden style="margin-top:6px;width:100%"></select>
         <span class="hint">Если сотрудник работает на нескольких должностях. Зарплата по каждой должности вписывается в разделе «Прибыль» → «Зарплаты».</span></div>`:''}
       ${Object.prototype.hasOwnProperty.call(u,'salary_resp_id')?`<div class="field full"><label>Ответственный по ЗП</label><input id="u_zpresp" autocomplete="off" placeholder="${isAdmin()?'Начните печатать фамилию…':'— не выбран —'}" value="${u.salary_resp_id?esc(userNameById(u.salary_resp_id)):''}" data-selid="${esc(u.salary_resp_id||'')}" ${isAdmin()?'':'disabled'}><span class="hint">${isAdmin()?'Выберите из списка сотрудников. Очистите поле — ответственного не будет.':'Ответственного меняет администратор.'}</span></div>`:''}
+      ${Object.prototype.hasOwnProperty.call(u,'pay_period')?`<div class="field"><label>Расчётный период ЗП</label><select id="u_payper" ${isAdmin()?'':'disabled'}>${[['','— не задан —'],['daily','Ежедневно'],['half','По полмесяца'],['month','Раз в месяц']].map(([v,l])=>`<option value="${v}" ${(u.pay_period||'')===v?'selected':''}>${l}</option>`).join('')}</select><span class="hint">По нему в «Движении денежных средств» подставляется сумма ЗП к выплате.</span></div>`:''}
       <div class="st-sec">Роль и доступ</div>
       <div class="field full"><label>Роль</label><select id="u_role">
         <option value="">— не назначена —</option>
@@ -902,6 +903,7 @@ function staffModal(id){
         if(el.value.trim()&&!rid){toast('Ответственного по ЗП выберите из списка или очистите поле');return false;}
         if(rid&&rid===id){toast('Сотрудник не может быть ответственным по ЗП сам за себя');return false;}
         row.salary_resp_id=rid||null;}
+      if(isAdmin()&&$('u_payper'))row.pay_period=val('u_payper')||null;
       // отделы дополнительных должностей: пусто — «как у основной», запись не нужна
       if(isAdmin()&&$('u_dept')&&typeof deptPosReady==='function'&&deptPosReady()){
         const map=Object.assign({},u.dept_by_position&&typeof u.dept_by_position==='object'?u.dept_by_position:{});
