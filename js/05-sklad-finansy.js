@@ -801,6 +801,12 @@ function renderFinance(){
       </tr>`).join(''):`<tr><td colspan="2"><div class="empty"><div class="big">Пусто</div>${esc(emptyText)}</div></td></tr>`}
       </tbody>${finSumFoot(rows.filter(k=>!k.kassa.is_technical).reduce((t,k)=>t+k.balance,0),rows.length)}</table></div>`;
     // строка «Итого» под группой (05.12.2026); технические в итог не входят
+    // итог партнёров: общий остаток, сколько партнёров в плюсе и в минусе и их суммы (просьба владельца 05.12.2026)
+    function finPartnerSumFoot(rows){if(!rows.length)return '';let t=0,pn=0,ps=0,mn=0,ms=0;
+      rows.forEach(x=>{if(x.partner.is_technical)return;const b=x.balance||0;t+=b;if(b>0){pn++;ps+=b;}else if(b<0){mn++;ms+=b;}});
+      return `<tfoot><tr class="ft-total dir-total"><td data-label="Итого"><strong>Итого</strong></td><td data-label="Остаток"><strong style="color:${t>0?'#1a7f37':(t<0?'#c0392b':'inherit')}">${fmtNum(t)}</strong></td></tr>
+        <tr class="ft-total dir-total"><td data-label="В плюсе"><strong style="color:#1a7f37">В плюсе: ${pn} партн.</strong></td><td data-label="Сумма"><strong style="color:#1a7f37">${fmtNum(ps)}</strong></td></tr>
+        <tr class="ft-total dir-total"><td data-label="В минусе"><strong style="color:#c0392b">В минусе: ${mn} партн.</strong></td><td data-label="Сумма"><strong style="color:#c0392b">${fmtNum(ms)}</strong></td></tr></tfoot>`;}
     function finSumFoot(sum,n){return n?`<tfoot><tr class="ft-total dir-total"><td data-label="Итого"><strong>Итого</strong></td><td data-label="Остаток"><strong style="color:${sum>0?'#1a7f37':(sum<0?'#c0392b':'inherit')}">${fmtNum(sum)}</strong></td></tr></tfoot>`:'';}
     $('main').innerHTML=head+`
     <div class="panel" style="margin-bottom:18px">
@@ -819,7 +825,7 @@ function renderFinance(){
         <td data-label="Партнёр"><strong>${esc(s.partner.name)}</strong>${s.partner.is_technical?' <span class="wh-cat">⚙ технический</span>':''}</td>
         <td data-label="Текущий остаток">${s.partner.is_technical?'<span class="wh-cat">не показывается</span>':`<span style="font-weight:700;color:${s.balance>0?'#1a7f37':(s.balance<0?'#c0392b':'inherit')}">${fmtNum(s.balance)}</span>`}</td>
       </tr>`).join(''):`<tr><td colspan="2"><div class="empty"><div class="big">Нет партнёров</div>Добавьте партнёра через «⚙ Партнёры».</div></td></tr>`}
-      </tbody>${finSumFoot(summaryRows.filter(x=>!x.partner.is_technical).reduce((t,x)=>t+x.balance,0),summaryRows.length)}</table></div>
+      </tbody>${finPartnerSumFoot(summaryRows)}</table></div>
       <div class="simple-pager">
         <button class="btn sm ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">🔄 Обновить</button>
         ${summaryRows.length>finPerPage?`
