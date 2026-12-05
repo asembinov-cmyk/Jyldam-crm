@@ -198,9 +198,41 @@ function finCatNeedCity(id){const c=(S.finance_categories||[]).find(x=>x.id===id
    ссылка на расход). Правка суммы расхода правит и приход. */
 function finCatTransfer(id){const c=(S.finance_categories||[]).find(x=>x.id===id);return (c&&c.transfer_income_cat_id)||'';}
 function finCashlessList(){return (S.finance_kassa||[]).filter(k=>!k.archived&&k.kassa_type==='cashless').map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
-function finTransferComment(src){return 'Перевод наличных с кассы города: '+(financeKassaName(src.kassa_id)||'—')+(src.comment?' · '+src.comment:'');}
-async function finTransferPair(src,targetId){
-  const incCat=finCatTransfer(src.category_id);if(!incCat||!targetId)return true;
+function finTransferComment(src){return (finCatTransfer(src.category_id)?'Перевод наличных с кассы города: ':'Вывод с кассы: ')+(financeKassaName(src.kassa_id)||'—')+(src.comment?' · '+src.comment:'');}
+/* ВЫВОД (05.12.2026, просьба владельца): расход любой категории с партнёром «Вывод» требует кассу и
+   категорию прихода — туда сразу пишется парный приход (тот же transfer_of). */
+function finIsWithdrawPartner(pid){const p=(S.finance_partners||[]).find(x=>x.id===pid);return !!p&&(p.name||'').trim().toLowerCase()==='вывод';}
+function finPairMode(catId,type,partnerId){
+  if(catId&&finCatTransfer(catId))return 'transfer';
+  if(type==='expense'&&finIsWithdrawPartner(partnerId))return 'withdraw';
+  return '';
+}
+function finKassaAllList(){return (S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
+function finIncomeCatList(){return finCatRowsKeep(S.finance_income_categories||[]).map(c=>({id:c.id,name:c.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
+/* показывает/прячет поля «касса получатель» и «категория прихода» по режиму; списки кассы меняются */
+function finPairUi(o){
+  const mode=finPairMode(o.catId(),o.type(),o.partnerId());
+  const box=$(o.box);if(box)box.style.display=mode?'':'none';
+  const tb=$(o.tiBox);if(tb)tb.style.display=mode==='withdraw'?'':'none';
+  const tk=$(o.tk);
+  if(tk&&tk.dataset.mode!==mode){tk.dataset.mode=mode;tk.value='';tk.dataset.selid='';
+    tk.placeholder=mode==='transfer'?'Касса получатель (безналичная)…':'Касса, куда приход…';
+    bindSearchDropdown(o.tk,mode==='transfer'?finCashlessList():finKassaAllList());}
+  if(o.label&&$(o.label))$(o.label).textContent=mode==='transfer'?'Касса получатель (безналичная)':'Касса, куда продублировать приход';
+  if(o.hint&&$(o.hint))$(o.hint).textContent=mode==='transfer'?'В неё сразу запишется приход с пометкой кассы, откуда перевели':'В неё сразу запишется приход выбранной категории с пометкой «Вывод с кассы …»';
+  return mode;
+}
+function finPairRead(mode,tkId,tiId,kassaId){
+  if(!mode)return {ok:true};
+  const tk=((($(tkId)||{}).dataset||{}).selid)||'';
+  if(!tk){toast(mode==='transfer'?'Выберите безналичную кассу-получателя из списка':'Партнёр «Вывод»: выберите кассу, куда продублировать приход');return {ok:false};}
+  if(tk===kassaId){toast('Касса прихода совпадает с кассой расхода');return {ok:false};}
+  let inc='';
+  if(mode==='withdraw'){inc=((($(tiId)||{}).dataset||{}).selid)||'';if(!inc){toast('Партнёр «Вывод»: выберите категорию прихода из списка');return {ok:false};}}
+  return {ok:true,tk,inc};
+}
+async function finTransferPair(src,targetId,incOverride){
+  const incCat=incOverride||finCatTransfer(src.category_id);if(!incCat||!targetId)return true;
   const row={entry_date:src.entry_date,kassa_id:targetId,partner_id:null,type:'income',amount:src.amount,category_id:incCat,
     comment:finTransferComment(src),manager_id:src.manager_id||null,manager_name:src.manager_name||'',transfer_of:src.id};
   const u=await dbInsert('finance_entries',row);
@@ -208,7 +240,7 @@ async function finTransferPair(src,targetId){
   await finRecalc(targetId,null,finPosOf(u));return true;
 }
 async function finTransferSync(src){
-  if(!finCatTransfer(src.category_id))return;
+  if(src.type!=='expense')return;
   const {data}=await sb.from('finance_entries').select('id,kassa_id,amount,entry_date,created_at,seq').eq('transfer_of',src.id);
   for(const p of data||[]){const u=await dbUpdate('finance_entries',p.id,{amount:src.amount,comment:finTransferComment(src)});if(u)await finRecalc(p.kassa_id,null,{date:(p.entry_date||'').slice(0,10)});}
 }
@@ -488,7 +520,7 @@ const FIN_COLUMNS=[
     newCell:()=>`<td data-label="Сумма"><input type="number" min="0" step="0.01" id="fen_amount" placeholder="0"></td>`},
   {key:'category',label:'Категория',width:170,
     cell:e=>`<td data-label="Категория">${esc(finCatLabel(e))}</td>`,
-    newCell:()=>`<td data-label="Категория"><input id="fen_cat" autocomplete="off" placeholder="Начните печатать…"><div id="fen_sub_box" style="display:none;margin-top:4px"><input id="fen_sub" autocomplete="off" placeholder="Подкатегория (необязательно)…"></div><div id="fen_city_box" style="display:none;margin-top:4px"><input id="fen_city" autocomplete="off" placeholder="Город отправки…"></div><div id="fen_tk_box" style="display:none;margin-top:4px"><input id="fen_tk" autocomplete="off" placeholder="Касса получатель (безналичная)…"></div></td>`},
+    newCell:()=>`<td data-label="Категория"><input id="fen_cat" autocomplete="off" placeholder="Начните печатать…"><div id="fen_sub_box" style="display:none;margin-top:4px"><input id="fen_sub" autocomplete="off" placeholder="Подкатегория (необязательно)…"></div><div id="fen_city_box" style="display:none;margin-top:4px"><input id="fen_city" autocomplete="off" placeholder="Город отправки…"></div><div id="fen_tk_box" style="display:none;margin-top:4px"><input id="fen_tk" autocomplete="off" placeholder="Касса получатель (безналичная)…"><div id="fen_ti_box" style="display:none;margin-top:4px"><input id="fen_ti" autocomplete="off" placeholder="Категория прихода…"></div></div></td>`},
   {key:'dept',label:'Отдел',width:140,filter:'dept',
     cell:e=>`<td data-label="Отдел">${e.department_id?esc(deptName(e.department_id)||'—'):'—'}</td>`,
     newCell:()=>`<td data-label="Отдел"><div class="fen-staff" style="display:none"><input id="fen_dept" autocomplete="off" placeholder="Отдел…"></div></td>`},
@@ -888,8 +920,11 @@ function renderFinance(){
     // привязываем поиск-с-подсказками к строке ввода прямо в гриде — тот же механизм, что и в форме
     bindSearchDropdown('fen_kassa',(S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})));
     bindSearchDropdown('fen_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})));
-    const fenCity=()=>{const box=$('fen_city_box');if(box)box.style.display=finCatNeedCity($('fen_cat').dataset.selid)?'':'none';const tb=$('fen_tk_box');if(tb)tb.style.display=finCatTransfer($('fen_cat').dataset.selid)?'':'none';};
-    bindSearchDropdown('fen_tk',finCashlessList());
+    const fenCity=()=>{const box=$('fen_city_box');if(box)box.style.display=finCatNeedCity($('fen_cat').dataset.selid)?'':'none';fenPair();};
+    const fenPair=()=>finPairUi({box:'fen_tk_box',tiBox:'fen_ti_box',tk:'fen_tk',catId:()=>$('fen_cat').dataset.selid||'',type:()=>$('fen_cat').dataset.seltype||'',partnerId:()=>($('fen_partner').dataset||{}).selid||''});
+    bindSearchDropdown('fen_ti',finIncomeCatList());
+    bindSearchDropdown('fen_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),()=>fenPair());
+    $('fen_partner').addEventListener('input',()=>setTimeout(fenPair,0));
     bindSearchDropdown('fen_city',finCityList());
     const fenStaff=()=>{const on=finCatNeedStaff($('fen_cat').dataset.selid);document.querySelectorAll('.fen-staff').forEach(x=>x.style.display=on?'':'none');};
     const PRN=finPayrollUi({box:'fen_payroll',dept:'fen_dept',cat:'fen_cat',amount:'fen_amount',one:'fen_staff_one',
@@ -924,9 +959,10 @@ function renderFinance(){
       if(!categoryId||!type){toast('Выберите категорию из списка — по ней определится приход это или расход');return;}
       const cityId=finCatNeedCity(categoryId)?((($('fen_city')||{}).dataset||{}).selid||''):'';
       if(finCatNeedCity(categoryId)&&!cityId){toast('Выберите город отправки из списка');return;}
-      const tkId=finCatTransfer(categoryId)?((($('fen_tk')||{}).dataset||{}).selid||''):'';
-      if(finCatTransfer(categoryId)&&!tkId){toast('Выберите безналичную кассу-получателя из списка');return;}
-      if(tkId&&tkId===kassaId){toast('Касса-получатель совпадает с кассой расхода');return;}
+      const pairMode=finPairMode(categoryId,type,partnerId);
+      const pr0=finPairRead(pairMode,'fen_tk','fen_ti',kassaId);if(!pr0.ok)return;
+      const tkId=pr0.tk||'',tiId=pr0.inc||'';
+      if(pairMode&&finCatNeedStaff(categoryId)&&PRN.get()&&PRN.get().size){toast('Ведомость ЗП нельзя провести с дублированием прихода — уберите партнёра «Вывод»');return;}
       const prn=finCatNeedStaff(categoryId)?PRN.get():null;
       if(prn&&prn.size){
         const base={entry_date:date,kassa_id:kassaId,partner_id:partnerId,type,category_id:categoryId,comment:val('fen_comment').trim()||null,
@@ -950,7 +986,7 @@ function renderFinance(){
         const u=await dbInsert('finance_entries',row);
         if(!u)return;
         await finRecalc(kassaId,partnerId,finPosOf(u));
-        if(tkId)await finTransferPair(u,tkId);
+        if(tkId)await finTransferPair(u,tkId,tiId);
         finInvalidate();finBalLoad();
         finAddingNew=false;
         toast('Сохранено');renderFinance();
@@ -963,7 +999,7 @@ function renderFinance(){
     // Enter в любом поле строки — тоже сохраняет (если поисковые поля Кассы/Партнёра/Категории в
     // этот момент сами не «съели» Enter для выбора подсказки — тогда сначала выбирается подсказка,
     // а уже следующий Enter сохранит проводку)
-    ['fen_date','fen_kassa','fen_partner','fen_cat','fen_sub','fen_city','fen_tk','fen_dept','fen_pos','fen_staff','fen_amount','fen_comment'].forEach(id=>{
+    ['fen_date','fen_kassa','fen_partner','fen_cat','fen_sub','fen_city','fen_tk','fen_ti','fen_dept','fen_pos','fen_staff','fen_amount','fen_comment'].forEach(id=>{
       const el=$(id);if(!el)return;
       el.addEventListener('keydown',ev=>{
         if(ev.key==='Enter'&&!ev.defaultPrevented){
@@ -1122,7 +1158,7 @@ function financeEntryModal(id){
       </div>
       ${id?'':'<div class="fe-full" id="fe_payroll" style="display:none"></div>'}
       <div class="field fe-full" id="fe_city_field" style="${e&&(e.city_id||finCatNeedCity(e.category_id))?'':'display:none'}"><label>Город отправки ${req}</label><input id="fe_city" autocomplete="off" placeholder="Начните печатать…" value="${e&&e.city_id?esc(finCityName(e.city_id)):''}" data-selid="${e&&e.city_id?esc(e.city_id):''}"></div>
-      ${id?'':`<div class="field fe-full" id="fe_tk_field" style="display:none"><label>Касса получатель (безналичная) ${req}</label><input id="fe_tk" autocomplete="off" placeholder="Начните печатать…"><div class="fe-hint">В неё сразу запишется приход с пометкой кассы, откуда перевели</div></div>`}
+      ${id?'':`<div class="fe-full fe-grid" id="fe_tk_field" style="display:none"><div class="field"><label><span id="fe_tk_lbl">Касса получатель (безналичная)</span> ${req}</label><input id="fe_tk" autocomplete="off" placeholder="Начните печатать…"><div class="fe-hint" id="fe_tk_hint">В неё сразу запишется приход с пометкой кассы, откуда перевели</div></div><div class="field" id="fe_ti_field" style="display:none"><label>Категория прихода ${req}</label><input id="fe_ti" autocomplete="off" placeholder="Начните печатать…"></div></div>`}
     </div>
     <div class="fe-sec">Деньги</div>
     <div class="fe-grid">
@@ -1146,9 +1182,9 @@ function financeEntryModal(id){
     if(!categoryId||!type){toast('Выберите категорию из списка — по ней определится приход это или расход');return false;}
     const cityId=finCatNeedCity(categoryId)?((($('fe_city')||{}).dataset||{}).selid||''):'';
     if(finCatNeedCity(categoryId)&&!cityId){toast('Выберите город отправки из списка');return false;}
-    const tkId=!id&&finCatTransfer(categoryId)?((($('fe_tk')||{}).dataset||{}).selid||''):'';
-    if(!id&&finCatTransfer(categoryId)&&!tkId){toast('Выберите безналичную кассу-получателя из списка');return false;}
-    if(tkId&&tkId===kassaId){toast('Касса-получатель совпадает с кассой расхода');return false;}
+    const pairMode=id?'':finPairMode(categoryId,type,partnerId);
+    const pr0=finPairRead(pairMode,'fe_tk','fe_ti',kassaId);if(!pr0.ok)return false;
+    const tkId=pr0.tk||'',tiId=pr0.inc||'';
     const pr=!id&&finCatNeedStaff(categoryId)&&window._fePayroll?window._fePayroll():null;
     if(pr&&pr.size){
       const dId=$('fe_dept').dataset.selid||null,pos=($('fe_pos').value.trim()&&$('fe_pos').dataset.selid)||null;
@@ -1183,7 +1219,7 @@ function financeEntryModal(id){
     await finRecalc(kassaId,partnerId,pos);
     if(prevKassaId&&prevKassaId!==kassaId)await finRecalc(prevKassaId,null,pos);
     if(prevPartnerId&&prevPartnerId!==partnerId)await finRecalc(null,prevPartnerId,pos);
-    if(newRow&&tkId)await finTransferPair(newRow,tkId);
+    if(newRow&&tkId)await finTransferPair(newRow,tkId,tiId);
     if(id)await finTransferSync(e);
     finInvalidate();finBalLoad();
     toast('Сохранено');renderFinance();return true;
@@ -1192,7 +1228,9 @@ function financeEntryModal(id){
     // объединённый список: категории расхода и прихода вместе, каждая помечена своим типом —
     // по выбору сразу понятно, приход это или расход, без отдельного поля «Тип»
     bindSearchDropdown('fe_city',finCityList());
-    if($('fe_tk'))bindSearchDropdown('fe_tk',finCashlessList());
+    const fePair=()=>{if(id||!$('fe_tk'))return;finPairUi({box:'fe_tk_field',tiBox:'fe_ti_field',tk:'fe_tk',label:'fe_tk_lbl',hint:'fe_tk_hint',
+      catId:()=>$('fe_cat').dataset.selid||'',type:()=>$('fe_cat').dataset.seltype||($('fe_typebox')||{dataset:{}}).dataset.t||'',partnerId:()=>($('fe_partner').dataset||{}).selid||''});};
+    if($('fe_ti'))bindSearchDropdown('fe_ti',finIncomeCatList());
     const PR=finPayrollUi({box:'fe_payroll',dept:'fe_dept',cat:'fe_cat',amount:'fe_amount',one:'fe_staff_one',after:()=>feBal()});
     const prDraw=PR.draw;
     window._fePayroll=PR.get;
@@ -1204,7 +1242,8 @@ function financeEntryModal(id){
     // при открытии формы редактирования — сразу показываем тип уже сохранённой проводки
     if(e&&$('fe_cat_hint'))$('fe_cat_hint').textContent=`(${e.type==='income'?'приход':'расход'})`;
     bindSearchDropdown('fe_kassa',(S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})),()=>feBal());
-    bindSearchDropdown('fe_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),()=>feBal());
+    bindSearchDropdown('fe_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),()=>{feBal();fePair();});
+    $('fe_partner').addEventListener('input',()=>setTimeout(fePair,0));
     // тип сверху: показывает, приход это или расход, и сужает список категорий
     const setTypeUi=t=>{document.querySelectorAll('#fe_typebox [data-fetype]').forEach(b=>b.classList.toggle('on',b.dataset.fetype===t));
       const box=$('fe_typebox');if(box)box.dataset.t=t||'';};
@@ -1213,7 +1252,7 @@ function financeEntryModal(id){
       const catEl=$('fe_cat');catEl.dataset.seltype=item?item.type:'';
       if($('fe_cat_hint'))$('fe_cat_hint').textContent=item?`(${item.type==='income'?'приход':'расход'})`:'';
       if($('fe_city_field'))$('fe_city_field').style.display=item&&finCatNeedCity(item.id)?'':'none';
-      if($('fe_tk_field'))$('fe_tk_field').style.display=item&&finCatTransfer(item.id)?'':'none';
+      fePair();
       if($('fe_staff_field'))$('fe_staff_field').style.display=item&&finCatNeedStaff(item.id)?'':'none';
       if(!id&&$('fe_dept'))prDraw(item&&finCatNeedStaff(item.id)?($('fe_dept').dataset.selid||''):'',($('fe_pos')||{}).dataset?$('fe_pos').dataset.selid||'':'');
       finSubBind('fe_sub_field','fe_sub',item?item.id:'');
@@ -1223,7 +1262,7 @@ function financeEntryModal(id){
     document.querySelectorAll('#fe_typebox [data-fetype]').forEach(b=>b.onclick=()=>{
       const t=b.dataset.fetype;const catEl=$('fe_cat');
       if(catEl.dataset.seltype&&catEl.dataset.seltype!==t){catEl.value='';catEl.dataset.selid='';catEl.dataset.seltype='';if($('fe_cat_hint'))$('fe_cat_hint').textContent='';if($('fe_city_field'))$('fe_city_field').style.display='none';if($('fe_staff_field'))$('fe_staff_field').style.display='none';finSubBind('fe_sub_field','fe_sub','');}
-      setTypeUi(t);rebindCats(t);feBal();catEl.focus();
+      setTypeUi(t);rebindCats(t);feBal();fePair();catEl.focus();
     });
     if(e)setTypeUi(e.type);
     // остаток кассы и партнёра: сейчас и после этой проводки
