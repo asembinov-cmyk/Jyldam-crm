@@ -731,6 +731,17 @@ async function inbCityLoad(){
   _inbCityCache={key,list};
   return list;
 }
+/* Окна фильтров CPA при прокрутке страницы раньше закрывались — жалоба владельца 05.12.2026
+   («двигаю — пропадает»): колесо, дошедшее до конца списка, прокручивает страницу. Теперь окно
+   остаётся открытым и едет вместе с кнопкой, а список прокрутку странице не отдаёт (CSS). */
+function inbPopFollow(pop,anchor){
+  const t0=anchor&&anchor.getBoundingClientRect?anchor.getBoundingClientRect().top:0;
+  return ()=>{
+    if(!anchor||!anchor.isConnected)return;
+    const dy=anchor.getBoundingClientRect().top-t0;
+    pop.style.transform=dy?`translateY(${Math.round(dy)}px)`:'';
+  };
+}
 function inbCityFilterPop(th){
   const pop=document.createElement('div');
   pop.className='inb-city-pop';
@@ -760,7 +771,7 @@ function inbCityFilterPop(th){
     box.querySelectorAll('[data-city]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.city);else picked.delete(ch.dataset.city);});
   };
   let closed=false;
-  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
+  const _scr=inbPopFollow(pop,th);   // прокрутка страницы окно не закрывает — оно едет за кнопкой (05.12.2026)
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
@@ -884,7 +895,7 @@ function inbKetTypeFilterPop(th){
     box.querySelectorAll('[data-ket]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ket);else picked.delete(ch.dataset.ket);});
   };
   let closed=false;
-  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
+  const _scr=inbPopFollow(pop,th);   // прокрутка страницы окно не закрывает — оно едет за кнопкой (05.12.2026)
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
@@ -938,7 +949,7 @@ function inbDeliveryFilterPop(th){
     box.querySelectorAll('[data-dlv]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.dlv);else picked.delete(ch.dataset.dlv);});
   };
   let closed=false;
-  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
+  const _scr=inbPopFollow(pop,th);   // прокрутка страницы окно не закрывает — оно едет за кнопкой (05.12.2026)
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
@@ -1009,7 +1020,7 @@ function inbOrderStatusPop(btn){
     box.querySelectorAll('[data-ost]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ost);else picked.delete(ch.dataset.ost);});
   };
   let closed=false;
-  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
+  const _scr=inbPopFollow(pop,btn);   // прокрутка страницы окно не закрывает — оно едет за кнопкой (05.12.2026)
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
@@ -1067,7 +1078,7 @@ function inbPickPop(anchor,o){
     box.querySelectorAll('[data-ppid]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ppid);else picked.delete(ch.dataset.ppid);});
   };
   let closed=false;
-  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
+  const _scr=inbPopFollow(pop,anchor);   // прокрутка страницы окно не закрывает — оно едет за кнопкой (05.12.2026)
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
@@ -1183,7 +1194,7 @@ function inbKetStatusPop(anchor,which){
     box.querySelectorAll('[data-ks]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ks);else picked.delete(ch.dataset.ks);});
   };
   let closed=false;
-  const _scr=()=>{if(Date.now()<(window._inbPopQuiet||0))return;close();};   // перерисовка после автоприменения двигает страницу — это не повод закрывать окно
+  const _scr=inbPopFollow(pop,anchor);   // прокрутка страницы окно не закрывает — оно едет за кнопкой (05.12.2026)
   const close=()=>{
     if(closed)return;closed=true;
     pop.remove();
