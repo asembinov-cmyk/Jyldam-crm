@@ -373,7 +373,7 @@ const VIEW_FILTERS={
   orders:[['status','Статус заказа'],['pickStatus','Статус заборщика'],['cstatus','Статус курьера'],['cno','Курьер'],['delivery','Тип доставки'],
     ['partner','Партнёр'],['pickupCity','Город забора'],['destCity','Город получения'],['manager','Менеджер'],
     ['missing','Заполненность'],['paid','Оплата'],['payer','Кто оплачивает'],['pickDates','Даты забора'],['delDates','Даты доставки']],
-  cpa:[['partner','Партнёр'],['delivery','Тип доставки'],['orderStatus','Статус заказа'],['sendStatus','Статус отправки'],['kzStatus','Статус посылки'],['courierStatus','Статус курьера'],
+  cpa:[['partner','Партнёр'],['delivery','Тип доставки'],['orderStatus','Статус заказа'],['sendStatus','Статус отправки'],['kzStatus','Статус посылки'],['courierStatus','Статус курьера'],['ketCity','Город доставки'],
     ['courierNo','Номер курьера'],['partnerExt','Внешний ID партнёра'],['addDates','Даты добавления'],['delDates','Даты доставки'],['payDates','Даты оплаты']]
     .filter(f=>INB_ORDER_STATUS_ON||f[0]!=='orderStatus'),
 };

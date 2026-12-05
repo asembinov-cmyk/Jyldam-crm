@@ -1484,6 +1484,7 @@ function drawInboundOrders(){
 ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pick${inbOrderStatusPicked().length?' on':''}" title="Наш статус заказа: курьерские и почтовые вместе. Можно отметить несколько; заказы показываются за все даты">${esc(typeof inbOrderStatusLabel==='function'?inbOrderStatusLabel():'Статус заказа СРА к/с: все')}</button>`:''}
         <button type="button" id="inbsendstatus" class="inbf-pick${inbKetPicked('status').length?' on':''}" title="Статус отправки — тот же, что в панели KET. Можно отметить несколько; заказы показываются за все даты">${esc(typeof inbKetStatusLabel==='function'?inbKetStatusLabel('status'):'Статус отправки: все')}</button>
         <button type="button" id="inbkzstatus" class="inbf-pick${inbKetPicked('statusKz').length?' on':''}" title="Статус посылки — тот же, что в панели KET. Можно отметить несколько; заказы показываются за все даты">${esc(typeof inbKetStatusLabel==='function'?inbKetStatusLabel('statusKz'):'Статус посылки: все')}</button>
+        <button type="button" id="inbketcity" class="inbf-pick${((inbFilter.ketTypes||[]).length||inbColFilters.ket_delivery)?' on':''}" title="Город доставки (тип доставки KET): можно отметить несколько">${esc(typeof inbKetCityLabel==='function'?inbKetCityLabel():'Город доставки: все')}</button>
         <button type="button" id="inbcourierstatus" class="inbf-pick${inbCourierStPicked().length?' on':''}" title="Статус курьера (справочник в «Настройках»): можно отметить несколько">${esc(typeof inbCourierStLabel==='function'?inbCourierStLabel():'Статус курьера: все')}</button>
         <button type="button" id="inbcourierno" class="inbf-pick${inbCourierNoPicked().length?' on':''}" title="Курьеры: можно отметить несколько — покажутся все их заказы за любые даты">${esc(typeof inbCourierNoLabel==='function'?inbCourierNoLabel():'Курьер: все')}</button>
         <input id="inbpartnerext" class="inb-fpe${inbPartnerExtList().length?' on':''}" placeholder="Внешний ID партнёра" title="Внешний ID заказа у партнёра: можно несколько через пробел или запятую. Ищет по всем датам, применяется по Enter" value="${esc(inbFilter.partnerExt||'')}">
@@ -1648,6 +1649,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if($('inborderstatuspost'))$('inborderstatuspost').onchange=e=>{inbFilter.orderStatusPost=e.target.value;redraw();};
   if($('inbcourierstatus'))$('inbcourierstatus').onclick=e=>{e.stopPropagation();if(typeof inbCourierStPop==='function')inbCourierStPop(e.currentTarget);};
   // номер курьера — по Enter или уходу из поля, а не на каждую цифру: каждое изменение это запрос к базе
+  if($('inbketcity'))$('inbketcity').onclick=e=>{e.stopPropagation();if(typeof inbKetTypeFilterPop==='function')inbKetTypeFilterPop(e.currentTarget);};
   if($('inbcourierno'))$('inbcourierno').onclick=e=>{e.stopPropagation();if(typeof inbCourierNoPop==='function')inbCourierNoPop(e.currentTarget);};
   if($('inbpartnerext')){const pe=$('inbpartnerext');
     pe.onpaste=()=>setTimeout(()=>{pe.value=pe.value.replace(/[\r\n\t]+/g,' ');},0);

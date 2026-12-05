@@ -810,6 +810,12 @@ async function inbKetTypeLoad(){
   _inbKetCache={key,list};
   return list;
 }
+function inbKetCityLabel(){
+  const k=inbFilter.ketTypes||[];
+  if(!k.length)return inbColFilters.ket_delivery?'Город доставки: «'+inbColFilters.ket_delivery+'»':'Город доставки: все';
+  const lab=x=>{const c=(_inbKetCache.list||[]).find(c=>c.key===x);return c?c.label:x;};
+  return k.length===1?'Город доставки: '+lab(k[0]):'Город доставки: '+k.length;
+}
 function inbKetTypeFilterPop(th){
   const pop=document.createElement('div');
   pop.className='inb-city-pop';
@@ -2049,10 +2055,10 @@ document.addEventListener('click',e=>{
 /* Скрытый фильтр ещё и сбрасывается: оставленное значение продолжало бы отсекать заказы, а
    поля, которым его видно, на экране нет. [ключ: id элементов, поля состояния inbFilter] */
 const INB_HIDE_MAP={partner:[['inbpartner'],['partner']],delivery:[['inbdelivery'],['delivery']],orderStatus:[['inborderstatus'],['orderStatus']],sendStatus:[['inbsendstatus'],['status']],kzStatus:[['inbkzstatus'],['statusKz']],
-  courierStatus:[['inbcourierstatus'],['courierStatus']],courierNo:[['inbcourierno'],['courierNo']],partnerExt:[['inbpartnerext'],['partnerExt']],
+  courierStatus:[['inbcourierstatus'],['courierStatus']],courierNo:[['inbcourierno'],['courierNo']],ketCity:[['inbketcity'],['ketTypes']],partnerExt:[['inbpartnerext'],['partnerExt']],
   addDates:[['inbdatefrom','inbYday'],['dateFrom','dateTo']],delDates:[['inbdelfrom','inbDelToday','inbDelTomorrow'],['delFrom','delTo']],
   payDates:[['inbpayfrom'],['payFrom','payTo']]};
-function inbHiddenClear(){viewPrefs('cpa').hide.forEach(k=>{const m=INB_HIDE_MAP[k];if(m)m[1].forEach(f=>{inbFilter[f]='';});});}
+function inbHiddenClear(){viewPrefs('cpa').hide.forEach(k=>{const m=INB_HIDE_MAP[k];if(m)m[1].forEach(f=>{inbFilter[f]=Array.isArray(inbFilter[f])?[]:'';});});}
 function inbHiddenDom(){
   viewPrefs('cpa').hide.forEach(k=>{const m=INB_HIDE_MAP[k];if(!m)return;
     m[0].forEach(id=>{const el=$(id);if(!el)return;const box=el.closest('.fdate-grp')||el;box.style.display='none';});});
