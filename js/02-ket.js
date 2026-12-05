@@ -1720,7 +1720,7 @@ function buildNav(opts){
 
     const money=[];
     if(canMod('finance'))money.push({k:'finance',label:'Движение денежных средств',icon:'finance'});
-    if(canMod('settlements'))money.push({k:'settlements',label:'Взаиморасчёты с отправителями',icon:'settlements'});
+    if(canMod('settlements'))money.push({k:'settlements',label:'Взаиморасчёты с отправителями Jyldam',icon:'settlements'});
     if(canMod('calc'))money.push({k:'calc',label:'Калькуляция',icon:'calc'});
     // «Прибыль» — только администратору, в «Ролях и правах» её нет (js/42)
     if(isAdmin())money.push({k:'profit',label:'Прибыль',icon:'profit'});
@@ -1767,7 +1767,7 @@ function buildNav(opts){
       else if(can('baraholka','view'))items.push({k:'baraholka',label:'Мои заказы',icon:'orders'});
       else if(can('ket_orders','view'))items.push({k:'ket_orders',label:'Мои заказы',icon:'orders'});
     }
-    if(can('baraholka','view')&&can('settlements','view'))items.push({k:'settlements',label:'Взаиморасчёты с отправителями',icon:'settlements'});
+    if(can('baraholka','view')&&can('settlements','view'))items.push({k:'settlements',label:'Взаиморасчёты с отправителями Jyldam',icon:'settlements'});
     const COURIER_EXTRA=[
       ['whatsapp','WhatsApp СЗК','whatsapp'],['greenapi','WhatsApp Ассистент приёма заявок','assistant'],['telephony','Телефония','phone'],
       ['intercity','Отправки межгород','intercity'],['sorting','Сортировка','scan'],

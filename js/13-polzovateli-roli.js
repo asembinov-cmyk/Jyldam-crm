@@ -16,7 +16,7 @@ const MODULES=[
   ['cash','Склад'],
   ['sorting','Сортировка'],
   ['finance','Движение денежных средств'],
-  ['settlements','Взаиморасчёты с отправителями'],
+  ['settlements','Взаиморасчёты с отправителями Jyldam'],
   ['calc','Калькуляция'],
   ['partners','Партнёры'],
   ['history','История изменений'],
@@ -957,7 +957,7 @@ function staffModal(id){
       const kaspiPhone=phoneVal('u_kaspi');
       if(kaspiPhone&&typeof settlementsSaveKaspi==='function'){
         const holder=staffKaspiHolder(id,courier_kind);
-        if(!holder&&baseType==='admin'){toast('Номер Kaspi администратора сохраните в разделе «Взаиморасчёты с отправителями»');return false;}
+        if(!holder&&baseType==='admin'){toast('Номер Kaspi администратора сохраните в разделе «Взаиморасчёты с отправителями Jyldam»');return false;}
         if(!holder){toast('Сначала привяжите аккаунт в справочнике курьеров, затем укажите номер Kaspi');return false;}
         const ph=await settlementsSaveKaspi(holder[0],holder[1],kaspiPhone);
         if(ph&&ph.error){toast(ph.error);return false;}
