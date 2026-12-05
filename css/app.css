@@ -3945,3 +3945,5 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb-pp-wide .inb-pp-city{white-space:nowrap}
 .inb-pp-zero{opacity:.45}
 .inb-city-pop .excl-row b{flex:none}
+/* окно фильтра: сортировка по числу заказов (05.12.2026) */
+.inb-pp-sort{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:#6B6884;margin:2px 0 6px}

@@ -1096,11 +1096,11 @@ function inbPickPop(anchor,o){
   // список — по высоте содержимого, до края экрана (просьба владельца 05.12.2026: «не укороченным»)
   const listMax=Math.max(160,(up?above:below)-(o.groups?280:190));
   const list=o.list||[],picked=new Set(o.picked||[]);
-  const groups=o.groups||null;let grp='';
+  const groups=o.groups||null;let grp='',srt='';
   pop.innerHTML=`${groups?`<div class="inb-pp-groups">${groups.map(g=>`<button type="button" class="inb-pp-grp${g.key===''?' on':''}" data-ppg="${esc(g.key)}">${esc(g.label)}${g.count!=null?` <i>${g.count}</i>`:''}</button>`).join('')}</div>`:''}
     <input type="text" class="inb-pp-q" placeholder="${esc(o.placeholder||'Поиск…')}">
     <div class="inb-city-hint">${esc(o.hint||'Отметьте одно или несколько')}</div>
-    ${o.counts?'<div class="inb-city-total inb-pp-total">Считаем заказы…</div>':''}
+    ${o.counts?'<div class="inb-city-total inb-pp-total">Считаем заказы…</div><div class="inb-pp-sort">Сортировать: <button type="button" class="inb-pp-grp on" data-pps="">по списку</button><button type="button" class="inb-pp-grp" data-pps="desc">больше заказов ↓</button><button type="button" class="inb-pp-grp" data-pps="asc">меньше заказов ↑</button></div>':''}
     <div class="inb-city-list"></div>
     <div class="inb-city-foot"><button type="button" class="btn sm primary" data-pp="ok">Применить</button>
       <button type="button" class="btn sm ghost" data-pp="clear">Сбросить</button></div>`;
@@ -1110,7 +1110,9 @@ function inbPickPop(anchor,o){
   const norm=v=>String(v||'').toLowerCase().replace(/ё/g,'е');
   const draw=()=>{
     const q=norm(inp.value.trim());
-    const shown=list.filter(x=>(!grp||x.group===grp||picked.has(x.id))&&(!q||picked.has(x.id)||norm(x.name).includes(q)));
+    let shown=list.filter(x=>(!grp||x.group===grp||picked.has(x.id))&&(!q||picked.has(x.id)||norm(x.name).includes(q)));
+    // сортировка по числу заказов (просьба владельца 05.12.2026); при равенстве — прежний порядок
+    if(srt)shown=shown.map((x,i)=>[x,i]).sort((A,B)=>((srt==='desc'?(B[0].n||0)-(A[0].n||0):(A[0].n||0)-(B[0].n||0)))||A[1]-B[1]).map(z=>z[0]);
     box.innerHTML=shown.length?shown.map(x=>`<label class="excl-row"><input type="checkbox" data-ppid="${esc(x.id)}" ${picked.has(x.id)?'checked':''}><span>${x.html||esc(x.name||'—')}</span>${x.n!=null?`<b class="${x.n?'':'inb-pp-zero'}">${x.n}</b>`:''}</label>`).join('')
       :`<div class="hint" style="padding:10px">${esc(list.length?'Ничего не найдено':(o.empty||'Список пуст'))}</div>`;
     box.querySelectorAll('[data-ppid]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ppid);else picked.delete(ch.dataset.ppid);});
@@ -1130,6 +1132,7 @@ function inbPickPop(anchor,o){
   inp.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')close();};
   pop.querySelector('[data-pp="ok"]').onclick=apply;
   pop.querySelector('[data-pp="clear"]').onclick=()=>{picked.clear();inp.value='';apply();};
+  pop.querySelectorAll('[data-pps]').forEach(b=>b.onclick=()=>{srt=b.dataset.pps;pop.querySelectorAll('[data-pps]').forEach(x=>x.classList.toggle('on',x===b));draw();});
   pop.querySelectorAll('[data-ppg]').forEach(b=>b.onclick=()=>{grp=b.dataset.ppg;pop.querySelectorAll('[data-ppg]').forEach(x=>x.classList.toggle('on',x===b));draw();});
   document.addEventListener('click',onDoc,{capture:true});
   window.addEventListener('scroll',_scr,{passive:true});window.addEventListener('resize',close);
