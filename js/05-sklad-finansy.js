@@ -193,7 +193,73 @@ function financeCategoryName(id){
    старые «Отправка <город>» помечены archived — в новых проводках их нет, в старых видны как были */
 function finCatNeedCity(id){const c=(S.finance_categories||[]).find(x=>x.id===id);return !!(c&&c.need_city);}
 function finCityName(id){return ((S.courier_cities||[]).find(c=>c.id===id)||{}).name||'';}
-function finCatLabel(e){const n=financeCategoryName(e.category_id);const c=e.city_id?finCityName(e.city_id):'';return c?n+' · '+c:n;}
+function finCatLabel(e){const n=financeCategoryName(e.category_id);const sb2=e.subcategory_id?finSubName(e.subcategory_id):'';const c=e.city_id?finCityName(e.city_id):'';return [n,sb2,c].filter(Boolean).join(' · ');}
+/* ПОДКАТЕГОРИИ (05.12.2026, db/140): у категории прихода или расхода — свой список подкатегорий
+   (finance_subcategories), в проводке подкатегория необязательна (finance_entries.subcategory_id).
+   Не удаляются, а скрываются (archived) — как категории: старые проводки показывают их как были */
+let _finSubLoading=null;
+function finSubReady(){return Array.isArray(S.finance_subcategories);}
+function finSubLoad(force){
+  if(_finSubLoading)return _finSubLoading;
+  if(finSubReady()&&!force)return Promise.resolve();
+  _finSubLoading=sb.from('finance_subcategories').select('*').order('name').then(({data,error})=>{
+    S.finance_subcategories=error?(S.finance_subcategories||[]):(data||[]);
+  }).catch(()=>{S.finance_subcategories=S.finance_subcategories||[];}).finally(()=>{_finSubLoading=null;});
+  return _finSubLoading;
+}
+function finSubsOf(catId,withArchived){return (S.finance_subcategories||[]).filter(x=>x.category_id===catId&&(withArchived||!x.archived)).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
+function finSubName(id){return ((S.finance_subcategories||[]).find(x=>x.id===id)||{}).name||'';}
+function finSubPickList(catId){return catId?finSubsOf(catId).map(x=>({id:x.id,name:x.name})):[];}
+// подкатегория из поля проводки — только если она правда этой категории
+function finSubVal(inpId,catId){const el=$(inpId);const v=el&&el.dataset&&el.dataset.selid;return v&&(S.finance_subcategories||[]).some(x=>x.id===v&&x.category_id===catId)?v:null;}
+// показать/спрятать поле подкатегории под выбранную категорию; keep — оставить выбранное значение
+function finSubBind(boxId,inpId,catId,keep){
+  const box=$(boxId),inp=$(inpId);if(!box||!inp)return;
+  const list=finSubPickList(catId);
+  box.style.display=list.length||(keep&&inp.dataset.selid)?'':'none';
+  if(!keep||!list.some(x=>x.id===inp.dataset.selid)){if(!(keep&&inp.dataset.selid)){inp.value='';inp.dataset.selid='';}}
+  bindSearchDropdown(inpId,list);
+}
+// ячейка справочника категорий: подкатегории и кнопка
+function finSubCell(c,kind){
+  const subs=finSubsOf(c.id);
+  const names=subs.slice(0,4).map(x=>`<span class="fin-subchip">${esc(x.name)}</span>`).join('')+(subs.length>4?`<span class="fin-subchip more">ещё ${subs.length-4}</span>`:'');
+  return `<td data-label="Подкатегории">${names}${(dirCan('create')||dirCan('edit')||subs.length)?` <button class="btn sm ghost" data-finsub="${c.id}" data-finsubkind="${kind}">${subs.length?'Изменить':'＋ Подкатегории'}</button>`:(subs.length?'':'<span class="wh-cat">—</span>')}</td>`;
+}
+const FIN_SUB_COL=kind=>({key:'subs',label:'Подкатегории',text:c=>finSubsOf(c.id).map(x=>x.name).join(', '),cell:c=>finSubReady()?finSubCell(c,kind).replace(/^<td[^>]*>|<\/td>$/g,''):'…'});
+function finSubModal(catId,kind){
+  const catName=financeCategoryName(catId);
+  const canC=dirCan('create'),canE=dirCan('edit');
+  const draw=()=>{
+    const subs=finSubsOf(catId),hid=finSubsOf(catId,true).filter(x=>x.archived);
+    $('fsm_list').innerHTML=(subs.length?subs.map(x=>`<div class="fsm-row" data-id="${x.id}">
+        ${canE?`<input class="fsm-name" value="${esc(x.name)}" data-was="${esc(x.name)}">`:`<span class="fsm-txt">${esc(x.name)}</span>`}
+        ${canE?`<button class="btn sm ghost" data-fsmsave="${x.id}" style="display:none">Сохранить</button><button class="btn sm ghost" data-fsmhide="${x.id}" title="Скрыть: в новых проводках не будет, в старых останется">Скрыть</button>`:''}
+      </div>`).join(''):'<div class="wh-cat" style="padding:6px 0">Подкатегорий пока нет</div>')
+      +(hid.length?`<details class="fsm-hid"><summary>Скрытые — ${hid.length}</summary>${hid.map(x=>`<div class="fsm-row"><span class="fsm-txt">${esc(x.name)}</span>${canE?`<button class="btn sm ghost" data-fsmback="${x.id}">Вернуть</button>`:''}</div>`).join('')}</details>`:'');
+    const L=$('fsm_list');
+    L.querySelectorAll('.fsm-name').forEach(inp=>{const b=L.querySelector(`[data-fsmsave="${inp.closest('.fsm-row').dataset.id}"]`);
+      inp.oninput=()=>{b.style.display=inp.value.trim()&&inp.value.trim()!==inp.dataset.was?'':'none';};
+      inp.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();if(b.style.display!=='none')b.click();}};});
+    L.querySelectorAll('[data-fsmsave]').forEach(b=>b.onclick=async()=>{const id=b.dataset.fsmsave;const name=L.querySelector(`.fsm-row[data-id="${id}"] .fsm-name`).value.trim();
+      if(finSubsOf(catId,true).some(x=>x.id!==id&&x.name.trim().toLowerCase()===name.toLowerCase())){toast('Такая подкатегория уже есть');return;}
+      const u=await dbUpdate('finance_subcategories',id,{name});if(!u)return;Object.assign(S.finance_subcategories.find(x=>x.id===id),u);toast('Переименовано');draw();after();});
+    const arch=async(id,v)=>{const u=await dbUpdate('finance_subcategories',id,{archived:v});if(!u)return;Object.assign(S.finance_subcategories.find(x=>x.id===id),u);toast(v?'Скрыта':'Возвращена');draw();after();};
+    L.querySelectorAll('[data-fsmhide]').forEach(b=>b.onclick=()=>arch(b.dataset.fsmhide,true));
+    L.querySelectorAll('[data-fsmback]').forEach(b=>b.onclick=()=>arch(b.dataset.fsmback,false));
+  };
+  const after=()=>{if($('dirContent'))(kind==='income'?dirFinanceIncomeCategories:dirFinanceCategories)();};
+  showModal('Подкатегории: '+catName,`<div id="fsm_list" class="fsm-list"></div>
+    ${canC?`<div class="fsm-add"><input id="fsm_new" placeholder="Новая подкатегория…" autocomplete="off"><button class="btn sm" id="fsm_addbtn" type="button">＋ Добавить</button></div>`:''}`,null,{mid:true,readonly:true,closeLabel:'Готово'});
+  const add=async()=>{const inp=$('fsm_new');const name=(inp.value||'').trim();if(!name){toast('Впишите название');return;}
+    const same=finSubsOf(catId,true).find(x=>x.name.trim().toLowerCase()===name.toLowerCase());
+    if(same){if(same.archived){await (async()=>{const u=await dbUpdate('finance_subcategories',same.id,{archived:false});if(u)Object.assign(same,u);})();toast('Была скрыта — вернул');}else toast('Такая подкатегория уже есть');inp.value='';draw();after();return;}
+    const u=await dbInsert('finance_subcategories',{category_id:catId,kind,name});if(!u)return;
+    S.finance_subcategories=S.finance_subcategories||[];S.finance_subcategories.push(u);inp.value='';inp.focus();toast('Добавлено');draw();after();};
+  setTimeout(()=>{draw();if($('fsm_addbtn'))$('fsm_addbtn').onclick=add;if($('fsm_new')){$('fsm_new').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();add();}};$('fsm_new').focus();}},0);
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-finsub]');if(!b)return;ev.preventDefault();ev.stopPropagation();
+  finSubLoad().then(()=>finSubModal(b.dataset.finsub,b.dataset.finsubkind));},true);
 // выбор категории в проводке — ровно тот список, что в справочнике категорий (finCatRowsKeep)
 function finCatsForPick(){
   if(!finCatsUsed&&!_finCatsUsedLoading){_finCatsUsedLoading=finCatsUsedLoad().finally(()=>{_finCatsUsedLoading=null;if(S.tab==='finance')renderFinance();});}
@@ -213,9 +279,10 @@ function finCatNameCell(c){return `<strong>${esc(c.name)}</strong>`+(dirCan('edi
 /* Справочник категорий ПРИХОДА — отдельный от категорий расхода */
 function dirFinanceIncomeCategories(){
   if(!finCatsUsed){finCatsUsedLoad().then(ok=>{if(ok&&$('dirContent'))(dirFinanceIncomeCategories)();});}
+  if(!finSubReady()&&!_finSubLoading)finSubLoad().then(()=>{if($('dirContent'))dirFinanceIncomeCategories();});
   dirGrid({title:'Категории приходов',filterRows:finCatRowsKeep,arrKey:'finance_income_categories',table:'finance_income_categories',modalFn:financeIncomeCategoryModal,emptyText:'Нет категорий',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
-    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:finCatNameCell},FIN_CAT_N_COL]});
+    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:finCatNameCell},FIN_SUB_COL('income'),FIN_CAT_N_COL]});
 }
 function financeIncomeCategoryModal(id){const c=id?S.finance_income_categories.find(x=>x.id===id):{name:''};
   showModal(id?'Переименовать категорию прихода':'Новая категория прихода',`<div class="field"><label>Название</label><input id="fic_name" value="${esc(c.name)}"></div>`,
@@ -253,7 +320,7 @@ const FIN_COLUMNS=[
     newCell:()=>`<td data-label="Сумма"><input type="number" min="0" step="0.01" id="fen_amount" placeholder="0"></td>`},
   {key:'category',label:'Категория',width:170,
     cell:e=>`<td data-label="Категория">${esc(finCatLabel(e))}</td>`,
-    newCell:()=>`<td data-label="Категория"><input id="fen_cat" autocomplete="off" placeholder="Начните печатать…"><div id="fen_city_box" style="display:none;margin-top:4px"><input id="fen_city" autocomplete="off" placeholder="Город отправки…"></div></td>`},
+    newCell:()=>`<td data-label="Категория"><input id="fen_cat" autocomplete="off" placeholder="Начните печатать…"><div id="fen_sub_box" style="display:none;margin-top:4px"><input id="fen_sub" autocomplete="off" placeholder="Подкатегория (необязательно)…"></div><div id="fen_city_box" style="display:none;margin-top:4px"><input id="fen_city" autocomplete="off" placeholder="Город отправки…"></div></td>`},
   {key:'comment',label:'Комментарий',width:200,
     cell:e=>`<td data-label="Комментарий">${esc(e.comment||'—')}</td>`,
     newCell:()=>`<td data-label="Комментарий"><input id="fen_comment" autocomplete="off" placeholder="—"></td>`},
@@ -318,6 +385,7 @@ function exportFinanceToExcel(rows){
     'Тип':e.type==='income'?'Приход':'Расход',
     'Сумма':Math.round(e.amount||0),
     'Категория':financeCategoryName(e.category_id),
+    'Подкатегория':e.subcategory_id?finSubName(e.subcategory_id):'',
     'Город отправки':e.city_id?finCityName(e.city_id):'',
     'Комментарий':e.comment||'',
     'Менеджер':e.manager_name||(e.manager_id?userNameById(e.manager_id):''),
@@ -343,7 +411,7 @@ async function refreshFinanceData(){
     ]);
     S.finance_kassa=kassa;S.finance_categories=cats;S.finance_income_categories=incomeCats;
     S.finance_partners=partners;
-    finInvalidate();await finBalLoad();
+    finInvalidate();await Promise.all([finBalLoad(),finSubLoad(true)]);
     toast('Обновлено');
   }catch(e){toast('Не удалось обновить');}
   finally{renderFinance();}
@@ -417,6 +485,7 @@ function renderFinance(){
     document.addEventListener('keydown',_finEscHandler);
   }
   if(!S.finBal&&!_finBalLoading)finBalLoad().then(()=>{if(S.tab==='finance')renderFinance();});
+  if(!finSubReady()&&!_finSubLoading)finSubLoad().then(()=>{if(S.tab==='finance')renderFinance();});
   const pgKey=finPageKey();
   const pgReady=finPageData&&finPageData.key===pgKey;
   if(finTab==='entries'&&!pgReady)finLoadPage();
@@ -637,9 +706,11 @@ function renderFinance(){
       const catEl=$('fen_cat');
       catEl.dataset.seltype=item?item.type:'';
       if($('fen_type_hint'))$('fen_type_hint').textContent=item?(item.type==='income'?'приход':'расход'):'по категории';
-      fenCity();if(item&&finCatNeedCity(item.id)&&$('fen_city'))setTimeout(()=>$('fen_city').focus(),0);
+      fenCity();finSubBind('fen_sub_box','fen_sub',item?item.id:'');
+      if(item&&finSubPickList(item.id).length&&$('fen_sub'))setTimeout(()=>$('fen_sub').focus(),0);
+      else if(item&&finCatNeedCity(item.id)&&$('fen_city'))setTimeout(()=>$('fen_city').focus(),0);
     });
-    $('fen_cat').addEventListener('input',()=>{$('fen_cat').dataset.seltype='';if($('fen_type_hint'))$('fen_type_hint').textContent='по категории';});
+    $('fen_cat').addEventListener('input',()=>{finSubBind('fen_sub_box','fen_sub','');$('fen_cat').dataset.seltype='';if($('fen_type_hint'))$('fen_type_hint').textContent='по категории';});
     if($('fenCancel'))$('fenCancel').onclick=()=>{finAddingNew=false;renderFinance();};
     // сохранение вынесено в отдельную функцию — вызывается и кнопкой, и клавишей Enter из любого
     // поля строки. Проверка обязательных полей та же самая в обоих случаях — по Enter «мимо»
@@ -663,6 +734,7 @@ function renderFinance(){
         category_id:categoryId,city_id:cityId||null,comment:val('fen_comment').trim()||null,
         manager_id:(S.me&&S.me.id)||null,manager_name:(S.me&&(S.me.full_name||S.me.email))||'',
       };
+      if(finSubReady()){const subId=finSubVal('fen_sub',categoryId);const subEl=$('fen_sub');if(subEl&&subEl.value.trim()&&!subId){toast('Выберите подкатегорию из списка или очистите поле');return;}if(subId)row.subcategory_id=subId;}
       _finSaving=true;
       const btn=$('fenSave');if(btn){btn.disabled=true;btn.textContent='Сохраняем…';}
       try{
@@ -681,7 +753,7 @@ function renderFinance(){
     // Enter в любом поле строки — тоже сохраняет (если поисковые поля Кассы/Партнёра/Категории в
     // этот момент сами не «съели» Enter для выбора подсказки — тогда сначала выбирается подсказка,
     // а уже следующий Enter сохранит проводку)
-    ['fen_date','fen_kassa','fen_partner','fen_cat','fen_city','fen_amount','fen_comment'].forEach(id=>{
+    ['fen_date','fen_kassa','fen_partner','fen_cat','fen_sub','fen_city','fen_amount','fen_comment'].forEach(id=>{
       const el=$(id);if(!el)return;
       el.addEventListener('keydown',ev=>{
         if(ev.key==='Enter'&&!ev.defaultPrevented){ev.preventDefault();saveInlineEntry();}
@@ -819,6 +891,7 @@ function financeEntryModal(id){
     <div class="fe-grid">
       <div class="field"><label>Дата</label><input type="date" id="fe_date" readonly tabindex="-1" class="fe-locked" value="${esc(e?(e.entry_date||'').slice(0,10):localToday())}" title="Дата ставится сама и не меняется"></div>
       <div class="field"><label>Категория ${req} <span id="fe_cat_hint" class="fe-hint"></span></label><input id="fe_cat" autocomplete="off" placeholder="Начните печатать…" value="${e&&e.category_id?esc(financeCategoryName(e.category_id)):''}" data-selid="${e&&e.category_id?esc(e.category_id):''}" data-seltype="${e?esc(e.type):''}"></div>
+      <div class="field fe-full" id="fe_sub_field" style="${e&&(e.subcategory_id||finSubPickList(e.category_id).length)?'':'display:none'}"><label>Подкатегория</label><input id="fe_sub" autocomplete="off" placeholder="— без подкатегории —" value="${e&&e.subcategory_id?esc(finSubName(e.subcategory_id)):''}" data-selid="${e&&e.subcategory_id?esc(e.subcategory_id):''}"></div>
       <div class="field fe-full" id="fe_city_field" style="${e&&(e.city_id||finCatNeedCity(e.category_id))?'':'display:none'}"><label>Город отправки ${req}</label><input id="fe_city" autocomplete="off" placeholder="Начните печатать…" value="${e&&e.city_id?esc(finCityName(e.city_id)):''}" data-selid="${e&&e.city_id?esc(e.city_id):''}"></div>
     </div>
     <div class="fe-sec">Деньги</div>
@@ -847,6 +920,7 @@ function financeEntryModal(id){
       entry_date:date,kassa_id:kassaId,partner_id:partnerId,type,amount,
       category_id:categoryId,city_id:cityId||null,comment:val('fe_comment').trim()||null,
     };
+    if(finSubReady()){const subId=finSubVal('fe_sub',categoryId);const subEl=$('fe_sub');if(subEl&&subEl.value.trim()&&!subId){toast('Выберите подкатегорию из списка или очистите поле');return false;}row.subcategory_id=subId;}
     // старые значения кассы/партнёра — если их поменяли, нужно пересчитать остатки и там, и там
     const prevKassaId=e?e.kassa_id:null,prevPartnerId=e?e.partner_id:null,prevDate=e?(e.entry_date||'').slice(0,10):null;
     let newRow=null;
@@ -873,9 +947,10 @@ function financeEntryModal(id){
     // объединённый список: категории расхода и прихода вместе, каждая помечена своим типом —
     // по выбору сразу понятно, приход это или расход, без отдельного поля «Тип»
     bindSearchDropdown('fe_city',finCityList());
+    finSubBind('fe_sub_field','fe_sub',e?e.category_id:'',true);
     setTimeout(()=>finCatWide('fe_cat'),0);bindSearchDropdown('fe_cat',finCatsForPick().filter(c=>!e||c.type===e.type),onCat);
     // печатают заново — прежний тип тоже больше не действует, пока не выберут категорию снова
-    $('fe_cat').addEventListener('input',()=>{$('fe_cat').dataset.seltype='';if($('fe_cat_hint'))$('fe_cat_hint').textContent='';});
+    $('fe_cat').addEventListener('input',()=>{finSubBind('fe_sub_field','fe_sub','');$('fe_cat').dataset.seltype='';if($('fe_cat_hint'))$('fe_cat_hint').textContent='';});
     // при открытии формы редактирования — сразу показываем тип уже сохранённой проводки
     if(e&&$('fe_cat_hint'))$('fe_cat_hint').textContent=`(${e.type==='income'?'приход':'расход'})`;
     bindSearchDropdown('fe_kassa',(S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})),()=>feBal());
@@ -888,12 +963,13 @@ function financeEntryModal(id){
       const catEl=$('fe_cat');catEl.dataset.seltype=item?item.type:'';
       if($('fe_cat_hint'))$('fe_cat_hint').textContent=item?`(${item.type==='income'?'приход':'расход'})`:'';
       if($('fe_city_field'))$('fe_city_field').style.display=item&&finCatNeedCity(item.id)?'':'none';
-      if(item){setTypeUi(item.type);if(finCatNeedCity(item.id)&&$('fe_city'))setTimeout(()=>$('fe_city').focus(),0);}
+      finSubBind('fe_sub_field','fe_sub',item?item.id:'');
+      if(item){setTypeUi(item.type);if(finSubPickList(item.id).length&&$('fe_sub'))setTimeout(()=>$('fe_sub').focus(),0);else if(finCatNeedCity(item.id)&&$('fe_city'))setTimeout(()=>$('fe_city').focus(),0);}
       feBal();
     }
     document.querySelectorAll('#fe_typebox [data-fetype]').forEach(b=>b.onclick=()=>{
       const t=b.dataset.fetype;const catEl=$('fe_cat');
-      if(catEl.dataset.seltype&&catEl.dataset.seltype!==t){catEl.value='';catEl.dataset.selid='';catEl.dataset.seltype='';if($('fe_cat_hint'))$('fe_cat_hint').textContent='';if($('fe_city_field'))$('fe_city_field').style.display='none';}
+      if(catEl.dataset.seltype&&catEl.dataset.seltype!==t){catEl.value='';catEl.dataset.selid='';catEl.dataset.seltype='';if($('fe_cat_hint'))$('fe_cat_hint').textContent='';if($('fe_city_field'))$('fe_city_field').style.display='none';finSubBind('fe_sub_field','fe_sub','');}
       setTypeUi(t);rebindCats(t);feBal();catEl.focus();
     });
     if(e)setTypeUi(e.type);
@@ -987,9 +1063,10 @@ function financeKassaModal(id){const k=id?S.finance_kassa.find(x=>x.id===id):{na
 /* Справочник категорий */
 function dirFinanceCategories(){
   if(!finCatsUsed){finCatsUsedLoad().then(ok=>{if(ok&&$('dirContent'))(dirFinanceCategories)();});}
+  if(!finSubReady()&&!_finSubLoading)finSubLoad().then(()=>{if($('dirContent'))dirFinanceCategories();});
   dirGrid({title:'Категории расходов',filterRows:finCatRowsKeep,arrKey:'finance_categories',table:'finance_categories',modalFn:financeCategoryModal,emptyText:'Нет категорий',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
-    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:finCatNameCell},FIN_CAT_N_COL]});
+    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:finCatNameCell},FIN_SUB_COL('expense'),FIN_CAT_N_COL]});
 }
 function financeCategoryModal(id){const c=id?S.finance_categories.find(x=>x.id===id):{name:''};
   showModal(id?'Переименовать категорию расхода':'Новая категория',`<div class="field"><label>Название</label><input id="fc_name" value="${esc(c.name)}"></div>`,
