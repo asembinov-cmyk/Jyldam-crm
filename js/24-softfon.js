@@ -431,7 +431,7 @@ function sfDialOrder(id,which,label){
   try{
     s=sfUA.call('sip:o'+(+which===2?2:1)+hex+'@'+sfDomain,{
       mediaConstraints:{audio:true,video:false},
-      pcConfig:SF_PC,
+      pcConfig:SF_PC_COURIER,
       rtcOfferConstraints:{offerToReceiveAudio:true,offerToReceiveVideo:false},
     });
   }catch(e){sfCall='';sfNote='Не удалось начать звонок';if(sfNativeCalls)sfNativeSend('callEnd',{failed:true});sfRender();return false;}
@@ -628,6 +628,12 @@ function sfGoOffline(){
 /* ---------- Звонок ---------- */
 
 const SF_PC={iceServers:[]};   // у АТС белый адрес — посредники для связи не нужны
+/* КУРЬЕРУ — СВОЙ STUN (05.12.2026). У части телефонов браузер не выдаёт ни одного «своего»
+   сетевого адреса (журнал: микрофон есть, связь со станцией есть, сбор адресов идёт минутами
+   и пуст) — вызов не уходит вовсе. Через STUN телефон узнаёт свой внешний адрес другим путём.
+   Служба стоит на нашем же сервере телефонии (coturn, только STUN, порт UDP 3478), наружу
+   ничего не уходит. Операторам на компьютерах оставлено как было. */
+const SF_PC_COURIER={iceServers:[{urls:'stun:ats.jyldam-crm.kz:3478'}]};
 
 function sfAttachAudio(pc){
   if(!pc)return;
