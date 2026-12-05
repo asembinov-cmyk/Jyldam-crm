@@ -2593,6 +2593,7 @@ async function inbCallHistModal(o){
    Партнёр — по номеру у KET (raw.staff_id), а без него по товару в составе, как в «Прибыли».
    Нажатие на партнёра ставит фильтр «Партнёр», повторное — снимает. */
 let inbPartBar={key:null,rows:null,at:0,busy:false,err:''};
+const INB_PAID_SEND='5';   // KET_SEND_STATUS: '5' — «Оплачен»
 function inbPartBarKey(){const b=inboundQueryDateBounds();const k=(b.gte||'')+'|'+(b.lt||'');const o=inbPartBarOther();return o?k+'|'+o:k;}
 /* С 05.12.2026 разбивка считается С УЧЁТОМ остальных фильтров страницы (просьба владельца): статусы, тип
    доставки, курьер, город, даты доставки и оплаты и т. д. Фильтр «Партнёр» не действует — плашки нужны,
@@ -2628,7 +2629,8 @@ async function inbPartBarFiltered(baseKey){
     const base=()=>inboundApplyServerFilters(sb.from('inbound_orders').select('id',{count:'exact',head:true}));
     const prod=(pid)=>{inbFilter.partner=pid;try{let q=inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}));
       if(allNums.length)q=q.not('raw->>staff_id','in','('+allNums.join(',')+')');return q;}finally{inbFilter.partner='';}};
-    const add=(i,mk)=>{jobs.push({i,k:'t',q:mk()});if(!dl)jobs.push({i,k:'m',q:mk().eq('delivery_eff','mail')});};
+    // 'p' — оплаченные среди отобранных (статус отправки KET «Оплачен», код INB_PAID_SEND): от них процент на плашке
+    const add=(i,mk)=>{jobs.push({i,k:'t',q:mk()});if(!dl)jobs.push({i,k:'m',q:mk().eq('delivery_eff','mail')});jobs.push({i,k:'p',q:mk().eq('send_status',INB_PAID_SEND)});};
     add(-1,base);
     parts.forEach((r,i)=>{
       const ns=nums(r.partner_id);
@@ -2636,17 +2638,17 @@ async function inbPartBarFiltered(baseKey){
       add(i,()=>prod(r.partner_id));
     });
   }finally{inbFilter.partner=sv.p;if(sv.sh!=null)inbColFilters.shop=sv.sh;}
-  const acc=new Map();const get=i=>{if(!acc.has(i))acc.set(i,{t:0,m:0});return acc.get(i);};
+  const acc=new Map();const get=i=>{if(!acc.has(i))acc.set(i,{t:0,m:0,p:0});return acc.get(i);};
   for(let j=0;j<jobs.length;j+=6){
     const res=await Promise.all(jobs.slice(j,j+6).map(x=>x.q));
     res.forEach((r,n)=>{if(r.error)throw r.error;const x=jobs[j+n];get(x.i)[x.k]+=r.count||0;});
   }
   const mailOf=a=>dl?(dl==='mail'?a.t:0):a.m;
-  const rows=parts.map((r,i)=>{const a=get(i),m=mailOf(a);return {partner_id:r.partner_id,name:r.name,total:a.t,courier:a.t-m,mail:m};})
+  const rows=parts.map((r,i)=>{const a=get(i),m=mailOf(a);return {partner_id:r.partner_id,name:r.name,total:a.t,courier:a.t-m,mail:m,paid:a.p};})
     .filter(r=>r.total>0||inbPartnerPicked().includes(r.partner_id));
   const all=get(-1),allM=mailOf(all);
-  const st=rows.reduce((s,r)=>s+r.total,0),sm=rows.reduce((s,r)=>s+r.mail,0);
-  if(all.t-st>0)rows.push({partner_id:null,name:null,total:all.t-st,courier:Math.max(0,(all.t-st)-Math.max(0,allM-sm)),mail:Math.max(0,allM-sm)});
+  const st=rows.reduce((s,r)=>s+r.total,0),sm=rows.reduce((s,r)=>s+r.mail,0),sp=rows.reduce((s,r)=>s+r.paid,0);
+  if(all.t-st>0)rows.push({partner_id:null,name:null,total:all.t-st,courier:Math.max(0,(all.t-st)-Math.max(0,allM-sm)),mail:Math.max(0,allM-sm),paid:Math.max(0,all.p-sp)});
   rows.sort((a,b)=>(a.partner_id?0:1)-(b.partner_id?0:1)||b.total-a.total);
   rows.filtered=true;
   return rows;
@@ -2667,12 +2669,12 @@ function inbPartBarInner(){
   const n=v=>Number(v||0).toLocaleString('ru-RU');
   const chips=st.rows.map(r=>{
     const on=r.partner_id&&inbPartnerPicked().includes(r.partner_id);
-    const pct=tot?Math.round(100*Number(r.total)/tot):0;
+    const paid=Number(r.paid||0),pct=Number(r.total)?Math.round(100*paid/Number(r.total)):0;
     return `<button type="button" class="inbpb-chip${on?' on':''}${r.partner_id?'':' nop'}" ${r.partner_id?`data-inbpb="${esc(r.partner_id)}"`:'disabled title="Партнёр не определён: номер у KET не записан ни у одного партнёра и товар не привязан"'}>
       <span class="inbpb-name">${esc(r.name||'Партнёр не определён')}</span>
-      <b>${n(r.total)}</b><span class="inbpb-pct">${pct}%</span>
-      <span class="inbpb-sub">курьер ${n(r.courier)} · почта ${n(r.mail)}</span></button>`;}).join('');
-  return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())}${st.rows.filtered?' · с учётом фильтров':''} · всего ${n(tot)}${inbFilter.partner?' · <a href="#" data-inbpb="">снять фильтр партнёра</a>':''}</div>
+      <b>${n(r.total)}</b><span class="inbpb-pct" title="Оплачено ${n(paid)} из ${n(r.total)}">${pct}%</span>
+      <span class="inbpb-sub">курьер ${n(r.courier)} · почта ${n(r.mail)} · оплачено ${n(paid)}</span></button>`;}).join('');
+  return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())}${st.rows.filtered?' · с учётом фильтров':''} · всего ${n(tot)} · % — доля оплаченных${inbFilter.partner?' · <a href="#" data-inbpb="">снять фильтр партнёра</a>':''}</div>
     <div class="inbpb-row">${chips||'<div class="inbpb-note">Заказов за период нет</div>'}</div>`;
 }
 // КТО ВИДИТ РАЗБИВКУ (решение владельца 05.12.2026): администратор и роль «Руководитель отдела К/С…» —
@@ -2699,8 +2701,8 @@ async function inbPartBarLoad(k){
   const [gte,lt]=k.split('|');
   try{
     let rows;
-    if(k.split('|').length>2)rows=await inbPartBarFiltered(gte+'|'+lt);
-    else{const {data,error}=await sb.rpc('inb_partner_breakdown',{p_from:gte||null,p_to:lt||null});if(error)throw error;rows=data||[];}
+    // всегда счётчиками: процент на плашке — оплаченные среди отобранных, а их inb_partner_breakdown не считает
+    rows=await inbPartBarFiltered(gte+'|'+lt);
     if(inbPartBar.key!==k)return;
     inbPartBar.rows=rows;inbPartBar.err='';
   }catch(e){if(inbPartBar.key===k){inbPartBar.err=(e&&e.message)||String(e);}}
