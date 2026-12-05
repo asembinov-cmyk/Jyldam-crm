@@ -13,6 +13,9 @@
   python3 ket-sync.py run     — один проход (его зовёт расписание)
   python3 ket-sync.py dry     — проход без отправки: сколько бы ушло
   python3 ket-sync.py full    — забыть, что уже отправлено, и отправить всё заново
+  python3 ket-sync.py pushdry — обратная передача CRM -> KET без записи: что было бы записано
+  python3 ket-sync.py grant   — один раз: право записи нужных колонок staff_order (нужен sudo)
+  python3 ket-sync.py revoke  — забрать право записи обратно (нужен sudo)
 Журнал: ~/.ket-sync/log
 """
 import hashlib, json, os, secrets, subprocess, sys, time, urllib.request, urllib.error
@@ -132,11 +135,274 @@ def sig(row):
     return s
 
 
+# =====================================================================
+# ОБРАТНАЯ ПЕРЕДАЧА: CRM -> KET (05.12.2026)
+# То, что сотрудник поменял в «CPA трафике», CRM кладёт в очередь (ket_push_queue).
+# Здесь очередь забирается и записывается в coffee.staff_order — оттуда KET отдаёт статусы партнёрам.
+# Режим задаётся в CRM: off — ничего; test — только сверка, без записи; on — запись.
+# Писать можно только после `ket-sync.py grant` (право UPDATE на нужные колонки).
+# =====================================================================
+PUSH_COLS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "kz_curier",
+             "date_delivery", "deliv_desc", "kz_code", "price", "total_price"]
+# статусы: записываем ТОЛЬКО значения, которые в KET уже есть (в их написании), новых не выдумываем
+PUSH_DICT = ["send_status", "status_kz", "status_cur", "status_check", "control_status"]
+PUSH_EXTRA = ["return_date", "delivery_date", "stcur_date"]   # даты, которые панель KET ставит сама при смене статуса
+PUSH_LIMIT = 300
+DICT = os.path.join(DIR, "dict.json")
+# написание KET для статусов, которые могли не встретиться за последние полгода (api/doc.txt и панель)
+KET_KNOWN = {
+    "send_status": ["Отправлен", "Отказ", "Оплачен", "На отправку", "Полная предоплата", "Предоплата",
+                    "Частичная предоплата", "Предоплата Распол"],
+    "status_kz": ["Обработка", "Отложенная доставка", "На доставку", "Упакован на почте", "Заберет", "Упакован",
+                  "Хранение", "Упакован принят", "Обратная доставка отправлена", "Груз вручен", "Груз в дороге",
+                  "Получен", "Располовинен", "Нет товара", "Проверен", "Свежий", "Автоответчик", "Перезвонить",
+                  "Сделать замену", "Возврат денег", "Рекавери обработка", "Упакован добавочный",
+                  "Частичный возврат", "На контроль", "Вручить подарок", "Получит почтой"],
+    "status_check": [], "control_status": ["на проверке", "утверждено"], "status_cur": [],
+}
+
+
+def norm(s):
+    return " ".join((s or "").replace("ё", "е").replace("Ё", "Е").lower().split())
+
+
+def mysql(q):
+    res = subprocess.run(["mysql", "--defaults-extra-file=" + CNF, "-B", "-N", "-e", q, DB],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return res.returncode, res.stdout.decode("utf-8", "replace"), res.stderr.decode("utf-8", "replace")
+
+
+def can_write():
+    rc, out, _ = mysql("SHOW GRANTS")
+    return rc == 0 and any("staff_order" in l and "UPDATE" in l for l in out.split("\n"))
+
+
+def ket_dict():
+    """{колонка: {нормализованное: как пишет KET}} — по значениям, которые реально стоят в staff_order."""
+    d = load(DICT, {})
+    if d.get("v") and d.get("at", 0) > time.time() - 12 * 3600:
+        return d["v"]
+    v = {}
+    for c in PUSH_DICT:
+        rc, out, err = mysql("SELECT IFNULL(HEX(%s),''), COUNT(*) FROM staff_order "
+                             "WHERE date > NOW() - INTERVAL 180 DAY GROUP BY 1" % c)
+        if rc != 0:
+            raise RuntimeError("MariaDB: " + err[:200])
+        best = {}
+        for line in out.split("\n"):
+            p = line.split("\t")
+            if len(p) != 2:
+                continue
+            try:
+                val = bytes.fromhex(p[0]).decode("utf-8", "replace").strip()
+                n = int(p[1])
+            except Exception:
+                continue
+            k = norm(val)
+            if k and (k not in best or n > best[k][1]):
+                best[k] = (val, n)
+        m = dict((k, b[0]) for k, b in best.items())
+        for val in KET_KNOWN.get(c, []):
+            m.setdefault(norm(val), val)
+        v[c] = m
+    save(DICT, {"at": time.time(), "v": v})
+    return v
+
+
+def ket_current(ids):
+    """{id: {колонка: текущее значение строкой}}; значения читаются через HEX — табы и переносы не мешают."""
+    out = {}
+    cols = ", ".join("IFNULL(HEX(CAST(%s AS CHAR CHARACTER SET utf8mb4)),'')" % c for c in PUSH_COLS)
+    ids = [x for x in ids if x.isdigit()]
+    for i in range(0, len(ids), 500):
+        rc, txt, err = mysql("SELECT id, %s FROM staff_order WHERE id IN (%s)" % (cols, ",".join(ids[i:i + 500])))
+        if rc != 0:
+            raise RuntimeError("MariaDB: " + err[:200])
+        for line in txt.split("\n"):
+            v = line.split("\t")
+            if len(v) != len(PUSH_COLS) + 1:
+                continue
+            row = {}
+            for k, h in zip(PUSH_COLS, v[1:]):
+                try:
+                    row[k] = bytes.fromhex(h).decode("utf-8", "replace")
+                except Exception:
+                    row[k] = ""
+            out[v[0]] = row
+    return out
+
+
+def sql_text(s, limit):
+    s = "".join(ch for ch in (s or "") if ord(ch) <= 0xFFFF and ch not in "\r\n\t\x00")[:limit]   # колонки KET — utf8 (3 байта)
+    if not s:
+        return "''"
+    return "CONVERT(0x%s USING utf8)" % s.encode("utf-8").hex()
+
+
+def short(s):
+    s = (s or "").strip()
+    return s if len(s) <= 60 else s[:57] + "..."
+
+
+def is_num(s):
+    s = (s or "").strip()
+    return bool(s) and s.replace(".", "", 1).isdigit()
+
+
+def push_plan(field, value, cur, dic):
+    """Что сделать с одним изменением. Возвращает (решение, sql-присваивания, текст):
+       решение: 'same' | 'skip' | 'set'."""
+    value = value if value is not None else ""
+    now = (cur.get(field) or "").strip()
+    if field in PUSH_DICT:
+        if norm(value) == "":
+            if field in ("send_status", "status_kz"):
+                return "skip", [], "пустой статус не передаётся"
+            if now == "":
+                return "same", [], "в KET уже пусто"
+            return "set", ["`%s` = ''" % field], "«%s» → пусто" % short(now)
+        target = dic.get(field, {}).get(norm(value))
+        if target is None:
+            return "skip", [], "в KET нет статуса «%s»" % short(value)
+        if norm(now) == norm(target):
+            return "same", [], "в KET уже «%s»" % short(now)
+        sets = ["`%s` = %s" % (field, sql_text(target, 45))]
+        if field == "send_status" and norm(target) == "оплачен":
+            sets.append("`return_date` = NOW()")          # как делает панель KET: дата оплаты
+        if field == "send_status" and norm(target) == "отправлен":
+            sets.append("`delivery_date` = NOW()")
+        if field == "status_cur":
+            sets.append("`stcur_date` = NOW()")
+        return "set", sets, "«%s» → «%s»" % (short(now), short(target))
+    if field == "kz_curier":
+        if not value.isdigit() or int(value) > 65535:
+            return "skip", [], "номер курьера KET не число"
+        a = int(now) if now.isdigit() else 0
+        if a == int(value):
+            return "same", [], "в KET уже курьер %s" % a
+        return "set", ["`kz_curier` = %d" % int(value)], "курьер %s → %s" % (a, int(value))
+    if field == "date_delivery":
+        v10 = value[:10]
+        ok = len(value) == 19 and value[4] == "-" and value[7] == "-" and value[10] == " " and \
+            value.replace("-", "").replace(":", "").replace(" ", "").isdigit()
+        if not ok:
+            return "skip", [], "дата доставки в неверном виде"
+        a10 = now[:10] if now[:10] != "0000-00-00" else ""
+        b10 = v10 if v10 != "0000-00-00" else ""
+        if a10 == b10:
+            return "same", [], "в KET уже %s" % (a10 or "без даты")
+        return "set", ["`date_delivery` = '%s'" % value], "%s → %s" % (a10 or "без даты", b10 or "без даты")
+    if field == "deliv_desc":
+        if now == value.strip():
+            return "same", [], "в KET уже такой комментарий"
+        return "set", ["`deliv_desc` = %s" % sql_text(value, 255)], "комментарий обновлён"
+    if field == "kz_code":
+        if now.upper() == value.strip().upper():
+            return "same", [], "в KET уже «%s»" % short(now)
+        return "set", ["`kz_code` = %s" % sql_text(value.strip(), 45)], "«%s» → «%s»" % (short(now), short(value))
+    if field in ("price", "total_price"):
+        if not is_num(value) or float(value) < 0:
+            return "skip", [], "сумма не число"
+        if is_num(now) and abs(float(now) - float(value)) < 0.005:
+            return "same", [], "в KET уже %s" % now
+        return "set", ["`%s` = %s" % (field, repr(float(value)))], "%s → %s" % (now or "пусто", value)
+    return "skip", [], "поле не поддерживается"
+
+
+def push(cfg, force_test=False, echo=False):
+    res = rpc("ket_push_claim", {"p_key": cfg["key"], "p_limit": PUSH_LIMIT})
+    mode, rows = res.get("mode", "off"), res.get("rows") or []
+    if mode == "off" or not rows:
+        return
+    writable = can_write()
+    test = force_test or mode != "on"
+    dic = ket_dict()
+    cur = ket_current(sorted(set(str(r["ext"]) for r in rows)))
+    by = {}
+    for r in rows:
+        by.setdefault(str(r["ext"]), []).append(r)
+    rep, cnt = [], {"ok": 0, "same": 0, "skip": 0, "test": 0, "err": 0}
+    for ext, lst in by.items():
+        if ext not in cur:
+            for r in lst:
+                rep.append({"id": r["id"], "result": "не передано: заказа нет в базе KET", "final": True})
+                cnt["skip"] += 1
+            continue
+        sets, todo = [], []
+        for r in lst:
+            kind, s, text = push_plan(r["field"], r.get("value"), cur[ext], dic)
+            if kind == "same":
+                rep.append({"id": r["id"], "result": "без изменений: " + text, "final": True})
+                cnt["same"] += 1
+            elif kind == "skip":
+                rep.append({"id": r["id"], "result": "не передано: " + text, "final": True})
+                cnt["skip"] += 1
+            else:
+                sets += s
+                todo.append((r, text))
+        if not todo:
+            continue
+        if test or not writable:
+            why = "проверка, запись выключена: " if test else "ждёт: у скрипта нет права записи в базу KET — "
+            for r, text in todo:
+                rep.append({"id": r["id"], "result": why + text, "final": False})
+                cnt["test"] += 1
+            continue
+        rc, _, err = mysql("UPDATE staff_order SET %s WHERE id = %d LIMIT 1" % (", ".join(sets), int(ext)))
+        for r, text in todo:
+            if rc == 0:
+                rep.append({"id": r["id"], "result": "передано: " + text, "final": True})
+                cnt["ok"] += 1
+            else:
+                rep.append({"id": r["id"], "result": "ошибка записи в KET: " + err.strip()[:120], "final": False})
+                cnt["err"] += 1
+        time.sleep(0.05)
+    if echo:
+        for x in rep:
+            print("  #%s  %s" % (x["id"], x["result"]))
+    if force_test:
+        # пробный прогон из командной строки ничего не отмечает: строки остаются в очереди
+        log("обратно в KET (пробный прогон): строк %d — записал бы %d, без изменений %d, не передаётся %d" % (
+            len(rows), cnt["test"], cnt["same"], cnt["skip"]))
+        return
+    note = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "writable": writable, "mode": mode, "rows": len(rows)}
+    note.update(cnt)
+    for i in range(0, len(rep), 500):
+        rpc("ket_push_report", {"p_key": cfg["key"], "p_rows": rep[i:i + 500], "p_note": note})
+    log("обратно в KET: строк %d — записано %d, без изменений %d, не передано %d, ждут %d, ошибок %d%s" % (
+        len(rows), cnt["ok"], cnt["same"], cnt["skip"], cnt["test"], cnt["err"],
+        "" if writable else " (права записи нет)"))
+
+
+def grant(undo=False):
+    cols = ", ".join("`%s`" % c for c in PUSH_COLS + PUSH_EXTRA)
+    if undo:
+        sql = "REVOKE UPDATE (%s) ON %s.staff_order FROM '%s'@'localhost'; FLUSH PRIVILEGES;" % (cols, DB, DB_USER)
+        print("Забираю право записи у пользователя БД %s. sudo может спросить пароль azat." % DB_USER)
+    else:
+        sql = "GRANT UPDATE (%s) ON %s.staff_order TO '%s'@'localhost'; FLUSH PRIVILEGES;" % (cols, DB, DB_USER)
+        print("Даю пользователю БД %s право менять в staff_order ТОЛЬКО эти колонки:\n  %s\n"
+              "Остальные колонки и таблицы остаются только для чтения. sudo может спросить пароль azat." % (
+                  DB_USER, ", ".join(PUSH_COLS + PUSH_EXTRA)))
+    res = subprocess.run(["sudo", "mysql", "-e", sql])
+    if res.returncode != 0:
+        print("Не получилось.")
+        return 1
+    print("Готово. Право записи сейчас: %s" % ("есть" if can_write() else "нет"))
+    return 0
+
+
 def run(dry=False):
     cfg = load(CFG, None)
     if not cfg or not cfg.get("key"):
         log("нет ключа — сначала: python3 ket-sync.py setup")
         return 2
+    if not dry:
+        # сначала отдаём в KET то, что поменяли у нас, потом забираем статусы KET; сбой передачи забору не мешает
+        try:
+            push(cfg)
+        except Exception as e:
+            log("обратно в KET: ошибка " + str(e)[:300])
     for c in OPT_FIELDS:
         if c not in FIELDS and has_col(c):
             FIELDS.append(c)
@@ -227,6 +493,17 @@ if __name__ == "__main__":
         if cmd == "full":
             save(STATE, {})
             sys.exit(run())
+        if cmd == "pushdry":
+            c = load(CFG, None)
+            if not c or not c.get("key"):
+                print("нет ключа — сначала: python3 ket-sync.py setup")
+                sys.exit(2)
+            push(c, force_test=True, echo=True)
+            sys.exit(0)
+        if cmd == "grant":
+            sys.exit(grant())
+        if cmd == "revoke":
+            sys.exit(grant(undo=True))
         print(__doc__)
     except Exception as e:
         log("ошибка: %s" % e)

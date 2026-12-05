@@ -166,7 +166,7 @@ async function inbWaNotify(key){
   refreshInboundLookups();
   const shop=o=>{const s=inboundOrderShopLabel(o);return (s==='—'||s==='ещё не привязан')?'':s;};
   const list=rows.map(o=>{
-    const sum=o.price!=null?o.price:o.total_price;
+    const sum=inbTotalSum(o);                // в сообщение клиенту идёт «Сумма итого»
     return {id:null,_inb:o.id,code:String(o.code||o.external_id||''),client:o.client||'',phone:o.phone||'',
       track:o.kz_code||'',index:o.index||'',address:o.address||'',deliver_date:inbDeliveryDay(o),
       order_sum:sum,cost:sum,sender:shop(o),_city:o.city||''};
@@ -1764,9 +1764,9 @@ async function inbBulkStatusApply(ids){
    «Заказах» (telRecBtn). */
 const INB_HIST_RU={item_add:'Товар добавлен',item_del:'Товар убран',item_qty:'Количество товара',order_status_id:'Статус заказа',courier_status_id:'Статус курьера',check_status_id:'Статус проверки',
   control_status_id:'Статус контроля',send_status:'Статус отправки',status_kz:'Статус посылки',
-  call_status:'Статус KET · звонок',return_status:'Статус почт. возврата'};
+  call_status:'Статус KET · звонок',return_status:'Статус почт. возврата',ket_push:'Передано в KET'};
 const INB_HIST_ICO={order_status_id:'🔁',courier_status_id:'🚚',check_status_id:'✔',control_status_id:'👁',courier_no:'🚚',
-  district_id:'📍',kz_code:'📮',pay_date:'💰',post_ip_id:'🏷',send_status:'↗',status_kz:'↗',call_status:'↗',return_status:'↩'};
+  district_id:'📍',kz_code:'📮',pay_date:'💰',post_ip_id:'🏷',send_status:'↗',status_kz:'↗',call_status:'↗',return_status:'↩',ket_push:'⇄'};
 function inbHistVal(field,v){
   // пустые «проверка» и «контроль» — это «В работе» (в 04:00 их очищает ночной сброс)
   if((v==null||v==='')&&(field==='check_status_id'||field==='control_status_id'))return 'В работе';
@@ -1796,6 +1796,8 @@ function inbHistoryHtml(o,events,calls){
       if(e.field==='created'){created=true;rows.push(ohistRow('＋','Заказ добавлен',who));return;}
       if(e.field==='order_status_id'&&!INB_ORDER_STATUS_ON)return;     // статуса заказа в разделе нет — и строк о нём тоже
       const label=INB_HIST_RU[e.field]||INB_FIELD_RU[e.field]||e.field;
+      // обратная передача в KET (db/137): одной строкой, без «было → стало»
+      if(e.field==='ket_push'){rows.push(ohistRow(INB_HIST_ICO.ket_push,esc(label),esc(e.new_val||''),who));return;}
       rows.push(ohistRow(INB_HIST_ICO[e.field]||'✎',esc(label),
         `${esc(inbHistVal(e.field,e.old_val))} → <b>${esc(inbHistVal(e.field,e.new_val))}</b>`,who));
     });
@@ -2149,7 +2151,7 @@ async function inbCallHistModal(o){
   const phones=[o.phone,o.phone2].filter(Boolean).map(p=>typeof phoneDisplay==='function'?phoneDisplay(p):String(p)).join(' · ');
   // СПРАВА — БОКОВАЯ КАРТОЧКА ЗАКАЗА (просьба владельца 02.12.2026): ID, ФИО, адрес, цена, город —
   // чтобы, слушая звонок, не открывать заказ отдельно. На телефоне она встаёт над звонками.
-  const price=o.price!=null&&o.price!==''&&isFinite(+o.price)?Math.round(+o.price).toLocaleString('ru-RU')+' ₸':'—';
+  const price=inbTotalSum(o)!=null?Math.round(inbTotalSum(o)).toLocaleString('ru-RU')+' ₸':'—';   // «Сумма итого»
   const idv=o.code||o.external_id||'';
   const sideRow=(k,v)=>`<div class="inb-chs-row"><span>${k}</span><b>${v}</b></div>`;
   showInfo('История звонков',`<div class="inb-ch-grid">

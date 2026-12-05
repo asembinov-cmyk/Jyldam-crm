@@ -40,7 +40,7 @@ const SET_GROUPS=[
   // статусы (просьба владельца), и такой список слово в слово повторял бы общий.
   ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses_courier','Статус заказа JYLDAM','check'],...(INB_ORDER_STATUS_ON?[['order_statuses_cpa','Статус заказа СРА к/с','check']]:[]),
                      ['order_statuses','Статус заказа — общие','check'],['xst_courier','Статус курьера','check'],['xst_check','Статус проверки','check'],['xst_control','Статус контроля','check'],
-                     ['ket_send','Статус отправки (KET)','check'],['ket_kz','Статус посылки (KET)','check'],
+                     ['ket_send','Статус отправки (KET)','check'],['ket_kz','Статус посылки (KET)','check'],['ket_push','Обмен с KET','check'],
                      ['delivery','Тип доставки','bag']]],
   ['Партнёры и склады',[['post_ips','ИП для Почты','box'],['warehouses','Склады отправки','house']]],
   // Категории расходов и приходов и партнёры финансов с 30.11.2026 живут в самом модуле
@@ -104,7 +104,7 @@ function renderSettings(){
   const map={partners:dirPartners,cities:dirCities,districts:dirDistricts,couriers:dirCouriers,
     order_couriers:dirOrderCouriers,sales:dirSales,processors:dirProcessors,statuses:dirStatuses,order_statuses:()=>dirOrderStatuses(''),
     order_statuses_courier:()=>dirOrderStatuses('courier'),order_statuses_cpa:()=>dirOrderStatuses('cpa'),order_statuses_post:()=>dirOrderStatuses('post'),
-    ket_send:()=>dirKetStatuses('send_status'),ket_kz:()=>dirKetStatuses('status_kz'),xst_courier:()=>dirExtraStatuses('courier'),xst_check:()=>dirExtraStatuses('check'),xst_control:()=>dirExtraStatuses('control'),
+    ket_push:()=>renderKetPush(),ket_send:()=>dirKetStatuses('send_status'),ket_kz:()=>dirKetStatuses('status_kz'),xst_courier:()=>dirExtraStatuses('courier'),xst_check:()=>dirExtraStatuses('check'),xst_control:()=>dirExtraStatuses('control'),
     delivery:dirDelivery,courier_cities:dirCourierCities,post_ips:dirPostIp,warehouses:dirWarehouses,
     fin_kassa:dirFinanceKassa,fin_categories:dirFinanceCategories,fin_income_categories:dirFinanceIncomeCategories,fin_partners:dirFinancePartners,
     maillabel:dirMailLabel,blanks:renderBlanks,apidocs:renderApiDocsSettings,pay:renderPayReminders,kaspi:renderKaspiSettings,robot:renderRobotSettings,courier_pay:()=>renderCourierPay(),logins:()=>renderLoginEvents(),
