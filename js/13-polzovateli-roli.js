@@ -829,7 +829,6 @@ function staffModal(id){
         <div id="u_pos2_box" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
         <select id="u_newpos" hidden style="margin-top:6px;width:100%"></select>
         <span class="hint">Если сотрудник работает на нескольких должностях. Зарплата по каждой должности вписывается в разделе «Прибыль» → «Зарплаты».</span></div>`:''}
-      ${Object.prototype.hasOwnProperty.call(u,'pay_period')?`<div class="field"><label>Расчётный период ЗП</label><select id="u_payper" ${isAdmin()?'':'disabled'}>${[['','— не задан —'],['daily','Ежедневно'],['half','По полмесяца'],['month','Раз в месяц']].map(([v,l])=>`<option value="${v}" ${(u.pay_period||'')===v?'selected':''}>${l}</option>`).join('')}</select><span class="hint">По нему в «Движении денежных средств» подставляется сумма ЗП к выплате.</span></div>`:''}
       <div class="st-sec">Роль и доступ</div>
       <div class="field full"><label>Роль</label><select id="u_role">
         <option value="">— не назначена —</option>
@@ -898,7 +897,6 @@ function staffModal(id){
       }
       // звонки из приложения — и доставщику, и заборщику; меняет администратор
       if(isAdmin()&&$('u_dept'))row.department_id=val('u_dept')||null;
-      if(isAdmin()&&$('u_payper'))row.pay_period=val('u_payper')||null;
       // отделы дополнительных должностей: пусто — «как у основной», запись не нужна
       if(isAdmin()&&$('u_dept')&&typeof deptPosReady==='function'&&deptPosReady()){
         const map=Object.assign({},u.dept_by_position&&typeof u.dept_by_position==='object'?u.dept_by_position:{});

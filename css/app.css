@@ -4130,17 +4130,3 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .fin-th .fin-hf:hover{background:#e7ebf5;color:var(--ink,#14112b)}
 .fin-th .fin-hf.on{color:#fff;background:#2a5bd7}
 .fin-th .fin-hf i{font-style:normal;margin-left:2px}
-/* ведомость ЗП по отделу в карточке проводки (05.12.2026) */
-#fe_payroll{margin-top:4px;border:1px solid var(--line,#e3e6ef);border-radius:12px;padding:10px 12px;background:#f8f9fc}
-.fe-pr-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
-.fe-pr-head label{display:flex;gap:6px;align-items:center;font-weight:600;color:var(--ink,#14112b);cursor:pointer}
-#fe_payroll input[type=checkbox]{width:18px;height:18px;min-width:0;margin:0;flex:none}
-.fe-pr-list{max-height:300px;overflow:auto;margin:8px 0;display:flex;flex-direction:column;gap:2px}
-.fe-pr-row{display:flex;align-items:center;gap:10px;padding:6px 4px;border-radius:8px;cursor:pointer}
-.fe-pr-row:hover{background:#eef1f8}
-.fe-pr-nm{flex:1;min-width:0;font-size:14px}
-.fe-pr-nm small{display:block;color:var(--muted);font-size:12px}
-.fe-pr-row input[type=text]{width:120px;min-width:0;text-align:right;padding:6px 8px;height:34px}
-.fe-pr-cur{color:var(--muted);font-size:13px}
-.fe-pr-tot{font-size:13px;color:var(--ink,#14112b)}
-.fe-pr-err{color:#c0392b;font-size:13px;margin-top:6px}
