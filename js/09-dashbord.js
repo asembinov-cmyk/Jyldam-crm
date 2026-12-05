@@ -15,24 +15,57 @@ function statOrderRevenue(o){
 // выбранный период дашборда (по умолчанию текущий месяц/год)
 let dashPeriod={year:new Date().getFullYear(),month:new Date().getMonth()}; // month 0-11
 // ИИ-распознавание данных получателя (ФИО/адрес/телефон) с фото заказа → заполнение полей карточки
+/* ИИ ЧИТАЕТ ВСЕ ФОТО ЗАКАЗА, А НЕ ТОЛЬКО ПЕРВОЕ (просьба владельца 05.12.2026): бланк и наклейка с треком
+   бывают сняты разными кадрами. Все фото уходят ОДНИМ запросом (ai-proxy, поле images). Когда фото несколько,
+   каждое уменьшается до AI_PHOTO_SIDE по длинной стороне: оригиналы с телефона по несколько мегабайт, и пачка
+   из них не уместилась бы в запрос. Одно фото уходит как раньше, без уменьшения. */
+const AI_PHOTO_MAX=6,AI_PHOTO_SIDE=2000;
+function aiBlobB64(blob){
+  return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob);});
+}
+async function aiPhotoPart(blob,shrink){
+  if(shrink){
+    try{
+      const bmp=await createImageBitmap(blob);
+      const k=Math.min(1,AI_PHOTO_SIDE/Math.max(bmp.width,bmp.height));
+      const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*k));c.height=Math.max(1,Math.round(bmp.height*k));
+      c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+      if(bmp.close)bmp.close();
+      const out=await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));
+      if(out)return {media_type:'image/jpeg',data:await aiBlobB64(out)};
+    }catch(e){/* не уменьшилось — уйдёт как есть */}
+  }
+  return {media_type:blob.type||'image/jpeg',data:await aiBlobB64(blob)};
+}
 async function aiRecognizeFromPhoto(o){
   const note=$('oAiNote');const btn=$('oAiRecognize');
   const setNote=(t,cls)=>{if(note){note.textContent=t;note.className='ai-recog-note '+(cls||'');}};
   const ph=pickupPhotos(o);
   if(!ph.length){setNote('Нет фото для распознавания','err');return;}
-  // фото лежит в закрытом хранилище: берём временную ссылку под текущего сотрудника.
-  // Раньше здесь читалось поле url — постоянная публичная ссылка, которой больше нет.
-  const url=await signedPhotoUrl(ph[0]);
-  if(!url){setNote('Не удалось получить фото','err');return;}
-  if(btn)btn.disabled=true;setNote('Распознаю данные с фото…','load');
+  const list=ph.slice(0,AI_PHOTO_MAX);
+  if(btn)btn.disabled=true;setNote(list.length>1?`Распознаю данные с ${list.length} фото…`:'Распознаю данные с фото…','load');
   try{
+    // фото лежат в закрытом хранилище: на каждое берём временную ссылку под текущего сотрудника,
     // грузим картинку и переводим в base64
-    const resp=await fetch(url);const blob=await resp.blob();
-    const media_type=blob.type||'image/jpeg';
-    const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob);});
-    const system='Ты распознаёшь рукописные и печатные бланки посылок логистической компании (Казахстан). На фото есть поле ПОЛУЧАТЕЛЬ с ФИО, адресом и телефоном. Верни СТРОГО JSON без пояснений и markdown, формат: {"client":"ФИО получателя","address":"адрес получателя","phone":"телефон только цифры"}. Телефон верни как есть на бланке, только цифры без пробелов и скобок (например 87026679187 или 7026679187). Если поле не читается — пустая строка. Не выдумывай — если не уверен, пустая строка.';
-    const prompt='Извлеки данные ПОЛУЧАТЕЛЯ (ФИО, адрес, телефон) с этого бланка. Верни только JSON.';
-    const r=await callAI({system,prompt,image:{media_type,data:b64},model:'claude-sonnet-5',max_tokens:400});
+    const imgs=[];
+    for(const p of list){
+      try{
+        const url=await signedPhotoUrl(p);if(!url)continue;
+        const blob=await (await fetch(url)).blob();
+        imgs.push(await aiPhotoPart(blob,list.length>1));
+      }catch(e){/* одно фото не прочиталось — остальные всё равно уйдут */}
+    }
+    if(!imgs.length){setNote('Не удалось получить фото','err');if(btn)btn.disabled=false;return;}
+    const many=imgs.length>1?' Тебе дано несколько фото ОДНОЙ И ТОЙ ЖЕ посылки (бланк, наклейка, упаковка, разные ракурсы): собери данные со всех фото вместе. Если на разных фото данные расходятся — верь бланку с данными получателя.':'';
+    // БАРАХОЛКА: с фото читается ещё и ТРЕК-НОМЕР (просьба владельца 05.12.2026) — подпись под штрих-кодом наклейки
+    // Казпочты. В заказах заборов трек выдаём мы сами, там его с фото не берём.
+    const bar=(typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(o))||(typeof ordersMode!=='undefined'&&ordersMode==='baraholka');
+    const trackAsk=bar?' Ещё верни поле "track" — трек-номер (ШПИ) Казпочты: он напечатан цифрами под штрих-кодом наклейки, вид строго такой — 2 латинские буквы, 9 цифр и KZ на конце (например QS013822592KZ). Перепиши его знак в знак. Если наклейки с трек-номером на фото нет или хотя бы один знак читается неуверенно — пустая строка.':'';
+    const system='Ты распознаёшь рукописные и печатные бланки посылок логистической компании (Казахстан). На фото есть поле ПОЛУЧАТЕЛЬ с ФИО, адресом и телефоном. Верни СТРОГО JSON без пояснений и markdown, формат: {"client":"ФИО получателя","address":"адрес получателя","phone":"телефон только цифры"}. Телефон верни как есть на бланке, только цифры без пробелов и скобок (например 87026679187 или 7026679187). Если поле не читается — пустая строка. Не выдумывай — если не уверен, пустая строка.'+trackAsk+many;
+    const prompt=bar?'Извлеки данные ПОЛУЧАТЕЛЯ (ФИО, адрес, телефон) и трек-номер с этого фото. Верни только JSON с полями client, address, phone, track.'
+      :'Извлеки данные ПОЛУЧАТЕЛЯ (ФИО, адрес, телефон) с этого бланка. Верни только JSON.';
+    // image — первое фото: прежняя версия ai-proxy про images не знает и прочитает хотя бы его
+    const r=await callAI({system,prompt,image:imgs[0],images:imgs,model:'claude-sonnet-5',max_tokens:bar?500:400});
     if(r.error){setNote('Ошибка: '+r.error,'err');if(btn)btn.disabled=false;return;}
     let txt=(r.text||'').trim().replace(/^```json/i,'').replace(/```$/,'').trim();
     let data;try{data=JSON.parse(txt);}catch(e){setNote('Не удалось разобрать ответ ИИ. Попробуйте ещё раз.','err');if(btn)btn.disabled=false;return;}
@@ -58,8 +91,31 @@ async function aiRecognizeFromPhoto(o){
     // Телефон вписан кодом, без нажатий — подсказку «такой клиент уже есть» зовём сами:
     // постоянного получателя надёжнее узнать по номеру, чем разбирать почерк.
     if(typeof ocsTrigger==='function')ocsTrigger('phone');
-    if(filled.length)setNote('Заполнено: '+filled.join(', ')+'. Проверьте и при необходимости поправьте.','ok');
-    else setNote('Не удалось распознать данные. Впишите вручную.','err');
+    // ТРЕК-НОМЕР (только Барахолка). Вставляем САМ только в пустое поле и только номер правильного вида;
+    // трек, который уже стоит в заказе, не заменяем — одна неверная цифра это чужая посылка.
+    const warn=[];
+    if(imgs.length>1&&!(r.images>=imgs.length))warn.push('прочитано только первое фото — сервер распознавания прежней версии');
+    else if(imgs.length<list.length)warn.push('часть фото получить не удалось — прочитано '+imgs.length+' из '+list.length);
+    if(ph.length>AI_PHOTO_MAX)warn.push('у заказа '+ph.length+' фото, прочитаны первые '+AI_PHOTO_MAX);
+    if(bar&&$('o_track')&&!$('o_track').disabled){
+      const key=v=>String(v||'').replace(/\s+/g,'').toUpperCase();
+      let tr=key(data.track);
+      // в цифровой части буква «O» — это ноль: так её иногда читает распознавание
+      if(tr.length===13)tr=tr.slice(0,2)+tr.slice(2,11).replace(/O/g,'0')+tr.slice(11);
+      const cur=key($('o_track').value);
+      if(!tr){if(!cur)warn.push('трек-номер на фото не прочитан — впишите вручную');}
+      else{
+        const prob=typeof barTrackProblem==='function'?barTrackProblem(tr):(/^[A-Z]{2}\d{9}KZ$/.test(tr)?'':'номер не похож на трек Казпочты');
+        if(prob)warn.push('трек на фото прочитан как «'+tr+'», но '+prob.split(' — ')[0]+' — не вставлен, впишите вручную');
+        else if(!cur){
+          $('o_track').value=tr;$('o_track').dispatchEvent(new Event('input',{bubbles:true}));
+          filled.push('трек-номер '+tr+' (сверьте с наклейкой)');
+        }else if(cur!==tr)warn.push('на фото трек '+tr+', а в заказе стоит '+cur+' — проверьте, какой верный');
+      }
+    }
+    const tail=warn.length?' '+warn.map(w=>w.charAt(0).toUpperCase()+w.slice(1)+'.').join(' '):'';
+    if(filled.length)setNote('Заполнено: '+filled.join(', ')+'. Проверьте и при необходимости поправьте.'+tail,'ok');
+    else setNote('Не удалось распознать данные. Впишите вручную.'+tail,'err');
   }catch(e){setNote('Ошибка распознавания: '+String(e&&e.message||e),'err');}
   if(btn)btn.disabled=false;
 }
