@@ -1055,6 +1055,7 @@ function extraStatusModal(id){
       <option value="">— обычная —</option>
       <option value="green" ${s.tone==='green'?'selected':''}>Зелёная — уходит в конец списка</option>
       <option value="red" ${s.tone==='red'?'selected':''}>Красная</option></select></div>`:''}
+    ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'cab_hidden'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_cabhide" ${s.cab_hidden?'checked':''}> Не показывать в кабинете доставщика <span class="pom-paidhint">(заказ с этим статусом у курьера в «Моих доставках» не виден; в общем списке заказов он остаётся)</span></label>`:''}
     <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_closed" ${s.closed?'checked':''}> Заказ закрыт <span class="pom-paidhint">(с этим статусом заказ на следующий день уходит из списка курьера; с остальными остаётся у него в работе)</span></label>
     ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'call_courier'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_route" ${s.call_courier?'checked':''}> Звонок клиента — курьеру <span class="pom-paidhint">(клиент перезванивает на номер компании: пока заказ в этом статусе, звонок идёт курьеру заказа на мобильный; не ответил — операторам)</span></label>`:''}`:''}`,
     async()=>{
@@ -1066,6 +1067,7 @@ function extraStatusModal(id){
       if($('xs_closed'))row.closed=!!$('xs_closed').checked;
       if($('xs_tone'))row.tone=val('xs_tone')||null;
       if($('xs_route'))row.call_courier=!!$('xs_route').checked;
+      if($('xs_cabhide'))row.cab_hidden=!!$('xs_cabhide').checked;
       if(id){const u=await dbUpdate('extra_statuses',id,row);if(!u)return false;Object.assign(S.extraStatuses.find(x=>x.id===id),u);}
       else{const u=await dbInsert('extra_statuses',row);if(!u)return false;(S.extraStatuses=S.extraStatuses||[]).push(u);}
       toast('Сохранено');renderSettings();return true;});

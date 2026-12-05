@@ -216,6 +216,16 @@ function dcabBindDrag(box){
     document.addEventListener('mousemove',mm);document.addEventListener('mouseup',mu);
   });
 }
+/* Статусы, вынесенные в отборы над списком (просьба владельца 05.12.2026): «Уточнить», «Выехал», «Ожидает», «НД».
+   Статус ищется в справочнике «Статус курьера» ПО НАЗВАНИЮ (точно, без учёта регистра): переименуют — плитка пропадёт.
+   Повторное нажатие на выбранную плитку возвращает «Все». */
+const DCAB_ST_TILES=[['УТОЧНИТЬ','Уточнить'],['ВЫЕХАЛ','Выехал'],['ОЖИДАЕТ','Ожидает'],['НД','НД']];
+function dcabStatusTiles(){
+  const list=(S.extraStatuses||[]).filter(s=>s.kind==='courier');
+  return DCAB_ST_TILES.map(([nm,label])=>{
+    const s=list.find(x=>String(x.name||'').trim().toUpperCase()===nm);
+    return s?{id:s.id,label}:null;}).filter(Boolean);
+}
 function dcabRows(){
   const all=dcabSorted((dcab&&dcab.orders)||[]);
   const st=id=>(S.extraStatuses||[]).find(s=>s.id===id);
@@ -223,6 +233,7 @@ function dcabRows(){
   if(dcabF.view==='open')rows=rows.filter(o=>!o.closed);
   else if(dcabF.view==='buyout')rows=rows.filter(o=>{const s=st(o.status_id);return !!(s&&s.buyout);});
   else if(dcabF.view==='other')rows=rows.filter(o=>{const s=st(o.status_id);return !(s&&s.buyout);});
+  else if(String(dcabF.view).startsWith('st:')){const sid=dcabF.view.slice(3);rows=rows.filter(o=>o.status_id===sid);}
   const q=dcabF.q.trim().toLowerCase();
   if(q){
     const qd=q.replace(/\D/g,'');
@@ -391,10 +402,11 @@ function dcabDraw(force){
   else if(dcab.error)body='<div class="panel"><div class="empty">Нет доступа к кабинету доставщика.</div></div>';
   else{
     const all=dcab.orders||[];
-    if(!['all','open','buyout','other'].includes(dcabF.view))dcabF.view='all';
+    const stTiles=dcabStatusTiles();
+    if(!['all','open','buyout','other'].includes(dcabF.view)&&!stTiles.some(t=>'st:'+t.id===dcabF.view))dcabF.view='all';
     const nBuy=all.filter(o=>{const s=dcabSt(o.status_id);return !!(s&&s.buyout);}).length;
     const nOpen=all.filter(o=>!o.closed).length;
-    const chip=(k,t,n)=>`<button type="button" class="dc2-chip${dcabF.view===k?' active':''}" data-dcabv="${k}">${t} <i>${n}</i></button>`;
+    const chip=(k,t,n)=>`<button type="button" class="dc2-tile${dcabF.view===k?' active':''}" data-dcabv="${k}"><b>${n}</b><span>${t}</span></button>`;
     const notes=[];
     if(!dcab.city_ok)notes.push('Город курьера не найден среди «Курьерских городов» — ставка зарплаты берётся по городу заказа.');
     if(sum.no_rate)notes.push(`Закрытых сегодня заказов, для статуса которых не задана ставка: ${sum.no_rate} — в зарплату они не вошли.`);
@@ -406,7 +418,11 @@ function dcabDraw(force){
     body=`<div id="dcabBody">
       ${finBar}
       ${notes.length?`<div class="dcab-note">${notes.map(esc).join('<br>')}</div>`:''}
-      <div class="dc2-chips">${chip('all','Все',all.length)}${chip('buyout','Выкуп',nBuy)}${chip('other','Другие',all.length-nBuy)}${dcabF.view==='open'?`<button type="button" class="dc2-chip active" data-dcabv="all">Без итогового статуса <i>${nOpen}</i> ✕</button>`:''}</div>
+      <div class="dc2-flt">
+        <div class="dc2-tiles">${chip('all','Все',all.length)}${chip('buyout','Выкуп',nBuy)}${chip('other','Другие',all.length-nBuy)}</div>
+        ${stTiles.length?`<div class="dc2-tiles">${stTiles.map(t=>chip('st:'+t.id,esc(t.label),all.filter(o=>o.status_id===t.id).length)).join('')}</div>`:''}
+      </div>
+      ${dcabF.view==='open'?`<div class="dc2-chips"><button type="button" class="dc2-chip active" data-dcabv="all">Без итогового статуса <i>${nOpen}</i> ✕</button></div>`:''}
       <label class="dc2-search">${DC.search}<input type="search" id="dcabQ" placeholder="${office?'ID, имя, телефон, адрес':'ID, имя или адрес'}" value="${esc(dcabF.q)}"></label>
       <div class="dcab-list">${dcabListHtml(dcabRows(),all.length)}</div>
     </div>`;
@@ -414,7 +430,7 @@ function dcabDraw(force){
   const keepY=window.scrollY;
   main.innerHTML=`<div class="dc2">${top}${body}</div>`;
   if(force&&dcabLockY==null)window.scrollTo(0,keepY);
-  main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{dcabF.view=b.dataset.dcabv;dcabDraw(true);});
+  main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{const v=b.dataset.dcabv;dcabF.view=(v!=='all'&&dcabF.view===v)?'all':v;dcabDraw(true);});
   if($('dcabRetry'))$('dcabRetry').onclick=()=>dcabLoad(true);
   main.querySelectorAll('[data-dcabsub]').forEach(b=>b.onclick=()=>{dcabSub=b.dataset.dcabsub;dcabOvClose();renderCourierCab();});
   if($('dcabFinish'))$('dcabFinish').onclick=()=>dcabOvOpen({kind:'sum'});
