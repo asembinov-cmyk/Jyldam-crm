@@ -257,6 +257,13 @@ function finColsSync(){
   finColWidths=(w&&typeof w==='object'&&!Array.isArray(w))?w:{};
 }
 function finColumnsInOrder(){finColsSync();return finColOrder.map(k=>FIN_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
+// Ширины колонок — в долях от ширины окна: таблица всегда умещается по ширине (просьба владельца
+// 05.12.2026). Сохранённые пиксели — это «вес» колонки; колонка действий есть только у новой строки.
+function finColGroupHtml(){
+  const ws=finColumnsInOrder().map(c=>finColWidth(c.key));if(finAddingNew)ws.push(170);
+  const sum=ws.reduce((a,b)=>a+b,0)||1;
+  return ws.map(w=>`<col style="width:${(w*100/sum).toFixed(3)}%">`).join('');
+}
 function finColWidth(key){finColsSync();const c=FIN_COLUMNS.find(x=>x.key===key);return finColWidths[key]||( c?c.width:140);}
 let finTab='entries'; // entries | summary | dirs
 // Справочники финансов — вкладка «Справочник категорий и партнёров» в самом модуле
@@ -503,10 +510,10 @@ function renderFinance(){
       </div>
       ${_finTotals&&_finCountKey===JSON.stringify(finFilter)?`<div class="fin-totals">Итого по столбцу «Сумма»${finHasFilter?' (по фильтру)':''}: <b style="font-size:16px">${(+_finTotals.income||0)-(+_finTotals.expense||0)<0?'−':''}${fmtNum(Math.abs((+_finTotals.income||0)-(+_finTotals.expense||0)))} ₸</b> · проводок ${fmtNum(_finCount)} · Приход <b style="color:#1a7f37">+${fmtNum(_finTotals.income)}</b> · Расход <b style="color:#c0392b">−${fmtNum(_finTotals.expense)}</b> </div>`:(finHasFilter?'<div class="fin-totals" style="color:var(--muted)">Итого по столбцу «Сумма»: считаем…</div>':'')}
       <div class="table-scroll">
-      <table class="resp-table fin-table" id="finTable"><colgroup>${finColumnsInOrder().map(c=>`<col style="width:${finColWidth(c.key)}px">`).join('')}<col style="width:220px"></colgroup>
+      <table class="resp-table fin-table" id="finTable"><colgroup>${finColGroupHtml()}</colgroup>
       <thead><tr>
         ${finColumnsInOrder().map(c=>`<th draggable="true" class="fin-th${c.sortable?' fin-sortable':''}" data-finkey="${c.key}" ${c.sortable?`data-finsort="${c.sortable}"`:''} title="Перетащите — переставить столбец${c.sortable?' · нажмите — сортировать':''}">${esc(c.label)}${finSort.col===c.sortable?(finSort.dir===1?' ▲':' ▼'):''}<span class="fin-col-resize" data-finresize="${c.key}"></span></th>`).join('')}
-        <th></th>
+        ${finAddingNew?'<th></th>':''}
       </tr></thead><tbody>
       ${finAddingNew?`<tr class="fin-new-row">
         ${finColumnsInOrder().map(c=>c.newCell()).join('')}
@@ -516,9 +523,7 @@ function renderFinance(){
         </div></td>
       </tr>`:''}
       ${pageRows.length?pageRows.map(e=>`<tr data-finrow="${e.id}" ${can('finance','edit')?'style="cursor:pointer"':''}>
-        ${finColumnsInOrder().map(c=>c.cell(e)).join('')}
-        <td data-label="" class="cell-actions"><div class="row-actions">
-        </div></td>
+        ${finColumnsInOrder().map(c=>c.cell(e)).join('')}${finAddingNew?'<td data-label="" class="cell-actions"></td>':''}
       </tr>`).join(''):`<tr><td colspan="11"><div class="empty">${!pgReady?'<div class="big">Загружаем проводки…</div>':(finPageData.error?`<div class="big">Не удалось загрузить</div>${esc(finPageData.error)}`:`<div class="big">Нет проводок</div>${finHasFilter?'Измените фильтры.':'Нажмите «Новая проводка».'}`)}</div></td></tr>`}
       </tbody></table></div>
       ${''/* «Обновить» с 30.11.2026 стоит наверху, рядом с «Новая проводка» (просьба владельца). */}
@@ -581,11 +586,8 @@ function renderFinance(){
         const w=Math.max(70,startW+(mv.clientX-startX));
         finColWidths[key]=w;
         const table=$('finTable');
-        if(table){
-          const idx=finColOrder.indexOf(key);
-          const col=table.querySelector('colgroup').children[idx];
-          if(col)col.style.width=w+'px';
-        }
+        const cg=table&&table.querySelector('colgroup');
+        if(cg)cg.innerHTML=finColGroupHtml();
       };
       const onUp=()=>{
         handle.classList.remove('fin-resizing');
