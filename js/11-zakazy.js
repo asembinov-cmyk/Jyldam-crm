@@ -2424,28 +2424,37 @@ async function generateWaybillsPdf(items){
   }
   return await outDoc.save();
 }
+/* КУРЬЕРСКИЙ БЛАНК CPA — «Товарная накладная QP Express» по образцу владельца (05.12.2026, js/47-nakladnaya-qp.js).
+   Прежняя накладная (generateWaybillsPdf выше) оставлена в коде, но из CPA больше не вызывается. */
 async function printInboundWaybillsPdf(orders){
+  if(typeof inbEnsureItems==='function')await inbEnsureItems(orders);   // состав заказов не с этой страницы
   refreshInboundLookups();
+  if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
   const items=orders.map(o=>{
-    const its=inboundItemsFor(o.id);
-    const composition=its.map(it=>{
+    const lines=inboundItemsFor(o.id).map(it=>{
       const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;
-      return `${p?p.name:(it.ket_sku||'?')} — ${it.qty} шт.`;
+      return {name:p?p.name:(it.ket_sku||'?'),qty:it.qty};
     });
-    const amount=inbTotalSum(o)||0;          // «Сумма итого»
-    return{
-      orderNo:o.external_id||String(o.id).slice(0,8),
-      client:o.client||'',
-      phone:typeof inbPhoneOut==='function'?inbPhoneOut(o.phone):'',
-      address:[o.address,o.city].filter(Boolean).join(', '),
-      shop:inboundOrderShopLabel(o),
-      composition,
-      amountText:(amount?Math.round(+amount).toLocaleString('ru-RU'):'0')+' тг.',
+    const shop=inboundOrderShopLabel(o);
+    // ссылка на сертификат — из карточки партнёра CPA (первого, у кого она заполнена)
+    const pids=typeof inboundOrderShopIds==='function'?inboundOrderShopIds(o):[];
+    const cert=pids.map(id=>(S.warehouse_partners||[]).find(x=>x.id===id)).filter(x=>x&&String(x.cert_url||'').trim())[0];
+    const dd=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):'';
+    return {
+      no:o.code||'',orderNo:o.external_id||String(o.id).slice(0,8),
+      created:o.created_at?fmtDateTime(o.created_at):'',
+      city:o.ket_delivery||o.city||'',
+      courier:String(o.courier_no||'').trim(),
+      client:o.client||'',note:o.comment||'',
+      shop:(shop==='—'||shop==='ещё не привязан')?'':shop,
+      lines,amount:inbTotalSum(o)||0,
+      delivDate:dd?fmtDate(dd):'',
+      certUrl:cert?String(cert.cert_url).trim():'',
     };
   });
-  const bytes=await generateWaybillsPdf(items);
+  const bytes=await generateQpWaybillsPdf(items);
   if(!bytes)return;
-  await openOrDownloadPdf(bytes,'Накладные_KET_курьер.pdf');
+  await openOrDownloadPdf(bytes,'Накладные_QP_Express.pdf');
   toast(`Готово: накладных ${orders.length}`);
 }
 

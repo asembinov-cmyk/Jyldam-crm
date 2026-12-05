@@ -1154,6 +1154,7 @@ function wmsPartnersBind(box){
 // колонка warehouse_partners.ket_staff_ids (db/119) — есть ли она в загруженных партнёрах
 function whPartnerSalesReady(){return (S.warehouse_partners||[]).some(x=>x&&('sales_id' in x));}
 function whPartnerTariffReady(){return (S.warehouse_partners||[]).some(x=>x&&('tariff_courier' in x));}
+function whPartnerCertReady(){return (S.warehouse_partners||[]).some(x=>x&&('cert_url' in x));}
 function whPartnerStaffReady(){return (S.warehouse_partners||[]).some(x=>x&&('ket_staff_ids' in x));}
 function whPartnerModal(id){
   const p=id?(S.warehouse_partners||[]).find(x=>x.id===id):null;const d=p||{};
@@ -1165,6 +1166,7 @@ function whPartnerModal(id){
     ${whPartnerSalesReady()?`<div class="field full"><label>Менеджер по продажам (привлекатель)</label><select id="whp_sales"><option value="">— нет —</option>${(S.sales||[]).map(m=>`<option value="${esc(m.id)}" ${d.sales_id===m.id?'selected':''}>${esc(m.fio||'')}</option>`).join('')}</select><span class="hint">По нему в ЗП привлекателя считается «К/С · объём» — заказы этого партнёра в «CPA трафике».</span></div>`:''}
     ${whPartnerTariffReady()?`<div class="field"><label>Тариф · курьерская, ₸ за заказ</label><input id="whp_tc" inputmode="decimal" value="${d.tariff_courier!=null?esc(String(d.tariff_courier)):''}"></div>
     <div class="field"><label>Тариф · почтовая, ₸ за заказ</label><input id="whp_tp" inputmode="decimal" value="${d.tariff_post!=null?esc(String(d.tariff_post)):''}"><span class="hint">Сколько партнёр платит нам за заказ. По нему «Прибыль» считает сумму заказов CPA.</span></div>`:''}
+    ${whPartnerCertReady()?`<div class="field full"><label>Ссылка на сертификат</label><input id="whp_cert" value="${esc(d.cert_url||'')}" inputmode="url" placeholder="https://…"><span class="hint">Печатается QR-кодом «Сертификат тут» на курьерской накладной заказов этого партнёра. Пусто — блока на накладной нет.</span></div>`:''}
     ${whPartnerStaffReady()?`<div class="field full"><label>Номер партнёра у KET</label><input id="whp_staff" value="${esc(d.ket_staff_ids||'')}" inputmode="numeric" placeholder="напр. 99906877"><span class="hint">Номер, под которым партнёр шлёт заказы в «CPA трафик» (staff_id). Если номеров несколько — через запятую. По паре «номер + тех название» заказу подбирается товар: одно и то же название у разных партнёров — разные товары. Пусто — товары партнёра подбираются только по названию.</span></div>`:''}
   </div>`;
   showModal(id?'Изменить партнёра CPA трафика':'Новый партнёр CPA трафика',body,async()=>{
@@ -1177,6 +1179,11 @@ function whPartnerModal(id){
       payload.tariff_courier=tc;payload.tariff_post=tp;
     }
     if(whPartnerSalesReady()&&$('whp_sales'))payload.sales_id=val('whp_sales')||null;
+    if(whPartnerCertReady()&&$('whp_cert')){
+      const cu=val('whp_cert').trim();
+      if(cu&&!/^https?:\/\/\S+$/i.test(cu)){toast('Ссылка на сертификат должна начинаться с http:// или https://');return false;}
+      payload.cert_url=cu||null;
+    }
     if(whPartnerStaffReady()&&$('whp_staff')){
       // только цифры, через запятую; номер, уже записанный у другого партнёра, не принимаем:
       // по нему заказы привязывались бы к товарам сразу двух партнёров, то есть ни к чьим
