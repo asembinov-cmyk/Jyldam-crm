@@ -248,7 +248,8 @@ function dcabStatusTiles(all){
   (all||[]).forEach(o=>{if(o.status_id)cnt.set(o.status_id,(cnt.get(o.status_id)||0)+1);else none++;});
   const up=s=>String(s.name||'').trim().toUpperCase();
   const out=[],seen=new Set();
-  DCAB_ST_TILES.forEach(([nm,label])=>{const s=list.find(x=>up(x)===nm);if(s){out.push({id:s.id,label,n:cnt.get(s.id)||0});seen.add(s.id);}});
+  // закреплённые идут первыми, но только когда у курьера есть заказы с таким статусом (просьба владельца 05.12.2026: нули не показывать)
+  DCAB_ST_TILES.forEach(([nm,label])=>{const s=list.find(x=>up(x)===nm);if(s&&cnt.get(s.id)){out.push({id:s.id,label,n:cnt.get(s.id)});seen.add(s.id);}});
   list.forEach(s=>{if(!seen.has(s.id)&&cnt.get(s.id)){out.push({id:s.id,label:String(s.name||'').trim(),n:cnt.get(s.id)});seen.add(s.id);}});
   if(none)out.push({id:'-',label:'Без статуса',n:none});
   return out;
@@ -449,13 +450,12 @@ function dcabDraw(force){
     // переключатель виден, только когда есть заказы не на сегодня
     const days=nOther?`<div class="dc2-days">${dayBtn('today','Сегодня',dcabDayRows(every,'today').length)}${dayBtn('other','Другие дни',nOther)}</div>`:'';
     const stTiles=dcabStatusTiles(all);
-    if(!['all','open','buyout','pay:cash','pay:kaspi'].includes(dcabF.view)&&!stTiles.some(t=>'st:'+t.id===dcabF.view))dcabF.view='all';
+    if(!['all','open','pay:cash','pay:kaspi'].includes(dcabF.view)&&!stTiles.some(t=>'st:'+t.id===dcabF.view))dcabF.view='all';
     const nBuy=all.filter(o=>{const s=dcabSt(o.status_id);return !!(s&&s.buyout);}).length;
     const nOpen=all.filter(o=>!o.closed).length;
     const chip=(k,t,n)=>`<button type="button" class="dc2-tile${dcabF.view===k?' active':''}" data-dcabv="${k}" title="${t}"><b>${n}</b><span>${t}</span></button>`;
     const notes=[];
     if(!dcab.city_ok)notes.push('Город курьера не найден среди «Курьерских городов» — ставка зарплаты берётся по городу заказа.');
-    if(sum.no_rate)notes.push(`Закрытых сегодня заказов, для статуса которых не задана ставка: ${sum.no_rate} — в зарплату они не вошли.`);
     const sh=dcab.shift,ft=(sh&&sh.totals)||{};
     const finBar=sh&&sh.finished_at?`<div class="dc2-done">
         <div><b>✅ Работа закончена в ${esc(fmtDateTime(sh.finished_at).slice(-5))}</b>
@@ -465,7 +465,7 @@ function dcabDraw(force){
       ${finBar}
       ${notes.length?`<div class="dcab-note">${notes.map(esc).join('<br>')}</div>`:''}
       ${days}
-      <div class="dc2-flt">${chip('all','Все',all.length)}${chip('buyout','Выкуп',nBuy)}${stTiles.map(t=>chip('st:'+t.id,esc(t.label),t.n)).join('')}</div>
+      <div class="dc2-flt">${chip('all','Все',all.length)}${stTiles.map(t=>chip('st:'+t.id,esc(t.label),t.n)).join('')}</div>
       ${dcabF.view==='open'?`<div class="dc2-chips"><button type="button" class="dc2-chip active" data-dcabv="all">Без итогового статуса <i>${nOpen}</i> ✕</button></div>`:''}
       ${DCAB_PAY_VIEW[dcabF.view]?`<div class="dc2-chips"><button type="button" class="dc2-chip active" data-dcabv="all">${DCAB_PAY_VIEW[dcabF.view]}: оплачено сегодня <i>${dcabPayRows(all,dcabF.view.slice(4)).length}</i> ✕</button></div>`:''}
       <label class="dc2-search">${DC.search}<input type="search" id="dcabQ" placeholder="${office?'ID, имя, телефон, адрес':'ID, имя или адрес'}" value="${esc(dcabF.q)}"></label>
@@ -615,7 +615,6 @@ function dcabSumHtml(){
   const needCash=(+sum.cash||0)>0;
   if(!needCash)dcabSumOk=true;
   const notes=[];
-  if(sum.no_rate)notes.push(`Закрытых сегодня заказов без ставки: ${sum.no_rate} — в зарплату они не вошли.`);
   return `<div class="dc2-ovp" role="dialog" aria-label="Итоги дня">
     <div class="dc2-ovh"><button type="button" class="dc2-back" data-dcov="back" aria-label="Назад">${DC.back}</button><b>Итоги дня</b></div>
     <div class="dc2-ovb">
