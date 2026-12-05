@@ -807,6 +807,15 @@ function renderFinance(){
       return `<tfoot><tr class="ft-total dir-total"><td data-label="Итого"><strong>Итого</strong></td><td data-label="Остаток"><strong style="color:${t>0?'#1a7f37':(t<0?'#c0392b':'inherit')}">${fmtNum(t)}</strong></td></tr>
         <tr class="ft-total dir-total"><td data-label="В плюсе"><strong style="color:#1a7f37">В плюсе: ${pn} партн.</strong></td><td data-label="Сумма"><strong style="color:#1a7f37">${fmtNum(ps)}</strong></td></tr>
         <tr class="ft-total dir-total"><td data-label="В минусе"><strong style="color:#c0392b">В минусе: ${mn} партн.</strong></td><td data-label="Сумма"><strong style="color:#c0392b">${fmtNum(ms)}</strong></td></tr></tfoot>`;}
+    // «Прибыль курслужбы» = остаток всех касс сводки + долг партнёров (минусовые остатки, по модулю)
+    // − остаток плюсовых партнёров (формула владельца 05.12.2026). Технические кассы и партнёры не считаются.
+    function finCourierProfitHtml(kRows,pRows){if(!S.finBal)return '';
+      const kt=kRows.filter(k=>!k.kassa.is_technical).reduce((t,k)=>t+(k.balance||0),0);
+      let debt=0,plus=0;pRows.forEach(x=>{if(x.partner.is_technical)return;const b=x.balance||0;if(b<0)debt+=-b;else plus+=b;});
+      const r=kt+debt-plus,c=r>0?'#1a7f37':(r<0?'#c0392b':'inherit');
+      return `<div style="margin:14px 16px;padding:14px 16px;border:2px solid var(--line,#E2E6F0);border-radius:12px;background:#F3F5FB">
+        <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline"><strong style="font-size:17px">Прибыль курслужбы</strong><strong style="font-size:20px;color:${c}">${fmtNum(r)} ₸</strong></div>
+        <div class="hint" style="margin-top:6px">касса общая ${fmtNum(kt)} + долг партнёров ${fmtNum(debt)} − баланс плюсовых партнёров ${fmtNum(plus)}</div></div>`;}
     function finSumFoot(sum,n){return n?`<tfoot><tr class="ft-total dir-total"><td data-label="Итого"><strong>Итого</strong></td><td data-label="Остаток"><strong style="color:${sum>0?'#1a7f37':(sum<0?'#c0392b':'inherit')}">${fmtNum(sum)}</strong></td></tr></tfoot>`:'';}
     $('main').innerHTML=head+`
     <div class="panel" style="margin-bottom:18px">
@@ -826,6 +835,7 @@ function renderFinance(){
         <td data-label="Текущий остаток">${s.partner.is_technical?'<span class="wh-cat">не показывается</span>':`<span style="font-weight:700;color:${s.balance>0?'#1a7f37':(s.balance<0?'#c0392b':'inherit')}">${fmtNum(s.balance)}</span>`}</td>
       </tr>`).join(''):`<tr><td colspan="2"><div class="empty"><div class="big">Нет партнёров</div>Добавьте партнёра через «⚙ Партнёры».</div></td></tr>`}
       </tbody>${finPartnerSumFoot(summaryRows)}</table></div>
+      ${finCourierProfitHtml(kassaRowsAll,summaryRows)}
       <div class="simple-pager">
         <button class="btn sm ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">🔄 Обновить</button>
         ${summaryRows.length>finPerPage?`
