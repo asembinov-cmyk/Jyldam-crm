@@ -4094,3 +4094,8 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .fsm-add textarea{flex:1;min-width:0;resize:vertical;font:inherit}
 .fsm-add{align-items:flex-start}
 .fsm-hid{margin-top:8px;color:var(--muted)}
+/* окна фильтров CPA не выходят за край экрана (05.12.2026): высота окна ограничена свободным местом,
+   ужимается только список, остальное — своей высоты */
+.inb-city-pop{overflow:hidden}
+.inb-city-pop>*{flex-shrink:0}
+.inb-city-pop>.inb-city-list{flex:0 1 auto;min-height:110px}

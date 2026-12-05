@@ -848,6 +848,7 @@ function inbCityFilterPop(th){
   const below=window.innerHeight-r.bottom-12,above=r.top-12;
   const up=below<300&&above>below;
   if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  pop.style.maxHeight=Math.max(220,(up?r.top:window.innerHeight-r.bottom)-14)+'px'; // окно не уходит за край экрана, лишнее ужимает список (05.12.2026)
   const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
   pop.innerHTML=`<input type="text" id="inbCityQ" placeholder="Поиск по «Город»…" value="${esc(inbColFilters.city||'')}">
     <div class="inb-city-hint">Отметьте города — или наберите часть названия и нажмите Enter</div>
@@ -971,6 +972,7 @@ function inbKetTypeFilterPop(th){
   const below=window.innerHeight-r.bottom-12,above=r.top-12;
   const up=below<300&&above>below;
   if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  pop.style.maxHeight=Math.max(220,(up?r.top:window.innerHeight-r.bottom)-14)+'px'; // окно не уходит за край экрана, лишнее ужимает список (05.12.2026)
   const listMax=Math.max(160,(up?above:below)-200);
   pop.innerHTML=`<input type="text" id="inbKetQ" placeholder="Поиск по «Город доставки»…" value="${esc(inbColFilters.ket_delivery||'')}">
     <div class="inb-city-hint">Отметьте города — или наберите часть названия и нажмите Enter</div>
@@ -1097,6 +1099,7 @@ function inbOrderStatusPop(btn){
   const below=window.innerHeight-r.bottom-12,above=r.top-12;
   const up=below<300&&above>below;
   if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  pop.style.maxHeight=Math.max(220,(up?r.top:window.innerHeight-r.bottom)-14)+'px'; // окно не уходит за край экрана, лишнее ужимает список (05.12.2026)
   const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
   const list=orderStatusFilterList(false,'',{spa:true});
   // выбранное приводим к строкам списка по НАЗВАНИЮ: в фильтре мог лежать id одноимённого статуса другого набора
@@ -1161,6 +1164,7 @@ function inbPickPop(anchor,o){
   const below=window.innerHeight-r.bottom-12,above=r.top-12;
   const up=below<300&&above>below;
   if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  pop.style.maxHeight=Math.max(220,(up?r.top:window.innerHeight-r.bottom)-14)+'px'; // окно не уходит за край экрана, лишнее ужимает список (05.12.2026)
   // список — по высоте содержимого, до края экрана (просьба владельца 05.12.2026: «не укороченным»)
   const listMax=Math.max(160,(up?above:below)-(o.groups?280:190));
   const list=o.list||[],picked=new Set(o.picked||[]);
@@ -1319,6 +1323,7 @@ function inbKetStatusPop(anchor,which){
   const below=window.innerHeight-r.bottom-12,above=r.top-12;
   const up=below<300&&above>below;
   if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
+  pop.style.maxHeight=Math.max(220,(up?r.top:window.innerHeight-r.bottom)-14)+'px'; // окно не уходит за край экрана, лишнее ужимает список (05.12.2026)
   const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
   const d=inbKetStatusDict(which),t=inbKetStatusTitle(which);
   const list=Object.keys(d).map(c=>({id:c,name:d[c]}));
