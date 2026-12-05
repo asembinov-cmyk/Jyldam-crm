@@ -1758,9 +1758,9 @@ async function inbBulkStatusApply(ids){
    «Заказах» (telRecBtn). */
 const INB_HIST_RU={item_add:'Товар добавлен',item_del:'Товар убран',item_qty:'Количество товара',order_status_id:'Статус заказа',courier_status_id:'Статус курьера',check_status_id:'Статус проверки',
   control_status_id:'Статус контроля',send_status:'Статус отправки',status_kz:'Статус посылки',
-  call_status:'Статус KET · звонок',return_status:'Статус почт. возврата'};
+  call_status:'Статус KET · звонок',return_status:'Статус почт. возврата',ket_push:'Передано в KET'};
 const INB_HIST_ICO={order_status_id:'🔁',courier_status_id:'🚚',check_status_id:'✔',control_status_id:'👁',courier_no:'🚚',
-  district_id:'📍',kz_code:'📮',pay_date:'💰',post_ip_id:'🏷',send_status:'↗',status_kz:'↗',call_status:'↗',return_status:'↩'};
+  district_id:'📍',kz_code:'📮',pay_date:'💰',post_ip_id:'🏷',send_status:'↗',status_kz:'↗',call_status:'↗',return_status:'↩',ket_push:'⇄'};
 function inbHistVal(field,v){
   // пустые «проверка» и «контроль» — это «В работе» (в 04:00 их очищает ночной сброс)
   if((v==null||v==='')&&(field==='check_status_id'||field==='control_status_id'))return 'В работе';
@@ -1790,6 +1790,8 @@ function inbHistoryHtml(o,events,calls){
       if(e.field==='created'){created=true;rows.push(ohistRow('＋','Заказ добавлен',who));return;}
       if(e.field==='order_status_id'&&!INB_ORDER_STATUS_ON)return;     // статуса заказа в разделе нет — и строк о нём тоже
       const label=INB_HIST_RU[e.field]||INB_FIELD_RU[e.field]||e.field;
+      // обратная передача в KET (db/137): одной строкой, без «было → стало»
+      if(e.field==='ket_push'){rows.push(ohistRow(INB_HIST_ICO.ket_push,esc(label),esc(e.new_val||''),who));return;}
       rows.push(ohistRow(INB_HIST_ICO[e.field]||'✎',esc(label),
         `${esc(inbHistVal(e.field,e.old_val))} → <b>${esc(inbHistVal(e.field,e.new_val))}</b>`,who));
     });
