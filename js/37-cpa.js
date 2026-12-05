@@ -359,8 +359,13 @@ function inbCardModal(id){
         ?`<b>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
         :`<select id="ic_x${k}">${extraStatusOptions(k,extraStatusEff(k,o)||'')}</select>`}</div>`).join('')}
       ${stRow('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—')}
-      ${stRow('Статус отправки',esc(ketSendLabel(o.send_status)))}
-      ${stRow('Статус посылки',esc(ketKzLabel(o.status_kz)))}
+      ${['send_status','status_kz'].map(f=>{
+        // статусы KET меняются и в карточке (как в ячейке грида) — тому, у кого «редактирование»; пустого пункта нет
+        const lbl=f==='send_status'?'Статус отправки':'Статус посылки',cur=o[f]==null?'':String(o[f]);
+        if(ro)return stRow(lbl,esc(f==='send_status'?ketSendLabel(o[f]):ketKzLabel(o[f])));
+        const d=ketDict(f,cur);
+        return `<div class="inbc-st"><span>${lbl}</span><select id="ic_k${f}">${cur===''?'<option value="">— нет —</option>':''}${cur!==''&&!(cur in d)?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:''}${Object.keys(d).map(c=>`<option value="${esc(c)}"${c===cur?' selected':''}>${esc(d[c])}</option>`).join('')}</select></div>`;
+      }).join('')}
       ${stRow('Статус KET · звонок',o.call_status!=null?esc(ketCallLabel(o.call_status)):'—')}
       ${stRow('Статус почтового возврата',o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—')}
       ${stRow('Звонков клиенту','всего '+(o.calls_total!=null?esc(o.calls_total):'—')+' · сегодня '+(o.calls_today!=null?esc(o.calls_today):'—'))}
@@ -549,6 +554,14 @@ async function inbCardSave(o){
     if(nv===(o[fld]||null))return;
     patch[fld]=nv;
     changes.push({field:fld,label:EXTRA_STATUS_KINDS[k],old:show(extraStatusName(extraStatusEff(k,o))),new:show(extraStatusName(nv||extraStatusDefaultId(k)))});
+  });
+  ['send_status','status_kz'].forEach(f=>{
+    const el=$('ic_k'+f);if(!el||el.value==='')return;
+    const cur=o[f]==null?'':String(o[f]);
+    if(el.value===cur)return;
+    const nm=c=>c===''?'':(f==='send_status'?ketSendLabel(c):ketKzLabel(c));
+    patch[f]=el.value;
+    changes.push({field:f,label:f==='send_status'?'Статус отправки':'Статус посылки',old:show(nm(cur)),new:show(nm(el.value))});
   });
   const oper=g('ic_oper');
   if($('ic_oper')&&oper!==String(o.logistics_operator||'').trim()){

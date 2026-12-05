@@ -807,12 +807,14 @@ function staffModal(id){
   const holderNow=staffKaspiHolder(id,kindNow);
   const kaspi='';
   showModal('Карточка сотрудника',`
-    <div class="grid2">
-      <div class="field full"><label>Email (логин)</label><input id="u_email" value="${esc(u.email||'')}"><span class="hint">Для входа по email. Если задан телефон — вход также по телефону.</span></div>
+    <div class="grid2 st-card">
+      <div class="st-sec">Сотрудник</div>
       <div class="field"><label>ФИО</label><input id="u_name" value="${esc(u.full_name||'')}"></div>
-      <div class="field"><label>Телефон для входа</label><input id="u_phone" inputmode="numeric"></div>
-      <div class="field full" id="u_kaspi_field"><label>Номер для удалённых счетов Kaspi</label><input id="u_kaspi" inputmode="numeric"><span class="hint">Только для заборщика, доставщика и администратора. Это не телефон входа и не WhatsApp. Номер пишется в карточку курьера или администратора, история хранится на сервере.</span></div>
       <div class="field"><label>Город</label><select id="u_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${u.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+      <div class="st-sec">Вход в CRM</div>
+      <div class="field"><label>Телефон для входа</label><input id="u_phone" inputmode="numeric"></div>
+      <div class="field"><label>Email (логин)</label><input id="u_email" value="${esc(u.email||'')}"><span class="hint">Для входа по email. Если задан телефон — вход также по телефону.</span></div>
+      <div class="st-sec">Должность и отдел</div>
       <div class="field"><label>Должность</label><input id="u_pos" list="staffPosDl" value="${esc(u.position||'')}">${staffPosDatalist()}</div>
       ${typeof deptReady==='function'&&deptReady()&&deptAll().length?`<div class="field"><label>Отдел</label><select id="u_dept" ${isAdmin()?'':'disabled'}>${deptOptions(deptOf(u.id))}</select>${isAdmin()?'':'<span class="hint">Отдел меняет администратор.</span>'}</div>`:''}
       ${typeof deptPctReady==='function'&&deptReady()&&deptAll().length&&deptPctReady()?deptPositions(u).map((ps,i)=>{
@@ -827,6 +829,7 @@ function staffModal(id){
         <div id="u_pos2_box" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
         <select id="u_newpos" hidden style="margin-top:6px;width:100%"></select>
         <span class="hint">Если сотрудник работает на нескольких должностях. Зарплата по каждой должности вписывается в разделе «Прибыль» → «Зарплаты».</span></div>`:''}
+      <div class="st-sec">Роль и доступ</div>
       <div class="field full"><label>Роль</label><select id="u_role">
         <option value="">— не назначена —</option>
         ${S.roles.map(r=>`<option value="${r.id}" ${u.role_id===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select>
@@ -849,6 +852,8 @@ function staffModal(id){
       <div class="field full"><label class="pom-paid"><input type="checkbox" id="u_bar" ${u.works_baraholka?'checked':''}> Работает по заявкам на забор, заказам и партнёрам Барахолки</label>
         <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
       ${isAdmin()?staffViewPrefsHtml(u):''}
+      <div class="st-sec" id="u_kaspi_sec">Счета Kaspi</div>
+      <div class="field full" id="u_kaspi_field"><label>Номер для удалённых счетов Kaspi</label><input id="u_kaspi" inputmode="numeric"><span class="hint">Только для заборщика, доставщика и администратора. Это не телефон входа и не WhatsApp. Номер пишется в карточку курьера или администратора, история хранится на сервере.</span></div>
     </div>`,
     async()=>{
       const roleId=val('u_role');
