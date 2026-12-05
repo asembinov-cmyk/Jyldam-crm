@@ -213,10 +213,10 @@ function renderPartnersPage(){
   if(partnersTab==='cpa'&&!cpaTab)partnersTab='delivery';
   if(!['delivery','baraholka','cpa'].includes(partnersTab))partnersTab='delivery';
   $('main').innerHTML=`
-    <div class="page-head"><div><h1>${barOnly?'Партнёры Барахолки':'Партнёры'}</h1><p>${barOnly?'Партнёры Барахолки.':`Партнёры доставки${barTab?', Барахолки':''}${cpaTab?' и Fullfilment':''} — каждый список на своей вкладке.`}</p></div></div>
+    <div class="page-head"><div><h1>${barOnly?'Партнёры Jyldam Almaty Baraholka':'Партнёры'}</h1><p>${barOnly?'Партнёры Jyldam Almaty Baraholka.':`Партнёры доставки${barTab?', Jyldam Almaty Baraholka':''}${cpaTab?' и Fullfilment':''} — каждый список на своей вкладке.`}</p></div></div>
     ${!barOnly&&(barTab||cpaTab)?`<div class="subtabs">
       <button data-ptab="delivery" class="${partnersTab==='delivery'?'active':''}">🚚 Партнёры доставки</button>
-      ${barTab?`<button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Барахолка</button>`:''}
+      ${barTab?`<button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Jyldam Almaty Baraholka</button>`:''}
       ${cpaTab?`<button data-ptab="cpa" class="${partnersTab==='cpa'?'active':''}">📦 Fullfilment</button>`:''}
     </div>`:''}
     <div id="dirContent"></div>`;
@@ -339,7 +339,7 @@ function redrawDirGrid(cfg){
 // тянуть вторую связь через всю систему.
 function dirPartners(onlyBar){
   const bar=p=>!!p.is_baraholka;
-  dirGrid({rowNum:true,title:onlyBar?'Партнёры Барахолки':'Справочник партнёров',arrKey:'partners',table:'partners',modalFn:partnerModal,
+  dirGrid({rowNum:true,title:onlyBar?'Партнёры Jyldam Almaty Baraholka':'Справочник партнёров',arrKey:'partners',table:'partners',modalFn:partnerModal,
     filterRows:rows=>rows.filter(p=>onlyBar?bar(p):!bar(p)),
     emptyText:onlyBar?'Пока нет партнёров Барахолки — поставьте галочку в карточке партнёра':'Список партнёров пуст',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
@@ -490,7 +490,7 @@ function partnerModal(id){
       Заполнено — ровно эта сумма, остаток остаётся прибылью компании: тариф 2000 и доля 110 означают, что 200 ₸ компания держит себе.
       Поле нужно и партнёрам с тарифом 0, которые платят раз в месяц по счёту: по ним разница не насчитает ничего никогда.</small>`:''}
     ${typeof settlementsPartnerExtra==='function'?settlementsPartnerExtra(p):''}
-    ${baraholkaReady()?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="p_bar" ${p.is_baraholka?'checked':''}> Барахолка <span class="pom-paidhint">(заказы считаются по своим нормативам; на уже созданные не влияет)</span></label>`:''}
+    ${baraholkaReady()?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="p_bar" ${p.is_baraholka?'checked':''}> Jyldam Almaty Baraholka <span class="pom-paidhint">(заказы считаются по своим нормативам; на уже созданные не влияет)</span></label>`:''}
     ${senderPaysReady()?`<label class="pom-paid" id="p_spay_w" style="margin-top:4px"><input type="checkbox" id="p_spay" ${p.sender_pays?'checked':''}> Оплачено отправителем <span class="pom-paidhint">(новые заказы этого партнёра сразу получают эту отметку: получателю и в KET уходит сумма 0, а цена доставки по тарифу записывается долгом партнёра во взаиморасчёты и идёт в Калькуляцию; на уже созданные заказы не влияет)</span></label>`:''}
     <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="p_protected" ${p.is_protected?'checked':''}> Неприкосновенный <span class="pom-paidhint">(любой размер пакета — по тарифу выше, без надбавок S/M/L)</span></label>
     ${dailyPickupReady()?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="p_daily" ${p.daily_pickup?'checked':''}> Ежедневный забор <span class="pom-paidhint">(каждое утро в 07:00 на этот магазин сама создаётся заявка на забор — без курьера и без заказов, курьера назначает менеджер)</span></label>`:''}
@@ -941,7 +941,7 @@ function orderStatusModal(id){
   const nextSort=()=>{const xs=(S.orderStatuses||[]).filter(x=>statusKind(x)===curKind&&x.sort!=null).map(x=>+x.sort||0);return xs.length?Math.max(...xs)+10:10;};
   showModal(id?'Статус заказа':'Новый статус заказа',`
     <div class="field"><label>Название статуса</label><input id="os_name" value="${esc(s.name)}"></div>
-    ${ready?`<div class="field"><label>Для каких заказов</label><select id="os_kind">${[['courier','Курьерские — в «Jyldam»'],['cpa','Курьерские — в «Fullfilment» (СРА)'],['post','Почтовые — в «Заказах», Барахолке и «Fullfilment»'],['','Любые — у курьерских и почтовых в «Заказах»']].map(([v,t])=>
+    ${ready?`<div class="field"><label>Для каких заказов</label><select id="os_kind">${[['courier','Курьерские — в «Jyldam»'],['cpa','Курьерские — в «Fullfilment» (СРА)'],['post','Почтовые — в «Jyldam», «Jyldam Almaty Baraholka» и «Fullfilment»'],['','Любые — у курьерских и почтовых в «Заказах»']].map(([v,t])=>
       `<option value="${v}" ${curKind===v?'selected':''}>${esc(t)}</option>`).join('')}</select>
       <span class="hint">Статус предлагается заказу своего типа доставки. Почтовый статус один на «Заказы» и «Fullfilment» — он виден в обоих списках справочника.</span></div>
     <div class="field"><label>Порядок в списке</label><input id="os_sort" type="number" inputmode="numeric" step="1" value="${s.sort!=null?esc(s.sort):(id?'':nextSort())}">

@@ -583,7 +583,7 @@ function barSetMarkup() {
   const docs = model.error ? "" : `<details class="st2-docs" id="barSetDocs" ${barSetDocsOpen ? "open" : ""}><summary>Удалённые счета Kaspi Pay: ${bills.length} · касса ${barSetEsc(model.kassa || "Второй кассир")}</summary>
       <div class="st2-docs-body">${barSetKaspiBlock(bills, model.kassa)}</div></details>`;
   return `<div class="wh3 st2">${typeof stModuleTabs === "function" ? stModuleTabs() : ""}
-    <div class="wh3-head"><div><h1 class="wh3-title">Взаиморасчёты барахолки</h1>
+    <div class="wh3-head"><div><h1 class="wh3-title">Взаиморасчёты Jyldam Almaty Baraholka</h1>
       <div class="st2-mode"><span class="st2-dot live"></span><span>Только заказы, которые оплачивает партнёр · сумма — тариф из его карточки · счёт уходит со второй кассы Kaspi</span></div></div>
       <div class="wh3-head-r"><button class="wh3-btn" id="barSetExcel" type="button" title="Реестр: партнёр и под ним заказы, за которые долг">⬇ Реестр Excel</button><button class="wh3-btn" id="barSetReload" type="button">⟳ Обновить</button></div></div>
     ${flow}${att}
@@ -719,7 +719,7 @@ function barSetRegistryRows() {
   const groups = barSetShownGroups();
   const viewName = (BAR_VIEWS.find((v) => v[0] === barSetView) || [])[1] || "Все";
   const aoa = [
-    ["Взаиморасчёты барахолки — реестр"],
+    ["Взаиморасчёты Jyldam Almaty Baraholka — реестр"],
     ["Период", `${barSetDayLabel(barSetFrom)} — ${barSetDayLabel(barSetTo)}`, "", "Вкладка", viewName],
     [],
   ];

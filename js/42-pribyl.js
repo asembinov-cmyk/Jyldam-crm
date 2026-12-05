@@ -8,7 +8,7 @@
 // и способ расчёта — фикс или «делится на объём заказов». Таблица profit_fixed_costs.
 // В расчёт прибыли эти суммы пока ни во что не входят: «на заказ» здесь только показывается.
 
-const PROFIT_COST_KINDS=[['post','Почта'],['courier','К/С'],['common','Общий'],['baraholka','Барахолка'],['post_bar','Почта общий']];
+const PROFIT_COST_KINDS=[['post','Почта'],['courier','К/С'],['common','Общий'],['baraholka','Jyldam Almaty Baraholka'],['post_bar','Почта общий']];
 const PROFIT_CALC_MODES=[['fixed','Фикс'],['per_order','Делится на объём заказов']];
 let profitKindFilter='';   // '' — все типы
 let profitVol=null;        // {post,courier,common,baraholka,post_bar} — заказов в текущем месяце; null — не считали
@@ -559,7 +559,7 @@ function profitRevHtml(){
   const mn=typeof zpMonthName==='function'?zpMonthName(m):m;
   return `<div class="prf-rev"><div class="prf-rev-title">Заказы за ${esc(mn)}</div><div class="prf-rev-row">
     ${card('Заказы заборов','main','сумма доставки, которую должны нам')}
-    ${card('Барахолка','bar','сумма доставки, которую должны нам')}
+    ${card('Jyldam Almaty Baraholka','bar','сумма доставки, которую должны нам')}
     ${card('Fullfilment','cpa','по тарифу партнёра (курьер / почта)')}</div></div>`;
 }
 

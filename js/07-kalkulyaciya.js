@@ -605,7 +605,7 @@ function renderCalc(){
     })()}
     <div class="subtabs">
       <button data-calcsub="norms" class="${calcSub==='norms'?'active':''}">Расходы компании</button>
-      ${baraholkaReady()?`<button data-calcsub="bar" class="${calcSub==='bar'?'active':''}">Барахолка</button>`:''}
+      ${baraholkaReady()?`<button data-calcsub="bar" class="${calcSub==='bar'?'active':''}">Jyldam Almaty Baraholka</button>`:''}
       <button data-calcsub="summary" class="${calcSub==='summary'?'active':''}">Общая сводка</button>
       <button data-calcsub="partner" class="${calcSub==='partner'?'active':''}">Расчёт партнёра</button>
     </div>

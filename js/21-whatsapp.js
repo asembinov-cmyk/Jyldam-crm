@@ -1498,7 +1498,7 @@ function waErrLabel(e){
   for(const [re,msg] of WA_ERR_HINT)if(re.test(t))return msg;
   return t.length>70?t.slice(0,70)+'…':t;
 }
-const WA_SECTION_RU={baraholka:'Барахолка',main:'Jyldam',cpa:'Fullfilment'};
+const WA_SECTION_RU={baraholka:'Jyldam Almaty Baraholka',main:'Jyldam',cpa:'Fullfilment'};
 
 /* ================= ПОВТОР НЕ ДОЛЖЕН СТОИТЬ ВТОРОЙ РАЗ (19.10.2026) =================
    Владелец отправил 1594, а в журнале оказался 251: рассылка оборвалась на шестой пачке.

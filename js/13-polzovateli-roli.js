@@ -4,7 +4,7 @@ const MODULES=[
   ['dashboard','Статистика'],
   ['pickups','Заявки на забор'],
   ['orders','Jyldam'],
-  ['baraholka','Барахолка'],
+  ['baraholka','Jyldam Almaty Baraholka'],
   ['whatsapp','WhatsApp СЗК'],
   ['greenapi','WhatsApp Ассистент приёма заявок'],
   ['telephony','Телефония'],
@@ -161,7 +161,7 @@ function renderStaff(){
         <td data-label="Должность">${u.position?esc(u.position):'<span class="st-dim">—</span>'}</td>
         <td data-label="Роль">${none
           ? '<span class="st-role bad" title="Роль не выбрана — сотрудник не увидит ни одного раздела">⚠ не задана</span>'
-          : `<span class="st-role ${bad?'bad':grp}" ${bad?'title="Роль названа именем сотрудника — похоже, её завели под одного человека по ошибке"':''}>${bad?'⚠ ':''}${esc(roleOf(u))}</span>`}${u.works_baraholka?' <span class="st-role pickup" title="Заявки на забор, заказы и партнёры Барахолки">Барахолка</span>':''}</td>
+          : `<span class="st-role ${bad?'bad':grp}" ${bad?'title="Роль названа именем сотрудника — похоже, её завели под одного человека по ошибке"':''}>${bad?'⚠ ':''}${esc(roleOf(u))}</span>`}${u.works_baraholka?' <span class="st-role pickup" title="Заявки на забор, заказы и партнёры Барахолки">Jyldam Almaty Baraholka</span>':''}</td>
         <td data-label="" class="cell-actions" onclick="event.stopPropagation()"><div class="st-more">
           <button class="st-more-btn" data-umore="${u.id}" title="Действия">⋯</button>
           <div class="st-menu">

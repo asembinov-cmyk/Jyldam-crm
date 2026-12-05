@@ -434,7 +434,7 @@ function renderDashboard(){
         {v:todayCount,k:'сегодня'}]})}
     ${canMod('baraholka')?`<div class="subtabs" style="margin-bottom:14px">
       <button data-dashsub="main" class="${bar?'':'active'}">Обычные заказы</button>
-      <button data-dashsub="bar" class="${bar?'active':''}">Барахолка</button>
+      <button data-dashsub="bar" class="${bar?'active':''}">Jyldam Almaty Baraholka</button>
     </div>`:''}
     <div class="dash-cards">
       <div class="dash-card c-new"><div class="dc-ic">📦</div><div><div class="dc-v">${ordersMonth}</div><div class="dc-k">Общее кол-во заказов</div>${trendHtml(trOrders)}<div class="dc-period">${esc(periodLabel)}</div></div></div>

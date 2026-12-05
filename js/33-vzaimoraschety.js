@@ -119,7 +119,7 @@ function stModuleTabs() {
   const bar = settlementsPane === "bar";
   return `<div class="wh3-tabs st-mod-tabs">
     <button type="button" data-stpane="main" class="${bar ? "" : "active"}">Взаиморасчёты с отправителями</button>
-    <button type="button" data-stpane="bar" class="${bar ? "active" : ""}">Барахолка</button>
+    <button type="button" data-stpane="bar" class="${bar ? "active" : ""}">Jyldam Almaty Baraholka</button>
   </div>`;
 }
 function stBindModuleTabs(root) {
