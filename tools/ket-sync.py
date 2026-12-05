@@ -38,7 +38,9 @@ MAX_SEND = 5000      # строк за один проход (первый пр�
 FIELDS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "stcur_date"]
 # тип доставки KET (32 = почта); берётся, только если колонка есть в staff_order — иначе
 # SELECT упал бы целиком и остановил бы перенос статусов (проверка has_col при запуске)
-OPT_FIELDS = ["kz_delivery", "deliv_desc", "kz_curier", "ext_id", "return_date", "price", "total_price", "date_total_price"]
+OPT_FIELDS = ["kz_delivery", "deliv_desc", "kz_curier", "ext_id", "return_date", "price", "total_price", "date_total_price", "date_delivery"]
+# date_delivery (05.12.2026) — дату доставки логисты переносят в KET; в отпечаток строки она входит
+# только у заказов в работе («Отправлен», «На отправку»), иначе после обновления «изменились» бы все заказы
 # СУММЫ (05.12.2026): price и total_price из KET -> наши «Сумма» и «Сумма итого» (ket_sync_apply).
 # В KET сумму итого меняют руками (скидка, оплата только доставки), а к нам она приходила лишь при
 # повторной отправке заказа. В отпечаток строки суммы входят только у заказов в работе
@@ -139,12 +141,14 @@ def db_rows(ids, fields=None):
 
 
 def sig(row):
-    s = "|".join(row.get(k, "") for k in FIELDS if k not in LATE_FIELDS and k not in SUM_FIELDS)
+    s = "|".join(row.get(k, "") for k in FIELDS if k not in LATE_FIELDS and k not in SUM_FIELDS and k != "date_delivery")
     for k in LATE_FIELDS:
         if k in FIELDS and row.get(k):
             s += "|" + k + "=" + row[k]
     if "total_price" in FIELDS and (row.get("date_total_price") or row.get("send_status") in SUM_ACTIVE):
         s += "|sum=" + row.get("price", "") + ":" + row.get("total_price", "")
+    if row.get("date_delivery") and row.get("send_status") in SUM_ACTIVE:
+        s += "|dd=" + row["date_delivery"][:19]
     return s
 
 
