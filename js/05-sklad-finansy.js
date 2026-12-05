@@ -1404,20 +1404,32 @@ function dirFinanceKassa(){
       // тип — как разделы «Общей сводки»: «Касса городов» и «Безналичная касса» (05.12.2026)
       {key:'ktype',label:'Тип кассы',filter:'select',text:k=>k.kassa_type==='cashless'?'Безналичная касса':'Касса городов',
         cell:k=>k.kassa_type==='cashless'?'<span class="pill">Безналичная касса</span>':'<span class="pill moss">Касса городов</span>'},
+      // аренда за ИП — только у безналичных касс (05.12.2026); пусто — аренды нет
+      {key:'iprent',label:'Аренда за ИП',text:k=>k.kassa_type==='cashless'&&k.ip_rent!=null?String(k.ip_rent):'',
+        cell:k=>k.kassa_type!=='cashless'?'':(k.ip_rent!=null&&k.ip_rent!==''?fmtNum(+k.ip_rent)+' ₸':'<span style="color:var(--muted)">—</span>')},
       {key:'n26',label:'Проводок с 2026',text:k=>String(finKassaUsed&&finKassaUsed.get(k.id)||0),cell:k=>finKassaUsed?fmtNum(finKassaUsed.get(k.id)||0):'…'}]});
 }
+function finKassaRentReady(){return (S.finance_kassa||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'ip_rent'));}
 function financeKassaModal(id){const k=id?S.finance_kassa.find(x=>x.id===id):{name:'',is_technical:false,kassa_type:'city'};
   showModal(id?'Касса':'Новая касса',`<div class="field"><label>Название</label><input id="fk_name" value="${esc(k.name)}"></div>
     <div class="field"><label>Тип кассы</label><select id="fk_type">
       <option value="city" ${(!k.kassa_type||k.kassa_type==='city')?'selected':''}>Касса города</option>
       <option value="cashless" ${k.kassa_type==='cashless'?'selected':''}>Безналичная касса (ИП/ТОО)</option>
     </select></div>
+    <div class="field" id="fk_rentf"><label>Аренда за ИП, ₸ в месяц</label><input id="fk_rent" inputmode="numeric" placeholder="пусто — аренды нет" value="${k.ip_rent!=null&&k.ip_rent!==''?k.ip_rent:(id?'':20000)}"></div>
     <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="fk_tech" ${k.is_technical?'checked':''}> Техническая касса <span class="pom-paidhint">(например «Ввод» — для обнуления/корректировки остатка партнёра; её собственный остаток не имеет смысла и не будет показываться в таблице)</span></label>`,
     async()=>{const name=val('fk_name').trim();if(!name){toast('Укажите название');return false;}
       const row={name,kassa_type:val('fk_type')||'city',is_technical:!!($('fk_tech')&&$('fk_tech').checked)};
+      if(finKassaRentReady()){const rs=String(val('fk_rent')||'').replace(/[\s ]/g,'').replace(',','.');
+        if(row.kassa_type!=='cashless')row.ip_rent=null;
+        else if(rs===''){row.ip_rent=null;}
+        else{const n=Number(rs);if(!isFinite(n)||n<0){toast('Аренда за ИП — число или пусто');return false;}row.ip_rent=n;}}
       if(id){const u=await dbUpdate('finance_kassa',id,row);if(!u)return false;Object.assign(S.finance_kassa.find(x=>x.id===id),u);}
       else{const u=await dbInsert('finance_kassa',row);if(!u)return false;S.finance_kassa.push(u);}
-      toast('Сохранено');dirFinanceKassa();return true;});}
+      toast('Сохранено');dirFinanceKassa();return true;});
+  // поле аренды — только у безналичной кассы и только когда колонка есть в базе
+  const syncRent=()=>{const f=$('fk_rentf');if(f)f.style.display=(finKassaRentReady()&&val('fk_type')==='cashless')?'':'none';};
+  if($('fk_type'))$('fk_type').onchange=syncRent;syncRent();}
 /* Справочник категорий */
 function dirFinanceCategories(){
   if(!finCatsUsed){finCatsUsedLoad().then(ok=>{if(ok&&$('dirContent'))(dirFinanceCategories)();});}
