@@ -13,6 +13,7 @@
   python3 ket-sync.py run     — один проход (его зовёт расписание)
   python3 ket-sync.py dry     — проход без отправки: сколько бы ушло
   python3 ket-sync.py full    — забыть, что уже отправлено, и отправить всё заново
+  python3 ket-sync.py push    — только обратная передача CRM -> KET (её зовёт расписание раз в минуту)
   python3 ket-sync.py pushdry — обратная передача CRM -> KET без записи: что было бы записано
   python3 ket-sync.py grant   — один раз: право записи нужных колонок staff_order (нужен sudo)
   python3 ket-sync.py revoke  — забрать право записи обратно (нужен sudo)
@@ -472,6 +473,8 @@ def setup():
         return 1
     me = os.path.abspath(__file__)
     line = "*/5 * * * * /usr/bin/flock -n {d}/lock /usr/bin/python3 {s} run >/dev/null 2>&1".format(d=DIR, s=me)
+    # обратная передача CRM -> KET — раз в минуту и со своим замком: долгий забор статусов её не задерживает
+    line += "\n* * * * * /usr/bin/flock -n {d}/push.lock /usr/bin/python3 {s} push >/dev/null 2>&1".format(d=DIR, s=me)
     cur = subprocess.run(["crontab", "-l"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
     keep = [l for l in cur.split("\n") if l.strip() and "ket-sync.py" not in l]
     subprocess.run(["crontab", "-"], input=("\n".join(keep + [line]) + "\n").encode())
@@ -493,6 +496,12 @@ if __name__ == "__main__":
         if cmd == "full":
             save(STATE, {})
             sys.exit(run())
+        if cmd == "push":
+            c = load(CFG, None)
+            if not c or not c.get("key"):
+                sys.exit(2)
+            push(c)
+            sys.exit(0)
         if cmd == "pushdry":
             c = load(CFG, None)
             if not c or not c.get("key"):

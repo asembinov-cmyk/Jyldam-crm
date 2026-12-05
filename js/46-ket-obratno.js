@@ -60,7 +60,7 @@ function ketPushDraw(){
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 20px 6px">
       ${KET_PUSH_MODES.map(m=>`<button type="button" class="btn${mode===m[0]?' primary':' ghost'}" data-kpmode="${m[0]}" title="${esc(m[2])}">${m[1]}</button>`).join('')}
     </div>
-    <div class="hint" style="margin:0 20px 12px">${mode==='off'?'Сейчас в KET ничего не уходит и не копится.':mode==='test'?'Проверка: изменения копятся, скрипт на сервере KET сверяет их с базой KET и пишет в журнале ниже, что записал бы. В KET ничего не меняется.':'Изменения записываются в базу KET раз в пять минут.'}</div>
+    <div class="hint" style="margin:0 20px 12px">${mode==='off'?'Сейчас в KET ничего не уходит и не копится.':mode==='test'?'Проверка: изменения копятся, скрипт на сервере KET сверяет их с базой KET и пишет в журнале ниже, что записал бы. В KET ничего не меняется.':'Изменения записываются в базу KET раз в минуту.'}</div>
     <div style="margin:0 20px 14px;font-size:13.5px">
       ${stRow('Скрипт на сервере KET выходил на связь',ketPushAgo(d.seen_at)+(mode!=='off'&&stale?' — не отвечает':''),mode!=='off'&&stale)}
       ${stRow('Право записи в базу KET',note?(writable?'есть':'нет — записывать нечем'):'пока неизвестно',mode==='on'&&note&&!writable)}
