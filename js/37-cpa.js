@@ -1070,7 +1070,9 @@ function inbPickPop(anchor,o){
   if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
   const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
   const list=o.list||[],picked=new Set(o.picked||[]);
-  pop.innerHTML=`<input type="text" class="inb-pp-q" placeholder="${esc(o.placeholder||'Поиск…')}">
+  const groups=o.groups||null;let grp='';
+  pop.innerHTML=`${groups?`<div class="inb-pp-groups">${groups.map(g=>`<button type="button" class="inb-pp-grp${g.key===''?' on':''}" data-ppg="${esc(g.key)}">${esc(g.label)}${g.count!=null?` <i>${g.count}</i>`:''}</button>`).join('')}</div>`:''}
+    <input type="text" class="inb-pp-q" placeholder="${esc(o.placeholder||'Поиск…')}">
     <div class="inb-city-hint">${esc(o.hint||'Отметьте одно или несколько')}</div>
     <div class="inb-city-list"></div>
     <div class="inb-city-foot"><button type="button" class="btn sm primary" data-pp="ok">Применить</button>
@@ -1081,7 +1083,7 @@ function inbPickPop(anchor,o){
   const norm=v=>String(v||'').toLowerCase().replace(/ё/g,'е');
   const draw=()=>{
     const q=norm(inp.value.trim());
-    const shown=list.filter(x=>!q||picked.has(x.id)||norm(x.name).includes(q));
+    const shown=list.filter(x=>(!grp||x.group===grp||picked.has(x.id))&&(!q||picked.has(x.id)||norm(x.name).includes(q)));
     box.innerHTML=shown.length?shown.map(x=>`<label class="excl-row"><input type="checkbox" data-ppid="${esc(x.id)}" ${picked.has(x.id)?'checked':''}><span>${x.html||esc(x.name||'—')}</span></label>`).join('')
       :`<div class="hint" style="padding:10px">${esc(list.length?'Ничего не найдено':(o.empty||'Список пуст'))}</div>`;
     box.querySelectorAll('[data-ppid]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ppid);else picked.delete(ch.dataset.ppid);});
@@ -1101,6 +1103,7 @@ function inbPickPop(anchor,o){
   inp.onkeydown=e=>{if(e.key==='Enter')apply();if(e.key==='Escape')close();};
   pop.querySelector('[data-pp="ok"]').onclick=apply;
   pop.querySelector('[data-pp="clear"]').onclick=()=>{picked.clear();inp.value='';apply();};
+  pop.querySelectorAll('[data-ppg]').forEach(b=>b.onclick=()=>{grp=b.dataset.ppg;pop.querySelectorAll('[data-ppg]').forEach(x=>x.classList.toggle('on',x===b));draw();});
   document.addEventListener('click',onDoc,{capture:true});
   window.addEventListener('scroll',_scr,{passive:true});window.addEventListener('resize',close);
   _inbColFilterClose=close;
@@ -1146,10 +1149,16 @@ function inbCourierNoLabel(){
 async function inbCourierNoPop(btn){
   await inbCourierDirLoad();
   const list=[..._inbCourierDir].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru'))
-    .map(c=>({id:String(c.no),name:(c.name||('№ '+c.no))+' · № '+c.no}));
+    .map(c=>({id:String(c.no),name:(c.name||('№ '+c.no))+' · № '+c.no+(c.city?' · '+c.city:''),group:c.city||'-',
+      html:`${esc(c.name||('№ '+c.no))} · № ${esc(c.no)} <span class="inb-pp-city">· ${esc(c.city||'город не указан')}</span>`}));
+  // города прикрепления курьеров (город в карточке сотрудника) — кнопками над списком; Астана и Алматы первыми
+  const cc={};list.forEach(x=>{cc[x.group]=(cc[x.group]||0)+1;});
+  const top=['Астана','Алматы'],ord=k=>top.indexOf(k)<0?9:top.indexOf(k);
+  const cities=Object.keys(cc).filter(k=>k!=='-').sort((a,b)=>ord(a)-ord(b)||a.localeCompare(b,'ru'));
+  const groups=[{key:'',label:'Все города',count:list.length},...cities.map(k=>({key:k,label:k,count:cc[k]})),...(cc['-']?[{key:'-',label:'Город не указан',count:cc['-']}]:[])];
   inbCourierNoPicked().forEach(k=>{if(k!=='-'&&!list.some(x=>x.id===k))list.push({id:k,name:'№ '+k});});
   list.push({id:'-',name:'курьер не назначен',html:'<i>— курьер не назначен —</i>'});
-  inbPickPop(btn,{list,picked:inbCourierNoPicked(),placeholder:'Поиск по курьерам…',
+  inbPickPop(btn,{list,groups,picked:inbCourierNoPicked(),placeholder:'Поиск по курьерам…',
     hint:'Отметьте одного или нескольких курьеров — покажутся их заказы за любые даты',
     empty:'Курьеров нет — номер курьера задаётся в карточке сотрудника',
     apply:async ids=>{inbFilter.courierNo=ids.join(',');await inboundApplyFilterChange();drawInboundOrders();}});
@@ -1618,7 +1627,7 @@ async function inbCourierDirLoad(){
   _inbCourierDirBusy=true;
   try{
     const {data,error}=await sb.rpc('jyldam_courier_numbers');
-    if(!error){_inbCourierDir=(data||[]).map(r=>({no:r.no,name:r.name||''}));_inbCourierDirAt=Date.now();}
+    if(!error){_inbCourierDir=(data||[]).map(r=>({no:r.no,name:r.name||'',city:r.city||''}));_inbCourierDirAt=Date.now();}
   }catch(e){}
   _inbCourierDirBusy=false;
   inbCourierDatalist();

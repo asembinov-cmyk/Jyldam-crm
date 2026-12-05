@@ -3928,3 +3928,11 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 /* Финансы: итоги по фильтру над таблицей проводок (05.12.2026) */
 .fin-totals{margin:0 0 10px;font-size:13px;color:var(--muted)}
 .fin-totals b{font-weight:700}
+
+/* Фильтр «Курьер» в CPA: города прикрепления кнопками над списком (05.12.2026) */
+.inb-pp-groups{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;max-height:96px;overflow:auto}
+.inb-pp-grp{border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 9px;font-size:12px;cursor:pointer;color:inherit}
+.inb-pp-grp i{font-style:normal;color:var(--muted);margin-left:2px}
+.inb-pp-grp.on{background:var(--ink,#1f2a44);border-color:var(--ink,#1f2a44);color:#fff}
+.inb-pp-grp.on i{color:#dfe4f0}
+.inb-pp-city{color:var(--muted)}
