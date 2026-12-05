@@ -1171,7 +1171,7 @@ function inbCourierNoLabel(){
 }
 async function inbCourierNoPop(btn){
   await inbCourierDirLoad();
-  const list=[..._inbCourierDir].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru'))
+  const list=[..._inbCourierDir].sort((a,b)=>(Number(a.no)||0)-(Number(b.no)||0))
     .map(c=>({id:String(c.no),name:(c.name||('№ '+c.no))+' · № '+c.no+(c.city?' · '+c.city:''),group:c.city||'-',
       html:`${esc(c.name||('№ '+c.no))} · № ${esc(c.no)} <span class="inb-pp-city">· ${esc(c.city||'город не указан')}</span>`}));
   // города прикрепления курьеров (город в карточке сотрудника) — кнопками над списком; Астана и Алматы первыми
