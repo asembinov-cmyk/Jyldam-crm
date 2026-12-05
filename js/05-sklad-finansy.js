@@ -1478,10 +1478,20 @@ function financeCategoryModal(id){const c=id?S.finance_categories.find(x=>x.id==
       toast('Сохранено');dirFinanceCategories();return true;});}
 /* Справочник партнёров финансов — ОТДЕЛЬНЫЙ от общего справочника «Партнёры» (логистика/забор
    заказов) — здесь партнёры именно для финансового учёта, свой собственный список */
+/* справочник партнёров финансов — только партнёры с проводками за 2026 год (05.12.2026) и заведённые у нас за 7 дней */
+let finPartnerUsed=null;
+async function finPartnerUsedLoad(){
+  const {data,error}=await sb.rpc('fin_partner_used',{p_since:FIN_CAT_SINCE});
+  if(error){console.warn('fin_partner_used',error);return false;}
+  finPartnerUsed=new Map((data||[]).map(r=>[r.partner_id,Number(r.n)||0]));return true;
+}
+function finPartnerActive(p){return !!p&&!p.archived&&(!finPartnerUsed||finPartnerUsed.has(p.id)||finKassaFresh(p));}
 function dirFinancePartners(){
-  dirGrid({rowNum:true,title:'Партнёры (финансы)',filterRows:r=>r.filter(k=>!k.archived),arrKey:'finance_partners',table:'finance_partners',modalFn:financePartnerModal,emptyText:'Нет партнёров',
+  if(!finPartnerUsed){finPartnerUsedLoad().then(ok=>{if(ok&&$('dirContent'))dirFinancePartners();});}
+  dirGrid({rowNum:true,title:'Партнёры (финансы)',filterRows:r=>r.filter(finPartnerActive),arrKey:'finance_partners',table:'finance_partners',modalFn:financePartnerModal,emptyText:'Нет партнёров',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
-    cols:[{key:'name',label:'Название',filter:'text',text:p=>p.name||'',cell:p=>`<strong>${esc(p.name)}</strong>${p.is_technical?' <span class="wh-cat">⚙ технический</span>':''}`}]});
+    cols:[{key:'name',label:'Название',filter:'text',text:p=>p.name||'',cell:p=>`<strong>${esc(p.name)}</strong>${p.is_technical?' <span class="wh-cat">⚙ технический</span>':''}`},
+      {key:'n26',label:'Проводок с 2026',sortNum:p=>finPartnerUsed&&finPartnerUsed.get(p.id)||0,text:p=>String(finPartnerUsed&&finPartnerUsed.get(p.id)||0),cell:p=>finPartnerUsed?fmtNum(finPartnerUsed.get(p.id)||0):'…'}]});
 }
 function financePartnerModal(id){const p=id?S.finance_partners.find(x=>x.id===id):{name:'',is_technical:false};
   showModal(id?'Партнёр':'Новый партнёр',`<div class="field"><label>Название</label><input id="fp_name" value="${esc(p.name)}"></div>
