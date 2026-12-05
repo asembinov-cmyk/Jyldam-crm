@@ -3913,3 +3913,5 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .act-menu{scrollbar-width:thin;scrollbar-color:#c5cde0 transparent}
 .act-menu::-webkit-scrollbar{width:10px}
 .act-menu::-webkit-scrollbar-thumb{background:#c5cde0;border-radius:6px;border:2px solid #fff}
+/* фильтр «Внешний ID партнёра» в CPA: задан — подсвечен (05.12.2026) */
+.inb2 .inbf input.inb-fpe.on{border-color:var(--ink);font-weight:600}

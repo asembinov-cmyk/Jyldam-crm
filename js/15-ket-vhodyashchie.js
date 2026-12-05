@@ -161,7 +161,7 @@ function inbHeroLabel(){
 }
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
 // есть ли активный поиск/фильтр — при них нужен полный набор данных, постраничная подгрузка отключается
-function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||inbFilter.courierStatus||String(inbFilter.courierNo||'').trim()||(inbFilter.cities&&inbFilter.cities.length)||(inbFilter.ketTypes&&inbFilter.ketTypes.length));}
+function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||inbFilter.courierStatus||String(inbFilter.courierNo||'').trim()||inbPartnerExtList().length||(inbFilter.cities&&inbFilter.cities.length)||(inbFilter.ketTypes&&inbFilter.ketTypes.length));}
 // если активен ТОЛЬКО диапазон дат (без остальных фильтров) — можно обойтись быстрым серверным
 // запросом по этому диапазону, не выкачивая всю историю целиком. Остальные фильтры (поиск,
 // партнёр, статусы) требуют полной загрузки для локального сопоставления.
@@ -308,6 +308,8 @@ function inboundApplyServerFilters(q){
   {const cn=String(inbFilter.courierNo||'').trim();
     if(inbCourierNoIsEmptyMark(cn))q=q.is('courier_no',null);
     else if(cn){const k=inbCourierKey(cn);q=/^\d+$/.test(k)&&k.length<4?q.in('courier_no',[k,k.padStart(2,'0'),k.padStart(3,'0')].filter((x,i,a)=>a.indexOf(x)===i)):q.eq('courier_no',cn);}}
+  // внешний ID партнёра — точное совпадение, можно списком (05.12.2026)
+  {const pe=inbPartnerExtList();if(pe.length===1)q=q.eq('partner_ext_id',pe[0]);else if(pe.length)q=q.in('partner_ext_id',pe);}
   // тип доставки: курьерская — индекса нет, почтовая — индекс заполнен
   if(inbFilter.delivery==='courier'||inbFilter.delivery==='mail')q=inbDeliveryQ(q,inbFilter.delivery);
   // фильтры по колонкам — вхождение подстроки без учёта регистра
@@ -382,6 +384,9 @@ function inbOrderStatusIds(){const out=new Set();inbOrderStatusPicked().forEach(
 // СТАТУСЫ KET в фильтрах («Статус отправки» — inbFilter.status, «Статус посылки» — inbFilter.statusKz):
 // коды KET через запятую, как и у статуса заказа; выбран хотя бы один — заказы за все даты
 function inbKetPicked(k){return String(inbFilter[k]||'').split(',').map(x=>x.trim()).filter(Boolean);}
+// ВНЕШНИЙ ID ПАРТНЁРА в фильтре (inbFilter.partnerExt): значения через пробел, запятую или с новой
+// строки, точное совпадение, заказы за все даты — ID ищут, не зная, когда пришёл заказ
+function inbPartnerExtList(){return [...new Set(String(inbFilter.partnerExt||'').split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean))].slice(0,500);}
 function inbCourierNoAllDates(){const cn=String(inbFilter.courierNo||'').trim();return !!cn&&!inbCourierNoIsEmptyMark(cn);}
 function inboundQueryDateBounds(){
   if(inbFilter.dateFrom||inbFilter.dateTo){
@@ -394,6 +399,7 @@ function inboundQueryDateBounds(){
   if(inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo)return {gte:null,lt:null};
   // назван номер курьера — показываем все его заказы, а не только добавленные сегодня
   if(inbCourierNoAllDates())return {gte:null,lt:null};
+  if(inbPartnerExtList().length)return {gte:null,lt:null};
   // поиск — по всем датам
   if(inbSearchAllDates())return {gte:null,lt:null};
   // выбран статус заказа — показываем все заказы в этом статусе, а не только добавленные сегодня
@@ -687,7 +693,7 @@ function inbDeliveryQ(q,type){
   return q.eq('delivery_eff',type==='mail'?'mail':'courier');
 }
 function inboundDeliveryLabel(o){return inboundDeliveryType(o)==='mail'?'Почтовая':'Курьерская';}
-let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',cities:[]};
+let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',cities:[]};
 let inbPage=1;      // текущая страница пагинации заказов КЕТ
 let inbPerPage=50;  // заказов КЕТ на страницу
 const inbSelected=new Set(); // id выбранных заказов КЕТ (для массовых действий, живёт между страницами)
@@ -713,6 +719,7 @@ function filteredInbound(){
     {const cn=String(inbFilter.courierNo||'').trim().toLowerCase();
       if(cn){const v=String(o.courier_no||'').trim().toLowerCase();
         if(inbCourierNoIsEmptyMark(cn)){if(v)return false;}else if(inbCourierKey(v)!==inbCourierKey(cn))return false;}}
+    {const pe=inbPartnerExtList();if(pe.length&&!pe.includes(String(o.partner_ext_id||'').trim()))return false;}
     if(inbFilter.payFrom&&(!o.pay_date||String(o.pay_date).slice(0,10)<inbFilter.payFrom))return false;
     if(inbFilter.payTo&&(!o.pay_date||String(o.pay_date).slice(0,10)>inbFilter.payTo))return false;
     if(inbFilter.delFrom||inbFilter.delTo){
@@ -1436,6 +1443,7 @@ function drawInboundOrders(){
         ${bulkOn&&typeof inbBulkBarHtml==='function'?inbBulkBarHtml():''}
         ${(lazy&&!inbFilter.dateFrom&&!inbFilter.dateTo&&(inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo))?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Показаны заказы с выбранной датой доставки или оплаты — дата добавления любая</div>'
           :(lazy&&!bulkOn&&!inbFilter.dateFrom&&!inbFilter.dateTo&&inbSearchAllDates())?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Поиск идёт по заказам за все даты. Нужен период — задайте «Добавлен: с — по»</div>'
+          :(lazy&&!inbFilter.dateFrom&&!inbFilter.dateTo&&inbPartnerExtList().length)?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Поиск по внешнему ID партнёра идёт по заказам за все даты</div>'
           :(lazy&&!inbFilter.dateFrom&&!inbFilter.dateTo&&inbCourierNoAllDates())?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Показаны все заказы курьера с этим номером — дата добавления любая</div>'
           :(lazy&&!inbFilter.dateFrom&&!inbFilter.dateTo&&(inbOrderStatusPicked().length||inbKetPicked('status').length||inbKetPicked('statusKz').length))?'<div class="hint" style="margin:0 20px 8px;color:var(--muted)">Показаны заказы с выбранным статусом за все даты — дата добавления любая. Нужен период — задайте «Добавлен: с — по»</div>':''}
       ${/* ФИЛЬТРЫ ПО СЕТКЕ (макет владельца 02.12.2026): строка поиска с кнопками, пять равных
@@ -1458,6 +1466,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
         <button type="button" id="inbkzstatus" class="inbf-pick${inbKetPicked('statusKz').length?' on':''}" title="Статус посылки — тот же, что в панели KET. Можно отметить несколько; заказы показываются за все даты">${esc(typeof inbKetStatusLabel==='function'?inbKetStatusLabel('statusKz'):'Статус посылки: все')}</button>
         <button type="button" id="inbcourierstatus" class="inbf-pick${inbCourierStPicked().length?' on':''}" title="Статус курьера (справочник в «Настройках»): можно отметить несколько">${esc(typeof inbCourierStLabel==='function'?inbCourierStLabel():'Статус курьера: все')}</button>
         <select id="inbcourierno" title="Курьер: покажет все его заказы за любые даты" class="inb-fno">${typeof inbCourierFilterOptions==='function'?inbCourierFilterOptions():'<option value="">Курьер: все</option>'}</select>
+        <input id="inbpartnerext" class="inb-fpe${inbPartnerExtList().length?' on':''}" placeholder="Внешний ID партнёра" title="Внешний ID заказа у партнёра: можно несколько через пробел или запятую. Ищет по всем датам, применяется по Enter" value="${esc(inbFilter.partnerExt||'')}">
       </div>
       <div class="inb-dr-row">${['add','del','pay'].map(k=>{const v=inbDrValue(k);
         return `<button type="button" class="inb-dr${v.on?' on':''}" data-dr="${k}" title="${esc(v.title)}"><span class="inb-dr-ic" aria-hidden="true"></span><span class="inb-dr-k">${esc(v.name)}</span><span class="inb-dr-v">${esc(v.text)}</span>${v.on&&k!=='add'?'<span class="inb-dr-x" data-drx="'+k+'" title="Снять">×</span>':''}</button>`;}).join('')}
@@ -1619,6 +1628,10 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if($('inbcourierstatus'))$('inbcourierstatus').onclick=e=>{e.stopPropagation();if(typeof inbCourierStPop==='function')inbCourierStPop(e.currentTarget);};
   // номер курьера — по Enter или уходу из поля, а не на каждую цифру: каждое изменение это запрос к базе
   if($('inbcourierno'))$('inbcourierno').onchange=e=>{inbFilter.courierNo=e.target.value.trim();redraw();};
+  if($('inbpartnerext')){const pe=$('inbpartnerext');
+    pe.onpaste=()=>setTimeout(()=>{pe.value=pe.value.replace(/[\r\n\t]+/g,' ');},0);
+    pe.onchange=e=>{const v=e.target.value.trim();if(v===String(inbFilter.partnerExt||''))return;inbFilter.partnerExt=v;redraw();};
+    pe.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();pe.blur();}};}
   if($('inbdatefrom'))$('inbdatefrom').onchange=e=>{inbFilter.dateFrom=e.target.value;_inboundTodayOnly=false;_inbAddAny=false;redraw();};
   if($('inbdateto'))$('inbdateto').onchange=e=>{inbFilter.dateTo=e.target.value;_inboundTodayOnly=false;_inbAddAny=false;redraw();};
   if($('inbdelfrom'))$('inbdelfrom').onchange=e=>{inbFilter.delFrom=e.target.value;redraw();};
@@ -1649,7 +1662,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   // «Сброс» — снять всё и вернуться к сегодняшним заказам (как «✕ Сброс» в «Заказах»).
   // Данные перечитываются: в быстром режиме в памяти лежит страница, отобранная прежними фильтрами.
   if($('inbclear'))$('inbclear').onclick=async()=>{
-    inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',cities:[]};
+    inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',cities:[]};
     inbColFilters={};inbPage=1;inbSelectAll=false;
     if(typeof inbBulkLeave==='function')inbBulkLeave();
     // всё, что ещё грузится по прежним фильтрам, с этого момента устарело и в память не попадёт

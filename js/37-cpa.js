@@ -2016,7 +2016,7 @@ document.addEventListener('click',e=>{
 /* Скрытый фильтр ещё и сбрасывается: оставленное значение продолжало бы отсекать заказы, а
    поля, которым его видно, на экране нет. [ключ: id элементов, поля состояния inbFilter] */
 const INB_HIDE_MAP={partner:[['inbpartner'],['partner']],delivery:[['inbdelivery'],['delivery']],orderStatus:[['inborderstatus'],['orderStatus']],sendStatus:[['inbsendstatus'],['status']],kzStatus:[['inbkzstatus'],['statusKz']],
-  courierStatus:[['inbcourierstatus'],['courierStatus']],courierNo:[['inbcourierno'],['courierNo']],
+  courierStatus:[['inbcourierstatus'],['courierStatus']],courierNo:[['inbcourierno'],['courierNo']],partnerExt:[['inbpartnerext'],['partnerExt']],
   addDates:[['inbdatefrom','inbYday'],['dateFrom','dateTo']],delDates:[['inbdelfrom','inbDelToday','inbDelTomorrow'],['delFrom','delTo']],
   payDates:[['inbpayfrom'],['payFrom','payTo']]};
 function inbHiddenClear(){viewPrefs('cpa').hide.forEach(k=>{const m=INB_HIDE_MAP[k];if(m)m[1].forEach(f=>{inbFilter[f]='';});});}
