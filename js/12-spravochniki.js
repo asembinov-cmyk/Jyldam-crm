@@ -236,11 +236,18 @@ function dirActions(id){
   if(!e&&!d)return '';
   return `<div class="row-actions">${e?`<button class="btn sm ghost" data-e="${id}">Изм.</button>`:''}${d?`<button class="btn sm danger" data-d="${id}">✕</button>`:''}</div>`;
 }
+const DIR_ARCHIVE_TABLES=['finance_kassa','finance_partners','finance_categories','finance_income_categories'];
 function bindDir(table,arrKey,modalFn,deps){
   const wrap=$('dirContent');
   wrap.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>modalFn(b.dataset.e));
   wrap.querySelectorAll('[data-d]').forEach(b=>b.onclick=async()=>{
     const arr=S[arrKey];const item=arr.find(x=>x.id===b.dataset.d);const label=item.name||item.fio||'запись';
+    // справочники денег: «✕» не удаляет, а скрывает — иначе старые проводки потеряли бы кассу/партнёра/категорию (05.12.2026)
+    if(DIR_ARCHIVE_TABLES.includes(table)){
+      if(!confirm(`Скрыть «${label}»?\n\nИз справочника, выбора в новой проводке и фильтров пропадёт, в старых проводках останется. Вернуть можно внизу справочника — «Скрытые».`))return;
+      const u=await dbUpdate(table,b.dataset.d,{archived:true});if(u){Object.assign(item,{archived:true});toast('Скрыто');render();}
+      return;
+    }
     if(!confirm(`Удалить «${label}»?`))return;
     if(await dbDelete(table,b.dataset.d)){S[arrKey]=arr.filter(x=>x.id!==b.dataset.d);toast('Удалено');render();}
   });
@@ -316,6 +323,7 @@ function dirGrid(cfg){
   dirShell(cfg.title,countLabel,()=>cfg.modalFn(),table);
   // привязки
   bindDir(cfg.table,cfg.arrKey,cfg.modalFn);
+  if(DIR_ARCHIVE_TABLES.includes(cfg.table))dirArchivedBlock(cfg);
   // двойной клик по строке открывает карточку (кроме кликов по кнопкам действий)
   $('dirContent').querySelectorAll('[data-dirrow]').forEach(tr=>tr.ondblclick=e=>{
     if(e.target.closest('button,a,select,input'))return;
@@ -1205,3 +1213,20 @@ function warehouseModal(id){const c=id?S.warehouses.find(x=>x.id===id):{name:''}
       if(id){const u=await dbUpdate('warehouses',id,{name});if(!u)return false;Object.assign(S.warehouses.find(x=>x.id===id),u);}
       else{const u=await dbInsert('warehouses',{name});if(!u)return false;S.warehouses.push(u);}
       toast('Сохранено');renderSettings();return true;});}
+/* Скрытые записи справочников денег: список и «Вернуть» (05.12.2026) */
+let dirArchOpen={};
+function dirArchivedBlock(cfg){
+  const box=$('dirContent');if(!box)return;
+  const rows=(S[cfg.arrKey]||[]).filter(x=>x.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
+  if(!rows.length)return;
+  const can=typeof canEditDir==='function'?canEditDir():true;const open=!!dirArchOpen[cfg.arrKey];
+  const el=document.createElement('div');el.className='panel';el.style.cssText='margin-top:14px;padding:12px 16px';
+  el.innerHTML=`<button type="button" class="btn ghost sm" data-archtoggle>${open?'▾':'▸'} Скрытые — ${rows.length}</button>
+    ${open?`<div style="margin-top:10px">${rows.map(r=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line)"><span style="color:var(--muted)">${esc(r.name||'—')}</span>${can?`<button class="btn sm" data-unarch="${esc(r.id)}">Вернуть</button>`:''}</div>`).join('')}</div>`:''}`;
+  box.appendChild(el);
+  el.querySelector('[data-archtoggle]').onclick=()=>{dirArchOpen[cfg.arrKey]=!open;render();};
+  el.querySelectorAll('[data-unarch]').forEach(b=>b.onclick=async()=>{
+    const it=(S[cfg.arrKey]||[]).find(x=>x.id===b.dataset.unarch);
+    const u=await dbUpdate(cfg.table,b.dataset.unarch,{archived:false});if(u){if(it)it.archived=false;toast('Возвращено');render();}
+  });
+}

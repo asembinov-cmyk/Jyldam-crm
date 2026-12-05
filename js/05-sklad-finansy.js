@@ -626,8 +626,8 @@ function renderFinance(){
   });
   if(finAddingNew){
     // привязываем поиск-с-подсказками к строке ввода прямо в гриде — тот же механизм, что и в форме
-    bindSearchDropdown('fen_kassa',(S.finance_kassa||[]).map(k=>({id:k.id,name:k.name})));
-    bindSearchDropdown('fen_partner',(S.finance_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})));
+    bindSearchDropdown('fen_kassa',(S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})));
+    bindSearchDropdown('fen_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})));
     const fenCity=()=>{const box=$('fen_city_box');if(box)box.style.display=finCatNeedCity($('fen_cat').dataset.selid)?'':'none';};
     bindSearchDropdown('fen_city',finCityList());
     setTimeout(()=>finCatWide('fen_cat'),0);bindSearchDropdown('fen_cat',finCatsForPick(),item=>{
@@ -697,8 +697,8 @@ function renderFinance(){
   const srt=a=>a.slice().sort((x,y)=>(x.name||'').localeCompare(y.name||'','ru'));
   const pick=(id,key,list,hint)=>{const b=$(id);if(b)b.onclick=()=>inbPickPop(b,{list,width:380,picked:String(finFilter[key]||'').split(',').filter(Boolean),placeholder:'Поиск…',hint,
     apply:ids=>{finFilter[key]=ids.join(',');redraw();}});};
-  pick('finfKassa','kassa',srt(S.finance_kassa||[]).map(k=>({id:k.id,name:k.name||'—'})),'Отметьте одну или несколько касс');
-  pick('finfPartner','partner',srt(S.finance_partners||[]).map(p=>({id:p.id,name:p.name||'—'})),'Отметьте одного или нескольких партнёров');
+  pick('finfKassa','kassa',srt((S.finance_kassa||[]).filter(k=>!k.archived||String(finFilter.kassa||'').split(',').includes(k.id))).map(k=>({id:k.id,name:k.name||'—'})),'Отметьте одну или несколько касс');
+  pick('finfPartner','partner',srt((S.finance_partners||[]).filter(k=>!k.archived||String(finFilter.partner||'').split(',').includes(k.id))).map(p=>({id:p.id,name:p.name||'—'})),'Отметьте одного или нескольких партнёров');
   // категория — только использованные с 2026 года (просьба владельца 05.12.2026), с числом проводок;
   // уже выбранная в фильтре остаётся в списке
   if($('finfCategory'))$('finfCategory').onclick=async()=>{
@@ -792,8 +792,8 @@ function financeSetBalanceModal(){
     };
     targetEl.onchange=()=>{updatePartnerVisibility();updatePreview();};
     if($('fsb_amount'))$('fsb_amount').addEventListener('input',updatePreview);
-    bindSearchDropdown('fsb_kassa',(S.finance_kassa||[]).map(k=>({id:k.id,name:k.name})),updatePreview);
-    bindSearchDropdown('fsb_partner',(S.finance_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),updatePreview);
+    bindSearchDropdown('fsb_kassa',(S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})),updatePreview);
+    bindSearchDropdown('fsb_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),updatePreview);
     setTimeout(()=>finCatWide('fsb_cat'),0);bindSearchDropdown('fsb_cat',finCatsForPick(),item=>{$('fsb_cat').dataset.seltype=item?item.type:'';});
   },0);
 }
@@ -875,8 +875,8 @@ function financeEntryModal(id){
     $('fe_cat').addEventListener('input',()=>{$('fe_cat').dataset.seltype='';if($('fe_cat_hint'))$('fe_cat_hint').textContent='';});
     // при открытии формы редактирования — сразу показываем тип уже сохранённой проводки
     if(e&&$('fe_cat_hint'))$('fe_cat_hint').textContent=`(${e.type==='income'?'приход':'расход'})`;
-    bindSearchDropdown('fe_kassa',(S.finance_kassa||[]).map(k=>({id:k.id,name:k.name})),()=>feBal());
-    bindSearchDropdown('fe_partner',(S.finance_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),()=>feBal());
+    bindSearchDropdown('fe_kassa',(S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})),()=>feBal());
+    bindSearchDropdown('fe_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),()=>feBal());
     // тип сверху: показывает, приход это или расход, и сужает список категорий
     const setTypeUi=t=>{document.querySelectorAll('#fe_typebox [data-fetype]').forEach(b=>b.classList.toggle('on',b.dataset.fetype===t));
       const box=$('fe_typebox');if(box)box.dataset.t=t||'';};
@@ -962,7 +962,7 @@ async function delFinanceEntry(id){
 }
 /* Справочник касс */
 function dirFinanceKassa(){
-  dirGrid({title:'Кассы',arrKey:'finance_kassa',table:'finance_kassa',modalFn:financeKassaModal,emptyText:'Нет касс',
+  dirGrid({title:'Кассы',filterRows:r=>r.filter(k=>!k.archived),arrKey:'finance_kassa',table:'finance_kassa',modalFn:financeKassaModal,emptyText:'Нет касс',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:k=>k.name||'',cell:k=>`<strong>${esc(k.name)}</strong> <span class="wh-cat">${k.kassa_type==='cashless'?'безналичная':'город'}</span>${k.is_technical?' <span class="wh-cat">⚙ техническая</span>':''}`}]});
 }
@@ -994,7 +994,7 @@ function financeCategoryModal(id){const c=id?S.finance_categories.find(x=>x.id==
 /* Справочник партнёров финансов — ОТДЕЛЬНЫЙ от общего справочника «Партнёры» (логистика/забор
    заказов) — здесь партнёры именно для финансового учёта, свой собственный список */
 function dirFinancePartners(){
-  dirGrid({title:'Партнёры (финансы)',arrKey:'finance_partners',table:'finance_partners',modalFn:financePartnerModal,emptyText:'Нет партнёров',
+  dirGrid({title:'Партнёры (финансы)',filterRows:r=>r.filter(k=>!k.archived),arrKey:'finance_partners',table:'finance_partners',modalFn:financePartnerModal,emptyText:'Нет партнёров',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:p=>p.name||'',cell:p=>`<strong>${esc(p.name)}</strong>${p.is_technical?' <span class="wh-cat">⚙ технический</span>':''}`}]});
 }
