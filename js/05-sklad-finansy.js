@@ -197,6 +197,13 @@ function finCatNeedCity(id){const c=(S.finance_categories||[]).find(x=>x.id===id
    создаёт в ней приход этой категории с пометкой, из какой кассы перевели (finance_entries.transfer_of —
    ссылка на расход). Правка суммы расхода правит и приход. */
 function finCatTransfer(id){const c=(S.finance_categories||[]).find(x=>x.id===id);return (c&&c.transfer_income_cat_id)||'';}
+/* Партнёр по умолчанию у категории (finance_categories.default_partner_id): при выборе категории
+   подставляется в поле «Партнёр» (у «Перевода наличных с кассы города» — «Вывод»). */
+function finCatPartnerSet(inputId,catId){
+  const c=(S.finance_categories||[]).find(x=>x.id===catId);const pid=c&&c.default_partner_id;const el=$(inputId);
+  if(!pid||!el)return;const pt=(S.finance_partners||[]).find(x=>x.id===pid);if(!pt)return;
+  el.value=pt.name||'';el.dataset.selid=pid;el.dispatchEvent(new Event('change'));
+}
 function finCashlessList(){return (S.finance_kassa||[]).filter(k=>!k.archived&&k.kassa_type==='cashless').map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
 function finTransferComment(src){return 'Перевод наличных с кассы города: '+(financeKassaName(src.kassa_id)||'—')+(src.comment?' · '+src.comment:'');}
 async function finTransferPair(src,targetId){
@@ -899,7 +906,7 @@ function renderFinance(){
       const catEl=$('fen_cat');
       catEl.dataset.seltype=item?item.type:'';
       if($('fen_type_hint'))$('fen_type_hint').textContent=item?(item.type==='income'?'приход':'расход'):'по категории';
-      fenCity();fenStaff();finSubBind('fen_sub_box','fen_sub',item?item.id:'');
+      fenCity();fenStaff();if(item)finCatPartnerSet('fen_partner',item.id);finSubBind('fen_sub_box','fen_sub',item?item.id:'');
       PRN.draw(item&&finCatNeedStaff(item.id)?($('fen_dept').dataset.selid||''):'',($('fen_pos').value.trim()&&$('fen_pos').dataset.selid)||'');
       if(item&&finSubPickList(item.id).length&&$('fen_sub'))setTimeout(()=>$('fen_sub').focus(),0);
       else if(item&&finCatNeedCity(item.id)&&$('fen_city'))setTimeout(()=>$('fen_city').focus(),0);
@@ -1214,6 +1221,7 @@ function financeEntryModal(id){
       if($('fe_cat_hint'))$('fe_cat_hint').textContent=item?`(${item.type==='income'?'приход':'расход'})`:'';
       if($('fe_city_field'))$('fe_city_field').style.display=item&&finCatNeedCity(item.id)?'':'none';
       if($('fe_tk_field'))$('fe_tk_field').style.display=item&&finCatTransfer(item.id)?'':'none';
+      if(item)finCatPartnerSet('fe_partner',item.id);
       if($('fe_staff_field'))$('fe_staff_field').style.display=item&&finCatNeedStaff(item.id)?'':'none';
       if(!id&&$('fe_dept'))prDraw(item&&finCatNeedStaff(item.id)?($('fe_dept').dataset.selid||''):'',($('fe_pos')||{}).dataset?$('fe_pos').dataset.selid||'':'');
       finSubBind('fe_sub_field','fe_sub',item?item.id:'');
