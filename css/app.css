@@ -3498,6 +3498,9 @@ body.modal-open #inbHScroll{display:none!important}
 .dc2-hfoot{display:flex;justify-content:space-between;gap:6px 14px;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.22);margin-top:14px;padding-top:11px;font-size:14px}
 .dc2-hfoot span{opacity:.95;white-space:nowrap}
 .dc2-hfoot b{font-weight:700}
+.dc2-hfoot button{appearance:none;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.10);color:inherit;font:inherit;font-size:14px;white-space:nowrap;padding:7px 12px;border-radius:11px;cursor:pointer;flex:1 1 0;min-width:0;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px}
+.dc2-hfoot button b{font-weight:700}
+.dc2-hfoot button.on{background:#fff;color:#1b2a7a;border-color:#fff}
 .dc2-done{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;background:#EAF7EC;border:1px solid #BFE3C5;border-radius:14px;padding:12px 14px;margin-bottom:12px}
 .dc2-done b{display:block;color:#1f6a33}
 .dc2-done span{font-size:13px;color:#3d5a45}
