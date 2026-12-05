@@ -395,7 +395,23 @@ function sfDialOrder(id,which,label){
 
 // Выход из CRM и закрытие вкладки: уходим с линии, иначе АТС до истечения регистрации
 // будет считать человека доступным и звонить в никуда.
+/* ОТМЕТКА «НА ЛИНИИ» ДЛЯ ВКЛАДКИ «ОПЕРАТОРЫ» (05.12.2026). Телефон оператора сообщает базе своё состояние
+   (tel_op_ping: online / talking / offline) при каждой его смене и раз в 45 секунд, пока вкладка жива.
+   Отметка старше двух с половиной минут в списке операторов считается «не в сети» — так закрытая вкладка
+   и уснувший ноутбук уходят с линии сами. Курьерскому телефону (sfCourier) отметка не нужна. */
+let sfPresLast='', sfPresAt=0, sfPresTimer=null;
+function sfPresNow(){return sfState==='online'?((sfCall==='talk'||sfCall==='out')?'talking':'online'):'offline';}
+function sfPresence(force){
+  if(!sfOp||sfCourier)return;
+  const st=sfPresNow(),now=Date.now();
+  if(st==='offline'&&(sfPresLast===''||sfPresLast==='offline'))return;   // на линию не выходил — отмечать нечего
+  if(!force&&st===sfPresLast&&now-sfPresAt<40000)return;
+  sfPresLast=st;sfPresAt=now;
+  try{sb.rpc('tel_op_ping',{p_status:st}).then(()=>{},()=>{});}catch(e){}
+  if(!sfPresTimer)sfPresTimer=setInterval(()=>sfPresence(),45000);
+}
 function sfShutdown(){
+  try{if(sfOp&&sfPresLast&&sfPresLast!=='offline'){sfPresLast='offline';sb.rpc('tel_op_ping',{p_status:'offline'}).then(()=>{},()=>{});}}catch(e){}
   sfStopTone();
   try{if(sfSession)sfSession.terminate();}catch(e){}
   try{if(sfUA)sfUA.stop();}catch(e){}
@@ -625,7 +641,7 @@ function sfOnSession(e){
   if(sfSession){try{s.terminate({status_code:486});}catch(x){}return;}   // второй входящий — «занято»
   const ri=s.remote_identity||{};
   const num=(ri.uri&&ri.uri.user)||'';
-  sfPeer=(ri.display_name&&ri.display_name!==num?ri.display_name+' · ':'')+num;
+  sfPeer=(ri.display_name&&ri.display_name!==num&&!sfMask()?ri.display_name+' · ':'')+sfPeerText(num);
   sfDialCall=null;
   try{
     const rq=e.request,q=rq&&rq.getHeader?rq.getHeader('X-Jy-Dial'):'',oid=rq&&rq.getHeader?rq.getHeader('X-Jy-Order'):'';
@@ -654,13 +670,22 @@ function sfOnSession(e){
    если человек наберёт этот же номер руками из панели — заказ всё равно привяжется.
    Станции заказ уходит заголовком X-Jy-Order: по нему звонок и запись попадают в «Историю». */
 let sfCard=null;      // {num:'7XXXXXXXXXX', orderId}
+/* НОМЕР КЛИЕНТА В ПАНЕЛИ ТЕЛЕФОНА скрыт у тех, кому в «Телефонии» не открыты номера (telMaskOn, js/23):
+   вместо номера «Клиент · •••• 1234». Набранное руками в поле человек видит — это он сам и ввёл. */
+function sfMask(){return typeof telMaskOn==='function'&&telMaskOn()&&!sfCourier;}
+function sfPeerText(num){
+  const d=String(num||'').replace(/\D/g,'');
+  if(d.length>=10&&sfMask())return 'Клиент · •••• '+d.slice(-4);
+  return String(num||'');
+}
+let sfPending='';     // номер из карточки, который ждёт кнопки «Позвонить» (когда номер скрыт и в поле не пишется)
 function sfDial(raw,opts){
   if(sfState!=='online'||sfSession)return;
   // Оставляем только то, что бывает в номере. Пробелы, скобки и дефисы человек вставляет
   // вместе с номером из карточки — их просто убираем.
   const num=String(raw||'').replace(/[^\d+*#]/g,'');
   if(!num){sfNote='Введите номер';sfRender();return;}
-  sfPeer=num;sfCall='out';sfNote='';
+  sfPeer=sfPeerText(num);sfCall='out';sfNote='';sfPending='';
   let orderId=(opts&&opts.orderId)||'';
   if(!orderId&&sfCard&&sfCard.num.slice(-10)===num.replace(/\D/g,'').slice(-10))orderId=sfCard.orderId||'';
   const hdr=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(orderId)?['X-Jy-Order: '+orderId.toLowerCase()]:[];
@@ -791,6 +816,7 @@ function sfPanelHtml(){
         <input id="sfNum" type="tel" inputmode="tel" autocomplete="off" placeholder="Номер" value="${esc(sfNum)}">
         <button type="button" class="sf-btn sf-ok" data-sf="dial">Позвонить</button>
       </div>
+      ${sfPending&&sfMask()?`<div class="sf-note">Номер клиента подставлен (•••• ${esc(sfPending.slice(-4))}) — нажмите «Позвонить».</div>`:''}
       ${sfNote?`<div class="sf-note">${esc(sfNote)}</div>`:''}
       <div class="sf-hint">Коллеге — его внутренний номер. 600 — проверка звука, 601 — точное время.</div>`;
   }else{
@@ -815,6 +841,7 @@ function sfPanelHtml(){
 function sfRender(){
   // кабинет доставщика рисует свой экран звонка и узнаёт о каждой смене состояния отсюда
   if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}
+  sfPresence();
   const box=document.getElementById('sfBox');
   if(!box)return;
   // Поле номера может быть в фокусе: запоминаем набранное и каретку, чтобы перерисовка
@@ -831,7 +858,7 @@ function sfRender(){
   const inp=document.getElementById('sfNum');
   if(inp){
     inp.oninput=()=>{sfNum=inp.value;};
-    inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();sfNum=inp.value;sfDial(sfNum);}};
+    inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();sfNum=inp.value;sfDial(String(sfNum||'').trim()?sfNum:(sfPending||sfNum));}};
     if(hadFocus){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length);}catch(e){}}
   }
 }
@@ -848,7 +875,7 @@ document.addEventListener('click',e=>{
   else if(a==='close'){sfOpen=false;sfRender();}
   else if(a==='on')sfGoOnline(true);
   else if(a==='off')sfGoOffline();
-  else if(a==='dial'){const i=document.getElementById('sfNum');sfDial(i?i.value:sfNum);}
+  else if(a==='dial'){const i=document.getElementById('sfNum');const v=i?i.value:sfNum;sfDial(String(v||'').trim()?v:(sfPending||v));}
   else if(a==='answer')sfAnswer();
   else if(a==='hangup')sfHangup();
   else if(a==='mute')sfToggleMute();
@@ -956,7 +983,8 @@ async function callFromCard(btn){
   const orderId=btn.dataset.callorder||'';
   if(sfOp){
     sfCard={num:'7'+num,orderId};
-    sfNum='7'+num;sfOpen=true;
+    if(sfMask()){sfNum='';sfPending='7'+num;}else{sfNum='7'+num;sfPending='';}
+    sfOpen=true;
     if(sfSession){sfRender();toast('Сначала завершите текущий разговор');return;}
     // Кнопка телефона вне «Телефонии» скрыта — говорим, где выйти на линию.
     if(sfState!=='online'){sfRender();toast(S.tab==='telephony'?'Номер подставлен. Нажмите «Выйти на линию», затем «Позвонить»':'Вы не на линии. Откройте раздел «Телефония», нажмите на телефон справа внизу и «Выйти на линию» — номер уже подставлен',8000);return;}

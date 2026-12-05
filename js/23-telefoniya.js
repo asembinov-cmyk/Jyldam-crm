@@ -52,7 +52,7 @@ function telOnce(key,fn){
    объявлена в js/10, и вызов на верхнем уровне этого файла сработал бы только потому, что
    он подключён позже. Не полагаемся на порядок — на этом уже обжигались (раздел 9, п. 2). */
 function telFilters(){
-  if(!telF){const t=localToday();telF={from:t,to:t,dir:'',status:'',q:''};}
+  if(!telF){const t=localToday();telF={from:t,to:t,dir:'',status:'',q:'',op:''};}
   return telF;
 }
 
@@ -84,6 +84,22 @@ function telPhone(p10,raw){
   return raw?String(raw):'—';
 }
 function telMe(){return (S.me&&(S.me.full_name||S.me.email))||'—';}
+/* НОМЕР КЛИЕНТА ЦЕЛИКОМ (решение владельца 05.12.2026) видят администраторы и те, у кого стоит галочка в окне
+   «Кто видит все звонки и номера». Остальным — последние 4 цифры и кнопка «Позвонить»: звонить можно, номер не виден.
+   Это скрытие на экране: в ответе базы и в атрибуте кнопки номер есть. */
+function telMaskOn(){return !telSeesAll();}
+function telNumText(p10){
+  const d=String(p10||'').replace(/\D/g,'').slice(-10);
+  if(d.length!==10)return '—';
+  return telMaskOn()?'•••• '+d.slice(-4):telPhone(d);
+}
+function telNumCell(p10,raw){
+  const d=String(p10||'').replace(/\D/g,'');
+  if(d.length!==10)return esc(telPhone('',raw));
+  const call=typeof callBtn==='function'?' '+callBtn(d):'';
+  if(telMaskOn())return `<span title="Номер скрыт — звоните кнопкой">${esc(telNumText(d))}</span>${call}`;
+  return `<a href="tel:+7${esc(d)}">${esc(telPhone(d))}</a>${copyBtn('+7'+d,'Скопировать номер')}${call}`;
+}
 function telCanEdit(){return isAdmin()||can('telephony','edit');}
 // Операторы: кто видит раздел «Телефония», видит и список; добавлять, менять и убирать — по
 // правам модуля (создание / редактирование / удаление). Так же написаны правила базы.
@@ -113,6 +129,9 @@ async function telCallsLoad(){
     if(f.dir)q=q.eq('direction',f.dir);
     if(f.status==='missed')q=q.in('status',TEL_MISSED);
     else if(f.status)q=q.eq('status',f.status);
+    // сотрудник: кто звонил или кто ответил; «-» — звонки без сотрудника (пропущенные входящие)
+    if(f.op==='-')q=q.is('operator_id',null);
+    else if(f.op)q=q.eq('operator_id',f.op);
     const raw=String(f.q||'').trim();
     if(raw){
       /* Поиск по телефону добавляем, ТОЛЬКО если в запросе есть цифры: пустая строка после
@@ -177,7 +196,7 @@ async function telOpsLoad(){
   telOpsErr='';
   try{
     const {data,error}=await sb.from('tel_operators')
-      .select('user_id,extension,queues,status,status_changed_at,webrtc_enabled').order('extension',{ascending:true});
+      .select('user_id,extension,queues,status,status_changed_at,webrtc_enabled,seen_at').order('extension',{ascending:true});
     if(error)throw error;
     await telStaffLoad();
     telOps=data||[];
@@ -218,9 +237,15 @@ function telCallsHtml(){
         <option value="busy"${f.status==='busy'?' selected':''}>занято</option>
         <option value="failed"${f.status==='failed'?' selected':''}>не прошёл</option>
       </select>
+      ${telSeesAll()?`<select id="telOpF" title="Звонки одного сотрудника">
+        <option value="">Все сотрудники</option>
+        <option value="-"${f.op==='-'?' selected':''}>— без сотрудника —</option>
+        ${(telOps||[]).map(o=>[o.user_id,telUserName(o.user_id),o.extension]).sort((a,b)=>a[1].localeCompare(b[1],'ru'))
+          .map(x=>`<option value="${esc(x[0])}"${f.op===x[0]?' selected':''}>${esc(x[1])} · ${esc(x[2])}</option>`).join('')}
+      </select>`:''}
       <button class="btn ghost" id="telReset" type="button">Сбросить</button>
-      ${isAdmin()?'<button class="btn ghost" id="telWho" type="button" title="Кому показывать звонки всех сотрудников, а не только свои">👁 Кто видит все звонки</button>':''}
-    </div>${telSeesAll()?'':'<div class="hint" style="margin:-4px 20px 12px">Вы видите только свои звонки. Показывать ли звонки всех сотрудников, решает администратор.</div>'}`;
+      ${isAdmin()?'<button class="btn ghost" id="telWho" type="button" title="Кому показывать звонки всех сотрудников и номера клиентов целиком">👁 Кто видит все звонки и номера</button>':''}
+    </div>${telSeesAll()?'':'<div class="hint" style="margin:-4px 20px 12px">Вы видите только свои звонки, номер клиента скрыт — звоните кнопкой. Показывать ли звонки всех сотрудников и номера целиком, решает администратор.</div>'}`;
   return filters+`<div id="telCallsBox">${telCallsTableHtml()}</div>`;
 }
 
@@ -229,7 +254,7 @@ function telCallsTableHtml(){
   if(telCallsErr)return `<div class="hint" style="margin:0 20px 14px;color:var(--rust)">${esc(telCallsErr)}</div>`;
   const f=telFilters();
   if(!telCalls.length){
-    const filtered=!!(f.dir||f.status||String(f.q||'').trim());
+    const filtered=!!(f.dir||f.status||f.op||String(f.q||'').trim());
     /* Пусто бывает по трём причинам, и со стороны они неотличимы: всё скрыто фильтрами, за
        эти дни звонков не было, или АТС ещё не подключена и звонков не было НИКОГДА. Третье
        узнаём по счётчику «за сегодня» и по тому, что фильтров нет. */
@@ -246,9 +271,7 @@ function telCallsTableHtml(){
     const kind=TEL_KIND_RU[c.caller_kind]||'';
     const who=c.caller_name?esc(c.caller_name):(kind?`<span class="hint" style="margin:0">${esc(kind)}</span>`:'—');
     const p10=String(c.phone10||'').replace(/\D/g,'');
-    const tel=p10.length===10
-      ? `<a href="tel:+7${esc(p10)}">${esc(telPhone(p10))}</a>${copyBtn('+7'+p10,'Скопировать номер')}`
-      : esc(telPhone('',c.direction==='in'?c.from_number:c.to_number));
+    const tel=telNumCell(p10,c.direction==='in'?c.from_number:c.to_number);
     return `<tr>
       <td data-label="Когда">${esc((t.date||'')+' '+(t.time||''))}</td>
       <td data-label="Направление">${esc(TEL_DIR_RU[c.direction]||c.direction||'—')}</td>
@@ -303,6 +326,7 @@ function telCallsBind(){
   if($('telYest'))$('telYest').onclick=()=>{f.from=f.to=localDaysAgo(1);full();};
   if($('telDir'))$('telDir').onchange=e=>{f.dir=e.target.value;go();};
   if($('telStatus'))$('telStatus').onchange=e=>{f.status=e.target.value;go();};
+  if($('telOpF'))$('telOpF').onchange=e=>{f.op=e.target.value;go();};
   if($('telReset'))$('telReset').onclick=()=>{telF=null;full();};
   if($('telWho'))$('telWho').onclick=()=>telWhoModal();
   telCallsBindPager();
@@ -333,8 +357,8 @@ async function telWhoModal(){
     return `<label class="excl-row" data-telwho="${esc((nm(p)+' '+((r&&r.name)||'')).toLowerCase())}"><input type="checkbox" value="${esc(p.id)}" ${a||p.tel_all_calls?'checked':''} ${a?'disabled':''}>
       <span>${esc(nm(p))} <span class="hint" style="margin:0">· ${esc(a?'администратор — видит все всегда':((r&&r.name)||'без роли')+(canTel(p)?'':' · раздел «Телефония» роли не открыт'))}</span></span></label>`;
   };
-  const ov=showModal('Кто видит все звонки',`
-    <p class="hint" style="margin:0 0 10px">Отмеченные видят в «Телефонии» → «Звонки» звонки всех сотрудников. Остальные — только свои. В списке те, кому открыт раздел «Телефония».</p>
+  const ov=showModal('Кто видит все звонки и номера',`
+    <p class="hint" style="margin:0 0 10px">Отмеченные видят в «Телефонии» звонки всех сотрудников и номера клиентов целиком. Остальные — только свои звонки, а вместо номера последние 4 цифры и кнопку «Позвонить». В списке те, кому открыт раздел «Телефония».</p>
     <div class="field"><input type="search" id="telWhoQ" placeholder="Поиск по имени или роли"></div>
     <div id="telWhoList" style="max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 0">
       ${list.length?list.map(row).join(''):'<div class="hint" style="padding:12px">Сотрудников с доступом к «Телефонии» нет</div>'}</div>`,
@@ -381,7 +405,7 @@ function telCbsHtml(){
       const ord=c.order_code?`<div style="margin-top:2px"><button type="button" class="btn sm ghost" data-telcbord="${esc(p10)}" title="Открыть заказ этого клиента">заказ ${esc(c.order_code)}</button></div>`:'';
       return `<tr>
         <td data-label="Перезвонить до"><span style="${late?'color:#dc2626;font-weight:600':''}">${esc(fmtDateTime(c.due_at))}</span>${late?'<div class="hint" style="margin:2px 0 0;color:#dc2626">просрочено</div>':''}</td>
-        <td data-label="Номер"><a href="tel:+7${esc(p10)}">${esc(telPhone(p10))}</a>${copyBtn('+7'+p10,'Скопировать номер')}${typeof callBtn==='function'?' '+callBtn(p10):''}</td>
+        <td data-label="Номер">${telNumCell(p10)}</td>
         <td data-label="Кто">${esc(c.caller_name||'—')}${ord}</td>
         <td data-label="Звонил">${n>1?`<b>${n} ${n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'раза':'раз'}</b>`:'1 раз'}<div class="hint" style="margin:2px 0 0">последний — ${esc(fmtDateTime(c.last_call_at||c.created_at))}</div></td>
         <td data-label="">${edit?`<button class="btn sm ghost" data-telcb="${esc(String(c.id))}">✓ Перезвонили</button>`:''}</td>
@@ -411,29 +435,66 @@ function telCbsBind(){
 
 /* ---------- Операторы ---------- */
 
-function telOpsHtml(){
-  if(telOps===null)return '<div class="hint" style="margin:0 20px 14px">Загружаем…</div>';
-  if(telOpsErr)return `<div class="hint" style="margin:0 20px 14px;color:var(--rust)">${esc(telOpsErr)}</div>`;
-  const canAdd=telOpCan('create'),canEd=telOpCan('edit');
-  const head=`<div class="filters" style="margin:0 20px 12px">
-      ${canAdd?'<button class="btn primary" id="telOpAdd" type="button">＋ Добавить оператора</button>':''}
-      <span class="hint" style="margin:0">Внутренний номер — это то, чем сотрудник принимает звонки. Пароль к нему в CRM не хранится.</span>
-    </div>`;
-  if(!telOps.length)return head+`<div class="empty" style="margin:0 20px 18px"><div class="big">Операторов пока нет</div>
-    Добавьте сотрудников, которые будут отвечать на звонки, и дайте каждому внутренний номер — по этому списку настраивается сервер.</div>`;
-  return head+`<div class="table-scroll"><table class="resp-table"><thead><tr>
+/* КТО НА ЛИНИИ. Телефон CRM оператора раз в 45 секунд отмечается в базе (tel_op_ping из js/24: на линии /
+   разговаривает / ушёл). Отметка старше TEL_OP_STALE_MS считается «не в сети»: вкладку закрыли, ноутбук уснул.
+   Список на экране перечитывается сам раз в 20 секунд, пока открыта вкладка «Операторы». */
+const TEL_OP_STALE_MS=150000;
+let telOpQ='', telOpSt='';
+function telOpEff(o){
+  const seen=o.seen_at?new Date(o.seen_at).getTime():0;
+  if(!seen||nowMs()-seen>TEL_OP_STALE_MS)return 'offline';
+  return o.status==='talking'?'talking':(o.status==='online'?'online':'offline');
+}
+function telOpsFiltered(){
+  const q=String(telOpQ||'').trim().toLowerCase().replace(/ё/g,'е');
+  return (telOps||[]).filter(o=>{
+    const st=telOpEff(o);
+    if(telOpSt==='on'&&st==='offline')return false;
+    if(telOpSt==='off'&&st!=='offline')return false;
+    if(!q)return true;
+    return (telUserName(o.user_id)+' '+o.extension).toLowerCase().replace(/ё/g,'е').includes(q);
+  });
+}
+function telOpsListHtml(){
+  const canEd=telOpCan('edit');
+  const list=telOpsFiltered();
+  const on=(telOps||[]).filter(o=>telOpEff(o)!=='offline').length;
+  const sum=`<div class="hint" style="margin:0 20px 10px">На линии сейчас: <b style="color:${on?'#16a34a':'#6b7280'}">${on}</b> из ${(telOps||[]).length}</div>`;
+  if(!list.length)return sum+'<div class="hint" style="margin:0 20px 16px">По этому отбору операторов нет.</div>';
+  return sum+`<div class="table-scroll"><table class="resp-table"><thead><tr>
       <th>Внутр. номер</th><th>Сотрудник</th><th>Очереди</th><th>Звонки в браузере</th><th>Сейчас</th><th></th>
-    </tr></thead><tbody>${telOps.map(o=>{
-      const st=TEL_OP_RU[o.status]||[o.status||'—','#6b7280'];
+    </tr></thead><tbody>${list.map(o=>{
+      const eff=telOpEff(o),st=TEL_OP_RU[eff]||[eff,'#6b7280'];
+      const t=o.status_changed_at?fmtLogTime(o.status_changed_at):null;
+      const since=eff!=='offline'&&t&&t.time?`<div class="hint" style="margin:2px 0 0">с ${esc(t.time)}</div>`
+        :(eff==='offline'&&o.seen_at?`<div class="hint" style="margin:2px 0 0">был(а) ${esc(fmtDateTime(o.seen_at))}</div>`:'');
       return `<tr>
         <td data-label="Внутр. номер"><b>${esc(o.extension)}</b></td>
         <td data-label="Сотрудник">${esc(telUserName(o.user_id))}</td>
         <td data-label="Очереди">${esc((o.queues||[]).join(', ')||'—')}</td>
         <td data-label="Звонки в браузере">${o.webrtc_enabled?'да':'нет'}</td>
-        <td data-label="Сейчас"><span style="color:${st[1]}">${esc(st[0])}</span></td>
+        <td data-label="Сейчас"><span style="color:${st[1]};font-weight:${eff==='offline'?400:600}">${eff==='offline'?'':'● '}${esc(st[0])}</span>${since}</td>
         <td data-label="">${canEd?`<button class="btn sm ghost" data-telop="${esc(o.user_id)}">Изменить</button>`:''}</td>
       </tr>`;
     }).join('')}</tbody></table></div>`;
+}
+function telOpsHtml(){
+  if(telOps===null)return '<div class="hint" style="margin:0 20px 14px">Загружаем…</div>';
+  if(telOpsErr)return `<div class="hint" style="margin:0 20px 14px;color:var(--rust)">${esc(telOpsErr)}</div>`;
+  const canAdd=telOpCan('create');
+  const head=`<div class="filters" style="margin:0 20px 12px">
+      ${canAdd?'<button class="btn primary" id="telOpAdd" type="button">＋ Добавить оператора</button>':''}
+      <input type="search" id="telOpQ" placeholder="Поиск: сотрудник или внутренний номер" value="${esc(telOpQ)}" style="min-width:230px">
+      <select id="telOpSt">
+        <option value="">Все операторы</option>
+        <option value="on"${telOpSt==='on'?' selected':''}>на линии</option>
+        <option value="off"${telOpSt==='off'?' selected':''}>не в сети</option>
+      </select>
+      <span class="hint" style="margin:0">Внутренний номер — это то, чем сотрудник принимает звонки. Пароль к нему в CRM не хранится.</span>
+    </div>`;
+  if(!telOps.length)return head+`<div class="empty" style="margin:0 20px 18px"><div class="big">Операторов пока нет</div>
+    Добавьте сотрудников, которые будут отвечать на звонки, и дайте каждому внутренний номер — по этому списку настраивается сервер.</div>`;
+  return head+`<div id="telOpsList">${telOpsListHtml()}</div>`;
 }
 
 // Следующий свободный внутренний номер, начиная со 101: подставляем, чтобы не считать глазами.
@@ -454,6 +515,7 @@ function telOpModal(userId){
   }
   const body=`
     <div class="field"><label>Сотрудник *</label>
+      ${cur?'':'<input type="search" id="telOpUserQ" placeholder="Поиск: начните писать имя" autocomplete="off" style="margin-bottom:6px"><div class="hint" id="telOpUserN" style="margin:-2px 0 6px"></div>'}
       <select id="telOpUser" ${cur?'disabled':''}>
         ${cur?'':'<option value="">— выберите —</option>'}
         ${staff.map(p=>`<option value="${esc(p.id)}"${cur&&cur.user_id===p.id?' selected':''}>${esc(p.full_name||p.email||'—')}</option>`).join('')}
@@ -486,6 +548,25 @@ function telOpModal(userId){
     // Добавили в операторы себя — кнопка телефона должна появиться сразу, без перезагрузки.
     if(uid===(S.me&&S.me.id)&&typeof sfBoot==='function')sfBoot();
   });
+  // Поиск сотрудника: поле перебирает варианты списка, сам список остаётся источником выбора.
+  const uq=ov.querySelector('#telOpUserQ'),usel=ov.querySelector('#telOpUser');
+  if(uq&&usel){
+    const all=staff.map(p=>({id:p.id,name:p.full_name||p.email||'—'}));
+    const fill=()=>{
+      const words=uq.value.toLowerCase().replace(/ё/g,'е').split(/\s+/).filter(Boolean);
+      const hit=all.filter(x=>{const n=x.name.toLowerCase().replace(/ё/g,'е');return words.every(w=>n.includes(w));});
+      const keep=usel.value;
+      usel.innerHTML='<option value="">— выберите —</option>'+hit.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+      if(hit.length===1)usel.value=hit[0].id;
+      else if(hit.some(x=>x.id===keep))usel.value=keep;
+      const n=ov.querySelector('#telOpUserN');
+      if(n)n.textContent=words.length?(hit.length?'найдено '+hit.length+' из '+all.length:'никого не нашли — очистите поиск'):'';
+    };
+    uq.oninput=fill;
+    // Enter в поиске уводит в список, а не сохраняет окно на полпути
+    uq.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();usel.focus();}};
+    setTimeout(()=>{try{uq.focus();}catch(e){}},50);
+  }
   const del=ov.querySelector('#telOpDel');
   if(del)del.onclick=async()=>{
     if(!confirm('Убрать '+telUserName(cur.user_id)+' из операторов? Внутренний номер '+cur.extension+' освободится. История его звонков останется.'))return;
@@ -497,9 +578,27 @@ function telOpModal(userId){
     renderTelephony();
   };
 }
+function telOpsBindRows(){
+  $('main').querySelectorAll('[data-telop]').forEach(b=>b.onclick=()=>telOpModal(b.dataset.telop));
+}
+function telOpsRedrawList(){
+  const box=$('telOpsList');if(!box)return;
+  box.innerHTML=telOpsListHtml();telOpsBindRows();
+}
+let telOpsTimer=null;
 function telOpsBind(){
   if($('telOpAdd'))$('telOpAdd').onclick=()=>telOpModal(null);
-  $('main').querySelectorAll('[data-telop]').forEach(b=>b.onclick=()=>telOpModal(b.dataset.telop));
+  // поиск и отбор перерисовывают только список — курсор остаётся в поле
+  if($('telOpQ'))$('telOpQ').oninput=e=>{telOpQ=e.target.value;telOpsRedrawList();};
+  if($('telOpSt'))$('telOpSt').onchange=e=>{telOpSt=e.target.value;telOpsRedrawList();};
+  telOpsBindRows();
+  // Один таймер на всё время работы: заводится один раз и сам проверяет, открыта ли вкладка «Операторы».
+  if(!telOpsTimer)telOpsTimer=setInterval(async()=>{
+    if(S.tab!=='telephony'||telSub!=='operators'||document.hidden||telOps===null||telLoading.ops)return;
+    if(document.querySelector('.overlay .modal'))return;
+    await telOnce('ops',telOpsLoad);
+    if(S.tab==='telephony'&&telSub==='operators')telOpsRedrawList();
+  },20000);
 }
 
 /* ---------- Чёрный список ---------- */
@@ -618,6 +717,6 @@ function renderTelephony(){
   if(telStats===null&&!telLoading.stats)telOnce('stats',telStatsLoad).then(()=>{if(telStats===null)telStats={all:'—',missed:'—',inc:'—',out:'—',robot:'—'};after();});
   if(telCbs===null&&!telLoading.cbs)telOnce('cbs',telCbsLoad).then(after);
   if(telSub==='calls'&&telCalls===null&&!telLoading.calls)telOnce('calls',telCallsLoad).then(after);
-  if(telSub==='operators'&&telOps===null&&!telLoading.ops)telOnce('ops',telOpsLoad).then(after);
+  if((telSub==='operators'||(telSub==='calls'&&telSeesAll()))&&telOps===null&&!telLoading.ops)telOnce('ops',telOpsLoad).then(after);
   if(telSub==='black'&&telBlack===null&&!telLoading.black)telOnce('black',telBlackLoad).then(after);
 }
