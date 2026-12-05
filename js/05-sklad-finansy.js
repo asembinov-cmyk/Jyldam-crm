@@ -224,7 +224,7 @@ function finSubBind(boxId,inpId,catId,keep){
 function finSubCell(c,kind){
   const subs=finSubsOf(c.id);
   const names=subs.slice(0,4).map(x=>`<span class="fin-subchip">${esc(x.name)}</span>`).join('')+(subs.length>4?`<span class="fin-subchip more">ещё ${subs.length-4}</span>`:'');
-  return `<td data-label="Подкатегории">${names}${(dirCan('create')||dirCan('edit')||subs.length)?` <button class="btn sm ghost" data-finsub="${c.id}" data-finsubkind="${kind}">${subs.length?'Изменить':'＋ Подкатегории'}</button>`:(subs.length?'':'<span class="wh-cat">—</span>')}</td>`;
+  return `<td data-label="Подкатегории">${names}${(dirCan('create')||dirCan('edit')||subs.length)?` <button class="btn sm ghost" data-finsub="${c.id}" data-finsubkind="${kind}">${subs.length?'Просмотреть/изменить':'＋ Подкатегории'}</button>`:(subs.length?'':'<span class="wh-cat">—</span>')}</td>`;
 }
 const FIN_SUB_COL=kind=>({key:'subs',label:'Подкатегории',text:c=>finSubsOf(c.id).map(x=>x.name).join(', '),cell:c=>finSubReady()?finSubCell(c,kind).replace(/^<td[^>]*>|<\/td>$/g,''):'…'});
 function finSubModal(catId,kind){
