@@ -501,7 +501,7 @@ function renderFinance(){
         <button class="btn ghost sm" id="finfToday">Сегодня</button>
         ${(finHasFilter||finSort.col)?'<button class="btn ghost sm" id="finfClear">✕ Сбросить</button>':''}
       </div>
-      ${_finTotals&&_finCountKey===JSON.stringify(finFilter)?`<div class="fin-totals">Приход <b style="color:#1a7f37">+${fmtNum(_finTotals.income)}</b> · Расход <b style="color:#c0392b">−${fmtNum(_finTotals.expense)}</b> · Разница <b>${fmtNum((+_finTotals.income||0)-(+_finTotals.expense||0))}</b>${finHasFilter?' <span class="wh-cat">по фильтру</span>':''}</div>`:''}
+      ${_finTotals&&_finCountKey===JSON.stringify(finFilter)?`<div class="fin-totals">Итого по столбцу «Сумма»${finHasFilter?' (по фильтру)':''}: <b style="font-size:16px">${(+_finTotals.income||0)-(+_finTotals.expense||0)<0?'−':''}${fmtNum(Math.abs((+_finTotals.income||0)-(+_finTotals.expense||0)))} ₸</b> · проводок ${fmtNum(_finCount)} · Приход <b style="color:#1a7f37">+${fmtNum(_finTotals.income)}</b> · Расход <b style="color:#c0392b">−${fmtNum(_finTotals.expense)}</b> </div>`:(finHasFilter?'<div class="fin-totals" style="color:var(--muted)">Итого по столбцу «Сумма»: считаем…</div>':'')}
       <div class="table-scroll">
       <table class="resp-table fin-table" id="finTable"><colgroup>${finColumnsInOrder().map(c=>`<col style="width:${finColWidth(c.key)}px">`).join('')}<col style="width:220px"></colgroup>
       <thead><tr>
@@ -621,7 +621,7 @@ function renderFinance(){
       const date=val('fen_date');if(!date){toast('Укажите дату');return;}
       const kassaId=($('fen_kassa')||{}).dataset&&$('fen_kassa').dataset.selid;
       if(!kassaId){toast('Выберите кассу из списка');return;}
-      const amount=parseFloat(val('fen_amount'));if(!amount||amount<=0){toast('Укажите сумму больше нуля');return;}
+      const _amt=String(val('fen_amount')).trim().replace(',','.');const amount=parseFloat(_amt);if(_amt===''||!isFinite(amount)||amount<0){toast('Укажите сумму: число, 0 или больше');return;}
       const partnerId=(($('fen_partner')||{}).dataset&&$('fen_partner').dataset.selid)||null;
       const catEl=$('fen_cat');
       const categoryId=catEl.dataset.selid||'';
@@ -780,7 +780,7 @@ function financeEntryModal(id){
     const date=val('fe_date');if(!date){toast('Укажите дату');return false;}
     const kassaId=($('fe_kassa')||{}).dataset&&$('fe_kassa').dataset.selid;
     if(!kassaId){toast('Выберите кассу из списка (начните печатать и выберите вариант)');return false;}
-    const amount=parseFloat(val('fe_amount'));if(!amount||amount<=0){toast('Укажите сумму больше нуля');return false;}
+    const _amt=String(val('fe_amount')).trim().replace(',','.');const amount=parseFloat(_amt);if(_amt===''||!isFinite(amount)||amount<0){toast('Укажите сумму: число, 0 или больше');return false;}
     const partnerId=(($('fe_partner')||{}).dataset&&$('fe_partner').dataset.selid)||null;
     // категория обязательна — и по ней же определяется Тип (приход/расход): смотря, из какого
     // справочника выбрана категория, из того и тип. Отдельного поля «Тип» в форме больше нет.
