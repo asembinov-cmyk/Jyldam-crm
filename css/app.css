@@ -3981,17 +3981,21 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
   .fin-new-row input{padding:9px 8px;font-size:13px;min-width:0}
 }
 
-/* Кабинет доставщика: отборы плитками (05.12.2026). Два ряда равных плиток: «Все · Выкуп · Другие» и четыре
-   статуса курьера. Число сверху, подпись снизу — на 320 px «Уточнить 12» в одну строку не помещалось. */
-.dc2-flt{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
-.dc2-tiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
-.dc2-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;height:54px;padding:0 4px;border-radius:13px;border:1px solid var(--line);background:#fff;font:inherit;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
-.dc2-tile b{font-size:17px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
-.dc2-tile span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;line-height:1.2;color:var(--muted)}
+/* Кабинет доставщика: отборы плитками (05.12.2026). Одна сетка равных плиток: «Все», «Выкуп» и плитка на каждый
+   статус курьера. Число сверху, подпись снизу в две строки — длинные названия статусов («ОПЛ PAY удаленно дальний»)
+   в одну строку не помещаются. На телефоне три плитки в ряд, на компьютере — сколько войдёт. */
+.dc2-flt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.dc2-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;height:60px;padding:0 6px;border-radius:13px;border:1px solid var(--line);background:#fff;font:inherit;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.dc2-tile b{font-size:17px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.dc2-tile span{max-width:100%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-align:center;overflow-wrap:anywhere;font-size:11.5px;font-weight:600;line-height:1.15;color:var(--muted)}
 .dc2-tile.active{background:var(--rust);border-color:var(--rust);color:#fff}
 .dc2-tile.active span{color:rgba(255,255,255,.9)}
 @media (min-width:761px){
-  .dc2-flt{flex-direction:row;max-width:900px}
-  .dc2-flt .dc2-tiles:first-child{flex:3}
-  .dc2-flt .dc2-tiles:last-child:not(:first-child){flex:4}
+  .dc2-flt{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
+}
+
+/* «Заказы»: галочка «На доставке сегодня» в ряду кнопок дат (05.12.2026) — та же, что в Fullfilment */
+.of-filters .fdate-btns .of-ontoday{height:38px;border-radius:10px;font-size:13.5px}
+@media (max-width:760px){
+  #ofFiltersBody .fdate-btns .of-ontoday{grid-column:1/-1;height:44px;justify-content:center;font-size:14px}
 }

@@ -119,6 +119,21 @@ function ordersStatusColsAll(){
    на сервере KET (tools/ket-sync.py, run_orders) раз в пять минут читает по номеру KET (orders.ket_id) статус отправки,
    статус посылки, статус курьера и номер курьера и пишет их в заказ (ket_sync_orders_apply). В заказе статусы лежат
    КОДАМИ KET, как в CPA; слова — ketSendLabel / ketKzLabel (js/15). У нас они не меняются. */
+/* «НА ДОСТАВКЕ СЕГОДНЯ» — тот же отбор, что в Fullfilment (просьба владельца 05.12.2026): курьерские заказы,
+   «Статус отправки» KET — «Отправлен», «Статус посылки» — «На доставку», дата доставки — сегодня. Дата СОЗДАНИЯ
+   при этом снимается: заказ, который везут сегодня, создан раньше. Галочка горит, пока стоят ровно эти фильтры. */
+const ORD_OT_SEND='0',ORD_OT_KZ='2';
+function ordersCourierDeliveryId(){const d=(S.delivery||[]).find(x=>/курьер/i.test(x.name||''));return d?d.id:'';}
+function ordersOnTodayCan(){if(ordersMode&&ordersMode!=='courier')return false;if(!orderKetStatusReady())return false;
+  const h=typeof viewPrefs==='function'?viewPrefs('orders').hide:new Set();return !h.has('ksend')&&!h.has('kkz');}
+function ordersOnDeliveryToday(){const t=localToday();
+  return String(of.ksend||'')===ORD_OT_SEND&&String(of.kkz||'')===ORD_OT_KZ&&of.delFrom===t&&of.delTo===t&&!of.createFrom&&!of.createTo
+    &&(ordersMode==='courier'||!ordersCourierDeliveryId()||of.delivery===ordersCourierDeliveryId());}
+function ordersOnTodaySet(on){const t=localToday();
+  if(on){of.ksend=ORD_OT_SEND;of.kkz=ORD_OT_KZ;of.delFrom=t;of.delTo=t;of.createFrom='';of.createTo='';of.pickFrom='';of.pickTo='';
+    if(!ordersMode)of.delivery=ordersCourierDeliveryId();}
+  else{of.ksend='';of.kkz='';of.delFrom='';of.delTo='';if(!ordersMode)of.delivery='';of.createFrom=t;of.createTo=t;}
+  ketSelected.clear();ketSelectAll=false;renderOrders(ordersMode);}
 function orderKetStatusReady(){return (S.orders||[]).some(o=>o&&Object.prototype.hasOwnProperty.call(o,'ket_send_status'));}
 function orderKetStatusText(o,kind){
   const v=o?(kind==='send'?o.ket_send_status:o.ket_status_kz):null;
@@ -1181,6 +1196,7 @@ function renderOrders(mode){
             <button class="btn sm ghost${isToday?' active':''}" id="oftoday">Сегодня</button>
             <button class="btn sm ghost${isYday?' active':''}" id="ofyday">Вчера</button>
             <button class="btn sm ghost${(!of.createFrom&&!of.createTo&&!of.pickFrom&&!of.pickTo&&!of.delFrom&&!of.delTo)?' active':''}" id="ofdateclear">Все даты</button>
+            ${ordersOnTodayCan()?`<label class="inb-ontoday of-ontoday${ordersOnDeliveryToday()?' on':''}" title="Курьерские · статус отправки «Отправлен» · статус посылки «На доставку» · дата доставки сегодня"><input type="checkbox" id="ofontoday" ${ordersOnDeliveryToday()?'checked':''}> На доставке сегодня</label>`:''}
             <button class="btn sm ghost" id="ofreset" title="Снять все фильтры и показать сегодняшние заказы">✕ Сброс</button>
           </span>
         </div>
@@ -1535,6 +1551,7 @@ function renderOrders(mode){
   // «Вчера» ставит ОБЕ границы на вчерашний день — как «Сегодня», только на день назад.
   // Период «вчера–сегодня» собирается двумя полями дат, отдельной кнопки для него нет.
   if($('ofyday'))$('ofyday').onclick=()=>{const y=localDaysAgo(1);of.createFrom=y;of.createTo=y;renderOrders(ordersMode);};
+  if($('ofontoday'))$('ofontoday').onchange=e=>ordersOnTodaySet(e.target.checked);
   if($('ofdateclear'))$('ofdateclear').onclick=()=>{of.pickFrom='';of.pickTo='';of.delFrom='';of.delTo='';of.createFrom='';of.createTo='';renderOrders(ordersMode);};
   // «Сброс» — снять ВСЕ фильтры и вернуться к обычному виду: сегодняшние заказы, ничего
   // больше не отобрано. Полезно, когда после десятка правок фильтров непонятно, почему

@@ -216,15 +216,22 @@ function dcabBindDrag(box){
     document.addEventListener('mousemove',mm);document.addEventListener('mouseup',mu);
   });
 }
-/* Статусы, вынесенные в отборы над списком (просьба владельца 05.12.2026): «Уточнить», «Выехал», «Ожидает», «НД».
-   Статус ищется в справочнике «Статус курьера» ПО НАЗВАНИЮ (точно, без учёта регистра): переименуют — плитка пропадёт.
-   Повторное нажатие на выбранную плитку возвращает «Все». */
+/* ОТБОРЫ НАД СПИСКОМ — ПЛИТКА НА КАЖДЫЙ СТАТУС (просьба владельца 05.12.2026: «все статусы выведи, „Другие" не держи»).
+   Четыре рабочих статуса — «Уточнить», «Выехал», «Ожидает», «НД» — стоят всегда, даже с нулём; остальные статусы
+   курьера появляются плиткой, только когда у курьера есть заказы с ними (в справочнике их больше сорока), в порядке
+   справочника. Заказы без статуса — плитка «Без статуса». Закреплённые ищутся ПО НАЗВАНИЮ: переименуют — плитка
+   станет обычной. Повторное нажатие на выбранную плитку возвращает «Все». */
 const DCAB_ST_TILES=[['УТОЧНИТЬ','Уточнить'],['ВЫЕХАЛ','Выехал'],['ОЖИДАЕТ','Ожидает'],['НД','НД']];
-function dcabStatusTiles(){
+function dcabStatusTiles(all){
   const list=(S.extraStatuses||[]).filter(s=>s.kind==='courier');
-  return DCAB_ST_TILES.map(([nm,label])=>{
-    const s=list.find(x=>String(x.name||'').trim().toUpperCase()===nm);
-    return s?{id:s.id,label}:null;}).filter(Boolean);
+  const cnt=new Map();let none=0;
+  (all||[]).forEach(o=>{if(o.status_id)cnt.set(o.status_id,(cnt.get(o.status_id)||0)+1);else none++;});
+  const up=s=>String(s.name||'').trim().toUpperCase();
+  const out=[],seen=new Set();
+  DCAB_ST_TILES.forEach(([nm,label])=>{const s=list.find(x=>up(x)===nm);if(s){out.push({id:s.id,label,n:cnt.get(s.id)||0});seen.add(s.id);}});
+  list.forEach(s=>{if(!seen.has(s.id)&&cnt.get(s.id)){out.push({id:s.id,label:String(s.name||'').trim(),n:cnt.get(s.id)});seen.add(s.id);}});
+  if(none)out.push({id:'-',label:'Без статуса',n:none});
+  return out;
 }
 function dcabRows(){
   const all=dcabSorted((dcab&&dcab.orders)||[]);
@@ -233,7 +240,7 @@ function dcabRows(){
   if(dcabF.view==='open')rows=rows.filter(o=>!o.closed);
   else if(dcabF.view==='buyout')rows=rows.filter(o=>{const s=st(o.status_id);return !!(s&&s.buyout);});
   else if(dcabF.view==='other')rows=rows.filter(o=>{const s=st(o.status_id);return !(s&&s.buyout);});
-  else if(String(dcabF.view).startsWith('st:')){const sid=dcabF.view.slice(3);rows=rows.filter(o=>o.status_id===sid);}
+  else if(String(dcabF.view).startsWith('st:')){const sid=dcabF.view.slice(3);rows=rows.filter(o=>sid==='-'?!o.status_id:o.status_id===sid);}
   const q=dcabF.q.trim().toLowerCase();
   if(q){
     const qd=q.replace(/\D/g,'');
@@ -402,11 +409,11 @@ function dcabDraw(force){
   else if(dcab.error)body='<div class="panel"><div class="empty">Нет доступа к кабинету доставщика.</div></div>';
   else{
     const all=dcab.orders||[];
-    const stTiles=dcabStatusTiles();
-    if(!['all','open','buyout','other'].includes(dcabF.view)&&!stTiles.some(t=>'st:'+t.id===dcabF.view))dcabF.view='all';
+    const stTiles=dcabStatusTiles(all);
+    if(!['all','open','buyout'].includes(dcabF.view)&&!stTiles.some(t=>'st:'+t.id===dcabF.view))dcabF.view='all';
     const nBuy=all.filter(o=>{const s=dcabSt(o.status_id);return !!(s&&s.buyout);}).length;
     const nOpen=all.filter(o=>!o.closed).length;
-    const chip=(k,t,n)=>`<button type="button" class="dc2-tile${dcabF.view===k?' active':''}" data-dcabv="${k}"><b>${n}</b><span>${t}</span></button>`;
+    const chip=(k,t,n)=>`<button type="button" class="dc2-tile${dcabF.view===k?' active':''}" data-dcabv="${k}" title="${t}"><b>${n}</b><span>${t}</span></button>`;
     const notes=[];
     if(!dcab.city_ok)notes.push('Город курьера не найден среди «Курьерских городов» — ставка зарплаты берётся по городу заказа.');
     if(sum.no_rate)notes.push(`Закрытых сегодня заказов, для статуса которых не задана ставка: ${sum.no_rate} — в зарплату они не вошли.`);
@@ -418,10 +425,7 @@ function dcabDraw(force){
     body=`<div id="dcabBody">
       ${finBar}
       ${notes.length?`<div class="dcab-note">${notes.map(esc).join('<br>')}</div>`:''}
-      <div class="dc2-flt">
-        <div class="dc2-tiles">${chip('all','Все',all.length)}${chip('buyout','Выкуп',nBuy)}${chip('other','Другие',all.length-nBuy)}</div>
-        ${stTiles.length?`<div class="dc2-tiles">${stTiles.map(t=>chip('st:'+t.id,esc(t.label),all.filter(o=>o.status_id===t.id).length)).join('')}</div>`:''}
-      </div>
+      <div class="dc2-flt">${chip('all','Все',all.length)}${chip('buyout','Выкуп',nBuy)}${stTiles.map(t=>chip('st:'+t.id,esc(t.label),t.n)).join('')}</div>
       ${dcabF.view==='open'?`<div class="dc2-chips"><button type="button" class="dc2-chip active" data-dcabv="all">Без итогового статуса <i>${nOpen}</i> ✕</button></div>`:''}
       <label class="dc2-search">${DC.search}<input type="search" id="dcabQ" placeholder="${office?'ID, имя, телефон, адрес':'ID, имя или адрес'}" value="${esc(dcabF.q)}"></label>
       <div class="dcab-list">${dcabListHtml(dcabRows(),all.length)}</div>

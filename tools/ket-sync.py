@@ -459,7 +459,10 @@ def run(dry=False):
 # статус посылки, статус курьера и номер курьера и уходят обратно в CRM, в раздел «Заказы».
 # Своё состояние (state-orders.json), чтобы не путаться с заказами «CPA трафика».
 # =====================================================================
-ORD_FIELDS = ["staff_id", "send_status", "status_kz", "status_cur", "stcur_date", "kz_curier"]
+ORD_FIELDS = ["staff_id", "send_status", "status_kz", "status_cur", "stcur_date", "kz_curier", "date_delivery"]
+# date_delivery — дата доставки (её переносят в KET) -> наша «Дата доставки» (orders.deliver_date, 05.12.2026).
+# В отпечаток строки входит только у заказов в работе: иначе после обновления скрипта «изменились» бы все заказы.
+ORD_ACTIVE = ("Отправлен", "На отправку")
 ORD_STATE = os.path.join(DIR, "state-orders.json")
 ORD_MAX_SEND = 5000    # за проход (как у заказов CPA); каждая правка заказа уходит во все открытые вкладки CRM
 
@@ -473,7 +476,11 @@ def run_orders(cfg, dry=False):
     rows = db_rows(ids, ORD_FIELDS)
     # только заказы, которые в KET числятся за нашими аккаунтами
     rows = dict((i, r) for i, r in rows.items() if not staff or r.get("staff_id") in staff)
-    sg = lambda r: "|".join(r.get(k, "") for k in ORD_FIELDS)
+    def sg(r):
+        s = "|".join(r.get(k, "") for k in ORD_FIELDS if k != "date_delivery")
+        if r.get("date_delivery") and r.get("send_status") in ORD_ACTIVE:
+            s += "|dd=" + r["date_delivery"][:10]
+        return s
     state = load(ORD_STATE, {})
     changed = [r for i, r in rows.items() if state.get(i) != sg(r)]
     changed.sort(key=lambda r: int(r["id"]) if r["id"].isdigit() else 0, reverse=True)
