@@ -1204,12 +1204,20 @@ function financeEntryModal(id){
     <div class="field fe-full" style="margin-top:12px"><label>Комментарий</label><textarea id="fe_comment" rows="2" placeholder="За что, кому, номер документа…">${esc(e?e.comment||'':'')}</textarea></div>
     ${e?`<div class="fe-meta">Менеджер: ${esc(e.manager_name||(e.manager_id?userNameById(e.manager_id):''))||'—'}${e.created_at?' · создана '+esc(fmtDateTime(e.created_at)):''} · остаток кассы на момент проводки: ${isKassaTechnical(e.kassa_id)?'не показывается':(e.kassa_balance!=null?Math.round(e.kassa_balance).toLocaleString('ru-RU')+' ₸':'—')}${e.partner_id?` · партнёра: ${isFinPartnerTechnical(e.partner_id)?'не показывается':(e.partner_balance!=null?Math.round(e.partner_balance).toLocaleString('ru-RU')+' ₸':'—')}`:''}</div>`:''}
   </div>`;
+  // парная проводка (приход с transfer_of или расход, у которого есть приход): партнёр не меняется
+  let fePairLocked=!!(e&&e.transfer_of);
+  const feLockPartner=()=>{fePairLocked=true;const p=$('fe_partner');if(!p)return;
+    p.readOnly=true;p.tabIndex=-1;p.classList.add('fe-locked');p.title='Парная проводка: партнёр не меняется';
+    const d=p.closest('.ac-wrap')&&p.closest('.ac-wrap').querySelector('.ac-dropdown');if(d)d.style.display='none';
+    const lbl=p.closest('.field')&&p.closest('.field').querySelector('label');
+    if(lbl&&!lbl.querySelector('.fe-hint'))lbl.insertAdjacentHTML('beforeend',' <span class="fe-hint">(парная проводка — не меняется)</span>');};
   showModal(id?'Изменить проводку':'Новая проводка',body,async()=>{
     const date=val('fe_date');if(!date){toast('Укажите дату');return false;}
     const kassaId=($('fe_kassa')||{}).dataset&&$('fe_kassa').dataset.selid;
     if(!kassaId){toast('Выберите кассу из списка (начните печатать и выберите вариант)');return false;}
     const _amt=String(val('fe_amount')).replace(/\s/g,'').replace(',','.');const amount=parseFloat(_amt);if(_amt===''||!isFinite(amount)||amount<0){toast('Укажите сумму: число, 0 или больше');return false;}
-    const partnerId=(($('fe_partner')||{}).dataset&&$('fe_partner').dataset.selid)||null;
+    let partnerId=(($('fe_partner')||{}).dataset&&$('fe_partner').dataset.selid)||null;
+    if(fePairLocked)partnerId=e.partner_id||null;
     // категория обязательна — и по ней же определяется Тип (приход/расход): смотря, из какого
     // справочника выбрана категория, из того и тип. Отдельного поля «Тип» в форме больше нет.
     const catEl=$('fe_cat');
@@ -1239,9 +1247,10 @@ function financeEntryModal(id){
     // старые значения кассы/партнёра — если их поменяли, нужно пересчитать остатки и там, и там
     const prevKassaId=e?e.kassa_id:null,prevPartnerId=e?e.partner_id:null,prevDate=e?(e.entry_date||'').slice(0,10):null;
     let newRow=null;
+    if(fePairLocked)delete row.partner_id; // у парной проводки партнёр не меняется — в запрос не идёт вовсе
     if(id){
       const u=await dbUpdate('finance_entries',id,row);if(!u)return false;
-      Object.assign(e,u);
+      Object.assign(e,u);if(fePairLocked)partnerId=u.partner_id||null;
     }else{
       row.manager_id=(S.me&&S.me.id)||null;
       row.manager_name=(S.me&&(S.me.full_name||S.me.email))||'';
@@ -1283,6 +1292,9 @@ function financeEntryModal(id){
       if(wc&&$('fe_cat').dataset.selid!==wc.id){const c=$('fe_cat');c.value=wc.name;c.dataset.selid=wc.id;rebindCats('expense');onCat({id:wc.id,name:wc.name,type:'expense'});}
       feBal();fePair();});
     $('fe_partner').addEventListener('input',()=>setTimeout(fePair,0));
+    if(fePairLocked)feLockPartner();
+    else if(e&&e.type==='expense')sb.from('finance_entries').select('id',{count:'exact',head:true}).eq('transfer_of',e.id)
+      .then(r=>{if(r&&!r.error&&r.count)feLockPartner();});
     // тип сверху: показывает, приход это или расход, и сужает список категорий
     const setTypeUi=t=>{document.querySelectorAll('#fe_typebox [data-fetype]').forEach(b=>b.classList.toggle('on',b.dataset.fetype===t));
       const box=$('fe_typebox');if(box)box.dataset.t=t||'';};
