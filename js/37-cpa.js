@@ -269,7 +269,7 @@ async function inbTrackSelected(){
 }
 
 /* ---------- карточка заказа CPA ---------- */
-const INB_FIELD_RU={items:'Товары',delivery_kind:'Тип доставки',phone2:'Доп. номер',district_id:'Район города',courier_no:'Номер курьера',logist_admin:'Админ логистики',logistics_operator:'Оператор логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
+const INB_FIELD_RU={courier_time:'Время к статусу курьера',courier_note:'Комментарий курьера',items:'Товары',delivery_kind:'Тип доставки',phone2:'Доп. номер',district_id:'Район города',courier_no:'Номер курьера',logist_admin:'Админ логистики',logistics_operator:'Оператор логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
   total_price:'Сумма итого',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
 /* ТЕЛЕФОН КЛИЕНТА В КАРТОЧКЕ CPA СКРЫТ (просьба владельца 04.12.2026). Видна полоса «скрыт»; кнопка
    «Показать» есть только у администратора и превращает её в обычное поле (его можно править). Само поле

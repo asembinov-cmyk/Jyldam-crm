@@ -708,7 +708,10 @@ function extraStatusAtText(ts){
 function extraStatusAtHtml(kind,row){
   if(kind!=='courier'||!row)return '';
   const t=row.courier_status_id&&row.courier_status_at?extraStatusAtText(row.courier_status_at):'';
-  return `<div class="xst-at" title="Когда поставлен статус курьера">${esc(t)}</div>`;
+  // время, выбранное курьером к статусу («ОЖИДАЕТ», «ПЕРЕЗВОНИТЬ»), и его комментарий к заказу — из кабинета доставщика
+  const eta=row.courier_status_id&&row.courier_time?String(row.courier_time):'';
+  const note=String(row.courier_note||'').trim();
+  return `<div class="xst-at" title="Когда поставлен статус курьера">${esc(t)}</div><div class="xst-eta" title="Время, которое курьер указал к статусу">${eta?'⏰ '+esc(eta):''}</div>${note?`<div class="xst-note" title="Комментарий курьера: ${esc(note)}">💬 ${esc(note)}</div>`:''}`;
 }
 function extraStatusCell(kind,row,attr,canEdit){
   const label=EXTRA_STATUS_KINDS[kind],id=row[EXTRA_STATUS_FIELD[kind]]||'';
@@ -728,15 +731,16 @@ async function extraStatusSet(sel,table,row,entityLabel){
   sel.disabled=true;
   let ok=false,err='';
   let at=null;
-  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?'id,courier_status_at':'id');
+  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?'id,courier_status_at,courier_time':'id');
     ok=!r.error&&(r.data||[]).length>0;if(r.error)err=dbErrText(r.error);
     if(ok&&kind==='courier')at=r.data[0].courier_status_at||null;}
   catch(e){err=dbErrText(e);}
   sel.disabled=false;
   if(!ok){sel.value=old||'';toast(EXTRA_STATUS_KINDS[kind]+' не сохранён'+(err?': '+err:' — нет прав или запись удалена'));return;}
   row[field]=next;
-  if(kind==='courier'){row.courier_status_at=at;
-    const td=sel.closest('td'),el=td&&td.querySelector('.xst-at');if(el)el.textContent=next&&at?extraStatusAtText(at):'';}
+  if(kind==='courier'){row.courier_status_at=at;row.courier_time=null;      // время к прежнему статусу база стирает
+    const td=sel.closest('td'),el=td&&td.querySelector('.xst-at');if(el)el.textContent=next&&at?extraStatusAtText(at):'';
+    const et=td&&td.querySelector('.xst-eta');if(et)et.textContent='';}
   const shown=next||extraStatusDefaultId(kind),shownOld=old||extraStatusDefaultId(kind);
   const s=extraStatusObj(shown)||{};
   const badge=sel.parentElement.querySelector('.status-badge');

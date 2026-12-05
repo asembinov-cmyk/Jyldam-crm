@@ -4051,3 +4051,30 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
   .inb-sumbar span{flex:1 0 100%;font-size:12px;color:var(--muted)}
   .inb-sumbar i{font-style:normal;color:var(--muted);font-size:13px}
 }
+
+/* Кабинет доставщика: время к статусу и комментарий курьера (05.12.2026) */
+.dc2-st em{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;font-style:normal;font-weight:700;font-size:14px;letter-spacing:0;color:#33405a;background:rgba(255,255,255,.75);border-radius:8px;padding:3px 7px}
+.dc2-st em .dc2-i{width:14px;height:14px;color:#5b6477}
+.dc2-strow{display:flex;gap:8px;align-items:stretch}
+.dc2-strow .dc2-st{flex:1;min-width:0}
+.dc2-nbtn{flex:0 0 48px;min-height:48px;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid #E1E6F0;border-radius:13px;background:#fff;color:#6b7488;cursor:pointer;position:relative;-webkit-tap-highlight-color:transparent}
+.dc2-nbtn.has{border-color:#1f5eff;color:#1f5eff;background:#eef3ff}
+.dc2-nbtn.has::after{content:"";position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;background:#1f5eff}
+.dc2-note{display:flex;align-items:center;gap:8px;width:100%;min-width:0;margin:0 0 8px;padding:7px 10px;border:0;border-radius:10px;background:#F3F5FB;font:inherit;font-size:13.5px;color:#33405a;text-align:left;cursor:pointer}
+.dc2-note .dc2-i{flex:0 0 16px;width:16px;height:16px;color:#6b7488}
+.dc2-note span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dc2-tm{padding:4px 18px 10px;display:flex;flex-direction:column;gap:12px}
+.dc2-tmq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.dc2-tmq button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;padding:0 2px;border:1.5px solid #E1E6F0;border-radius:13px;background:#fff;font:inherit;color:var(--ink);cursor:pointer}
+.dc2-tmq button b{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+.dc2-tmq button span{font-size:11px;color:#6b7488;white-space:nowrap}
+.dc2-tmq button.on{border-color:var(--rust);background:var(--rust);color:#fff}
+.dc2-tmq button.on span{color:rgba(255,255,255,.9)}
+.dc2-tmi{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px;font-weight:600;color:#33405a}
+.dc2-tmi input{height:48px;min-width:140px;padding:0 12px;border:1.5px solid #E1E6F0;border-radius:13px;font:inherit;font-size:18px;font-weight:700;background:#fff;color:var(--ink)}
+.dc2-ntx{width:100%;box-sizing:border-box;min-height:110px;padding:12px 14px;border:1.5px solid #E1E6F0;border-radius:13px;font:inherit;font-size:16px;line-height:1.35;resize:vertical;background:#fff;color:var(--ink)}
+.dc2-shf button.go{background:var(--rust);color:#fff;border-radius:14px;min-height:52px;margin-bottom:4px}
+/* то же в гридах офиса — под статусом курьера */
+.xst-eta{margin-top:2px;font-size:11.5px;font-weight:700;line-height:1.2;color:#1f5eff;white-space:nowrap}
+.xst-eta:empty{display:none}
+.xst-note{margin-top:2px;max-width:190px;font-size:11.5px;line-height:1.25;color:#4a5170;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -273,6 +273,8 @@ const DC={
   search:dcSvg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>'),
   wa:dcSvg('<path d="M20.5 11.7a8.3 8.3 0 0 1-12.3 7.3L3.5 20.5 5 16a8.3 8.3 0 1 1 15.5-4.3z"/>'),
   warn:dcSvg('<path d="M12 4 2.5 20h19L12 4z"/><path d="M12 10v4.5M12 17.3v.2"/>'),
+  note:dcSvg('<path d="M20.5 12a8 8 0 0 1-11.8 7l-4.2 1.2L5.7 16A8 8 0 1 1 20.5 12z"/><path d="M8.6 10.6h6.8M8.6 13.6h4.4"/>'),
+  clock:dcSvg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
 };
 const dcabSt=id=>(S.extraStatuses||[]).find(s=>s.id===id)||null;
 const dcabColor=s=>(s&&/^#[0-9a-f]{3,8}$/i.test(String(s.color||'')))?s.color:'#8a94a6';
@@ -347,8 +349,12 @@ async function dcabFinish(finish){
 // статус на карточке: кнопка во всю ширину, открывает лист выбора
 function dcabStBtn(o){
   const lock=!o.can_edit||(dcabFinished()&&!dcabIsOffice());
-  return `<button type="button" class="dc2-st" data-dcabpick="${o.id}" ${lock?'disabled':''} style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i><b>${esc(dcabStName(o))}</b>${lock?'':DC.down}</button>`;
+  return `<button type="button" class="dc2-st" data-dcabpick="${o.id}" ${lock?'disabled':''} style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i><b>${esc(dcabStName(o))}</b>${o.ctime?`<em>${DC.clock}${esc(o.ctime)}</em>`:''}${lock?'':DC.down}</button>`;
 }
+/* КОММЕНТАРИЙ КУРЬЕРА (просьба владельца 05.12.2026) — чтобы карточка не росла: рядом со статусом маленькая кнопка,
+   а сам текст — одной строкой с многоточием и только когда он есть. Пишется в лист снизу (dcabNoteOpen). */
+function dcabNoteLine(o){return o.note?`<button type="button" class="dc2-note" data-dcabnote="${o.id}" title="Изменить комментарий">${DC.note}<span>${esc(o.note)}</span></button>`:'';}
+function dcabNoteBtn(o){return `<button type="button" class="dc2-nbtn${o.note?' has':''}" data-dcabnote="${o.id}" title="${o.note?'Изменить комментарий':'Добавить комментарий'}" aria-label="Комментарий">${DC.note}</button>`;}
 function dcabCard(o){
   const place=dcabPlace(o),when=dcabWhen(o);
   // цвет полосы — по отметке статуса «Цвет в кабинете» (extra_statuses.tone): зелёный — сделано, красный — отказ / нет товара
@@ -365,7 +371,8 @@ function dcabCard(o){
     ${o.goods?`<div class="dc2-goods"><b>Состав:</b> ${esc(o.goods)}</div>`:''}
     ${when||o.comment?`<div class="dc2-meta">${when?`<span>🗓 доставка ${esc(when)}</span>`:''}${o.comment?`<span>💬 ${esc(o.comment)}</span>`:''}</div>`:''}
     <div class="dc2-acts">${dcabCallBtns(o)}<button type="button" class="dc2-btn" data-gis="${esc(place)}" ${place?'':'disabled'}>${DC.map} Маршрут</button></div>
-    ${dcabStBtn(o)}
+    ${dcabNoteLine(o)}
+    <div class="dc2-strow">${dcabStBtn(o)}${dcabNoteBtn(o)}</div>
     ${o.can_edit?'':'<div class="dc2-lock">Статус поставлен — изменить его может только офис</div>'}
   </div>`;
 }
@@ -460,6 +467,7 @@ function dcabBindList(list){
     const call=t.closest('[data-dcabcall]');if(call){dcabCall(call);return;}           // ссылку не отменяем: набор открывает сам телефон
     const gis=t.closest('[data-gis]');if(gis){e.preventDefault();if(gis.dataset.gis)open2gis(gis.dataset.gis);return;}
     const pick=t.closest('[data-dcabpick]');if(pick){dcabSheetOpen(pick.dataset.dcabpick,'all');return;}
+    const nt=t.closest('[data-dcabnote]');if(nt){dcabNoteOpen(nt.dataset.dcabnote);return;}
     if(t.closest('button,a,input,select,textarea,.dcab-grip'))return;
     const card=t.closest('.dcab-card');if(!card)return;
     const id=card.dataset.dcabid,now=Date.now();
@@ -513,6 +521,7 @@ function dcabOvRender(){
       const call=t.closest('[data-dcabcall]');if(call){dcabCall(call);return;}
       const gis=t.closest('[data-gis]');if(gis){e.preventDefault();if(gis.dataset.gis)open2gis(gis.dataset.gis);return;}
       const pick=t.closest('[data-dcabpick]');if(pick){dcabSheetOpen(pick.dataset.dcabpick,pick.dataset.mode||'all');return;}
+      const nt=t.closest('[data-dcabnote]');if(nt){dcabNoteOpen(nt.dataset.dcabnote);return;}
       if(t.closest('[data-dcov="finish"]')){const b=t.closest('[data-dcov="finish"]');if(b.disabled)return;b.disabled=true;dcabFinish(true);return;}
       if(t.closest('[data-dcov="showopen"]')){dcabF.view='open';dcabF.q='';dcabOvClose();dcabDraw(true);window.scrollTo(0,0);}
     });
@@ -537,7 +546,7 @@ function dcabOrderHtml(o){
   return `<div class="dc2-ovp" role="dialog" aria-label="Заказ ${esc(o.code||'')}">
     <div class="dc2-ovh"><button type="button" class="dc2-back" data-dcov="back" aria-label="Назад">${DC.back}</button><b>Заказ #${esc(o.code||'')}</b>${typeof copyBtn==='function'?copyBtn(o.code):''}</div>
     <div class="dc2-ovb">
-      <div class="dc2-orow"><span class="dc2-pill" style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i>${esc(dcabStName(o))}</span>
+      <div class="dc2-orow"><span class="dc2-pill" style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i>${esc(dcabStName(o))}${o.ctime?' · '+esc(o.ctime):''}</span>
         <span class="dc2-big">${dcabMoney(o.amount)}<small>ЗП ${dcabMoney(o.rate||0)}</small></span></div>
       <div class="dc2-box"><div class="dc2-lbl">Клиент</div><div class="dc2-oname">${esc(o.client||'Без имени')}</div>
         <div class="dc2-acts">${dcabCallBtns(o,true)}${wa}</div></div>
@@ -546,6 +555,9 @@ function dcabOrderHtml(o){
         ${when?`<div class="dc2-meta"><span>🗓 доставка ${esc(when)}</span></div>`:''}
         <button type="button" class="dc2-btn wide" data-gis="${esc(place)}" ${place?'':'disabled'}>${DC.map} Построить маршрут</button></div>
       ${o.comment?`<div class="dc2-box"><div class="dc2-lbl">Комментарий</div><div style="font-size:15px;overflow-wrap:anywhere">${esc(o.comment)}</div></div>`:''}
+      <div class="dc2-box"><div class="dc2-lbl">Комментарий курьера</div>
+        ${o.note?`<div style="font-size:15px;overflow-wrap:anywhere">${esc(o.note)}</div>`:''}
+        <button type="button" class="dc2-btn wide" data-dcabnote="${o.id}">${DC.note} ${o.note?'Изменить комментарий':'Добавить комментарий'}</button></div>
       <div class="dc2-box" style="gap:0"><div class="dc2-lbl" style="margin-bottom:10px">Состав заказа</div>
         ${items?items.map(i=>`<div class="dc2-item"><span>${esc(i.name||'товар')}</span><b>×${+i.qty||1}</b></div>`).join('')
           :`<div class="dc2-item${o.goods?'':' none'}"><span>${esc(o.goods||'состав не указан')}</span></div>`}</div>
@@ -757,15 +769,87 @@ function dcabSheetOpen(id,mode){
   el.addEventListener('click',e=>{
     const t=e.target;
     if(t===el||t.closest('[data-dcsh="close"]')){dcabSheetClose();return;}
-    const b=t.closest('[data-dcabset]');if(b)dcabApplyStatus(id,b.dataset.dcabset||null);
+    const tq=t.closest('[data-dctmq]');if(tq){const i=el.querySelector('#dcabTm');if(i)i.value=tq.dataset.dctmq;
+      el.querySelectorAll('[data-dctmq]').forEach(x=>x.classList.toggle('on',x===tq));return;}
+    const tb=t.closest('[data-dctm]');
+    if(tb&&dcabSheet&&dcabSheet.st){const i=el.querySelector('#dcabTm'),v=tb.dataset.dctm==='ok'?String(i&&i.value||'').slice(0,5):'';
+      if(tb.dataset.dctm==='ok'&&!/^\d\d:\d\d$/.test(v)){toast('Выберите время');return;}
+      dcabApplyStatus(id,dcabSheet.st,v||null);return;}
+    const b=t.closest('[data-dcabset]');
+    if(b){const v=b.dataset.dcabset||null,st=v&&dcabSt(v);
+      if(st&&st.ask_time){dcabTimeStep(el,id,v);return;}     // «ОЖИДАЕТ», «ПЕРЕЗВОНИТЬ» — сначала спросим время
+      dcabApplyStatus(id,v);}
   });
   const q=$('dcabShQ');
   if(q)q.oninput=()=>{if(!dcabSheet)return;dcabSheet.q=q.value;const l=el.querySelector('.dc2-shl');const cur=dcabOrderOf(id);if(l&&cur)l.innerHTML=dcabSheetListHtml(cur);};
   // текущий статус — в поле зрения
   const cur=el.querySelector('.dc2-opt.cur');if(cur&&cur.scrollIntoView)cur.scrollIntoView({block:'center'});
 }
+/* ВРЕМЯ К СТАТУСУ (просьба владельца 05.12.2026): у статусов с отметкой «Спрашивать время» (extra_statuses.ask_time —
+   «ОЖИДАЕТ», «ПЕРЕЗВОНИТЬ») после выбора лист спрашивает время: быстрые кнопки от текущего часа и своё время.
+   «Без времени» ставит статус как раньше. Время видно на кнопке статуса у курьера и под статусом курьера в гридах офиса. */
+function dcabTimeStep(el,id,v){
+  const o=dcabOrderOf(id);if(!o||!dcabSheet)return;
+  dcabSheet.st=v;
+  const st=dcabSt(v)||{},now=new Date(typeof nowMs==='function'?nowMs():Date.now());
+  const p=n=>String(n).padStart(2,'0');
+  const at=min=>{const d=new Date(now.getTime()+min*60000);d.setMinutes(Math.ceil(d.getMinutes()/5)*5,0,0);return p(d.getHours())+':'+p(d.getMinutes());};
+  const quick=[[30,'через 30 мин'],[60,'через час'],[120,'через 2 часа'],[180,'через 3 часа']].map(([m,l])=>[at(m),l]);
+  const cur=o.status_id===v&&/^\d\d:\d\d$/.test(String(o.ctime||''))?o.ctime:quick[1][0];
+  el.innerHTML=`<div class="dc2-shp" role="dialog" aria-label="Время">
+    <div class="dc2-shh"><div class="dc2-grab"></div>
+      <h3>«${esc(st.name||'статус')}» — на какое время?</h3>
+      <p>${esc([o.client,'заказ #'+(o.code||'')].filter(Boolean).join(' · '))}</p></div>
+    <div class="dc2-tm">
+      <div class="dc2-tmq">${quick.map(([t,l])=>`<button type="button" data-dctmq="${t}" class="${t===cur?'on':''}"><b>${t}</b><span>${l}</span></button>`).join('')}</div>
+      <label class="dc2-tmi"><span>Своё время</span><input type="time" id="dcabTm" value="${esc(cur)}" step="300"></label>
+    </div>
+    <div class="dc2-shf"><button type="button" class="go" data-dctm="ok">Сохранить</button><button type="button" data-dctm="skip">Без времени</button><button type="button" data-dcsh="close">Отмена</button></div>
+  </div>`;
+  const i=el.querySelector('#dcabTm');
+  if(i)i.oninput=()=>el.querySelectorAll('[data-dctmq]').forEach(x=>x.classList.toggle('on',x.dataset.dctmq===i.value));
+}
+/* лист комментария курьера: поле и «Сохранить»; пустой текст стирает комментарий */
+function dcabNoteOpen(id){
+  const o=dcabOrderOf(id);if(!o)return;
+  dcabSheet={id,mode:'note',q:''};
+  let el=$('dcabSheet');if(el)el.remove();
+  el=document.createElement('div');el.id='dcabSheet';el.className='dc2-sh';document.body.appendChild(el);
+  dcabLock();
+  el.addEventListener('touchmove',e=>{if(e.target===el)e.preventDefault();},{passive:false});
+  el.innerHTML=`<div class="dc2-shp" role="dialog" aria-label="Комментарий">
+    <div class="dc2-shh"><div class="dc2-grab"></div><h3>Комментарий · заказ #${esc(o.code||'')}</h3>
+      <p>${esc(o.client||'')}${o.client?' · ':''}его увидит офис</p></div>
+    <div class="dc2-tm"><textarea id="dcabNoteTx" class="dc2-ntx" maxlength="500" rows="4" placeholder="Например: просил привезти после 18:00, код домофона 45">${esc(o.note||'')}</textarea></div>
+    <div class="dc2-shf"><button type="button" class="go" data-dcnote="ok">Сохранить</button>${o.note?'<button type="button" class="rm" data-dcnote="rm">Удалить комментарий</button>':''}<button type="button" data-dcsh="close">Отмена</button></div>
+  </div>`;
+  el.addEventListener('click',e=>{
+    const t=e.target;
+    if(t===el||t.closest('[data-dcsh="close"]')){dcabSheetClose();return;}
+    const b=t.closest('[data-dcnote]');if(!b)return;
+    const tx=el.querySelector('#dcabNoteTx');
+    dcabNoteSave(id,b.dataset.dcnote==='rm'?'':String(tx&&tx.value||''));
+  });
+  const tx=el.querySelector('#dcabNoteTx');if(tx&&!o.note)setTimeout(()=>{try{tx.focus();}catch(e){}},60);
+}
+let dcabNoteBusy=false;
+async function dcabNoteSave(id,text){
+  if(dcabNoteBusy)return;
+  const o=dcabOrderOf(id),val=String(text||'').replace(/\s+/g,' ').trim().slice(0,500);
+  if(o&&String(o.note||'')===val){dcabSheetClose();return;}
+  dcabNoteBusy=true;dcabSheetClose();
+  const prev=o?o.note:null;
+  if(o){o.note=val||null;dcabDraw(true);}
+  let why='';
+  try{const {data,error}=await sb.rpc('courier_cab_set_note',{p_id:id,p_note:val});
+    if(error)why=dbErrText(error);else if(!data||!data.ok)why=DCAB_ERR[data&&data.error]||'Комментарий не сохранён';}
+  catch(e){why=dbErrText(e);}
+  dcabNoteBusy=false;
+  if(why){if(o){o.note=prev;dcabDraw(true);}toast(why,6000);}
+  else toast(val?'Комментарий сохранён':'Комментарий удалён');
+}
 const DCAB_ERR={done:'Заказ уже отмечен доставленным — изменить статус может только офис',finished:'Вы закончили работу на сегодня — нажмите «Продолжить работу», чтобы менять статусы',not_yours:'Этот заказ назначен не вам',locked:'Заказ закрыт в прошлые дни — изменить его статус может только офис',
-  bad_status:'Такого статуса курьера нет — обновите страницу',not_found:'Заказ не найден',auth:'Вход потерян — обновите страницу и войдите заново'};
+  bad_status:'Такого статуса курьера нет — обновите страницу',not_found:'Заказ не найден',not_yours:'Этот заказ назначен другому курьеру',auth:'Вход потерян — обновите страницу и войдите заново'};
 // статус, после которого курьер заказ сам больше не меняет: выкуп или «зелёный» (то же правило в базе)
 function dcabLockingStatus(id){const s=dcabSt(id);return !!(s&&(s.buyout||s.tone==='green'));}
 /* СТАТУС МЕНЯЕТСЯ НА ЭКРАНЕ СРАЗУ, сервер — следом. Карточка получает новый статус в памяти и
@@ -775,18 +859,19 @@ function dcabLockingStatus(id){const s=dcabSt(id);return !!(s&&(s.buyout||s.tone
 const DCAB_ST_MAX_MS=12000;
 let dcabStBusy=false,dcabStBusyAt=0;
 let dcabFlash={id:'',until:0};
-async function dcabApplyStatus(id,v){
+async function dcabApplyStatus(id,v,ctm){
   if(dcabStBusy&&Date.now()-dcabStBusyAt<DCAB_ST_MAX_MS+2000)return;
   const o=dcabOrderOf(id);
-  if(o&&(o.status_id||null)===(v||null)){dcabSheetClose();return;}
+  ctm=v&&/^\d\d:\d\d$/.test(String(ctm||''))?ctm:null;
+  if(o&&(o.status_id||null)===(v||null)&&(o.ctime||null)===ctm){dcabSheetClose();return;}
   if(v&&!dcabIsOffice()&&dcabLockingStatus(v)){
     if(!confirm(`Поставить статус «${extraStatusName(v)}»?\n\nПосле этого изменить статус этого заказа сможет только офис.`))return;
   }
   dcabStBusy=true;dcabStBusyAt=Date.now();dcabSheetClose();
-  const prev=o?{status_id:o.status_id,closed:o.closed,tone:o.tone,can_edit:o.can_edit,rate:o.rate,today:o.today}:null;
+  const prev=o?{status_id:o.status_id,closed:o.closed,tone:o.tone,can_edit:o.can_edit,rate:o.rate,today:o.today,ctime:o.ctime}:null;
   if(o){
     const st=dcabSt(v);
-    o.status_id=v||null;o.closed=!!(st&&st.closed);o.tone=st?(st.tone||null):null;o.today=!!v;
+    o.status_id=v||null;o.ctime=ctm;o.closed=!!(st&&st.closed);o.tone=st?(st.tone||null):null;o.today=!!v;
     o.rate=v&&dcab&&dcab.rates&&dcab.rates[v]!=null?+dcab.rates[v]:null;
     if(!dcabIsOffice())o.can_edit=!(st&&(st.buyout||st.tone==='green'));
     dcabFlash={id,until:Date.now()+2600};
@@ -796,7 +881,7 @@ async function dcabApplyStatus(id,v){
   const ctl=typeof AbortController==='function'?new AbortController():null;
   const tm=setTimeout(()=>{try{if(ctl)ctl.abort();}catch(e){}},DCAB_ST_MAX_MS);
   try{
-    let q=sb.rpc('courier_cab_set_status',{p_id:id,p_status:v});
+    let q=sb.rpc('courier_cab_set_status',{p_id:id,p_status:v,p_time:ctm});
     if(ctl&&q&&typeof q.abortSignal==='function')q=q.abortSignal(ctl.signal);
     const {data,error}=await q;
     if(error)why=dbErrText(error);
