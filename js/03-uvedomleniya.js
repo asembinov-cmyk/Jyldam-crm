@@ -968,6 +968,8 @@ function render(){
   if(S.tab==='sorting'&&_lastTab!=='sorting'&&typeof sortPrintOpen!=='undefined')sortPrintOpen=false;
   // «Вопросы клиентов без ответа» в Центре контроля — то же правило: при заходе свёрнута.
   if(S.tab==='notify'&&_lastTab!=='notify')nfWaOpen=false;
+  // «Финансы» при каждом входе открываются с датой «с» = сегодня (просьба владельца 05.12.2026)
+  if(S.tab==='finance'&&_lastTab!=='finance'&&typeof finFilter==='object'&&typeof localToday==='function'){finFilter.dateFrom=localToday();finFilter.dateTo='';if(typeof finPage!=='undefined')finPage=1;}
   /* Канал и сверку переписки снимаем ТОЛЬКО когда человек ушёл ИЗ модуля, а не на каждой
      перерисовке. render() зовёт каждое событие Realtime по заказам, и прежняя версия
      (снять здесь, завести в renderWhatsapp) сбрасывала отсчёт раньше, чем он доходил до
