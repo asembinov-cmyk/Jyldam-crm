@@ -2863,7 +2863,9 @@ function drawOrders(){
       const photoCell=ph.length
         ? `<img data-ph="${esc(photoPath(ph[0]))}" data-oviewphoto="${esc(photoPath(ph[0]))}" loading="lazy" decoding="async" style="width:38px;height:38px;object-fit:cover;border-radius:7px;cursor:pointer;border:1px solid var(--line)" title="Фото: ${ph.length}">${ph.length>1?`<span style="font-size:11px;color:var(--muted);margin-left:3px">×${ph.length}</span>`:''}`
         : (orderChatTag(o)||'<span style="color:var(--line)">—</span>');
-      return `<tr data-orow="${o.id}" style="cursor:pointer" class="${o.via_integration?'order-row-api':''}" title="${o.via_integration?'Пришёл от партнёра напрямую через API-интеграцию':''}">
+      // ЗЕЛЁНАЯ СТРОКА — статус курьера с зелёной отметкой (все «ОПЛ…»), как в «CPA трафике» (просьба владельца 05.12.2026)
+      const _ocs=o.courier_status_id&&(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
+      return `<tr data-orow="${o.id}" style="cursor:pointer" class="${o.via_integration?'order-row-api':''}${_ocs&&_ocs.tone==='green'?' order-row-done':''}" title="${o.via_integration?'Пришёл от партнёра напрямую через API-интеграцию':''}">
       <td data-label="№" class="ord-n">${startIdx+i+1}</td>
       ${staff?`<td data-label="" onclick="event.stopPropagation()"><input type="checkbox" class="ketChk" data-ketchk="${o.id}" ${ketSelected.has(o.id)?'checked':''} ${o.ket_id?'title="Уже отправлен в KET"':''}></td>`:''}
       ${noPhoto?'':`<td data-label="Фото">${photoCell}</td>`}

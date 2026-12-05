@@ -3936,3 +3936,7 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb-pp-grp.on{background:var(--ink,#1f2a44);border-color:var(--ink,#1f2a44);color:#fff}
 .inb-pp-grp.on i{color:#dfe4f0}
 .inb-pp-city{color:var(--muted)}
+/* «ЗАКАЗЫ»: строка заказа, оплаченного по статусу курьера («ОПЛ…», зелёная отметка статуса) — как в «CPA трафике» (05.12.2026) */
+#orderTable tbody tr.order-row-done td{background:#DFF3E3!important}
+#orderTable tbody tr.order-row-done:hover td{background:#D3EDD8!important}
+@media (max-width:760px){#orderTable tbody tr.order-row-done{background:#DFF3E3}#orderTable tbody tr.order-row-done td{background:transparent!important}}
