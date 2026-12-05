@@ -1056,6 +1056,25 @@ function inbCourierStPop(btn){
     apply:async ids=>{inbFilter.courierStatus=ids.join(',');await inboundApplyFilterChange();drawInboundOrders();}});
 }
 
+/* ---------- фильтр «Курьер»: несколько курьеров (05.12.2026) ---------- */
+function inbCourierNoLabel(){
+  const cp=inbCourierNoPicked();
+  if(!cp.length)return 'Курьер: все';
+  const names=cp.map(k=>k==='-'?'не назначен':inbCourierLabel(k));
+  return cp.length===1?'Курьер: '+names[0]:'Курьеры: '+cp.length+' — '+names.join(', ');
+}
+async function inbCourierNoPop(btn){
+  await inbCourierDirLoad();
+  const list=[..._inbCourierDir].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru'))
+    .map(c=>({id:String(c.no),name:(c.name||('№ '+c.no))+' · № '+c.no}));
+  inbCourierNoPicked().forEach(k=>{if(k!=='-'&&!list.some(x=>x.id===k))list.push({id:k,name:'№ '+k});});
+  list.push({id:'-',name:'курьер не назначен',html:'<i>— курьер не назначен —</i>'});
+  inbPickPop(btn,{list,picked:inbCourierNoPicked(),placeholder:'Поиск по курьерам…',
+    hint:'Отметьте одного или нескольких курьеров — покажутся их заказы за любые даты',
+    empty:'Курьеров нет — номер курьера задаётся в карточке сотрудника',
+    apply:async ids=>{inbFilter.courierNo=ids.join(',');await inboundApplyFilterChange();drawInboundOrders();}});
+}
+
 /* ---------- фильтры «Статус отправки» и «Статус посылки» — статусы KET под их же названиями ---------- */
 /* Просьба владельца 04.12.2026: «наименование столбцов „Статус отправки", „Статус посылки" сделать так же в CPA,
    чтобы мы не путались». Это статусы, которые ставит KET (send_status, status_kz; у нас хранятся кодами,
@@ -1528,7 +1547,7 @@ async function inbCourierDirLoad(){
     const tr=c.closest('[data-inbrow]'),o=(S.inbound_orders||[]).find(x=>x.id===tr.dataset.inbrow);
     const v=c.querySelector('.inb-cellval');if(o&&v&&o.courier_no)v.textContent=inbCourierLabel(o.courier_no);
     const sl=c.querySelector('select');if(sl&&o)sl.innerHTML=inbCourierSelectOptions(o.courier_no);});
-  const f=$('inbcourierno');if(f&&f.tagName==='SELECT')f.innerHTML=inbCourierFilterOptions();
+  const f=$('inbcourierno');if(f&&f.tagName==='SELECT')f.innerHTML=inbCourierFilterOptions();else if(f)f.textContent=inbCourierNoLabel();
 }
 // запись одного поля заказа из ячейки грида; .select отличает запись от молчаливого отказа правила доступа
 async function inbSaveField(o,field,next,label,oldText,newText){
