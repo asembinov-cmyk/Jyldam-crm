@@ -428,7 +428,7 @@ function finCatNameCell(c){return `<strong>${esc(c.name)}</strong>`+(dirCan('edi
 function dirFinanceIncomeCategories(){
   if(!finCatsUsed){finCatsUsedLoad().then(ok=>{if(ok&&$('dirContent'))(dirFinanceIncomeCategories)();});}
   if(!finSubReady()&&!_finSubLoading)finSubLoad().then(()=>{if($('dirContent'))dirFinanceIncomeCategories();});
-  dirGrid({title:'Категории приходов',filterRows:finCatRowsKeep,arrKey:'finance_income_categories',table:'finance_income_categories',modalFn:financeIncomeCategoryModal,emptyText:'Нет категорий',
+  dirGrid({rowNum:true,title:'Категории приходов',filterRows:finCatRowsKeep,arrKey:'finance_income_categories',table:'finance_income_categories',modalFn:financeIncomeCategoryModal,emptyText:'Нет категорий',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:finCatNameCell},FIN_SUB_COL('income'),FIN_CAT_N_COL]});
 }
@@ -1262,7 +1262,7 @@ async function delFinanceEntry(id){
 }
 /* Справочник касс */
 function dirFinanceKassa(){
-  dirGrid({title:'Кассы',filterRows:r=>r.filter(k=>!k.archived),arrKey:'finance_kassa',table:'finance_kassa',modalFn:financeKassaModal,emptyText:'Нет касс',
+  dirGrid({rowNum:true,title:'Кассы',filterRows:r=>r.filter(k=>!k.archived),arrKey:'finance_kassa',table:'finance_kassa',modalFn:financeKassaModal,emptyText:'Нет касс',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:k=>k.name||'',cell:k=>`<strong>${esc(k.name)}</strong>${k.is_technical?' <span class="wh-cat">⚙ техническая</span>':''}`},
       // тип — как разделы «Общей сводки»: «Касса городов» и «Безналичная касса» (05.12.2026)
@@ -1285,7 +1285,7 @@ function financeKassaModal(id){const k=id?S.finance_kassa.find(x=>x.id===id):{na
 function dirFinanceCategories(){
   if(!finCatsUsed){finCatsUsedLoad().then(ok=>{if(ok&&$('dirContent'))(dirFinanceCategories)();});}
   if(!finSubReady()&&!_finSubLoading)finSubLoad().then(()=>{if($('dirContent'))dirFinanceCategories();});
-  dirGrid({title:'Категории расходов',filterRows:finCatRowsKeep,arrKey:'finance_categories',table:'finance_categories',modalFn:financeCategoryModal,emptyText:'Нет категорий',
+  dirGrid({rowNum:true,title:'Категории расходов',filterRows:finCatRowsKeep,arrKey:'finance_categories',table:'finance_categories',modalFn:financeCategoryModal,emptyText:'Нет категорий',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:finCatNameCell},FIN_SUB_COL('expense'),FIN_CAT_N_COL]});
 }
@@ -1301,7 +1301,7 @@ function financeCategoryModal(id){const c=id?S.finance_categories.find(x=>x.id==
 /* Справочник партнёров финансов — ОТДЕЛЬНЫЙ от общего справочника «Партнёры» (логистика/забор
    заказов) — здесь партнёры именно для финансового учёта, свой собственный список */
 function dirFinancePartners(){
-  dirGrid({title:'Партнёры (финансы)',filterRows:r=>r.filter(k=>!k.archived),arrKey:'finance_partners',table:'finance_partners',modalFn:financePartnerModal,emptyText:'Нет партнёров',
+  dirGrid({rowNum:true,title:'Партнёры (финансы)',filterRows:r=>r.filter(k=>!k.archived),arrKey:'finance_partners',table:'finance_partners',modalFn:financePartnerModal,emptyText:'Нет партнёров',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:p=>p.name||'',cell:p=>`<strong>${esc(p.name)}</strong>${p.is_technical?' <span class="wh-cat">⚙ технический</span>':''}`}]});
 }
