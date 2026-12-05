@@ -782,7 +782,7 @@ function renderFinance(){
     // балансы касс — отдельно от партнёров, и отдельно кассы городов от безналичной (ИП/ТОО);
     // касс обычно немного, показываем все разом без страниц
     // кассы с нулевым остатком не показываем (просьба владельца 05.12.2026)
-    const kassaRowsAll=(S.finance_kassa||[]).map(k=>({kassa:k,balance:currentKassaBalance(k.id)})).filter(k=>Math.round(k.balance)!==0).sort((a,b)=>b.balance-a.balance);
+    const kassaRowsAll=(S.finance_kassa||[]).map(k=>({kassa:k,balance:currentKassaBalance(k.id)})).filter(k=>k.kassa.in_summary!==false&&Math.round(k.balance)!==0).sort((a,b)=>b.balance-a.balance);
     const kassaRowsCity=kassaRowsAll.filter(k=>k.kassa.kassa_type!=='cashless');
     const kassaRowsCashless=kassaRowsAll.filter(k=>k.kassa.kassa_type==='cashless');
     const kassaTableHtml=(rows,emptyText)=>`<div class="table-scroll">
@@ -1408,7 +1408,19 @@ function dirFinanceKassa(){
       {key:'iprent',label:'Аренда за ИП',text:k=>k.kassa_type==='cashless'&&k.ip_rent!=null?String(k.ip_rent):'',
         cell:k=>k.kassa_type!=='cashless'?'':(k.ip_rent!=null&&k.ip_rent!==''?fmtNum(+k.ip_rent)+' ₸':'<span style="color:var(--muted)">—</span>'),
         total:rows=>'<strong>'+fmtNum(rows.reduce((t,k)=>t+(k.kassa_type==='cashless'&&k.ip_rent!=null&&k.ip_rent!==''?+k.ip_rent||0:0),0))+' ₸</strong>'},
+      // «Отражать в сводке» — галочка прямо в строке (05.12.2026): снятая убирает кассу из «Общей сводки»
+      {key:'insum',label:'Отражать в сводке',filter:'select',text:k=>k.in_summary===false?'нет':'да',
+        cell:k=>`<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer" title="Показывать кассу в «Общей сводке»"><input type="checkbox" data-kinsum="${k.id}" ${k.in_summary===false?'':'checked'} ${dirCanEdit()?'':'disabled'} style="width:auto;min-width:0;margin:0"></label>`},
       {key:'n26',label:'Проводок с 2026',text:k=>String(finKassaUsed&&finKassaUsed.get(k.id)||0),cell:k=>finKassaUsed?fmtNum(finKassaUsed.get(k.id)||0):'…'}]});
+  // галочка «Отражать в сводке» пишется сразу, без окна
+  ($('dirContent')?$('dirContent').querySelectorAll('[data-kinsum]'):[]).forEach(cb=>{
+    cb.onclick=e=>e.stopPropagation();
+    cb.onchange=async()=>{const id=cb.dataset.kinsum,on=cb.checked;cb.disabled=true;
+      const u=await dbUpdate('finance_kassa',id,{in_summary:on});cb.disabled=false;
+      if(!u){cb.checked=!on;return;}
+      const k=(S.finance_kassa||[]).find(x=>x.id===id);if(k)k.in_summary=on;
+      toast(on?'Касса будет в сводке':'Касса скрыта из сводки');};
+  });
 }
 function finKassaRentReady(){return (S.finance_kassa||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'ip_rent'));}
 function financeKassaModal(id){const k=id?S.finance_kassa.find(x=>x.id===id):{name:'',is_technical:false,kassa_type:'city'};
