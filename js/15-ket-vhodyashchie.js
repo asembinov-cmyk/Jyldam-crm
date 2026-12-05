@@ -1427,6 +1427,7 @@ function openInboundColFilter(th,key){
   _inbColFilterClose=close;
 }
 function drawInboundOrders(){
+  if(typeof inbSub!=='undefined'&&inbSub==='cityadm'&&typeof inbCityAdminsRender==='function'){inbCityAdminsRender();return;}
   inbColsSync();     // свой порядок и ширина колонок сотрудника
   // если попап фильтра по столбцу ещё «числится» открытым (например, перерисовка вызвана не через
   // штатное закрытие попапа) — сначала аккуратно закрываем его, чтобы не остался висеть обработчик
@@ -1475,6 +1476,7 @@ function drawInboundOrders(){
       hero:{k:bulkOn?'Найдено по списку':inbHeroLabel(),v:(totalCount||0).toLocaleString('ru-RU')},
       stats:[{v:(courierCount||0).toLocaleString('ru-RU'),k:'курьерских'},
         {v:(mailCount||0).toLocaleString('ru-RU'),k:'почтовых'}]})}
+    ${typeof inbSubTabsHtml==='function'?inbSubTabsHtml():''}
     <div class="panel inb2">
       <div class="panel-head"><h2>Список заказов</h2><span class="count">${anyFilter?(allRows.length+' / '+totalCount):totalCount}</span>
         </div>

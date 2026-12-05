@@ -2338,3 +2338,67 @@ document.addEventListener('click',async e=>{
   try{await inboundApplyFilterChange();}catch(err){console.error('inbPartBar',err);}
   if(S.tab==='ket_orders')drawInboundOrders();
 },true);
+
+/* ---------- «Города админов логистики» (просьба владельца 05.12.2026) ---------- */
+/* Вкладка Fullfilment: курьерским городам назначается админ логистики (таблица cpa_city_admins, db/139).
+   Каждое утро в 08:00 по Астане база сама ставит этого админа заказам «Отправлен» + «На доставку» с датой
+   доставки сегодня (cpa_assign_city_admins_core, задание cpa-city-admins); кнопка «Присвоить сейчас» —
+   то же самое по нажатию. Город заказа сравнивается с названием курьерского города (его ставит код KET). */
+let inbSub='orders',_inbCityAdm=null,_inbCityAdmErr='';
+function inbSubTabsHtml(){
+  return `<div class="subtabs inb-subtabs">
+    <button type="button" class="${inbSub==='orders'?'active':''}" onclick="inbSubGo('orders')">Заказы</button>
+    <button type="button" class="${inbSub==='cityadm'?'active':''}" onclick="inbSubGo('cityadm')">Города админов логистики</button></div>`;
+}
+function inbSubGo(k){if(inbSub===k)return;inbSub=k;if(k==='orders'&&!S.inbound_orders)renderInboundOrders();else drawInboundOrders();}
+async function inbCityAdmLoad(){
+  const {data,error}=await sb.from('cpa_city_admins').select('courier_city_id,admin_name,updated_at,updated_by');
+  if(error){_inbCityAdmErr=dbErrText(error);_inbCityAdm={};return;}
+  _inbCityAdmErr='';_inbCityAdm={};(data||[]).forEach(r=>{_inbCityAdm[r.courier_city_id]=r;});
+}
+async function inbCityAdminsRender(){
+  const canEdit=isAdmin()||can('ket_orders','edit');
+  const head=`<div class="page-head">${typeof ordersViewSwitch==='function'?ordersViewSwitch(false):''}<div><h1>Fullfilment</h1></div></div>${inbSubTabsHtml()}`;
+  if(!_inbCityAdm){
+    $('main').innerHTML=head+'<div class="panel"><div class="empty"><div class="big">Загружаем…</div></div></div>';
+    document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
+    await Promise.all([inbCityAdmLoad(),inbLogiLoad()]);
+    if(S.tab!=='ket_orders'||inbSub!=='cityadm')return;
+  }
+  const names=inbLogiNames('admin');
+  const cities=[...(S.courier_cities||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
+  const opts=cur=>`<option value="">— не назначен —</option>`
+    +(cur&&!names.includes(cur)?`<option value="${esc(cur)}" selected>${esc(cur)} (не из роли)</option>`:'')
+    +names.map(n=>`<option value="${esc(n)}" ${n===cur?'selected':''}>${esc(n)}</option>`).join('');
+  const set=cities.filter(c=>(_inbCityAdm[c.id]||{}).admin_name).length;
+  $('main').innerHTML=head+`<div class="panel">
+    <div class="panel-head"><h2>Города админов логистики</h2><span class="count">${set} / ${cities.length}</span></div>
+    <div class="hint" style="margin:0 0 12px">Каждое утро в 08:00 заказам со статусом отправки «Отправлен», статусом посылки «На доставку» и датой доставки сегодня ставится админ логистики их города из этого списка. Админ, поставленный заказу иначе, при этом заменяется.</div>
+    ${_inbCityAdmErr?`<div class="hint" style="color:#c0392b;margin-bottom:10px">Не удалось загрузить: ${esc(_inbCityAdmErr)}</div>`:''}
+    ${canEdit?`<div style="margin-bottom:12px"><button class="btn sm primary" id="inbCaNow">Присвоить сейчас</button> <span class="wh-cat">то же, что делается утром, — по сегодняшним заказам «На доставку»</span></div>`:''}
+    <div class="table-scroll"><table class="resp-table"><thead><tr><th>Курьерский город</th><th>Админ логистики</th><th>Изменено</th></tr></thead><tbody>
+    ${cities.map(c=>{const r=_inbCityAdm[c.id]||{};return `<tr>
+      <td data-label="Город"><strong>${esc(c.name)}</strong></td>
+      <td data-label="Админ логистики">${canEdit?`<select data-caid="${esc(c.id)}">${opts(r.admin_name||'')}</select>`:esc(r.admin_name||'—')}</td>
+      <td data-label="Изменено"><span class="wh-cat">${r.updated_at?esc(fmtDateTime(r.updated_at))+(r.updated_by?' · '+esc(r.updated_by):''):'—'}</span></td></tr>`;}).join('')}
+    </tbody></table></div></div>`;
+  document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
+  $('main').querySelectorAll('[data-caid]').forEach(sel=>sel.onchange=async()=>{
+    const id=sel.dataset.caid,name=sel.value||null,who=(S.me&&(S.me.full_name||S.me.email))||'';
+    sel.disabled=true;
+    const {error}=await sb.from('cpa_city_admins').upsert({courier_city_id:id,admin_name:name,updated_at:new Date(nowMs()).toISOString(),updated_by:who},{onConflict:'courier_city_id'});
+    sel.disabled=false;
+    if(error){toast('Не сохранено: '+dbErrText(error));sel.value=(_inbCityAdm[id]||{}).admin_name||'';return;}
+    _inbCityAdm[id]={courier_city_id:id,admin_name:name,updated_at:new Date(nowMs()).toISOString(),updated_by:who};
+    const cn=((S.courier_cities||[]).find(c=>c.id===id)||{}).name||'';
+    logAction('update','cpa_city_admins',{entity_id:id,entity_label:'Админ логистики города '+cn,changes:[{field:'admin_name',label:'Админ логистики',old:'',new:name||'—'}]});
+    toast(cn+': '+(name||'админ снят'));inbCityAdminsRender();
+  });
+  if($('inbCaNow'))$('inbCaNow').onclick=async()=>{
+    const b=$('inbCaNow');b.disabled=true;b.textContent='Присваиваем…';
+    const {data,error}=await sb.rpc('cpa_assign_city_admins');
+    b.disabled=false;b.textContent='Присвоить сейчас';
+    if(error){toast('Не удалось: '+dbErrText(error));return;}
+    toast(data?`Админ поставлен ${data} заказам`:'Менять нечего — у сегодняшних заказов «На доставку» админы уже стоят');
+  };
+}
