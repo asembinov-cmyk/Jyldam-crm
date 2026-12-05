@@ -251,7 +251,18 @@ async function finTransferPair(src,targetId,incOverride){
   if(!u){alert('Расход сохранён, но приход в кассу «'+financeKassaName(targetId)+'» не создан. Внесите его вручную: категория «'+financeCategoryName(incCat)+'», сумма '+src.amount+'.');return false;}
   await finRecalc(targetId,null,finPosOf(u));return true;
 }
+/* парная проводка: правка суммы работает в обе стороны (05.12.2026, просьба владельца) —
+   правят расход → приход получает сумму и комментарий; правят приход → сумма уходит в расход-родитель */
 async function finTransferSync(src){
+  if(src.transfer_of){
+    const {data:par}=await sb.from('finance_entries').select('id,kassa_id,partner_id,amount,entry_date').eq('id',src.transfer_of).maybeSingle();
+    if(par&&Number(par.amount)!==Number(src.amount)){
+      const u=await dbUpdate('finance_entries',par.id,{amount:src.amount});
+      if(u)await finRecalc(par.kassa_id,par.partner_id||null,{date:(par.entry_date||'').slice(0,10)});
+      else alert('Сумма прихода изменена, но в парном расходе не обновилась — поправьте его вручную.');
+    }
+    return;
+  }
   if(src.type!=='expense')return;
   const {data}=await sb.from('finance_entries').select('id,kassa_id,amount,entry_date,created_at,seq').eq('transfer_of',src.id);
   for(const p of data||[]){const u=await dbUpdate('finance_entries',p.id,{amount:src.amount,comment:finTransferComment(src)});if(u)await finRecalc(p.kassa_id,null,{date:(p.entry_date||'').slice(0,10)});}
