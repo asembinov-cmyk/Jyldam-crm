@@ -496,6 +496,13 @@ async function delStaff(id){
       return;
     }
   }
+  // Функция delete-user (с 05.12.2026) удаляет и вход, и карточку сама, сервисным ключом: карточка уходит каскадом
+  // вместе с записью входа, и браузеру удалять уже нечего. Снимок в корзину кладёт тоже она.
+  if(out&&out.success&&out.profile_deleted){
+    S.profiles=S.profiles.filter(x=>x.id!==id);
+    logAction('delete','profiles',{entity_id:id,entity_label:(u&&(u.full_name||u.email))||''});
+    toast('Сотрудник удалён полностью');renderUsers();return;
+  }
   if(await dbDelete('profiles',id)){S.profiles=S.profiles.filter(x=>x.id!==id);toast('Сотрудник удалён полностью');renderUsers();}
 }
 function staffKaspiHolder(profileId,courierKind){
