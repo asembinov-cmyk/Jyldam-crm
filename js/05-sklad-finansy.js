@@ -426,7 +426,7 @@ function renderFinance(){
   const head=`
     <div class="page-head"><div><h1>Движение денежных средств</h1><p>Учёт проводок по кассам и партнёрам</p></div></div>
     <div class="subtabs">
-      <button data-fintab="entries" class="${finTab==='entries'?'active':''}">Проводки</button>
+      <button data-fintab="entries" class="${finTab==='entries'?'active':''}">Приход/Расход</button>
       <button data-fintab="summary" class="${finTab==='summary'?'active':''}">Общая сводка</button>
       <button data-fintab="dirs" class="${finTab==='dirs'?'active':''}">Справочник категорий и партнёров</button>
     </div>`;
