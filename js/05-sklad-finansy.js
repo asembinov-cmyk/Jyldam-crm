@@ -245,27 +245,29 @@ function finPairRead(mode,tkId,tiId,kassaId){
 }
 async function finTransferPair(src,targetId,incOverride){
   const incCat=incOverride||finCatTransfer(src.category_id);if(!incCat||!targetId)return true;
-  const row={entry_date:src.entry_date,kassa_id:targetId,partner_id:null,type:'income',amount:src.amount,category_id:incCat,
+  const row={entry_date:src.entry_date,kassa_id:targetId,partner_id:src.partner_id||null,type:'income',amount:src.amount,category_id:incCat,
     comment:finTransferComment(src),manager_id:src.manager_id||null,manager_name:src.manager_name||'',transfer_of:src.id};
   const u=await dbInsert('finance_entries',row);
   if(!u){alert('Расход сохранён, но приход в кассу «'+financeKassaName(targetId)+'» не создан. Внесите его вручную: категория «'+financeCategoryName(incCat)+'», сумма '+src.amount+'.');return false;}
-  await finRecalc(targetId,null,finPosOf(u));return true;
+  await finRecalc(targetId,src.partner_id||null,finPosOf(u));return true;
 }
 /* парная проводка: правка суммы работает в обе стороны (05.12.2026, просьба владельца) —
    правят расход → приход получает сумму и комментарий; правят приход → сумма уходит в расход-родитель */
 async function finTransferSync(src){
   if(src.transfer_of){
     const {data:par}=await sb.from('finance_entries').select('id,kassa_id,partner_id,amount,entry_date').eq('id',src.transfer_of).maybeSingle();
-    if(par&&Number(par.amount)!==Number(src.amount)){
-      const u=await dbUpdate('finance_entries',par.id,{amount:src.amount});
-      if(u)await finRecalc(par.kassa_id,par.partner_id||null,{date:(par.entry_date||'').slice(0,10)});
+    const pid=src.partner_id||null;
+    if(par&&(Number(par.amount)!==Number(src.amount)||(par.partner_id||null)!==pid)){
+      const u=await dbUpdate('finance_entries',par.id,{amount:src.amount,partner_id:pid});
+      if(u){const d={date:(par.entry_date||'').slice(0,10)};await finRecalc(par.kassa_id,pid,d);if(par.partner_id&&par.partner_id!==pid)await finRecalc(null,par.partner_id,d);}
       else alert('Сумма прихода изменена, но в парном расходе не обновилась — поправьте его вручную.');
     }
     return;
   }
   if(src.type!=='expense')return;
-  const {data}=await sb.from('finance_entries').select('id,kassa_id,amount,entry_date,created_at,seq').eq('transfer_of',src.id);
-  for(const p of data||[]){const u=await dbUpdate('finance_entries',p.id,{amount:src.amount,comment:finTransferComment(src)});if(u)await finRecalc(p.kassa_id,null,{date:(p.entry_date||'').slice(0,10)});}
+  const {data}=await sb.from('finance_entries').select('id,kassa_id,partner_id,amount,entry_date,created_at,seq').eq('transfer_of',src.id);
+  for(const p of data||[]){const pid=src.partner_id||null;const u=await dbUpdate('finance_entries',p.id,{amount:src.amount,comment:finTransferComment(src),partner_id:pid});
+    if(u){const d={date:(p.entry_date||'').slice(0,10)};await finRecalc(p.kassa_id,pid,d);if(p.partner_id&&p.partner_id!==pid)await finRecalc(null,p.partner_id,d);}}
 }
 function finCityName(id){return ((S.courier_cities||[]).find(c=>c.id===id)||{}).name||'';}
 /* ЗАРПЛАТА: ОТДЕЛ, ДОЛЖНОСТЬ, СОТРУДНИК (05.12.2026, просьба владельца). Категория с отметкой need_staff
