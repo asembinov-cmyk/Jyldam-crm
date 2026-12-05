@@ -323,10 +323,10 @@ document.addEventListener('click',e=>{
   col.querySelectorAll('[data-vpst]').forEach(c=>{c.checked=b.dataset.vpall==='1';});
 });
 function createStaffModal(){
-  // Не-админ с правом «Сотрудники» заводит только ЗАБОРЩИКОВ: остальные роли ему не видны,
-  // и тип курьера он не выбирает вовсе — нечего выбирать, нечего и перепутать.
-  const roleOptions=isAdmin()?S.roles:S.roles.filter(r=>r.base_type==='courier'&&COURIER_PICKUP_RE.test(r.name||''));
-  if(!isAdmin()&&!roleOptions.length){toast('Нет роли «Курьер Заборщик» — создайте её в «Роли и права»');return;}
+  // Не-админ с правом «Сотрудники» заводит только КУРЬЕРОВ — заборщиков и доставщиков (05.12.2026;
+  // раньше только заборщиков). Тип курьера он не выбирает — он берётся из названия роли.
+  const roleOptions=isAdmin()?S.roles:S.roles.filter(r=>r.base_type==='courier');
+  if(!isAdmin()&&!roleOptions.length){toast('Нет курьерских ролей — создайте их в «Роли и права»');return;}
   showModal('Новый сотрудник',`
     <div class="grid2">
       <div class="field"><label>ФИО</label><input id="n_name" placeholder="Фамилия Имя"></div>
@@ -359,7 +359,7 @@ function createStaffModal(){
       if(busy){alert(staffTakenMessage(phone));return false;}
       const legacy=baseType==='admin'?'admin':baseType==='courier'?'courier':'manager';
       const roleRow=S.roles.find(r=>r.id===roleId)||null;
-      // У не-админа поля выбора нет — тип берём из названия роли, оно там всегда «заборщик».
+      // У не-админа поля выбора нет — тип берём из названия роли («заборщ» → заборщик, иначе доставщик).
       const courier_kind=baseType==='courier'?(isAdmin()?val('n_kind'):courierKindByRole(roleRow)):null;
       // номер — и доставщику, и заборщику; проверяем ДО создания, пока запись входа ещё не заведена
       const wantNo=baseType==='courier'&&isAdmin()?staffCourierNoVal('n_cno'):'';
