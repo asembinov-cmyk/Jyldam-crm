@@ -1119,12 +1119,13 @@ function wmsPartnersPanel(){
   const goods={};(S.products||[]).forEach(p=>{if(p.partner_id)goods[p.partner_id]=(goods[p.partner_id]||0)+1;});
   const canEd=whPartnerCan('edit'),canDel=whPartnerCan('delete');
   return `<div class="panel">${wmsHeadBar('Партнёры CPA трафика',arr.length,'wmsNewPartner','＋ Партнёр',whPartnerCan('create'))}
-    <div class="table-scroll"><table class="resp-table"><thead><tr><th>Название</th>${whPartnerStaffReady()?'<th>Номер у KET</th>':''}${whPartnerSalesReady()?'<th>Привлекатель</th>':''}${whPartnerTariffReady()?'<th>Тариф курьер / почта</th>':''}<th>Контакт</th><th>Телефон</th><th>Комментарий</th><th>Товаров</th><th></th></tr></thead><tbody>
+    <div class="table-scroll"><table class="resp-table"><thead><tr><th>Название</th>${whPartnerStaffReady()?'<th>Номер у KET</th>':''}${whPartnerSalesReady()?'<th>Привлекатель</th>':''}${whPartnerTariffReady()?'<th>Тариф курьер / почта</th>':''}${whPartnerPctReady()?'<th>Процент</th>':''}<th>Контакт</th><th>Телефон</th><th>Комментарий</th><th>Товаров</th><th></th></tr></thead><tbody>
     ${arr.length?arr.map(p=>`<tr>
       <td data-label="Название"><strong>${esc(p.name||'—')}</strong></td>
       ${whPartnerStaffReady()?`<td data-label="Номер у KET">${esc(p.ket_staff_ids||'—')}</td>`:''}
       ${whPartnerSalesReady()?`<td data-label="Привлекатель">${esc(((S.sales||[]).find(m=>m.id===p.sales_id)||{}).fio||'—')}</td>`:''}
       ${whPartnerTariffReady()?`<td data-label="Тариф курьер / почта">${p.tariff_courier!=null?p.tariff_courier:'—'} / ${p.tariff_post!=null?p.tariff_post:'—'}</td>`:''}
+      ${whPartnerPctReady()?`<td data-label="Процент">${p.tariff_pct!=null?esc(String(p.tariff_pct))+' %':'—'}</td>`:''}
       <td data-label="Контакт">${esc(p.contact||'—')}</td>
       <td data-label="Телефон">${p.phone?(typeof phoneLink==='function'?phoneLink(p.phone):esc(p.phone)):'—'}</td>
       <td data-label="Комментарий">${esc(p.comment||'—')}</td>
@@ -1133,7 +1134,7 @@ function wmsPartnersPanel(){
         ${canEd?`<button class="btn sm ghost" data-whpe="${esc(p.id)}">Изменить</button>`:''}
         ${canDel?`<button class="btn sm danger" data-whpd="${esc(p.id)}" title="Удалить">✕</button>`:''}
       </div>`:''}</td>
-    </tr>`).join(''):`<tr><td colspan="8"><div class="empty"><div class="big">Партнёров CPA трафика нет</div>Добавьте магазины, чьи товары хранятся на складе.</div></td></tr>`}
+    </tr>`).join(''):`<tr><td colspan="12"><div class="empty"><div class="big">Партнёров CPA трафика нет</div>Добавьте магазины, чьи товары хранятся на складе.</div></td></tr>`}
     </tbody></table></div>
     <div class="hint" style="padding:10px 16px">Это магазины, чьи товары лежат на складе. Партнёр выбирается в карточке товара и в приходе на склад; по товару в составе заказа определяется партнёр заказа в «CPA трафике» (колонка и фильтр «Партнёр»). Список отдельный от партнёров доставки и Барахолки. Партнёра, у которого есть товары, удалить нельзя — сначала переведите товары на другого.</div></div>`;
 }
@@ -1154,6 +1155,7 @@ function wmsPartnersBind(box){
 // колонка warehouse_partners.ket_staff_ids (db/119) — есть ли она в загруженных партнёрах
 function whPartnerSalesReady(){return (S.warehouse_partners||[]).some(x=>x&&('sales_id' in x));}
 function whPartnerTariffReady(){return (S.warehouse_partners||[]).some(x=>x&&('tariff_courier' in x));}
+function whPartnerPctReady(){return (S.warehouse_partners||[]).some(x=>x&&('tariff_pct' in x));}
 function whPartnerCertReady(){return (S.warehouse_partners||[]).some(x=>x&&('cert_url' in x));}
 function whPartnerStaffReady(){return (S.warehouse_partners||[]).some(x=>x&&('ket_staff_ids' in x));}
 function whPartnerModal(id){
@@ -1166,6 +1168,7 @@ function whPartnerModal(id){
     ${whPartnerSalesReady()?`<div class="field full"><label>Менеджер по продажам (привлекатель)</label><select id="whp_sales"><option value="">— нет —</option>${(S.sales||[]).map(m=>`<option value="${esc(m.id)}" ${d.sales_id===m.id?'selected':''}>${esc(m.fio||'')}</option>`).join('')}</select><span class="hint">По нему в ЗП привлекателя считается «К/С · объём» — заказы этого партнёра в «CPA трафике».</span></div>`:''}
     ${whPartnerTariffReady()?`<div class="field"><label>Тариф · курьерская, ₸ за заказ</label><input id="whp_tc" inputmode="decimal" value="${d.tariff_courier!=null?esc(String(d.tariff_courier)):''}"></div>
     <div class="field"><label>Тариф · почтовая, ₸ за заказ</label><input id="whp_tp" inputmode="decimal" value="${d.tariff_post!=null?esc(String(d.tariff_post)):''}"><span class="hint">Сколько партнёр платит нам за заказ. По нему «Прибыль» считает сумму заказов CPA.</span></div>`:''}
+    ${whPartnerPctReady()?`<div class="field"><label>Тариф · процент с оплаченных заказов, %</label><input id="whp_pct" inputmode="decimal" value="${d.tariff_pct!=null?esc(String(d.tariff_pct)):''}" placeholder="напр. 7"><span class="hint">Процент от суммы оплаченных заказов партнёра. Пока только хранится — в расчёты «Прибыли» не входит.</span></div>`:''}
     ${whPartnerCertReady()?`<div class="field full"><label>Ссылка на сертификат</label><input id="whp_cert" value="${esc(d.cert_url||'')}" inputmode="url" placeholder="https://…"><span class="hint">Печатается QR-кодом «Сертификат тут» на курьерской накладной заказов этого партнёра. Пусто — блока на накладной нет.</span></div>`:''}
     ${whPartnerStaffReady()?`<div class="field full"><label>Номер партнёра у KET</label><input id="whp_staff" value="${esc(d.ket_staff_ids||'')}" inputmode="numeric" placeholder="напр. 99906877"><span class="hint">Номер, под которым партнёр шлёт заказы в «CPA трафик» (staff_id). Если номеров несколько — через запятую. По паре «номер + тех название» заказу подбирается товар: одно и то же название у разных партнёров — разные товары. Пусто — товары партнёра подбираются только по названию.</span></div>`:''}
   </div>`;
@@ -1177,6 +1180,12 @@ function whPartnerModal(id){
       const tc=num(val('whp_tc')),tp=num(val('whp_tp'));
       if(Number.isNaN(tc)||Number.isNaN(tp)){toast('Тариф — число в тенге');return false;}
       payload.tariff_courier=tc;payload.tariff_post=tp;
+    }
+    if(whPartnerPctReady()&&$('whp_pct')){
+      const v=String(val('whp_pct')||'').replace(/\s/g,'').replace('%','').replace(',','.');
+      const n=v===''?null:Number(v);
+      if(n!==null&&!(isFinite(n)&&n>=0&&n<=100)){toast('Процент — число от 0 до 100');return false;}
+      payload.tariff_pct=n;
     }
     if(whPartnerSalesReady()&&$('whp_sales'))payload.sales_id=val('whp_sales')||null;
     if(whPartnerCertReady()&&$('whp_cert')){
