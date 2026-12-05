@@ -1394,6 +1394,7 @@ async function finKassaUsedLoad(){
 }
 function dirFinanceKassa(){
   if(!finKassaUsed){finKassaUsedLoad().then(ok=>{if(ok&&$('dirContent'))dirFinanceKassa();});}
+  if(!S.finBal||Date.now()-(S.finBalAt||0)>60000)finBalLoad().then(()=>{if($('dirContent'))dirFinanceKassa();});
   // в справочнике — только кассы с движением за 2026 год (с 05.12.2026 и заведённые у нас — тоже только с проводками); кассы,
   // чьё название начинается с цифры (курьерские), не показываются (05.12.2026). Это только экран:
   // в проводках, фильтрах и «Общей сводке» кассы прежние
@@ -1411,6 +1412,10 @@ function dirFinanceKassa(){
       // «Отражать в сводке» — галочка прямо в строке (05.12.2026): снятая убирает кассу из «Общей сводки»
       {key:'insum',label:'Отражать в сводке',filter:'select',text:k=>k.in_summary===false?'нет':'да',
         cell:k=>`<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer" title="Показывать кассу в «Общей сводке»"><input type="checkbox" data-kinsum="${k.id}" ${k.in_summary===false?'':'checked'} ${dirCanEdit()?'':'disabled'} style="width:auto;min-width:0;margin:0"></label>`},
+      // остаток кассы сейчас (05.12.2026) — из fin_balances(); у технической не показывается
+      {key:'bal',label:'Остаток',sortNum:k=>k.is_technical?-1e18:currentKassaBalance(k.id),text:k=>S.finBal?String(Math.round(currentKassaBalance(k.id))):'',
+        cell:k=>!S.finBal?'…':k.is_technical?'<span class="wh-cat">не показывается</span>':(b=>`<span style="font-weight:700;color:${b>0?'#1a7f37':(b<0?'#c0392b':'inherit')}">${fmtNum(b)} ₸</span>`)(currentKassaBalance(k.id)),
+        total:rows=>S.finBal?'<strong>'+fmtNum(rows.reduce((t,k)=>t+(k.is_technical?0:currentKassaBalance(k.id)),0))+' ₸</strong>':''},
       {key:'n26',label:'Проводок с 2026',sortNum:k=>finKassaUsed&&finKassaUsed.get(k.id)||0,text:k=>String(finKassaUsed&&finKassaUsed.get(k.id)||0),cell:k=>finKassaUsed?fmtNum(finKassaUsed.get(k.id)||0):'…'}],
     after:dirKassaBind});
 }
