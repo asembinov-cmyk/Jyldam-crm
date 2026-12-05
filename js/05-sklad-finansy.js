@@ -213,8 +213,13 @@ function finWithdrawCat(){return (S.finance_categories||[]).find(c=>!c.archived&
 /* курьерские кассы — касса города, название которой начинается с номера курьера («1016 Фухрат Алматы»);
    в новую проводку их не предлагаем (просьба владельца 05.12.2026) */
 function finIsCourierKassa(k){return !!k&&k.kassa_type!=='cashless'&&/^\s*\d/.test(k.name||'');}
-function finKassaNewList(){return (S.finance_kassa||[]).filter(k=>!k.archived&&!finIsCourierKassa(k)).map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
-function finKassaAllList(){return (S.finance_kassa||[]).filter(k=>!k.archived&&!finIsCourierKassa(k)).map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
+/* «активная» касса — ровно то, что видно в справочнике «Кассы» (05.12.2026): не скрыта, название не с цифры,
+   есть проводки за 2026 год. Списки кассы в НОВОЙ проводке — те же самые. Пока счётчик не загружен — без условия по проводкам */
+function finKassaActive(k){return !!k&&!k.archived&&!/^\s*\d/.test(k.name||'')&&(!finKassaUsed||finKassaUsed.has(k.id)||finKassaFresh(k));}
+/* касса, заведённая у нас за последние 7 дней, видна и без проводок — иначе первую проводку по ней не сделать */
+function finKassaFresh(k){return !k.legacy_id&&k.created_at&&(Date.now()-new Date(k.created_at).getTime())<7*864e5;}
+function finKassaNewList(){if(!finKassaUsed)finKassaUsedLoad();return (S.finance_kassa||[]).filter(finKassaActive).map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
+function finKassaAllList(){if(!finKassaUsed)finKassaUsedLoad();return (S.finance_kassa||[]).filter(finKassaActive).map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
 function finIncomeCatList(){return finCatRowsKeep(S.finance_income_categories||[]).map(c=>({id:c.id,name:c.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
 /* показывает/прячет поля «касса получатель» и «категория прихода» по режиму; списки кассы меняются */
 function finPairUi(o){
@@ -723,6 +728,7 @@ async function finFetchAllFiltered(max){
   return out;
 }
 function renderFinance(){
+  if(!finKassaUsed)finKassaUsedLoad();
   if(!canMod('finance')){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
   // Escape закрывает строку создания проводки, ГДЕ БЫ ни стоял фокус (даже если ни в одно поле
   // ещё не кликали) — привязываем на весь документ, снимая предыдущий обработчик каждый раз,
@@ -1398,7 +1404,7 @@ function dirFinanceKassa(){
   // в справочнике — только кассы с движением за 2026 год (с 05.12.2026 и заведённые у нас — тоже только с проводками); кассы,
   // чьё название начинается с цифры (курьерские), не показываются (05.12.2026). Это только экран:
   // в проводках, фильтрах и «Общей сводке» кассы прежние
-  dirGrid({rowNum:true,title:'Кассы',filterRows:r=>r.filter(k=>!k.archived&&!/^\s*\d/.test(k.name||'')&&(!finKassaUsed||finKassaUsed.has(k.id))), // кассы, чьё название начинается с цифры (курьерские), в справочнике не показываются (05.12.2026)
+  dirGrid({rowNum:true,title:'Кассы',filterRows:r=>r.filter(finKassaActive), // то же правило, что в списке кассы новой проводки // кассы, чьё название начинается с цифры (курьерские), в справочнике не показываются (05.12.2026)
     arrKey:'finance_kassa',table:'finance_kassa',modalFn:financeKassaModal,emptyText:'Нет касс',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:k=>k.name||'',cell:k=>`<strong>${esc(k.name)}</strong>${k.is_technical?' <span class="wh-cat">⚙ техническая</span>':''}`},
