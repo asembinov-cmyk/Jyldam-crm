@@ -804,15 +804,46 @@ function inbKetTypeVariantList(){
    не выводим — просьба владельца 05.12.2026. Признак: кириллица и окончание « КУРЬЕР» / « ПОЧТА»;
    казахстанские коды KET латиницей, а наша «Почта» — одно слово. Заказы при этом не скрываются. */
 function inbKetIsKg(k){k=String(k||'').trim().toUpperCase();return /[А-ЯЁ]/.test(k)&&/\s(КУРЬЕР|ПОЧТА)$/.test(k);}
+/* Стоят другие фильтры — число заказов у города считается С НИМИ (просьба владельца 05.12.2026):
+   по запросу-счётчику на город теми же условиями, что у списка, но без самого «Города доставки».
+   Город, у которого по фильтрам заказов нет, в списке не показывается (кроме отмеченных). */
+function inbKetOtherFilters(){
+  const kt=inbFilter.ketTypes,kc=inbColFilters.ket_delivery;
+  inbFilter.ketTypes=[];delete inbColFilters.ket_delivery;
+  try{return inboundHasActiveFilters()||Object.keys(inbColFilters).some(k=>String(inbColFilters[k]||'').trim());}
+  finally{inbFilter.ketTypes=kt;if(kc!=null)inbColFilters.ket_delivery=kc;}
+}
+async function inbKetCountFiltered(list){
+  const kt=inbFilter.ketTypes,kc=inbColFilters.ket_delivery;
+  let qs;
+  inbFilter.ketTypes=[];delete inbColFilters.ket_delivery;
+  try{
+    qs=list.map(c=>()=>inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}))
+      .in('ket_delivery',c.variants.length?c.variants:[c.label]));
+    qs=qs.map(f=>f());                 // запросы собраны сейчас — с фильтрами без «Города доставки»
+  }finally{inbFilter.ketTypes=kt;if(kc!=null)inbColFilters.ket_delivery=kc;}
+  const out=[];
+  for(let i=0;i<qs.length;i+=6){
+    const res=await Promise.all(qs.slice(i,i+6));
+    res.forEach((r,j)=>{if(r.error)throw r.error;out[i+j]=r.count||0;});
+  }
+  return list.map((c,i)=>({...c,n:out[i]})).sort((a,b)=>b.n-a.n||a.key.localeCompare(b.key));
+}
 async function inbKetTypeLoad(){
   const b=inboundQueryDateBounds();
-  const key=JSON.stringify(b);
+  const other=inbKetOtherFilters();
+  const key=JSON.stringify([b,other?[{...inbFilter,ketTypes:[]},{...inbColFilters,ket_delivery:''}]:0]);
   if(_inbKetCache.key===key&&_inbKetCache.list)return _inbKetCache.list;
   const {data,error}=await sb.rpc('inb_ket_delivery_list',{p_gte:b.gte||null,p_lt:b.lt||null});
   if(error)throw error;
-  const list=(data||[]).map(r=>({key:String(r.key),label:String(r.label||r.key),n:+r.n||0,variants:Array.isArray(r.variants)?r.variants:[]}))
+  let list=(data||[]).map(r=>({key:String(r.key),label:String(r.label||r.key),n:+r.n||0,variants:Array.isArray(r.variants)?r.variants:[]}))
     .filter(c=>!inbKetIsKg(c.key));
   list.forEach(c=>_inbKetVariants.set(c.key,c.variants.length?c.variants:[c.label]));
+  if(other){
+    const picked=new Set(inbFilter.ketTypes||[]);
+    list=(await inbKetCountFiltered(list)).filter(c=>c.n>0||picked.has(c.key));
+    list.filtered=true;
+  }
   _inbKetCache={key,list};
   return list;
 }
@@ -833,6 +864,7 @@ function inbKetTypeFilterPop(th){
   const listMax=Math.max(120,Math.min(340,(up?above:below)-150));
   pop.innerHTML=`<input type="text" id="inbKetQ" placeholder="Поиск по «Город доставки»…" value="${esc(inbColFilters.ket_delivery||'')}">
     <div class="inb-city-hint">Отметьте города — или наберите часть названия и нажмите Enter</div>
+    <div class="inb-city-total" id="inbKetTotal"></div>
     <div class="inb-city-list" id="inbKetList"><div class="hint" style="padding:10px">Загружаем города доставки…</div></div>
     <div class="inb-city-foot"><button type="button" class="btn sm primary" id="inbKetApply">Применить</button>
       <button type="button" class="btn sm ghost" id="inbKetClear">Сбросить</button></div>`;
@@ -845,8 +877,10 @@ function inbKetTypeFilterPop(th){
     const q=inp.value.trim().toLowerCase();
     const shown=list.filter(c=>!q||picked.has(c.key)||c.key.toLowerCase().includes(q)||c.label.toLowerCase().includes(q));
     box.innerHTML=fail?`<div class="hint" style="padding:10px;color:var(--rust)">${esc(fail)}</div>`
-      :shown.length?shown.map(c=>`<label class="excl-row"><input type="checkbox" data-ket="${esc(c.key)}" ${picked.has(c.key)?'checked':''}><span>${esc(c.label)}</span><b>${c.n}</b></label>`).join('')
+      :shown.length?shown.map((c,i)=>`<label class="excl-row"><input type="checkbox" data-ket="${esc(c.key)}" ${picked.has(c.key)?'checked':''}><span><i class="inb-city-no">${i+1}.</i> ${esc(c.label)}</span><b>${c.n}</b></label>`).join('')
       :`<div class="hint" style="padding:10px">${list.length?'В списке такого города нет — нажмите Enter, поищем по части названия':'За выбранный период город доставки (тип доставки KET) ни у одного заказа не указан'}</div>`;
+    const tot=pop.querySelector('#inbKetTotal');
+    if(tot)tot.innerHTML=fail||!list.length?'':`Городов: <b>${list.length}</b>${shown.length!==list.length?` · найдено ${shown.length}`:''} · заказов: <b>${list.reduce((a,c)=>a+c.n,0)}</b>${list.filtered?' <span>— с учётом выбранных фильтров</span>':''}`;
     box.querySelectorAll('[data-ket]').forEach(ch=>ch.onchange=()=>{if(ch.checked)picked.add(ch.dataset.ket);else picked.delete(ch.dataset.ket);});
   };
   let closed=false;

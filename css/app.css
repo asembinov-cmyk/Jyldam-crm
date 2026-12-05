@@ -3919,3 +3919,8 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb-ontoday{display:inline-flex;align-items:center;gap:6px;padding:0 14px;height:40px;border:1px solid var(--line,#d8deea);border-radius:10px;background:#fff;font-size:13px;cursor:pointer;white-space:nowrap;user-select:none}
 .inb-ontoday.on{border-color:#1f5eff;background:#eef3ff;color:#1f5eff;font-weight:600}
 .inb-ontoday input{width:16px;height:16px;margin:0}
+
+/* «Город доставки» в CPA: число городов над списком и порядковый номер (05.12.2026) */
+.inb-city-total{font-size:12px;color:var(--ink);margin:6px 0 2px}
+.inb-city-total span{color:var(--muted)}
+.inb-city-no{font-style:normal;color:var(--muted);display:inline-block;min-width:22px}
