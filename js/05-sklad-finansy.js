@@ -812,7 +812,7 @@ function financeEntryModal(id){
     </div>
     <div class="fe-sec">Проводка</div>
     <div class="fe-grid">
-      <div class="field"><label>Дата ${req}</label><input type="date" id="fe_date" value="${esc(e?(e.entry_date||'').slice(0,10):localToday())}"></div>
+      <div class="field"><label>Дата</label><input type="date" id="fe_date" readonly tabindex="-1" class="fe-locked" value="${esc(e?(e.entry_date||'').slice(0,10):localToday())}" title="Дата ставится сама и не меняется"></div>
       <div class="field"><label>Категория ${req} <span id="fe_cat_hint" class="fe-hint"></span></label><input id="fe_cat" autocomplete="off" placeholder="Начните печатать…" value="${e&&e.category_id?esc(financeCategoryName(e.category_id)):''}" data-selid="${e&&e.category_id?esc(e.category_id):''}" data-seltype="${e?esc(e.type):''}"></div>
       <div class="field fe-full" id="fe_city_field" style="${e&&(e.city_id||finCatNeedCity(e.category_id))?'':'display:none'}"><label>Город отправки ${req}</label><input id="fe_city" autocomplete="off" placeholder="Начните печатать…" value="${e&&e.city_id?esc(finCityName(e.city_id)):''}" data-selid="${e&&e.city_id?esc(e.city_id):''}"></div>
     </div>
@@ -911,7 +911,24 @@ function financeEntryModal(id){
     ['fe_date','fe_kassa','fe_partner','fe_cat','fe_city','fe_amount'].forEach(i=>{const el=$(i);if(el)el.addEventListener('keydown',ev=>{
       if(ev.key==='Enter'&&!ev.defaultPrevented){const d=el.closest('.ac-wrap');const dd=d&&d.querySelector('.ac-dropdown');if(dd&&dd.style.display!=='none')return;ev.preventDefault();const sv=document.querySelector('.overlay:last-child [data-save]');if(sv)sv.click();}});});
     if(!e)setTimeout(()=>$('fe_amount').focus(),30);
+    // списки поверх карточки: иначе их обрезает прокрутка окна
+    ['fe_cat','fe_city','fe_kassa','fe_partner'].forEach(feFixDrop);
   },0);
+}
+function feFixDrop(id){
+  const inp=$(id);const w=inp&&inp.closest('.ac-wrap');const d=w&&w.querySelector('.ac-dropdown');if(!d||w._feFix)return;w._feFix=1;
+  const place=()=>{if(d.style.display==='none')return;const r=inp.getBoundingClientRect();
+    const below=innerHeight-r.bottom-12,above=r.top-12,up=below<240&&above>below;
+    const width=Math.max(r.width,Math.min(460,innerWidth-32));let left=r.left;if(left+width>innerWidth-16)left=Math.max(16,innerWidth-16-width);
+    Object.assign(d.style,{position:'fixed',left:left+'px',right:'auto',width:width+'px',marginTop:'0',zIndex:'9000',overflowY:'auto',bottom:'auto',
+      maxHeight:Math.max(160,Math.min(420,up?above:below))+'px',top:'0px'});
+    // у окна есть transform — тогда fixed считается от окна, а не от экрана: поправляем на разницу
+    const top=up?r.top-4-d.offsetHeight:r.bottom+4;const a=d.getBoundingClientRect();
+    d.style.top=(top-a.top)+'px';d.style.left=(left+(left-a.left))+'px';};
+  const later=()=>requestAnimationFrame(place);
+  inp.addEventListener('focus',later);inp.addEventListener('input',later);inp.addEventListener('click',later);
+  new MutationObserver(later).observe(d,{attributes:true,attributeFilter:['style'],childList:true});
+  const body=inp.closest('.modal-body');if(body)body.addEventListener('scroll',later);addEventListener('resize',later);
 }
 /* Подписи кнопок-фильтров «Финансов» и список менеджеров (05.12.2026) */
 let finManagers=null;
