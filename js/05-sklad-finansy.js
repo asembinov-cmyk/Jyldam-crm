@@ -207,7 +207,11 @@ function finPairMode(catId,type,partnerId){
   if(type==='expense'&&finIsWithdrawPartner(partnerId))return 'withdraw';
   return '';
 }
-function finKassaAllList(){return (S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
+/* курьерские кассы — касса города, название которой начинается с номера курьера («1016 Фухрат Алматы»);
+   в новую проводку их не предлагаем (просьба владельца 05.12.2026) */
+function finIsCourierKassa(k){return !!k&&k.kassa_type!=='cashless'&&/^\s*\d/.test(k.name||'');}
+function finKassaNewList(){return (S.finance_kassa||[]).filter(k=>!k.archived&&!finIsCourierKassa(k)).map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
+function finKassaAllList(){return (S.finance_kassa||[]).filter(k=>!k.archived&&!finIsCourierKassa(k)).map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
 function finIncomeCatList(){return finCatRowsKeep(S.finance_income_categories||[]).map(c=>({id:c.id,name:c.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
 /* показывает/прячет поля «касса получатель» и «категория прихода» по режиму; списки кассы меняются */
 function finPairUi(o){
@@ -471,7 +475,7 @@ function finCatsForPick(){
 let _finCatsUsedLoading=null;
 function finCatWide(id){const el=document.getElementById(id);const w=el&&el.parentElement;if(!w||!w.classList.contains('ac-wrap'))return;w.classList.add('ac-wide');
   // список шире поля: у правого края окна раскрываем его влево
-  const fit=()=>{const d=w.querySelector('.ac-dropdown');if(!d)return;const r=w.getBoundingClientRect();const right=r.left+Math.min(460,innerWidth-32)>innerWidth-16;d.style.left=right?'auto':'0';d.style.right=right?'0':'auto';};
+  const fit=()=>{const d=w.querySelector('.ac-dropdown');if(!d)return;const r=w.getBoundingClientRect();const right=r.left+Math.min(d.offsetWidth||560,innerWidth-32)>innerWidth-16;d.style.left=right?'auto':'0';d.style.right=right?'0':'auto';};
   if(!w._finFit){w._finFit=1;el.addEventListener('focus',fit);el.addEventListener('input',fit);}fit();}
 function finCityList(){return (S.courier_cities||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru')).map(c=>({id:c.id,name:c.name}));}
 // название категории + «✎ Переименовать» (просьба владельца 05.12.2026): кнопка «Изм.» в конце строки не всем видна
@@ -918,7 +922,8 @@ function renderFinance(){
   });
   if(finAddingNew){
     // привязываем поиск-с-подсказками к строке ввода прямо в гриде — тот же механизм, что и в форме
-    bindSearchDropdown('fen_kassa',(S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})));
+    bindSearchDropdown('fen_kassa',finKassaNewList());
+    setTimeout(()=>['fen_kassa','fen_partner','fen_tk','fen_ti','fen_city','fen_sub','fen_dept','fen_pos','fen_staff'].forEach(finCatWide),0);
     bindSearchDropdown('fen_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})));
     const fenCity=()=>{const box=$('fen_city_box');if(box)box.style.display=finCatNeedCity($('fen_cat').dataset.selid)?'':'none';fenPair();};
     const fenPair=()=>finPairUi({box:'fen_tk_box',tiBox:'fen_ti_box',tk:'fen_tk',catId:()=>$('fen_cat').dataset.selid||'',type:()=>$('fen_cat').dataset.seltype||'',partnerId:()=>($('fen_partner').dataset||{}).selid||''});
@@ -1241,7 +1246,7 @@ function financeEntryModal(id){
     $('fe_cat').addEventListener('input',()=>{finSubBind('fe_sub_field','fe_sub','');$('fe_cat').dataset.seltype='';if($('fe_cat_hint'))$('fe_cat_hint').textContent='';});
     // при открытии формы редактирования — сразу показываем тип уже сохранённой проводки
     if(e&&$('fe_cat_hint'))$('fe_cat_hint').textContent=`(${e.type==='income'?'приход':'расход'})`;
-    bindSearchDropdown('fe_kassa',(S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})),()=>feBal());
+    bindSearchDropdown('fe_kassa',id?(S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})):finKassaNewList(),()=>feBal());
     bindSearchDropdown('fe_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),()=>{feBal();fePair();});
     $('fe_partner').addEventListener('input',()=>setTimeout(fePair,0));
     // тип сверху: показывает, приход это или расход, и сужает список категорий
@@ -1285,19 +1290,19 @@ function financeEntryModal(id){
       if(ev.key==='Enter'&&!ev.defaultPrevented){const d=el.closest('.ac-wrap');const dd=d&&d.querySelector('.ac-dropdown');if(dd&&dd.style.display!=='none')return;ev.preventDefault();const sv=document.querySelector('.overlay:last-child [data-save]');if(sv)sv.click();}});});
     if(!e)setTimeout(()=>$('fe_amount').focus(),30);
     // списки поверх карточки: иначе их обрезает прокрутка окна
-    ['fe_cat','fe_city','fe_kassa','fe_partner'].forEach(feFixDrop);
+    ['fe_cat','fe_city','fe_kassa','fe_partner','fe_tk','fe_ti','fe_sub','fe_dept','fe_pos','fe_staff'].forEach(feFixDrop);
   },0);
 }
 function feFixDrop(id){
-  const inp=$(id);const w=inp&&inp.closest('.ac-wrap');const d=w&&w.querySelector('.ac-dropdown');if(!d||w._feFix)return;w._feFix=1;
+  const inp=$(id);const w=inp&&inp.closest('.ac-wrap');const d=w&&w.querySelector('.ac-dropdown');if(!d||w._feFix)return;w._feFix=1;w.classList.add('ac-wide');
   const place=()=>{if(d.style.display==='none')return;const r=inp.getBoundingClientRect();
     const below=innerHeight-r.bottom-12,above=r.top-12,up=below<240&&above>below;
-    const width=Math.max(r.width,Math.min(460,innerWidth-32));let left=r.left;if(left+width>innerWidth-16)left=Math.max(16,innerWidth-16-width);
-    Object.assign(d.style,{position:'fixed',left:left+'px',right:'auto',width:width+'px',marginTop:'0',zIndex:'9000',overflowY:'auto',bottom:'auto',
+    Object.assign(d.style,{position:'fixed',left:'0px',right:'auto',width:'max-content',minWidth:r.width+'px',maxWidth:Math.min(560,innerWidth-32)+'px',marginTop:'0',zIndex:'9000',overflowY:'auto',bottom:'auto',
       maxHeight:Math.max(160,Math.min(420,up?above:below))+'px',top:'0px'});
+    const width=d.offsetWidth;let left=r.left;if(left+width>innerWidth-16)left=Math.max(16,innerWidth-16-width);
     // у окна есть transform — тогда fixed считается от окна, а не от экрана: поправляем на разницу
     const top=up?r.top-4-d.offsetHeight:r.bottom+4;const a=d.getBoundingClientRect();
-    d.style.top=(top-a.top)+'px';d.style.left=(left+(left-a.left))+'px';};
+    d.style.top=(top-a.top)+'px';d.style.left=(left-a.left)+'px';};
   const later=()=>requestAnimationFrame(place);
   inp.addEventListener('focus',later);inp.addEventListener('input',later);inp.addEventListener('click',later);
   new MutationObserver(later).observe(d,{attributes:true,attributeFilter:['style'],childList:true});
