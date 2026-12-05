@@ -855,7 +855,8 @@ function staffModal(id){
       const phoneChanged=newPhone!==(u.phone||'');
       const emailChanged=newEmail!==(u.email||'')&&newEmail!=='';
       if(phoneChanged||emailChanged){
-        if(!cOk||baseType!=='courier'){toast('Менять логин может только администратор (курьерам — и руководитель с правом «Сотрудники»)');return false;}
+        const tAdm=u.role==='admin'||((S.roles.find(r=>r.id===u.role_id)||{}).base_type==='admin');
+        if(!isAdmin()&&!(can('users','edit')&&!tAdm&&id!==S.me?.id)){toast('Менять логин может только администратор (остальным сотрудникам — и тот, у кого право «Сотрудники → редактирование»)');return false;}
         toast('Обновляем данные входа…');
         const payload={user_id:id};
         if(phoneChanged&&newPhone)payload.phone=newPhone;
@@ -868,6 +869,10 @@ function staffModal(id){
         // подхватываем новый email из ответа
         if(out.email)u.email=out.email;
       }
+      /* не администратор правит карточку НЕ курьера: база даёт ему только логин (его записал update-user),
+         остальные поля этой карточки меняет администратор */
+      if(!cOk){if(phoneChanged||emailChanged){u.phone=newPhone;toast('Номер для входа сохранён · остальные поля этой карточки меняет администратор');renderStaff&&renderStaff();return true;}
+        toast('Эту карточку меняет администратор — здесь можно сменить только номер для входа');return false;}
       const row={full_name:val('u_name').trim(),phone:newPhone,city_id:val('u_city')||null,
         position:val('u_pos').trim(),...($('u_pos2')?{extra_positions:staffPosList($('u_pos2').value).filter(x=>x!==val('u_pos').trim())}:{}),role_id:roleId||null,role:legacy,courier_kind,
         works_baraholka:!!($('u_bar')&&$('u_bar').checked)};
