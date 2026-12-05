@@ -612,6 +612,12 @@ function sfBindSession(s){
      • у оператора открывается карточка заказа с блоком «Итог звонка» (cdIncoming в js/44).
    Оператор, который не взял такой звонок, минуту новых не получает — станция считает его отошедшим. */
 let sfDialCall=null;      // {queue, order, code} — идущий звонок обзвона
+// оператор логистики принимает только звонки предиктивного обзвона (роль «Оператор логистики…»)
+function sfDialOnly(){
+  try{if(typeof isAdmin==='function'&&isAdmin())return false;
+    const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
+    return !!r&&/^оператор\s+логистики/i.test(String(r.name||'').trim());}catch(x){return false;}
+}
 function sfOnSession(e){
   const s=e.session;
   if(e.originator!=='remote')return;             // исходящий привязываем в sfDial
@@ -627,6 +633,10 @@ function sfOnSession(e){
       sfDialCall={queue:String(q),order:String(oid).toLowerCase(),code:String(num||'')};
   }catch(x){sfDialCall=null;}
   if(sfDialCall)sfPeer='Обзвон · заказ '+(sfDialCall.code||'');
+  // ОПЕРАТОРАМ ЛОГИСТИКИ — ТОЛЬКО ЗВОНКИ ОБЗВОНА (решение владельца 05.12.2026). Станция звонит входящим всем, кто
+  // на линии; телефон логиста обычный входящий с городского номера молча отклоняет («занято»), остальные операторы
+  // продолжают звонить. Звонки коллег (короткий внутренний номер) проходят.
+  if(!sfDialCall&&String(num).replace(/\D/g,'').length>=10&&sfDialOnly()){try{s.terminate({status_code:486});}catch(x){}sfDiag&&sfDiag('in-skip',{why:'dial-only'});return;}
   sfCall='in';
   s.on('peerconnection',ev=>sfAttachAudio(ev.peerconnection));
   sfBindSession(s);
