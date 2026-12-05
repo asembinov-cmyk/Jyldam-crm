@@ -2329,7 +2329,15 @@ function inbPartBarInner(){
   return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())} · всего ${n(tot)}${inbFilter.partner?' · <a href="#" data-inbpb="">снять фильтр партнёра</a>':''}</div>
     <div class="inbpb-row">${chips||'<div class="inbpb-note">Заказов за период нет</div>'}</div>`;
 }
+// КТО ВИДИТ РАЗБИВКУ (решение владельца 05.12.2026): администратор и роль «Руководитель отдела К/С…» —
+// остальным она не нужна. То же правило стоит в базе (inb_partner_breakdown → cpa_dial_can()).
+function inbPartBarCan(){
+  if(isAdmin())return true;
+  const r=S.me&&S.me.role_id&&(S.roles||[]).find(x=>x.id===S.me.role_id);
+  return !!(r&&/^руководитель отдела к\/с/i.test(String(r.name||'').trim()));
+}
 function inbPartBarHtml(){
+  if(!inbPartBarCan())return '';
   if(typeof inbBulkOn==='function'&&inbBulkOn())return '';
   if(typeof inbSearchAllDates==='function'&&inbSearchAllDates()&&!inbFilter.dateFrom&&!inbFilter.dateTo)return '';
   const k=inbPartBarKey();
