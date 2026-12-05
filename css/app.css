@@ -4125,3 +4125,8 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .oa-sec{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
 .oa-sec-jy{background:#e6edff;color:#1f3fbf}.oa-sec-bar{background:#fff1e0;color:#a35a00}.oa-sec-cpa{background:#e7f6ec;color:#1a7f37}
 @media(max-width:760px){.oa-table td,.oa-table th{white-space:normal}}
+/* фильтр в заголовке столбцов «Отдел / Должность / Сотрудник» в проводках (05.12.2026) */
+.fin-th .fin-hf{border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:11px;padding:0 3px;border-radius:4px;line-height:1}
+.fin-th .fin-hf:hover{background:#e7ebf5;color:var(--ink,#14112b)}
+.fin-th .fin-hf.on{color:#fff;background:#2a5bd7}
+.fin-th .fin-hf i{font-style:normal;margin-left:2px}
