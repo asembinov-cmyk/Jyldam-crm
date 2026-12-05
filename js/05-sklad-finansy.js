@@ -1498,7 +1498,9 @@ function dirFinancePartners(){
       // баланс партнёра сейчас (05.12.2026) — из fin_balances(); у технического не показывается
       {key:'bal',label:'Баланс',sortNum:p=>finPartnerNoBal(p)?-1e18:currentPartnerBalance(p.id),text:p=>S.finBal?String(Math.round(currentPartnerBalance(p.id))):'',
         cell:p=>finPartnerNoBal(p)?'<span style="color:var(--muted)">—</span>':!S.finBal?'…':(b=>`<span style="font-weight:700;color:${b>0?'#1a7f37':(b<0?'#c0392b':'inherit')}">${fmtNum(b)} ₸</span>`)(currentPartnerBalance(p.id)),
-        total:rows=>S.finBal?'<strong>'+fmtNum(rows.reduce((t,p)=>t+(finPartnerNoBal(p)?0:currentPartnerBalance(p.id)),0))+' ₸</strong>':''},
+        // итог, затем отдельно сумма плюсовых (зелёным) и минусовых (красным) балансов (05.12.2026)
+        total:rows=>{if(!S.finBal)return '';let t=0,pl=0,mn=0;rows.forEach(p=>{if(finPartnerNoBal(p))return;const b=currentPartnerBalance(p.id);t+=b;if(b>0)pl+=b;else mn+=b;});
+          return `<strong>${fmtNum(t)} ₸</strong><span style="margin-left:18px;font-weight:700;color:#1a7f37">плюс ${fmtNum(pl)} ₸</span><span style="margin-left:14px;font-weight:700;color:#c0392b">минус ${fmtNum(mn)} ₸</span>`;}},
       {key:'n26',label:'Проводок с 2026',sortNum:p=>finPartnerUsed&&finPartnerUsed.get(p.id)||0,text:p=>String(finPartnerUsed&&finPartnerUsed.get(p.id)||0),cell:p=>finPartnerUsed?fmtNum(finPartnerUsed.get(p.id)||0):'…'}]});
 }
 function financePartnerModal(id){const p=id?S.finance_partners.find(x=>x.id===id):{name:'',is_technical:false};
