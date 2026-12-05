@@ -13,6 +13,7 @@
   python3 ket-sync.py run     — один проход (его зовёт расписание)
   python3 ket-sync.py dry     — проход без отправки: сколько бы ушло
   python3 ket-sync.py full    — забыть, что уже отправлено, и отправить всё заново
+  python3 ket-sync.py ordersdry — наши заказы, отправленные в KET: сколько статусов ушло бы в CRM (без отправки)
   python3 ket-sync.py push    — только обратная передача CRM -> KET (её зовёт расписание раз в минуту)
   python3 ket-sync.py pushdry — обратная передача CRM -> KET без записи: что было бы записано
   python3 ket-sync.py grant   — один раз: право записи нужных колонок staff_order (нужен sudo)
@@ -98,9 +99,10 @@ def has_col(col):
     return res.returncode == 0 and bool(res.stdout.strip())
 
 
-def db_rows(ids):
+def db_rows(ids, fields=None):
     """{id: {поле: значение}} из staff_order по списку номеров."""
     out = {}
+    FIELDS = fields or globals()["FIELDS"]
     cols = ", ".join("IFNULL(%s,'')" % c for c in FIELDS)
     for i in range(0, len(ids), CHUNK_DB):
         part = [x for x in ids[i:i + CHUNK_DB] if x.isdigit()]
@@ -443,7 +445,61 @@ def run(dry=False):
     if unk:
         msg += "; неизвестные статусы: " + ", ".join("%s (%d)" % kv for kv in sorted(unk.items()))
     log(msg)
+    try:
+        run_orders(cfg)
+    except Exception as e:
+        log("заказы Jyldam: ошибка " + str(e)[:300])
     return 0
+
+
+# =====================================================================
+# НАШИ ЗАКАЗЫ, ОТПРАВЛЕННЫЕ В KET (аккаунты Jyldam «Астана» и «Алматы») — 05.12.2026.
+# CRM отдаёт номера, под которыми KET принял наши заказы (orders.ket_id); по ним читаются статус отправки,
+# статус посылки, статус курьера и номер курьера и уходят обратно в CRM, в раздел «Заказы».
+# Своё состояние (state-orders.json), чтобы не путаться с заказами «CPA трафика».
+# =====================================================================
+ORD_FIELDS = ["staff_id", "send_status", "status_kz", "status_cur", "stcur_date", "kz_curier"]
+ORD_STATE = os.path.join(DIR, "state-orders.json")
+ORD_MAX_SEND = 1000    # за проход: каждая правка заказа уходит во все открытые вкладки CRM, большими пачками не шлём
+
+
+def run_orders(cfg, dry=False):
+    res = rpc("ket_sync_order_ids", {"p_key": cfg["key"]})
+    ids = [str(x) for x in (res.get("ids") or [])]
+    staff = set(str(x) for x in (res.get("staff") or []))
+    if not ids:
+        return
+    rows = db_rows(ids, ORD_FIELDS)
+    # только заказы, которые в KET числятся за нашими аккаунтами
+    rows = dict((i, r) for i, r in rows.items() if not staff or r.get("staff_id") in staff)
+    sg = lambda r: "|".join(r.get(k, "") for k in ORD_FIELDS)
+    state = load(ORD_STATE, {})
+    changed = [r for i, r in rows.items() if state.get(i) != sg(r)]
+    changed.sort(key=lambda r: int(r["id"]) if r["id"].isdigit() else 0, reverse=True)
+    if dry:
+        log("заказы Jyldam (проверка): номеров %d, найдено в KET под нашими аккаунтами %d, ушло бы %d" % (
+            len(ids), len(rows), len(changed)))
+        return
+    todo = changed[:ORD_MAX_SEND]
+    upd = 0
+    unk = {}
+    for i in range(0, len(todo), CHUNK_SEND):
+        part = todo[i:i + CHUNK_SEND]
+        r2 = rpc("ket_sync_orders_apply", {"p_key": cfg["key"], "p_rows": part})
+        upd += r2.get("updated", 0)
+        for k, n in (r2.get("unknown") or {}).items():
+            unk[k] = unk.get(k, 0) + n
+        for r in part:
+            state[r["id"]] = sg(r)
+        save(ORD_STATE, state)
+    if todo or len(changed) > len(todo):
+        msg = "заказы Jyldam: номеров %d, в KET %d, изменилось %d, отправлено %d, обновлено в CRM %d" % (
+            len(ids), len(rows), len(changed), len(todo), upd)
+        if len(changed) > len(todo):
+            msg += ", осталось на следующие проходы %d" % (len(changed) - len(todo))
+        if unk:
+            msg += "; неизвестные: " + ", ".join("%s (%d)" % kv for kv in sorted(unk.items()))
+        log(msg)
 
 
 def setup():
@@ -496,6 +552,10 @@ if __name__ == "__main__":
         if cmd == "full":
             save(STATE, {})
             sys.exit(run())
+        if cmd == "ordersdry":
+            c = load(CFG, None)
+            run_orders(c, dry=True)
+            sys.exit(0)
         if cmd == "push":
             c = load(CFG, None)
             if not c or not c.get("key"):
