@@ -230,7 +230,7 @@ const fmtNum=n=>Math.round(n||0).toLocaleString('ru-RU');
 const FIN_COLUMNS=[
   {key:'date',label:'Дата',sortable:'date',width:150,
     cell:e=>`<td data-label="Дата">${esc(fmtDate(e.entry_date))}${e.created_at?`<small class="cell-time">${esc((fmtLogTime(e.created_at)||{}).time||'')}</small>`:''}</td>`,
-    newCell:()=>`<td data-label="Дата"><input type="date" id="fen_date" value="${localToday()}"></td>`},
+    newCell:()=>`<td data-label="Дата"><input type="date" id="fen_date" readonly tabindex="-1" style="pointer-events:none;background:#eef0f5" title="Дата ставится сама и не меняется" value="${localToday()}"></td>`},
   {key:'kassa',label:'Касса',width:170,
     cell:e=>`<td data-label="Касса">${esc(financeKassaName(e.kassa_id))}${isKassaTechnical(e.kassa_id)?' <span class="wh-cat">⚙</span>':''}</td>`,
     newCell:()=>`<td data-label="Касса"><input id="fen_kassa" autocomplete="off" placeholder="Начните печатать…"></td>`},
@@ -511,7 +511,7 @@ function renderFinance(){
     <div class="panel">
       <div class="panel-head"><h2>Проводки</h2><span class="count">${pgReady||_finCountKey?total.toLocaleString('ru-RU'):'…'}</span></div>
       <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap">
-        ${can('finance','create')?'<button class="btn primary sm" id="finNew">＋ Новая проводка</button>':''}
+        ${can('finance','create')?'<button class="btn ghost sm" id="finNewRow">＋ Новая проводка (строка)</button><button class="btn primary sm" id="finNew">＋ Новая проводка (карточка)</button>':''}
         <button class="btn sm ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">🔄 Обновить</button>
         ${can('finance','create')?'<button class="btn ghost sm" id="finSetBalance">🎯 Задать остаток</button>':''}
         <button class="btn btn-excel sm" id="finExport">⬇ Скачать Excel</button>
@@ -563,6 +563,7 @@ function renderFinance(){
   $('main').querySelectorAll('[data-fintab]').forEach(b=>b.onclick=()=>{finTab=b.dataset.fintab;renderFinance();});
   if($('finRefresh'))$('finRefresh').onclick=refreshFinanceData;
   if($('finNew'))$('finNew').onclick=()=>financeEntryModal();
+  if($('finNewRow'))$('finNewRow').onclick=()=>{finAddingNew=true;finPage=1;renderFinance();};
   if($('finSetBalance'))$('finSetBalance').onclick=()=>financeSetBalanceModal();
   if($('finExport'))$('finExport').onclick=()=>finExportFiltered();
   if(can('finance','edit'))$('main').querySelectorAll('[data-finrow]').forEach(tr=>tr.ondblclick=e=>{
