@@ -780,7 +780,7 @@ function renderFinance(){
     // сколько всего проводок, дата последней. Показываем ВСЕХ партнёров, даже с нулём проводок.
     const byPartner=new Map();
     // только партнёры из справочника (проводки за 2026 год) — просьба владельца 05.12.2026
-    (S.finance_partners||[]).filter(finPartnerActive).forEach(p=>byPartner.set(p.id,{partner:p,balance:currentPartnerBalance(p.id)}));
+    (S.finance_partners||[]).filter(p=>finPartnerActive(p)&&!FIN_PARTNER_NOBAL.includes(p.id)).forEach(p=>byPartner.set(p.id,{partner:p,balance:currentPartnerBalance(p.id)}));
     // плюсовые остатки сверху, минусовые снизу, по убыванию — во всех сводках
     const summaryRows=[...byPartner.values()].sort((a,b)=>b.balance-a.balance);
     const sTotalPages=Math.max(1,Math.ceil(summaryRows.length/finPerPage));
