@@ -694,7 +694,7 @@ function renderFinance(){
     const b=$('finfCategory');
     if(!finCatsUsed&&!(await finCatsUsedLoad()))return;
     const picked=String(finFilter.category||'').split(',').filter(Boolean);
-    const ok=c=>finCatsUsed.has(c.id)||picked.includes(c.id);
+    const ok=c=>picked.includes(c.id)||(!c.archived&&(finCatsUsed.has(c.id)||c.need_city));
     const mk=(arr,g,t)=>srt(arr.filter(ok)).map(c=>({id:c.id,name:c.name||'—',group:g,n:finCatsUsed.get(c.id)||0,html:esc(c.name||'—')+' <span class="wh-cat">'+t+'</span>'}));
     inbPickPop(b,{list:[...mk(S.finance_income_categories||[],'income','приход'),...mk(S.finance_categories||[],'expense','расход')],width:380,picked,placeholder:'Поиск…',
       hint:'Категории, по которым были проводки с 2026 года',apply:ids=>{finFilter.category=ids.join(',');redraw();}});
