@@ -901,7 +901,6 @@ function staffModal(id){
       if(isAdmin()&&$('u_dept'))row.department_id=val('u_dept')||null;
       if(isAdmin()&&$('u_zpresp')){const el=$('u_zpresp');const rid=el.value.trim()?(el.dataset.selid||''):'';
         if(el.value.trim()&&!rid){toast('Ответственного по ЗП выберите из списка или очистите поле');return false;}
-        if(rid&&rid===id){toast('Сотрудник не может быть ответственным по ЗП сам за себя');return false;}
         row.salary_resp_id=rid||null;}
       if(isAdmin()&&$('u_payper'))row.pay_period=val('u_payper')||null;
       // отделы дополнительных должностей: пусто — «как у основной», запись не нужна
@@ -977,7 +976,7 @@ function staffModal(id){
   attachPhone('u_kaspi',kaspi);
   // «Ответственный по ЗП» (05.12.2026): поле с поиском по сотрудникам (bindSearchDropdown из js/05)
   if($('u_zpresp')&&isAdmin()&&typeof bindSearchDropdown==='function'){
-    bindSearchDropdown('u_zpresp',(S.profiles||[]).filter(p=>p.id!==id).slice().sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||'','ru'))
+    bindSearchDropdown('u_zpresp',(S.profiles||[]).slice().sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||'','ru'))
       .map(p=>({id:p.id,name:(p.full_name||p.email||'—')+(p.position?' — '+p.position:'')})),it=>{if(it)$('u_zpresp').value=userNameById(it.id);});}
   // ДОПОЛНИТЕЛЬНЫЕ ДОЛЖНОСТИ — плашками: «✕» убирает, «＋ Должность» открывает список должностей,
   // которые уже есть у сотрудников (одна и та же должность должна называться одинаково).
