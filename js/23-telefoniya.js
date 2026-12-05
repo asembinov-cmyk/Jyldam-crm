@@ -85,6 +85,21 @@ function telPhone(p10,raw){
 }
 function telMe(){return (S.me&&(S.me.full_name||S.me.email))||'—';}
 function telCanEdit(){return isAdmin()||can('telephony','edit');}
+// Операторы: кто видит раздел «Телефония», видит и список; добавлять, менять и убирать — по
+// правам модуля (создание / редактирование / удаление). Так же написаны правила базы.
+function telOpCan(act){return isAdmin()||can('telephony',act);}
+// Имена сотрудников для списка операторов. S.profiles грузится только по праву «Сотрудники»;
+// у кого его нет, берём id и имя отдельным запросом (читать profiles может любой сотрудник).
+let telStaff=null;
+function telStaffList(){return (S.profiles&&S.profiles.length)?S.profiles:(telStaff||[]);}
+function telUserName(id){const p=telStaffList().find(x=>x.id===id);return p?(p.full_name||p.email||'—'):'—';}
+async function telStaffLoad(){
+  if((S.profiles&&S.profiles.length)||telStaff)return;
+  try{
+    const {data,error}=await sb.from('profiles').select('id,full_name,email').order('full_name',{ascending:true}).limit(2000);
+    if(!error)telStaff=data||[];
+  }catch(e){}
+}
 
 /* ---------- Загрузка ---------- */
 
@@ -164,6 +179,7 @@ async function telOpsLoad(){
     const {data,error}=await sb.from('tel_operators')
       .select('user_id,extension,queues,status,status_changed_at,webrtc_enabled').order('extension',{ascending:true});
     if(error)throw error;
+    await telStaffLoad();
     telOps=data||[];
   }catch(e){telOps=[];telOpsErr=telErr(e);}
 }
@@ -383,9 +399,9 @@ function telCbsBind(){
 function telOpsHtml(){
   if(telOps===null)return '<div class="hint" style="margin:0 20px 14px">Загружаем…</div>';
   if(telOpsErr)return `<div class="hint" style="margin:0 20px 14px;color:var(--rust)">${esc(telOpsErr)}</div>`;
-  const admin=isAdmin();
+  const canAdd=telOpCan('create'),canEd=telOpCan('edit');
   const head=`<div class="filters" style="margin:0 20px 12px">
-      ${admin?'<button class="btn primary" id="telOpAdd" type="button">＋ Добавить оператора</button>':''}
+      ${canAdd?'<button class="btn primary" id="telOpAdd" type="button">＋ Добавить оператора</button>':''}
       <span class="hint" style="margin:0">Внутренний номер — это то, чем сотрудник принимает звонки. Пароль к нему в CRM не хранится.</span>
     </div>`;
   if(!telOps.length)return head+`<div class="empty" style="margin:0 20px 18px"><div class="big">Операторов пока нет</div>
@@ -396,11 +412,11 @@ function telOpsHtml(){
       const st=TEL_OP_RU[o.status]||[o.status||'—','#6b7280'];
       return `<tr>
         <td data-label="Внутр. номер"><b>${esc(o.extension)}</b></td>
-        <td data-label="Сотрудник">${esc(userNameById(o.user_id))}</td>
+        <td data-label="Сотрудник">${esc(telUserName(o.user_id))}</td>
         <td data-label="Очереди">${esc((o.queues||[]).join(', ')||'—')}</td>
         <td data-label="Звонки в браузере">${o.webrtc_enabled?'да':'нет'}</td>
         <td data-label="Сейчас"><span style="color:${st[1]}">${esc(st[0])}</span></td>
-        <td data-label="">${admin?`<button class="btn sm ghost" data-telop="${esc(o.user_id)}">Изменить</button>`:''}</td>
+        <td data-label="">${canEd?`<button class="btn sm ghost" data-telop="${esc(o.user_id)}">Изменить</button>`:''}</td>
       </tr>`;
     }).join('')}</tbody></table></div>`;
 }
@@ -415,10 +431,10 @@ function telNextExt(){
 function telOpModal(userId){
   const cur=userId?(telOps||[]).find(o=>o.user_id===userId):null;
   const taken=new Set((telOps||[]).map(o=>o.user_id));
-  const staff=[...(S.profiles||[])].filter(p=>cur?p.id===cur.user_id:!taken.has(p.id))
+  const staff=[...telStaffList()].filter(p=>cur?p.id===cur.user_id:!taken.has(p.id))
     .sort((a,b)=>(a.full_name||a.email||'').localeCompare(b.full_name||b.email||'','ru'));
   if(!cur&&!staff.length){
-    toast((S.profiles||[]).length?'Все сотрудники уже добавлены в операторы':'Список сотрудников не загружен — откройте раздел «Сотрудники» и вернитесь',5000);
+    toast(telStaffList().length?'Все сотрудники уже добавлены в операторы':'Список сотрудников не загрузился — обновите страницу',5000);
     return;
   }
   const body=`
@@ -434,7 +450,7 @@ function telOpModal(userId){
       <input id="telOpQueues" value="${esc(cur?(cur.queues||[]).join(', '):'')}" placeholder="например: logist, manager">
       <div class="hint">Через запятую. Названия очередей появятся, когда настроим сервер, — пока можно оставить пустым.</div></div>
     <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="telOpWeb" ${!cur||cur.webrtc_enabled?'checked':''}> Принимает звонки прямо в CRM <span class="pom-paidhint">(в браузере, без отдельного телефона)</span></label>
-    ${cur?'<div class="field"><button class="btn ghost" id="telOpDel" type="button" style="color:#dc2626">Убрать из операторов</button></div>':''}`;
+    ${cur&&telOpCan('delete')?'<div class="field"><button class="btn ghost" id="telOpDel" type="button" style="color:#dc2626">Убрать из операторов</button></div>':''}`;
   const ov=showModal(cur?'Оператор':'Новый оператор',body,async()=>{
     const uid=cur?cur.user_id:$('telOpUser').value;
     const ext=String($('telOpExt').value||'').trim();
@@ -443,7 +459,7 @@ function telOpModal(userId){
     if(!/^1\d\d$/.test(ext)){toast('Внутренний номер — от 100 до 199');return false;}
     // Проверяем занятость здесь же: отказ базы по уникальности объяснил бы хуже.
     const clash=(telOps||[]).find(o=>String(o.extension)===ext&&o.user_id!==uid);
-    if(clash){toast('Номер '+ext+' уже у сотрудника: '+userNameById(clash.user_id),5000);return false;}
+    if(clash){toast('Номер '+ext+' уже у сотрудника: '+telUserName(clash.user_id),5000);return false;}
     const queues=String($('telOpQueues').value||'').split(',').map(s=>s.trim()).filter(Boolean);
     const row={extension:ext,queues,webrtc_enabled:$('telOpWeb').checked};
     const res=cur
@@ -457,7 +473,7 @@ function telOpModal(userId){
   });
   const del=ov.querySelector('#telOpDel');
   if(del)del.onclick=async()=>{
-    if(!confirm('Убрать '+userNameById(cur.user_id)+' из операторов? Внутренний номер '+cur.extension+' освободится. История его звонков останется.'))return;
+    if(!confirm('Убрать '+telUserName(cur.user_id)+' из операторов? Внутренний номер '+cur.extension+' освободится. История его звонков останется.'))return;
     const {error}=await sb.from('tel_operators').delete().eq('user_id',cur.user_id);
     if(error){toast(telErr(error,'op'),5000);return;}
     ov.remove();
@@ -546,10 +562,8 @@ function renderTelephony(){
     $('main').innerHTML='<div class="empty"><div class="big">Нет доступа к этому разделу</div>Право выдаётся в «Сотрудники» → «Роли и права», столбец «Телефония».</div>';
     return;
   }
-  // Операторов показываем только администратору: имена берутся из списка сотрудников, а он
-  // грузится по праву «Сотрудники», и менять внутренние номера в базе может только админ.
-  const subs=[['calls','Звонки'],['callbacks','Перезвонить']]
-    .concat(isAdmin()?[['operators','Операторы']]:[]).concat([['black','Чёрный список']]);
+  // «Операторы» видны всем, кому открыт раздел; кнопки в них — по правам модуля (telOpCan).
+  const subs=[['calls','Звонки'],['callbacks','Перезвонить'],['operators','Операторы'],['black','Чёрный список']];
   if(!subs.some(x=>x[0]===telSub))telSub='calls';
   const st=telStats;
   // «Ждут перезвона» стоит на самой вкладке, а не пятым числом в плашке: пять чисел на
