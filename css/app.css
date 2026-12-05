@@ -3947,3 +3947,7 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb-city-pop .excl-row b{flex:none}
 /* окно фильтра: сортировка по числу заказов (05.12.2026) */
 .inb-pp-sort{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:#6B6884;margin:2px 0 6px}
+/* «Финансы»: фильтры-кнопки и сумма от/до/ровно (05.12.2026) */
+.ic-filters .fin-pick{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ic-filters .fin-pick.on{border-color:#2A5BD7;color:#2A5BD7;background:#EEF3FF}
+.ic-filters .fin-sum{width:130px}

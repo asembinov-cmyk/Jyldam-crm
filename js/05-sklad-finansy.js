@@ -202,7 +202,7 @@ function financeIncomeCategoryModal(id){const c=id?S.finance_income_categories.f
       else{const u=await dbInsert('finance_income_categories',{name});if(!u)return false;S.finance_income_categories.push(u);}
       toast('Сохранено');dirFinanceIncomeCategories();return true;});}
 function financePartnerName(id){return ((S.finance_partners||[]).find(p=>p.id===id)||{}).name||'—';}
-let finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',q:''};
+let finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',q:'',managers:[],sumMin:'',sumMax:'',sumEq:''};
 // столбцы таблицы проводок — можно перетаскивать (менять порядок) и тянуть за правый край
 // (менять ширину), как в Excel. Порядок и ширины запоминаются в браузере.
 // без ₸ — используется и в конфигурации колонок (FIN_COLUMNS), и внутри renderFinance
@@ -326,10 +326,16 @@ function finFilterQ(q){
   const f=finFilter;
   if(f.dateFrom)q=q.gte('entry_date',f.dateFrom);
   if(f.dateTo)q=q.lte('entry_date',f.dateTo);
-  if(f.kassa)q=q.eq('kassa_id',f.kassa);
-  if(f.partner)q=q.eq('partner_id',f.partner);
+  // касса, партнёр, категория — несколько id через запятую (05.12.2026)
+  const ids=v=>String(v||'').split(',').filter(Boolean);
+  if(f.kassa)q=q.in('kassa_id',ids(f.kassa));
+  if(f.partner)q=q.in('partner_id',ids(f.partner));
   if(f.type)q=q.eq('type',f.type);
-  if(f.category)q=q.eq('category_id',f.category);
+  if(f.category)q=q.in('category_id',ids(f.category));
+  if((f.managers||[]).length)q=q.in('manager_name',f.managers);
+  if(f.sumEq!=='' && f.sumEq!=null)q=q.eq('amount',+f.sumEq);
+  if(f.sumMin!=='' && f.sumMin!=null)q=q.gte('amount',+f.sumMin);
+  if(f.sumMax!=='' && f.sumMax!=null)q=q.lte('amount',+f.sumMax);
   if(f.q)q=q.ilike('comment','%'+f.q.replace(/[%_]/g,'')+'%');
   return q;
 }
@@ -347,7 +353,7 @@ function finLoadPage(){
   const needCount=ck!==_finCountKey;
   let q=sb.from('finance_entries').select('*',needCount?{count:'exact'}:undefined);
   q=finOrderQ(finFilterQ(q)).range((finPage-1)*finPerPage,finPage*finPerPage-1);
-  const tp=needCount?sb.rpc('fin_totals',{p:{from:finFilter.dateFrom,to:finFilter.dateTo,kassa:finFilter.kassa,partner:finFilter.partner,type:finFilter.type,category:finFilter.category,q:finFilter.q||''}}):null;
+  const tp=needCount?sb.rpc('fin_totals',{p:{from:finFilter.dateFrom,to:finFilter.dateTo,kassa:finFilter.kassa,partner:finFilter.partner,type:finFilter.type,category:finFilter.category,q:finFilter.q||'',managers:(finFilter.managers||[]).join(String.fromCharCode(31)),sumMin:finFilter.sumMin,sumMax:finFilter.sumMax,sumEq:finFilter.sumEq}}):null;
   const p=Promise.all([q,tp]).then(([r,t])=>{
     if(r.error)throw r.error;
     if(needCount){_finCountKey=ck;_finCount=r.count||0;_finTotals=t&&!t.error?t.data:null;}
@@ -387,7 +393,7 @@ function renderFinance(){
   const totalPages=Math.max(1,Math.ceil(total/finPerPage));
   if(pgReady&&finPage>totalPages&&total>0){finPage=totalPages;finLoadPage();}
   const pageRows=pgReady?finPageData.rows:[];
-  const finHasFilter=!!(finFilter.dateFrom||finFilter.dateTo||finFilter.kassa||finFilter.partner||finFilter.type||finFilter.category||finFilter.q);
+  const finHasFilter=!!(finFilter.dateFrom||finFilter.dateTo||finFilter.kassa||finFilter.partner||finFilter.type||finFilter.category||finFilter.q||(finFilter.managers||[]).length||finFilter.sumMin!==''||finFilter.sumMax!==''||finFilter.sumEq!=='');
   const head=`
     <div class="page-head"><div><h1>Финансы</h1><p>Учёт проводок по кассам и партнёрам</p></div></div>
     <div class="subtabs">
@@ -483,10 +489,14 @@ function renderFinance(){
       <div class="ic-filters">
         <input type="date" id="finfDateFrom" value="${esc(finFilter.dateFrom)}" title="С даты">
         <input type="date" id="finfDateTo" value="${esc(finFilter.dateTo)}" title="По дату">
-        <input id="finfKassa" autocomplete="off" placeholder="Касса: поиск…" value="${finFilter.kassa?esc(financeKassaName(finFilter.kassa)):''}">
-        <input id="finfPartner" autocomplete="off" placeholder="Партнёр: поиск…" value="${finFilter.partner?esc(financePartnerName(finFilter.partner)):''}">
+        <button type="button" class="btn ghost sm fin-pick${finFilter.kassa?' on':''}" id="finfKassa">${esc(finPickLabel('Касса','Кассы',finFilter.kassa,financeKassaName))}</button>
+        <button type="button" class="btn ghost sm fin-pick${finFilter.partner?' on':''}" id="finfPartner">${esc(finPickLabel('Партнёр','Партнёры',finFilter.partner,financePartnerName))}</button>
         <select id="finfType"><option value="">Тип: все</option><option value="income" ${finFilter.type==='income'?'selected':''}>Приход</option><option value="expense" ${finFilter.type==='expense'?'selected':''}>Расход</option></select>
-        <input id="finfCategory" autocomplete="off" placeholder="Категория: поиск…" value="${finFilter.category?esc(financeCategoryName(finFilter.category)):''}" style="position:relative">
+        <button type="button" class="btn ghost sm fin-pick${finFilter.category?' on':''}" id="finfCategory">${esc(finPickLabel('Категория','Категории',finFilter.category,financeCategoryName))}</button>
+        <button type="button" class="btn ghost sm fin-pick${(finFilter.managers||[]).length?' on':''}" id="finfManager">${esc(finPickLabel('Менеджер','Менеджеры',(finFilter.managers||[]).join('\u001f'),x=>x,'\u001f'))}</button>
+        <input type="number" step="any" id="finfSumMin" class="fin-sum" placeholder="Сумма от" title="Сумма от" value="${esc(finFilter.sumMin)}">
+        <input type="number" step="any" id="finfSumMax" class="fin-sum" placeholder="Сумма до" title="Сумма до" value="${esc(finFilter.sumMax)}">
+        <input type="number" step="any" id="finfSumEq" class="fin-sum" placeholder="Ровно" title="Сумма ровно" value="${esc(finFilter.sumEq)}">
         <input id="finfQ" autocomplete="off" placeholder="Комментарий: поиск…" value="${esc(finFilter.q||'')}">
         <button class="btn ghost sm" id="finfToday">Сегодня</button>
         ${(finHasFilter||finSort.col)?'<button class="btn ghost sm" id="finfClear">✕ Сбросить</button>':''}
@@ -508,7 +518,6 @@ function renderFinance(){
       ${pageRows.length?pageRows.map(e=>`<tr data-finrow="${e.id}" ${can('finance','edit')?'style="cursor:pointer"':''}>
         ${finColumnsInOrder().map(c=>c.cell(e)).join('')}
         <td data-label="" class="cell-actions"><div class="row-actions">
-          ${can('finance','delete')?`<button class="btn sm danger" data-findel="${e.id}">Удалить</button>`:''}
         </div></td>
       </tr>`).join(''):`<tr><td colspan="11"><div class="empty">${!pgReady?'<div class="big">Загружаем проводки…</div>':(finPageData.error?`<div class="big">Не удалось загрузить</div>${esc(finPageData.error)}`:`<div class="big">Нет проводок</div>${finHasFilter?'Измените фильтры.':'Нажмите «Новая проводка».'}`)}</div></td></tr>`}
       </tbody></table></div>
@@ -648,7 +657,6 @@ function renderFinance(){
       });
     });
   }
-  $('main').querySelectorAll('[data-findel]').forEach(b=>b.onclick=()=>delFinanceEntry(b.dataset.findel));
   if($('finPgFirst'))$('finPgFirst').onclick=()=>{finPage=1;renderFinance();};
   if($('finPgPrev'))$('finPgPrev').onclick=()=>{finPage=Math.max(1,finPage-1);renderFinance();};
   if($('finPgNext'))$('finPgNext').onclick=()=>{finPage=Math.min(totalPages,finPage+1);renderFinance();};
@@ -657,17 +665,25 @@ function renderFinance(){
   if($('finfDateFrom'))$('finfDateFrom').onchange=e=>{finFilter.dateFrom=e.target.value;redraw();};
   if($('finfDateTo'))$('finfDateTo').onchange=e=>{finFilter.dateTo=e.target.value;redraw();};
   if($('finfType'))$('finfType').onchange=e=>{finFilter.type=e.target.value;redraw();};
-  // общий хелпер для полей-фильтров с поиском: выбор из списка ставит id, очистка поля — снимает фильтр
-  const bindFilterSearch=(inputId,items,filterKey)=>{
-    bindSearchDropdown(inputId,items,item=>{finFilter[filterKey]=item?item.id:'';redraw();});
-    const el=$(inputId);
-    if(el)el.addEventListener('blur',()=>{if(!el.value.trim()&&finFilter[filterKey]){finFilter[filterKey]='';redraw();}});
+  // касса, партнёр, категория, менеджер — окно с поиском и галочками, можно несколько (05.12.2026)
+  const srt=a=>a.slice().sort((x,y)=>(x.name||'').localeCompare(y.name||'','ru'));
+  const pick=(id,key,list,hint)=>{const b=$(id);if(b)b.onclick=()=>inbPickPop(b,{list,width:380,picked:String(finFilter[key]||'').split(',').filter(Boolean),placeholder:'Поиск…',hint,
+    apply:ids=>{finFilter[key]=ids.join(',');redraw();}});};
+  pick('finfKassa','kassa',srt(S.finance_kassa||[]).map(k=>({id:k.id,name:k.name||'—'})),'Отметьте одну или несколько касс');
+  pick('finfPartner','partner',srt(S.finance_partners||[]).map(p=>({id:p.id,name:p.name||'—'})),'Отметьте одного или нескольких партнёров');
+  pick('finfCategory','category',[...srt(S.finance_income_categories||[]).map(c=>({id:c.id,name:c.name||'—',group:'income',html:esc(c.name||'—')+' <span class="wh-cat">приход</span>'})),
+    ...srt(S.finance_categories||[]).map(c=>({id:c.id,name:c.name||'—',group:'expense',html:esc(c.name||'—')+' <span class="wh-cat">расход</span>'}))],'Отметьте одну или несколько категорий');
+  if($('finfManager'))$('finfManager').onclick=async()=>{
+    const b=$('finfManager');
+    if(!finManagers){const {data,error}=await sb.rpc('fin_managers');if(error){toast('Список менеджеров не загрузился: '+dbErrText(error));return;}finManagers=data||[];}
+    inbPickPop(b,{list:finManagers.map(m=>({id:m.name,name:m.name,n:+m.n||0})),width:380,picked:finFilter.managers||[],placeholder:'Поиск по менеджерам…',hint:'Отметьте одного или нескольких менеджеров',
+      apply:ids=>{finFilter.managers=ids;redraw();}});
   };
-  bindFilterSearch('finfKassa',(S.finance_kassa||[]).map(k=>({id:k.id,name:k.name})),'kassa');
-  bindFilterSearch('finfPartner',(S.finance_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),'partner');
-  bindFilterSearch('finfCategory',[...(S.finance_categories||[]),...(S.finance_income_categories||[])].map(c=>({id:c.id,name:c.name})),'category');
+  ['Min','Max','Eq'].forEach(k=>{const el=$('finfSum'+k);if(!el)return;
+    const set=()=>{const v=el.value.trim();if(v===(finFilter['sum'+k]||''))return;finFilter['sum'+k]=v;redraw();};
+    el.addEventListener('keydown',ev=>{if(ev.key==='Enter')set();});el.addEventListener('change',set);});
   if($('finfToday'))$('finfToday').onclick=()=>{finFilter.dateFrom=localToday();finFilter.dateTo=localToday();redraw();};
-  if($('finfClear'))$('finfClear').onclick=()=>{finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',q:''};finSort={col:null,dir:1};redraw();};
+  if($('finfClear'))$('finfClear').onclick=()=>{finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',q:'',managers:[],sumMin:'',sumMax:'',sumEq:''};finSort={col:null,dir:1};redraw();};
   if($('finfQ')){const el=$('finfQ');el.addEventListener('keydown',ev=>{if(ev.key==='Enter'){finFilter.q=el.value.trim();redraw();}});el.addEventListener('change',()=>{if((finFilter.q||'')!==el.value.trim()){finFilter.q=el.value.trim();redraw();}});}
 }
 function financeSetBalanceModal(){
@@ -818,6 +834,16 @@ function financeEntryModal(id){
     bindSearchDropdown('fe_partner',(S.finance_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})));
   },0);
 }
+/* Подписи кнопок-фильтров «Финансов» и список менеджеров (05.12.2026) */
+let finManagers=null;
+function finPickLabel(one,many,v,nameOf,sep){
+  const ids=String(v||'').split(sep||',').filter(Boolean);
+  if(!ids.length)return one+': все';
+  if(ids.length===1)return one+': '+(nameOf(ids[0])||'—');
+  return many+': '+ids.length;
+}
+/* Удаление проводок выключено на всех аккаунтах (05.12.2026, решение владельца):
+   кнопки нет, правило базы на DELETE снято. Функция оставлена ради истории. */
 async function delFinanceEntry(id){
   const e=(S.finance_entries||[]).find(x=>x.id===id);if(!e)return;
   if(!confirm('Удалить эту проводку? Остатки кассы/партнёра будут пересчитаны.'))return;
