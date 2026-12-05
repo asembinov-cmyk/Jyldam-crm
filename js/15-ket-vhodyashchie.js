@@ -1565,9 +1565,16 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
       if(typeof inbUpdateActBtn==='function')inbUpdateActBtn();
     });
     const chkAll=$('inbChkAll');
-    if(chkAll)chkAll.onchange=e=>{
-      if(e.target.checked){inbSelectAll=true;allRows.forEach(o=>inbSelected.add(o.id));}
-      else{inbSelectAll=false;allRows.forEach(o=>inbSelected.delete(o.id));}
+    if(chkAll)chkAll.onchange=async e=>{
+      /* «ВЫБРАТЬ ВСЕ» — ЭТО ВСЕ ЗАКАЗЫ ПО ОТБОРУ, А НЕ СТРАНИЦА (просьба владельца 05.12.2026). В быстром
+         режиме в памяти лежит одна страница, поэтому номера остальных заказов дочитываются из базы тем же
+         фильтром (inbSelectAllPages, js/37). Снятие галочки снимает все отметки, на всех страницах. */
+      if(e.target.checked){
+        if(lazy&&totalCount>allRows.length&&typeof inbSelectAllPages==='function'){
+          chkAll.disabled=true;
+          await inbSelectAllPages(totalCount);
+        }else{inbSelectAll=true;allRows.forEach(o=>inbSelected.add(o.id));}
+      }else{inbSelectAll=false;inbSelected.clear();}
       drawInboundOrders();
     };
     updateInbAllChk(allRows);
@@ -1579,9 +1586,17 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   let goToday=null;
   {
   // список, с которым работают массовые действия: приоритет — отмеченные галочкой, иначе — весь текущий фильтр
-  const inboundActionList=()=>inbSelected.size?allRows.filter(o=>inbSelected.has(o.id)):filteredInbound();
+  // отмеченные на других страницах дочитываются из базы (inbSelectedRowsFull, js/37) — выгрузка и печать
+  // идут по ВСЕМ отмеченным, а не только по тем, что на экране
+  const inboundActionList=async()=>{
+    if(!inbSelected.size)return filteredInbound();
+    const here=allRows.filter(o=>inbSelected.has(o.id));
+    if(here.length>=inbSelected.size||typeof inbSelectedRowsFull!=='function')return here;
+    try{return await inbSelectedRowsFull();}
+    catch(e){toast('Не удалось прочитать отмеченные заказы с других страниц — берём только те, что на экране',6000);return here;}
+  };
   if($('inbPrintLabels'))$('inbPrintLabels').onclick=async()=>{
-    const mailOnly=inboundActionList().filter(o=>inboundDeliveryType(o)==='mail');
+    const mailOnly=(await inboundActionList()).filter(o=>inboundDeliveryType(o)==='mail');
     if(!mailOnly.length){toast(inbSelected.size?'Среди отмеченных нет почтовых заказов':'Нет почтовых заказов по текущим фильтрам');return;}
     // кнопка теперь в меню «Действие»: меню закрываем, а ход показываем тостом — надписи на кнопке не видно
     if(typeof inbActClose==='function')inbActClose();
@@ -1620,9 +1635,9 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     try{await inboundUnmatchedModal();}
     finally{if(btn){btn.disabled=false;btn.textContent=origText;}}
   };
-  if($('inbExportXlsx'))$('inbExportXlsx').onclick=()=>{if(typeof inbActClose==='function')inbActClose();exportInboundToExcel(inboundActionList());};
+  if($('inbExportXlsx'))$('inbExportXlsx').onclick=async()=>{if(typeof inbActClose==='function')inbActClose();exportInboundToExcel(await inboundActionList());};
   if($('inbPrintWaybills'))$('inbPrintWaybills').onclick=async()=>{
-    const courierOnly=inboundActionList().filter(o=>inboundDeliveryType(o)==='courier');
+    const courierOnly=(await inboundActionList()).filter(o=>inboundDeliveryType(o)==='courier');
     if(!courierOnly.length){toast(inbSelected.size?'Среди отмеченных нет курьерских заказов':'Нет курьерских заказов по текущим фильтрам');return;}
     if(typeof inbActClose==='function')inbActClose();
     toast(`Готовим накладные: ${courierOnly.length}…`,4000);

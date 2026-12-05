@@ -47,6 +47,59 @@ async function inbSelectedRows(){
   return out;
 }
 
+/* «ВЫБРАТЬ ВСЕ» ПО ВСЕМ СТРАНИЦАМ (05.12.2026). Галочка в шапке таблицы в быстром режиме видела только
+   страницу. Теперь номера всех заказов по текущему отбору читаются из базы тем же фильтром, что список
+   (inboundApplyServerFilters), кусками по тысяче. Больше INB_SELALL_MAX не отмечаем: массовые действия
+   идут запросами по двести заказов, и сто тысяч отмеченных — это сотни запросов подряд. */
+const INB_SELALL_MAX=20000;
+let _inbSelAllBusy=false;
+async function inbSelectAllPages(total){
+  if(_inbSelAllBusy)return false;
+  _inbSelAllBusy=true;
+  const gen=_inbLoadGen,want=Math.min(+total||0,INB_SELALL_MAX);
+  toast(`Отмечаем все заказы по отбору: ${want.toLocaleString('ru-RU')}…`,15000);
+  try{
+    const parts=[];
+    for(let a=0;a<want;a+=1000)parts.push([a,Math.min(a+999,want-1)]);
+    const ids=[];
+    for(let i=0;i<parts.length;i+=6){
+      const rs=await Promise.all(parts.slice(i,i+6).map(([a,b])=>inboundApplyServerFilters(
+        sb.from('inbound_orders').select(inbSel('id')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
+      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>ids.push(o.id));}
+    }
+    if(gen!==_inbLoadGen){toast('Фильтр изменился — отметьте заново');return false;}   // пока читали, отбор сменили
+    ids.forEach(id=>inbSelected.add(id));
+    inbSelectAll=true;
+    toast(total>INB_SELALL_MAX
+      ?`Отмечены первые ${ids.length.toLocaleString('ru-RU')} из ${(+total).toLocaleString('ru-RU')} — больше за раз не отмечаем, сузьте фильтр`
+      :`Отмечено заказов на всех страницах: ${ids.length.toLocaleString('ru-RU')}`,total>INB_SELALL_MAX?8000:3500);
+    return true;
+  }catch(e){
+    console.error('inbSelectAllPages',e);
+    toast('Не удалось отметить все заказы: '+(typeof dbErrText==='function'?dbErrText(e):((e&&e.message)||e))+'. Отмечена только эта страница.',7000);
+    (S.inbound_orders||[]).forEach(o=>inbSelected.add(o.id));
+    return false;
+  }finally{_inbSelAllBusy=false;}
+}
+/* Отмеченные заказы ЦЕЛИКОМ — для выгрузки в Excel и печати: им нужны все поля заказа, а не короткий
+   список INB_SEL_COLS. Недостающие (с других страниц) читаются по двести, по четыре запроса разом;
+   порядок — как в списке, свежие сверху. */
+async function inbSelectedRowsFull(){
+  const ids=[...inbSelected];
+  const mem=new Map((S.inbound_orders||[]).map(o=>[o.id,o]));
+  const out=ids.map(id=>mem.get(id)).filter(Boolean);
+  const miss=ids.filter(id=>!mem.has(id));
+  if(miss.length>400)toast(`Читаем отмеченные заказы: ${ids.length.toLocaleString('ru-RU')}…`,20000);
+  const packs=[];
+  for(let i=0;i<miss.length;i+=200)packs.push(miss.slice(i,i+200));
+  for(let i=0;i<packs.length;i+=4){
+    const rs=await Promise.all(packs.slice(i,i+4).map(p=>sb.from('inbound_orders').select('*').in('id',p)));
+    for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{delete o.raw;out.push(o);});}
+  }
+  out.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))||String(b.id).localeCompare(String(a.id)));
+  return out;
+}
+
 /* ---------- «Исключить партнёров» и «Действие» ---------- */
 /* ВЫГРУЗКА В EXCEL, НАКЛАДНЫЕ И БЛАНКИ — ТОЖЕ В ЭТОМ МЕНЮ (просьба владельца 02.12.2026; раньше
    три кнопки стояли в шапке раздела). Поэтому меню «Действие» теперь есть у ВСЕХ, кому открыт раздел:
