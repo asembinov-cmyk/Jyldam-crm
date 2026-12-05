@@ -461,7 +461,8 @@ function renderFinance(){
     const summaryPageRows=summaryRows.slice((finSummaryPage-1)*finPerPage,finSummaryPage*finPerPage);
     // балансы касс — отдельно от партнёров, и отдельно кассы городов от безналичной (ИП/ТОО);
     // касс обычно немного, показываем все разом без страниц
-    const kassaRowsAll=(S.finance_kassa||[]).map(k=>({kassa:k,balance:currentKassaBalance(k.id)})).sort((a,b)=>b.balance-a.balance);
+    // кассы с нулевым остатком не показываем (просьба владельца 05.12.2026)
+    const kassaRowsAll=(S.finance_kassa||[]).map(k=>({kassa:k,balance:currentKassaBalance(k.id)})).filter(k=>Math.round(k.balance)!==0).sort((a,b)=>b.balance-a.balance);
     const kassaRowsCity=kassaRowsAll.filter(k=>k.kassa.kassa_type!=='cashless');
     const kassaRowsCashless=kassaRowsAll.filter(k=>k.kassa.kassa_type==='cashless');
     const kassaTableHtml=(rows,emptyText)=>`<div class="table-scroll">
@@ -474,11 +475,11 @@ function renderFinance(){
     $('main').innerHTML=head+`
     <div class="panel" style="margin-bottom:18px">
       <div class="panel-head"><h2>Касса городов</h2><span class="count">${kassaRowsCity.length}</span></div>
-      ${kassaTableHtml(kassaRowsCity,'Добавьте кассу города через «⚙ Кассы».')}
+      ${kassaTableHtml(kassaRowsCity,S.finBal?'Касс с ненулевым остатком нет.':'Загружаем остатки…')}
     </div>
     <div class="panel" style="margin-bottom:18px">
       <div class="panel-head"><h2>Безналичная касса</h2><span class="count">${kassaRowsCashless.length}</span></div>
-      ${kassaTableHtml(kassaRowsCashless,'Добавьте безналичную кассу (ИП/ТОО) через «⚙ Кассы».')}
+      ${kassaTableHtml(kassaRowsCashless,S.finBal?'Касс с ненулевым остатком нет.':'Загружаем остатки…')}
     </div>
     <div class="panel">
       <div class="panel-head"><h2>Общая сводка по партнёрам</h2><span class="count">${summaryRows.length}</span></div>
