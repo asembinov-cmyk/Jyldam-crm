@@ -965,7 +965,10 @@ async function delFinanceEntry(id){
 function dirFinanceKassa(){
   dirGrid({title:'Кассы',filterRows:r=>r.filter(k=>!k.archived),arrKey:'finance_kassa',table:'finance_kassa',modalFn:financeKassaModal,emptyText:'Нет касс',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
-    cols:[{key:'name',label:'Название',filter:'text',text:k=>k.name||'',cell:k=>`<strong>${esc(k.name)}</strong> <span class="wh-cat">${k.kassa_type==='cashless'?'безналичная':'город'}</span>${k.is_technical?' <span class="wh-cat">⚙ техническая</span>':''}`}]});
+    cols:[{key:'name',label:'Название',filter:'text',text:k=>k.name||'',cell:k=>`<strong>${esc(k.name)}</strong>${k.is_technical?' <span class="wh-cat">⚙ техническая</span>':''}`},
+      // тип — как разделы «Общей сводки»: «Касса городов» и «Безналичная касса» (05.12.2026)
+      {key:'ktype',label:'Тип кассы',filter:'select',text:k=>k.kassa_type==='cashless'?'Безналичная касса':'Касса городов',
+        cell:k=>k.kassa_type==='cashless'?'<span class="pill">Безналичная касса</span>':'<span class="pill moss">Касса городов</span>'}]});
 }
 function financeKassaModal(id){const k=id?S.finance_kassa.find(x=>x.id===id):{name:'',is_technical:false,kassa_type:'city'};
   showModal(id?'Касса':'Новая касса',`<div class="field"><label>Название</label><input id="fk_name" value="${esc(k.name)}"></div>
