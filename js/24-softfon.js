@@ -86,6 +86,42 @@ async function sfBoot(){
    она сообщает о себе командой callCaps, см. sfNative. */
 let sfCourier=false;
 let sfProg=false;                 // станция ответила «вызываю» — у клиента звонит телефон
+/* ЗВОНОК КУРЬЕРА «ВИСИТ» И НЕ УХОДИТ НА СТАНЦИЮ (жалоба владельца 05.12.2026: «у курьеров не
+   звонится в приложении»). По журналу: пять попыток одного курьера по минуте каждая до станции
+   не дошли вовсе — вызов застрял в самом телефоне ещё до отправки (телефон не отдал микрофон
+   или не собрал сетевые адреса), а экран всё это время писал «Соединяем…». Теперь сторож
+   следит, на каком шаге звонок: '' — ждём микрофон, 'mic' — микрофон есть, 'ice' — собираем
+   адреса, 'sent' — вызов ушёл на станцию. Не сдвинулся за несколько секунд — sfStuck говорит
+   экрану, что показать ('mic' — разрешите микрофон, 'net' — вызов не уходит), и в журнал моста
+   идёт событие stuck с шагом. */
+let sfStuck='';
+let sfStage='',sfWatchT=null;
+function sfWatchCall(s){
+  sfStuck='';sfStage='';clearTimeout(sfWatchT);
+  const t0=Date.now();
+  const hook=()=>{if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}};
+  s.on('connecting',()=>{if(sfSession!==s)return;if(!sfStage)sfStage='mic';if(sfStuck==='mic'){sfStuck='';hook();}});
+  s.on('getusermediafailed',e=>{sfDiag('micfail',{err:String((e&&(e.name||e.message))||e||'').slice(0,80)});});
+  s.on('icecandidate',()=>{if(sfSession===s&&sfStage!=='sent')sfStage='ice';});
+  s.on('sending',()=>{if(sfSession!==s)return;sfStage='sent';sfDiag('sent',{ms:Date.now()-t0});if(sfStuck){sfStuck='';hook();}});
+  const check=async n=>{
+    if(sfSession!==s||sfCall!=='out'||sfProg)return;
+    let st='';
+    if(!sfStage)st='mic';
+    else if(sfStage!=='sent'||n>=2)st='net';
+    if(st&&sfStuck!==st){
+      sfStuck=st;
+      let perm='';
+      try{if(st==='mic'&&navigator.permissions&&navigator.permissions.query){const q=await navigator.permissions.query({name:'microphone'});perm=(q&&q.state)||'';}}catch(e){}
+      let ice='';try{ice=String((s.connection&&s.connection.iceGatheringState)||'');}catch(e){}
+      let ws='';try{ws=sfUA&&sfUA.isConnected()?'да':'нет';}catch(e){}
+      sfDiag('stuck',{stage:sfStage||'нет микрофона',ms:Date.now()-t0,perm,ice,ws,md:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)});
+      if(sfSession===s&&sfCall==='out')hook();
+    }
+    if(n<4)sfWatchT=setTimeout(()=>check(n+1),8000);
+  };
+  sfWatchT=setTimeout(()=>check(1),7000);
+}
 
 /* СИСТЕМНЫЙ ЗВОНОК В ПРИЛОЖЕНИИ (CallKit). Сборка приложения, которая это умеет, отвечает на
    команду callCaps: window.jyNativeCall({caps:true}). Тогда страница сообщает приложению о
@@ -387,6 +423,7 @@ function sfDialOrder(id,which,label){
     });
   }catch(e){sfCall='';sfNote='Не удалось начать звонок';if(sfNativeCalls)sfNativeSend('callEnd',{failed:true});sfRender();return false;}
   sfBindSession(s);
+  sfWatchCall(s);
   sfAttachAudio(s.connection);
   sfEarlyAudio();
   sfRender();
@@ -475,8 +512,50 @@ async function sfMicWarm(){
     stream.getTracks().forEach(t=>{try{t.stop();}catch(e){}});
   }catch(e){sfMicAsked=false;}     // отказали или микрофона нет — спросит сам звонок, как раньше
 }
+/* ЛИНИЯ КУРЬЕРА ПОСЛЕ ВОЗВРАТА В ПРИЛОЖЕНИЕ (05.12.2026). Телефон в кармане рвёт соединение со
+   станцией, и не всегда страница об этом узнаёт: зелёная «на линии» остаётся, а вызов уходит в
+   никуда. Вернулись в приложение после 20+ секунд — проверяем линию (повторная регистрация на
+   станции); нет ответа за 5 секунд — подключаемся заново с нуля. Отказ регистрации и сбой
+   выдачи номера у курьера тоже повторяются сами, до sfReMax раз подряд. */
+let sfHiddenAt=0,sfReTries=0;
+const sfReMax=5;
+function sfLineRestart(why){
+  if(sfSession)return;
+  const ua=sfUA;sfUA=null;
+  try{if(ua)ua.stop();}catch(e){}
+  sfState='off';
+  sfDiag('reline',{why:String(why||'')});
+  sfGoOnline();
+}
+function sfLineCheck(why){
+  if(!sfCourier||sfSession)return;
+  const ua=sfUA;
+  if(!ua){if(sfState!=='connecting')sfLineRestart(why);return;}
+  let ok=false;const on=()=>{ok=true;};
+  ua.on('registered',on);
+  try{if(ua.isConnected())ua.register();}catch(e){}
+  setTimeout(()=>{
+    try{ua.removeListener('registered',on);}catch(e){}
+    if(ok||sfUA!==ua||sfSession)return;
+    sfLineRestart(why);
+  },5000);
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!sfCourier)return;
+  if(document.hidden){sfHiddenAt=Date.now();return;}
+  const away=sfHiddenAt?Date.now()-sfHiddenAt:0;sfHiddenAt=0;
+  if(away<20000||sfSession)return;
+  sfReTries=0;
+  sfLineCheck('возврат');
+});
+function sfLineRetry(why){
+  if(!sfCourier||sfReTries>=sfReMax)return;
+  sfReTries++;
+  setTimeout(()=>{if(sfCourier&&sfState==='error'&&!sfSession&&!document.hidden)sfLineRestart(why);},5000);
+}
 async function sfGoOnline(manual){
   if(sfState==='connecting'||sfState==='online')return;
+  if(sfUA){const old=sfUA;sfUA=null;try{old.stop();}catch(e){}}     // прежнее соединение не оставляем жить рядом с новым
   sfState='connecting';sfErr='';sfRender();
   try{
     await sfLoadLib();
@@ -495,13 +574,14 @@ async function sfGoOnline(manual){
       connection_recovery_min_interval:2,
       connection_recovery_max_interval:30,
     });
-    ua.on('registered',()=>{sfState='online';sfErr='';sfRender();});
+    ua.on('registered',()=>{if(sfUA!==ua)return;sfState='online';sfErr='';sfReTries=0;sfRender();});
     ua.on('unregistered',()=>{if(sfUA===ua&&sfState==='online'){sfState='connecting';sfRender();}});
     ua.on('registrationFailed',e=>{
       if(sfUA!==ua)return;
       sfState='error';
       sfErr='АТС не приняла номер'+(e&&e.cause?' ('+e.cause+')':'');
       sfRender();
+      sfLineRetry('отказ регистрации');
     });
     // Связь оборвалась — библиотека переподключается сама; показываем это честно,
     // а не оставляем зелёную точку у человека, до которого сейчас не дозвониться.
@@ -519,6 +599,7 @@ async function sfGoOnline(manual){
     sfState='error';
     sfErr=String(e&&e.message||e);
     sfRender();
+    sfLineRetry('нет номера');
   }
 }
 
@@ -567,6 +648,11 @@ const SF_CAUSE_RU={
 
 function sfBindSession(s){
   sfSession=s;sfMuted=false;sfKeys=false;sfNote='';
+  // Сетевые адреса телефон обычно собирает за доли секунды, но на части сетей сбор «не
+  // заканчивается», и вызов не уходит вовсе. Через полторы секунды после первого адреса
+  // отправляем с теми, что есть: станции с белым адресом этого достаточно.
+  let iceT=null;
+  s.on('icecandidate',e=>{if(!iceT&&e&&typeof e.ready==='function')iceT=setTimeout(()=>{try{e.ready();}catch(x){}},1500);});
   s.on('progress',()=>{
     if(sfSession!==s||sfCall!=='out')return;
     if(!sfToneNodes)sfTone('back');
@@ -574,7 +660,7 @@ function sfBindSession(s){
   });
   const talk=()=>{
     if(sfSession!==s||sfCall==='talk')return;
-    sfStopTone();sfCall='talk';sfStart=Date.now();
+    sfStopTone();sfCall='talk';sfStart=Date.now();sfStuck='';clearTimeout(sfWatchT);
     clearInterval(sfTimer);sfTimer=setInterval(sfTickTimer,1000);
     if(sfCourier)sfDiag('talk',{});
     // разговор — в трубку: sfRouteInit — страницей, если телефон умеет, иначе просьбой к приложению
@@ -588,7 +674,7 @@ function sfBindSession(s){
     if(sfSession!==s)return;
     sfStopTone();clearInterval(sfTimer);sfTimer=null;
     const wasTalk=sfCall==='talk';
-    sfSession=null;sfCall='';sfProg=false;
+    sfSession=null;sfCall='';sfProg=false;sfStuck='';sfStage='';clearTimeout(sfWatchT);
     if(sfCourier)sfDiag('end',{talk:wasTalk,cause:String((e&&e.cause)||''),dur:wasTalk?sfDur():''});
     if(sfCourier&&sfNativeCalls)sfNativeSend('callEnd',{failed:!wasTalk});
     const cause=e&&e.cause;

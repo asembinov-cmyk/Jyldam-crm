@@ -3606,6 +3606,9 @@ body.dc2-lock #sfRoot{display:none}
 .dc2-call-st{margin-top:20px;font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
 .dc2-call-st.end{font-size:17px;opacity:.92}
 .dc2-call-hint{margin:16px auto 0;max-width:300px;font-size:13px;line-height:1.4;background:rgba(255,255,255,.12);border-radius:12px;padding:8px 12px}
+.dc2-call-warn{margin:16px auto 0;max-width:320px;font-size:13.5px;line-height:1.45;background:rgba(255,196,84,.18);border:1px solid rgba(255,206,110,.55);border-radius:12px;padding:10px 12px;text-align:left}
+.dc2-call-fb{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px auto 0;max-width:320px;min-height:48px;padding:0 16px;border-radius:14px;background:#fff;color:#1b2a7a;font-weight:700;font-size:15px;text-decoration:none}
+.dc2-call-fb svg{width:18px;height:18px}
 .dc2-call-btns{display:flex;gap:18px;align-items:flex-start;justify-content:center}
 .dc2-cbtn{display:flex;flex-direction:column;align-items:center;gap:9px;border:0;background:transparent;color:#fff;font:inherit;font-size:13px;cursor:pointer;width:96px}
 .dc2-cbtn i{width:74px;height:74px;border-radius:50%;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;font-style:normal}
