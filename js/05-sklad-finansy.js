@@ -729,6 +729,7 @@ async function finFetchAllFiltered(max){
 }
 function renderFinance(){
   if(!finKassaUsed)finKassaUsedLoad();
+  if(!finPartnerUsed&&finTab==='summary'&&!finPartnerUsedLoad._p){finPartnerUsedLoad._p=finPartnerUsedLoad().then(ok=>{finPartnerUsedLoad._p=null;if(ok&&S.tab==='finance'&&finTab==='summary')renderFinance();});}
   if(!canMod('finance')){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
   // Escape закрывает строку создания проводки, ГДЕ БЫ ни стоял фокус (даже если ни в одно поле
   // ещё не кликали) — привязываем на весь документ, снимая предыдущий обработчик каждый раз,
@@ -778,7 +779,8 @@ function renderFinance(){
     // общая сводка: по каждому партнёру — текущий остаток (последняя проводка по дате/времени),
     // сколько всего проводок, дата последней. Показываем ВСЕХ партнёров, даже с нулём проводок.
     const byPartner=new Map();
-    (S.finance_partners||[]).forEach(p=>byPartner.set(p.id,{partner:p,balance:currentPartnerBalance(p.id)}));
+    // только партнёры из справочника (проводки за 2026 год) — просьба владельца 05.12.2026
+    (S.finance_partners||[]).filter(finPartnerActive).forEach(p=>byPartner.set(p.id,{partner:p,balance:currentPartnerBalance(p.id)}));
     // плюсовые остатки сверху, минусовые снизу, по убыванию — во всех сводках
     const summaryRows=[...byPartner.values()].sort((a,b)=>b.balance-a.balance);
     const sTotalPages=Math.max(1,Math.ceil(summaryRows.length/finPerPage));
