@@ -55,7 +55,7 @@ function kpRegFromOrders(rows){
   });
   return out;
 }
-// заказы «CPA трафика»: трек — kz_code, сумма — цена заказа (её платит получатель), вес — по товарам
+// заказы «CPA трафика»: трек — kz_code, сумма — «Сумма итого» (inbTotalSum: её платит получатель), вес — по товарам
 function kpRegFromInbound(rows){
   const out={ok:[],courier:0,noTrack:0};
   rows.forEach(o=>{
@@ -63,7 +63,7 @@ function kpRegFromInbound(rows){
     if(!String(o.kz_code||'').trim()){out.noTrack++;return;}
     const w=typeof inbWeightKg==='function'?inbWeightKg(o):'';
     out.ok.push({id:o.id,code:o.code||o.external_id,ipId:o.post_ip_id||'',client:o.client||'',index:String(o.index||''),address:o.address||'',
-      track:String(o.kz_code||'').trim(),weight:w||'',sum:Number(o.price!=null&&o.price!==''?o.price:o.total_price)||'',phone:o.phone||'',mgr:String(o._kpStaff||'')});
+      track:String(o.kz_code||'').trim(),weight:w||'',sum:inbTotalSum(o)||'',phone:o.phone||'',mgr:String(o._kpStaff||'')});
   });
   return out;
 }

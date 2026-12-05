@@ -2339,7 +2339,7 @@ async function printInboundMailLabelsPdf(orders){
     order:{post_ip_id:o.post_ip_id||null},   // данные отправителя на бланке — по ИП заказа
     client:o.client,address:o.address,index:o.index||'',
     phone:typeof phoneDisplay==='function'?phoneDisplay(o.phone||''):(o.phone||''),
-    amount:o.price!=null?o.price:(o.total_price!=null?o.total_price:0),
+    amount:inbTotalSum(o)||0,                // «Сумма итого» — её платит получатель
   }));
   const bytes=await generateMailLabelsPdf(items);
   if(!bytes)return;
@@ -2432,7 +2432,7 @@ async function printInboundWaybillsPdf(orders){
       const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;
       return `${p?p.name:(it.ket_sku||'?')} — ${it.qty} шт.`;
     });
-    const amount=o.price!=null?o.price:(o.total_price!=null?o.total_price:0);
+    const amount=inbTotalSum(o)||0;          // «Сумма итого»
     return{
       orderNo:o.external_id||String(o.id).slice(0,8),
       client:o.client||'',

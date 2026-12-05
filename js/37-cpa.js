@@ -166,7 +166,7 @@ async function inbWaNotify(key){
   refreshInboundLookups();
   const shop=o=>{const s=inboundOrderShopLabel(o);return (s==='—'||s==='ещё не привязан')?'':s;};
   const list=rows.map(o=>{
-    const sum=o.price!=null?o.price:o.total_price;
+    const sum=inbTotalSum(o);                // в сообщение клиенту идёт «Сумма итого»
     return {id:null,_inb:o.id,code:String(o.code||o.external_id||''),client:o.client||'',phone:o.phone||'',
       track:o.kz_code||'',index:o.index||'',address:o.address||'',deliver_date:inbDeliveryDay(o),
       order_sum:sum,cost:sum,sender:shop(o),_city:o.city||''};
@@ -2143,7 +2143,7 @@ async function inbCallHistModal(o){
   const phones=[o.phone,o.phone2].filter(Boolean).map(p=>typeof phoneDisplay==='function'?phoneDisplay(p):String(p)).join(' · ');
   // СПРАВА — БОКОВАЯ КАРТОЧКА ЗАКАЗА (просьба владельца 02.12.2026): ID, ФИО, адрес, цена, город —
   // чтобы, слушая звонок, не открывать заказ отдельно. На телефоне она встаёт над звонками.
-  const price=o.price!=null&&o.price!==''&&isFinite(+o.price)?Math.round(+o.price).toLocaleString('ru-RU')+' ₸':'—';
+  const price=inbTotalSum(o)!=null?Math.round(inbTotalSum(o)).toLocaleString('ru-RU')+' ₸':'—';   // «Сумма итого»
   const idv=o.code||o.external_id||'';
   const sideRow=(k,v)=>`<div class="inb-chs-row"><span>${k}</span><b>${v}</b></div>`;
   showInfo('История звонков',`<div class="inb-ch-grid">
