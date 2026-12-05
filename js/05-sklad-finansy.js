@@ -85,32 +85,17 @@ function whTabKeyFor(sub){ // внутренний whSub → ключ верхн
 // в хронологическом порядке (по дате проводки, затем по времени создания) при каждом
 // создании/редактировании/удалении проводки — так остатки всегда остаются верными, даже если
 // проводку задним числом вставили в середину цепочки.
-async function recalcKassaBalances(kassaId){
-  if(!kassaId)return;
-  const rows=(S.finance_entries||[]).filter(e=>e.kassa_id===kassaId)
-    .sort((a,b)=>(a.entry_date||'').localeCompare(b.entry_date||'')||(a.created_at||'').localeCompare(b.created_at||''));
-  let bal=0;
-  for(const e of rows){
-    bal+=(e.type==='income'?1:-1)*(parseFloat(e.amount)||0);
-    if(e.kassa_balance!==bal){
-      const u=await dbUpdate('finance_entries',e.id,{kassa_balance:bal});
-      if(u)Object.assign(e,u);
-    }
-  }
+/* С 05.12.2026 (перенос «Оплат» старой CRM — 2,5 млн проводок) остатки пересчитывает БАЗА —
+   fin_recalc, db/138: в браузере проводок больше нет, есть только открытая страница. Пересчёт идёт
+   с позиции изменённой проводки (дата, время, порядок seq) — более ранние остатки не трогаются. */
+async function finRecalc(kassaId,partnerId,pos){
+  if(!pos||!pos.date||(!kassaId&&!partnerId))return;
+  const {error}=await sb.rpc('fin_recalc',{p_kassa:kassaId||null,p_partner:partnerId||null,p_date:pos.date,p_at:pos.at||null,p_seq:pos.seq||null});
+  if(error)toast('Остатки не пересчитаны: '+dbErrText(error));
 }
-async function recalcPartnerBalances(partnerId){
-  if(!partnerId)return;
-  const rows=(S.finance_entries||[]).filter(e=>e.partner_id===partnerId)
-    .sort((a,b)=>(a.entry_date||'').localeCompare(b.entry_date||'')||(a.created_at||'').localeCompare(b.created_at||''));
-  let bal=0;
-  for(const e of rows){
-    bal+=(e.type==='income'?1:-1)*(parseFloat(e.amount)||0);
-    if(e.partner_balance!==bal){
-      const u=await dbUpdate('finance_entries',e.id,{partner_balance:bal});
-      if(u)Object.assign(e,u);
-    }
-  }
-}
+const finPosOf=e=>e?{date:(e.entry_date||'').slice(0,10),at:e.created_at||null,seq:e.seq||null}:null;
+async function recalcKassaBalances(kassaId,pos){await finRecalc(kassaId,null,pos);}
+async function recalcPartnerBalances(partnerId,pos){await finRecalc(null,partnerId,pos);}
 // универсальный поиск-с-подсказками — заменяет ненадёжный <datalist> (плохо работает на мобильных)
 // собственным выпадающим списком под полем. inputId — id текстового поля, items — [{id,name}],
 // onPick(item|null) — вызывается при выборе (null, если поле очистили)
@@ -188,16 +173,17 @@ function isKassaTechnical(id){return !!((S.finance_kassa||[]).find(k=>k.id===id)
 function isFinPartnerTechnical(id){return !!((S.finance_partners||[]).find(p=>p.id===id)||{}).is_technical;}
 // текущий остаток — берём из САМОЙ СВЕЖЕЙ (по дате, затем по времени) проводки этой кассы/партнёра;
 // если проводок ещё не было — остаток 0
-function currentKassaBalance(kassaId){
-  const rows=(S.finance_entries||[]).filter(e=>e.kassa_id===kassaId)
-    .sort((a,b)=>(b.entry_date||'').localeCompare(a.entry_date||'')||(b.created_at||'').localeCompare(a.created_at||''));
-  return rows.length?(rows[0].kassa_balance||0):0;
+// текущие остатки касс и партнёров отдаёт база одним запросом (fin_balances, db/138)
+let _finBalLoading=null;
+function finBalLoad(){
+  if(_finBalLoading)return _finBalLoading;
+  _finBalLoading=sb.rpc('fin_balances').then(({data,error})=>{
+    S.finBal=(!error&&data)?data:{kassa:{},partner:{}};S.finBalAt=Date.now();
+  }).catch(()=>{S.finBal={kassa:{},partner:{}};S.finBalAt=Date.now();}).finally(()=>{_finBalLoading=null;});
+  return _finBalLoading;
 }
-function currentPartnerBalance(partnerId){
-  const rows=(S.finance_entries||[]).filter(e=>e.partner_id===partnerId)
-    .sort((a,b)=>(b.entry_date||'').localeCompare(a.entry_date||'')||(b.created_at||'').localeCompare(a.created_at||''));
-  return rows.length?(rows[0].partner_balance||0):0;
-}
+function currentKassaBalance(kassaId){const b=S.finBal&&S.finBal.kassa;return b&&b[kassaId]!=null?Number(b[kassaId]):0;}
+function currentPartnerBalance(partnerId){const b=S.finBal&&S.finBal.partner;return b&&b[partnerId]!=null?Number(b[partnerId]):0;}
 function financeCategoryName(id){
   const exp=(S.finance_categories||[]).find(c=>c.id===id);if(exp)return exp.name;
   const inc=(S.finance_income_categories||[]).find(c=>c.id===id);if(inc)return inc.name;
@@ -216,7 +202,7 @@ function financeIncomeCategoryModal(id){const c=id?S.finance_income_categories.f
       else{const u=await dbInsert('finance_income_categories',{name});if(!u)return false;S.finance_income_categories.push(u);}
       toast('Сохранено');dirFinanceIncomeCategories();return true;});}
 function financePartnerName(id){return ((S.finance_partners||[]).find(p=>p.id===id)||{}).name||'—';}
-let finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:''};
+let finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',q:''};
 // столбцы таблицы проводок — можно перетаскивать (менять порядок) и тянуть за правый край
 // (менять ширину), как в Excel. Порядок и ширины запоминаются в браузере.
 // без ₸ — используется и в конфигурации колонок (FIN_COLUMNS), и внутри renderFinance
@@ -243,7 +229,7 @@ const FIN_COLUMNS=[
   {key:'amount',label:'Сумма',sortable:'amount',width:130,
     cell:e=>`<td data-label="Сумма" style="color:${e.type==='income'?'#1a7f37':'#c0392b'};font-weight:600">${e.type==='income'?'+':'−'}${fmtNum(e.amount)}</td>`,
     newCell:()=>`<td data-label="Сумма"><input type="number" min="0" step="0.01" id="fen_amount" placeholder="0"></td>`},
-  {key:'category',label:'Категория',sortable:'category',width:170,
+  {key:'category',label:'Категория',width:170,
     cell:e=>`<td data-label="Категория">${esc(financeCategoryName(e.category_id))}</td>`,
     newCell:()=>`<td data-label="Категория"><input id="fen_cat" autocomplete="off" placeholder="Начните печатать…"></td>`},
   {key:'comment',label:'Комментарий',width:200,
@@ -283,6 +269,14 @@ let finSort={col:null,dir:1}; // col: 'category'|'amount'; dir: 1=по возр�
 let finAddingNew=false; // показывать ли строку ввода новой проводки прямо в гриде (сверху)
 let _finEscHandler=null; // текущий обработчик Escape на весь документ (пока открыта строка создания)
 const finPerPage=50;
+async function finExportFiltered(){
+  const MAX=100000;
+  if(_finCount>MAX){toast(`По фильтру ${_finCount.toLocaleString('ru-RU')} проводок — сузьте период: за раз выгружается до ${MAX.toLocaleString('ru-RU')}`);return;}
+  const btn=$('finExport');if(btn){btn.disabled=true;btn.textContent='Готовим файл…';}
+  try{exportFinanceToExcel(await finFetchAllFiltered(MAX));}
+  catch(e){toast('Не удалось выгрузить: '+dbErrText(e));}
+  finally{if(btn){btn.disabled=false;btn.textContent='⬇ Скачать Excel';}}
+}
 function exportFinanceToExcel(rows){
   if(!window.XLSX){toast('Библиотека Excel ещё загружается, попробуйте снова');return;}
   if(!rows.length){toast('Нет проводок для выгрузки');return;}
@@ -311,18 +305,69 @@ async function refreshFinanceData(){
   const btn=$('finRefresh');
   if(btn){btn.disabled=true;btn.textContent='Обновляем…';}
   try{
-    const [kassa,cats,incomeCats,partners,entries]=await Promise.all([
+    const [kassa,cats,incomeCats,partners]=await Promise.all([
       dbList('finance_kassa',{order:'name'}).catch(()=>S.finance_kassa||[]),
       dbList('finance_categories',{order:'name'}).catch(()=>S.finance_categories||[]),
       dbList('finance_income_categories',{order:'name'}).catch(()=>S.finance_income_categories||[]),
       dbList('finance_partners',{order:'name'}).catch(()=>S.finance_partners||[]),
-      dbList('finance_entries',{order:'entry_date',asc:false}).catch(()=>S.finance_entries||[]),
     ]);
     S.finance_kassa=kassa;S.finance_categories=cats;S.finance_income_categories=incomeCats;
-    S.finance_partners=partners;S.finance_entries=entries;
+    S.finance_partners=partners;
+    finInvalidate();await finBalLoad();
     toast('Обновлено');
   }catch(e){toast('Не удалось обновить');}
   finally{renderFinance();}
+}
+/* ПРОВОДКИ — СТРАНИЦАМИ С СЕРВЕРА (05.12.2026). Фильтры, сортировку и число строк считает база;
+   в памяти (S.finance_entries) лежит только открытая страница. */
+let finPageData=null,_finPageLoading=null,_finCountKey=null,_finCount=0,_finTotals=null;
+function finInvalidate(){finPageData=null;_finCountKey=null;_finTotals=null;}
+function finFilterQ(q){
+  const f=finFilter;
+  if(f.dateFrom)q=q.gte('entry_date',f.dateFrom);
+  if(f.dateTo)q=q.lte('entry_date',f.dateTo);
+  if(f.kassa)q=q.eq('kassa_id',f.kassa);
+  if(f.partner)q=q.eq('partner_id',f.partner);
+  if(f.type)q=q.eq('type',f.type);
+  if(f.category)q=q.eq('category_id',f.category);
+  if(f.q)q=q.ilike('comment','%'+f.q.replace(/[%_]/g,'')+'%');
+  return q;
+}
+function finOrderQ(q){
+  const asc=finSort.dir===1;
+  if(finSort.col==='amount')return q.order('amount',{ascending:asc}).order('seq',{ascending:asc});
+  const a=finSort.col==='date'?asc:false;
+  return q.order('entry_date',{ascending:a}).order('created_at',{ascending:a}).order('seq',{ascending:a});
+}
+function finPageKey(){return JSON.stringify([finFilter,finSort,finPage,finPerPage]);}
+function finLoadPage(){
+  const key=finPageKey();
+  if(_finPageLoading&&_finPageLoading.key===key)return _finPageLoading.p;
+  const ck=JSON.stringify(finFilter);
+  const needCount=ck!==_finCountKey;
+  let q=sb.from('finance_entries').select('*',needCount?{count:'exact'}:undefined);
+  q=finOrderQ(finFilterQ(q)).range((finPage-1)*finPerPage,finPage*finPerPage-1);
+  const tp=needCount?sb.rpc('fin_totals',{p:{from:finFilter.dateFrom,to:finFilter.dateTo,kassa:finFilter.kassa,partner:finFilter.partner,type:finFilter.type,category:finFilter.category,q:finFilter.q||''}}):null;
+  const p=Promise.all([q,tp]).then(([r,t])=>{
+    if(r.error)throw r.error;
+    if(needCount){_finCountKey=ck;_finCount=r.count||0;_finTotals=t&&!t.error?t.data:null;}
+    if(finPageKey()!==key)return;
+    finPageData={key,rows:r.data||[],error:null};
+    S.finance_entries=finPageData.rows;
+  }).catch(err=>{if(finPageKey()===key)finPageData={key,rows:[],error:dbErrText(err)};})
+    .finally(()=>{if(_finPageLoading&&_finPageLoading.key===key)_finPageLoading=null;if(S.tab==='finance'&&finTab==='entries')renderFinance();});
+  _finPageLoading={key,p};
+  return p;
+}
+async function finFetchAllFiltered(max){
+  const out=[];
+  for(let from=0;from<max;from+=1000){
+    const {data,error}=await finOrderQ(finFilterQ(sb.from('finance_entries').select('*'))).range(from,Math.min(from+999,max-1));
+    if(error)throw error;
+    out.push(...(data||[]));
+    if(!data||data.length<1000)break;
+  }
+  return out;
 }
 function renderFinance(){
   if(!canMod('finance')){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
@@ -334,29 +379,15 @@ function renderFinance(){
     _finEscHandler=ev=>{if(ev.key==='Escape'&&S.tab==='finance'){finAddingNew=false;renderFinance();}};
     document.addEventListener('keydown',_finEscHandler);
   }
-  const all=[...(S.finance_entries||[])].sort((a,b)=>(b.entry_date||'').localeCompare(a.entry_date||'')||(b.created_at||'').localeCompare(a.created_at||''));
-  const rows=all.filter(e=>{
-    if(finFilter.dateFrom&&(e.entry_date||'')<finFilter.dateFrom)return false;
-    if(finFilter.dateTo&&(e.entry_date||'')>finFilter.dateTo)return false;
-    if(finFilter.kassa&&e.kassa_id!==finFilter.kassa)return false;
-    if(finFilter.partner&&e.partner_id!==finFilter.partner)return false;
-    if(finFilter.type&&e.type!==finFilter.type)return false;
-    if(finFilter.category&&e.category_id!==finFilter.category)return false;
-    return true;
-  });
-  // сортировка по клику на заголовок столбца (Дата/Категория — по возрастанию-убыванию,
-  // Сумма — по величине); без выбора сортировки список остаётся по дате (как отсортирован all)
-  if(finSort.col==='category'){
-    rows.sort((a,b)=>finSort.dir*financeCategoryName(a.category_id).localeCompare(financeCategoryName(b.category_id)));
-  }else if(finSort.col==='amount'){
-    rows.sort((a,b)=>finSort.dir*((parseFloat(a.amount)||0)-(parseFloat(b.amount)||0)));
-  }else if(finSort.col==='date'){
-    rows.sort((a,b)=>finSort.dir*((a.entry_date||'').localeCompare(b.entry_date||'')||(a.created_at||'').localeCompare(b.created_at||'')));
-  }
-  const totalPages=Math.max(1,Math.ceil(rows.length/finPerPage));
-  if(finPage>totalPages)finPage=totalPages;
-  if(finPage<1)finPage=1;
-  const pageRows=rows.slice((finPage-1)*finPerPage,finPage*finPerPage);
+  if(!S.finBal&&!_finBalLoading)finBalLoad().then(()=>{if(S.tab==='finance')renderFinance();});
+  const pgKey=finPageKey();
+  const pgReady=finPageData&&finPageData.key===pgKey;
+  if(finTab==='entries'&&!pgReady)finLoadPage();
+  const total=_finCount||0;
+  const totalPages=Math.max(1,Math.ceil(total/finPerPage));
+  if(pgReady&&finPage>totalPages&&total>0){finPage=totalPages;finLoadPage();}
+  const pageRows=pgReady?finPageData.rows:[];
+  const finHasFilter=!!(finFilter.dateFrom||finFilter.dateTo||finFilter.kassa||finFilter.partner||finFilter.type||finFilter.category||finFilter.q);
   const head=`
     <div class="page-head"><div><h1>Финансы</h1><p>Учёт проводок по кассам и партнёрам</p></div></div>
     <div class="subtabs">
@@ -385,15 +416,7 @@ function renderFinance(){
     // общая сводка: по каждому партнёру — текущий остаток (последняя проводка по дате/времени),
     // сколько всего проводок, дата последней. Показываем ВСЕХ партнёров, даже с нулём проводок.
     const byPartner=new Map();
-    (S.finance_partners||[]).forEach(p=>byPartner.set(p.id,{partner:p,count:0,lastDate:null,balance:0}));
-    all.forEach(e=>{
-      if(!e.partner_id)return;
-      let s=byPartner.get(e.partner_id);
-      if(!s){s={partner:{id:e.partner_id,name:financePartnerName(e.partner_id)},count:0,lastDate:null,balance:0};byPartner.set(e.partner_id,s);}
-      s.count++;
-      // all уже отсортирован по убыванию даты — первая встреченная запись для партнёра и есть самая свежая
-      if(!s.lastDate){s.lastDate=e.entry_date;s.balance=e.partner_balance!=null?e.partner_balance:s.balance;}
-    });
+    (S.finance_partners||[]).forEach(p=>byPartner.set(p.id,{partner:p,balance:currentPartnerBalance(p.id)}));
     // плюсовые остатки сверху, минусовые снизу, по убыванию — во всех сводках
     const summaryRows=[...byPartner.values()].sort((a,b)=>b.balance-a.balance);
     const sTotalPages=Math.max(1,Math.ceil(summaryRows.length/finPerPage));
@@ -450,7 +473,7 @@ function renderFinance(){
   }
   $('main').innerHTML=head+`
     <div class="panel">
-      <div class="panel-head"><h2>Проводки</h2><span class="count">${rows.length}</span></div>
+      <div class="panel-head"><h2>Проводки</h2><span class="count">${pgReady||_finCountKey?total.toLocaleString('ru-RU'):'…'}</span></div>
       <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap">
         ${can('finance','create')?'<button class="btn primary sm" id="finNew">＋ Новая проводка</button>':''}
         <button class="btn sm ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">🔄 Обновить</button>
@@ -464,9 +487,11 @@ function renderFinance(){
         <input id="finfPartner" autocomplete="off" placeholder="Партнёр: поиск…" value="${finFilter.partner?esc(financePartnerName(finFilter.partner)):''}">
         <select id="finfType"><option value="">Тип: все</option><option value="income" ${finFilter.type==='income'?'selected':''}>Приход</option><option value="expense" ${finFilter.type==='expense'?'selected':''}>Расход</option></select>
         <input id="finfCategory" autocomplete="off" placeholder="Категория: поиск…" value="${finFilter.category?esc(financeCategoryName(finFilter.category)):''}" style="position:relative">
+        <input id="finfQ" autocomplete="off" placeholder="Комментарий: поиск…" value="${esc(finFilter.q||'')}">
         <button class="btn ghost sm" id="finfToday">Сегодня</button>
-        ${(finFilter.dateFrom||finFilter.dateTo||finFilter.kassa||finFilter.partner||finFilter.type||finFilter.category||finSort.col)?'<button class="btn ghost sm" id="finfClear">✕ Сбросить</button>':''}
+        ${(finHasFilter||finSort.col)?'<button class="btn ghost sm" id="finfClear">✕ Сбросить</button>':''}
       </div>
+      ${_finTotals&&_finCountKey===JSON.stringify(finFilter)?`<div class="fin-totals">Приход <b style="color:#1a7f37">+${fmtNum(_finTotals.income)}</b> · Расход <b style="color:#c0392b">−${fmtNum(_finTotals.expense)}</b> · Разница <b>${fmtNum((+_finTotals.income||0)-(+_finTotals.expense||0))}</b>${finHasFilter?' <span class="wh-cat">по фильтру</span>':''}</div>`:''}
       <div class="table-scroll">
       <table class="resp-table fin-table" id="finTable"><colgroup>${finColumnsInOrder().map(c=>`<col style="width:${finColWidth(c.key)}px">`).join('')}<col style="width:220px"></colgroup>
       <thead><tr>
@@ -485,14 +510,14 @@ function renderFinance(){
         <td data-label="" class="cell-actions"><div class="row-actions">
           ${can('finance','delete')?`<button class="btn sm danger" data-findel="${e.id}">Удалить</button>`:''}
         </div></td>
-      </tr>`).join(''):`<tr><td colspan="11"><div class="empty"><div class="big">Нет проводок</div>${(finFilter.dateFrom||finFilter.dateTo||finFilter.kassa||finFilter.partner||finFilter.type||finFilter.category)?'Измените фильтры.':'Нажмите «Новая проводка».'}</div></td></tr>`}
+      </tr>`).join(''):`<tr><td colspan="11"><div class="empty">${!pgReady?'<div class="big">Загружаем проводки…</div>':(finPageData.error?`<div class="big">Не удалось загрузить</div>${esc(finPageData.error)}`:`<div class="big">Нет проводок</div>${finHasFilter?'Измените фильтры.':'Нажмите «Новая проводка».'}`)}</div></td></tr>`}
       </tbody></table></div>
       ${''/* «Обновить» с 30.11.2026 стоит наверху, рядом с «Новая проводка» (просьба владельца). */}
-      <div class="simple-pager"${rows.length>finPerPage?'':' style="display:none"'}>
-        ${rows.length>finPerPage?`
+      <div class="simple-pager"${total>finPerPage?'':' style="display:none"'}>
+        ${total>finPerPage?`
         <button class="btn sm ghost" id="finPgFirst" ${finPage<=1?'disabled':''}>« В начало</button>
         <button class="btn sm ghost" id="finPgPrev" ${finPage<=1?'disabled':''}>‹ Назад</button>
-        <span class="simple-pager-label">Стр. ${finPage} / ${totalPages} · ${rows.length} проводок</span>
+        <span class="simple-pager-label">Стр. ${finPage} / ${totalPages.toLocaleString('ru-RU')} · ${total.toLocaleString('ru-RU')} проводок</span>
         <button class="btn sm ghost" id="finPgNext" ${finPage>=totalPages?'disabled':''}>Вперёд ›</button>
         <button class="btn sm ghost" id="finPgLast" ${finPage>=totalPages?'disabled':''}>В конец »</button>`:''}
       </div>
@@ -501,7 +526,7 @@ function renderFinance(){
   if($('finRefresh'))$('finRefresh').onclick=refreshFinanceData;
   if($('finNew'))$('finNew').onclick=()=>{finAddingNew=true;renderFinance();};
   if($('finSetBalance'))$('finSetBalance').onclick=()=>financeSetBalanceModal();
-  if($('finExport'))$('finExport').onclick=()=>exportFinanceToExcel(rows);
+  if($('finExport'))$('finExport').onclick=()=>finExportFiltered();
   if(can('finance','edit'))$('main').querySelectorAll('[data-finrow]').forEach(tr=>tr.ondblclick=e=>{
     if(e.target.closest('button,input,select,a'))return;
     financeEntryModal(tr.dataset.finrow);
@@ -603,9 +628,8 @@ function renderFinance(){
       try{
         const u=await dbInsert('finance_entries',row);
         if(!u)return;
-        if(!S.finance_entries)S.finance_entries=[];S.finance_entries.push(u);
-        await recalcKassaBalances(kassaId);
-        if(partnerId)await recalcPartnerBalances(partnerId);
+        await finRecalc(kassaId,partnerId,finPosOf(u));
+        finInvalidate();finBalLoad();
         finAddingNew=false;
         toast('Сохранено');renderFinance();
       }finally{
@@ -643,7 +667,8 @@ function renderFinance(){
   bindFilterSearch('finfPartner',(S.finance_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),'partner');
   bindFilterSearch('finfCategory',[...(S.finance_categories||[]),...(S.finance_income_categories||[])].map(c=>({id:c.id,name:c.name})),'category');
   if($('finfToday'))$('finfToday').onclick=()=>{finFilter.dateFrom=localToday();finFilter.dateTo=localToday();redraw();};
-  if($('finfClear'))$('finfClear').onclick=()=>{finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:''};finSort={col:null,dir:1};redraw();};
+  if($('finfClear'))$('finfClear').onclick=()=>{finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',q:''};finSort={col:null,dir:1};redraw();};
+  if($('finfQ')){const el=$('finfQ');el.addEventListener('keydown',ev=>{if(ev.key==='Enter'){finFilter.q=el.value.trim();redraw();}});el.addEventListener('change',()=>{if((finFilter.q||'')!==el.value.trim()){finFilter.q=el.value.trim();redraw();}});}
 }
 function financeSetBalanceModal(){
   const body=`
@@ -688,9 +713,8 @@ function financeSetBalanceModal(){
       manager_id:(S.me&&S.me.id)||null,manager_name:(S.me&&(S.me.full_name||S.me.email))||'',
     };
     const u=await dbInsert('finance_entries',row);if(!u)return false;
-    if(!S.finance_entries)S.finance_entries=[];S.finance_entries.push(u);
-    await recalcKassaBalances(kassaId);
-    if(row.partner_id)await recalcPartnerBalances(row.partner_id);
+    await finRecalc(kassaId,row.partner_id,finPosOf(u));
+    finInvalidate();await finBalLoad();
     toast('Остаток обновлён');renderFinance();return true;
   });
   setTimeout(()=>{
@@ -753,7 +777,8 @@ function financeEntryModal(id){
       category_id:categoryId,comment:val('fe_comment').trim()||null,
     };
     // старые значения кассы/партнёра — если их поменяли, нужно пересчитать остатки и там, и там
-    const prevKassaId=e?e.kassa_id:null,prevPartnerId=e?e.partner_id:null;
+    const prevKassaId=e?e.kassa_id:null,prevPartnerId=e?e.partner_id:null,prevDate=e?(e.entry_date||'').slice(0,10):null;
+    let newRow=null;
     if(id){
       const u=await dbUpdate('finance_entries',id,row);if(!u)return false;
       Object.assign(e,u);
@@ -761,13 +786,16 @@ function financeEntryModal(id){
       row.manager_id=(S.me&&S.me.id)||null;
       row.manager_name=(S.me&&(S.me.full_name||S.me.email))||'';
       const u=await dbInsert('finance_entries',row);if(!u)return false;
-      if(!S.finance_entries)S.finance_entries=[];S.finance_entries.push(u);
+      newRow=u;
     }
-    // пересчитываем цепочки остатков — и для новой кассы/партнёра, и для старой (если поменяли)
-    await recalcKassaBalances(kassaId);
-    if(prevKassaId&&prevKassaId!==kassaId)await recalcKassaBalances(prevKassaId);
-    if(partnerId)await recalcPartnerBalances(partnerId);
-    if(prevPartnerId&&prevPartnerId!==partnerId)await recalcPartnerBalances(prevPartnerId);
+    // пересчитываем цепочки остатков — и для новой кассы/партнёра, и для старой (если поменяли);
+    // при правке — с более ранней из двух дат (до и после правки), с начала дня
+    const minDate=[prevDate,date].filter(Boolean).sort()[0];
+    const pos=id?{date:minDate}:finPosOf(newRow);
+    await finRecalc(kassaId,partnerId,pos);
+    if(prevKassaId&&prevKassaId!==kassaId)await finRecalc(prevKassaId,null,pos);
+    if(prevPartnerId&&prevPartnerId!==partnerId)await finRecalc(null,prevPartnerId,pos);
+    finInvalidate();finBalLoad();
     toast('Сохранено');renderFinance();return true;
   });
   setTimeout(()=>{
@@ -793,12 +821,10 @@ function financeEntryModal(id){
 async function delFinanceEntry(id){
   const e=(S.finance_entries||[]).find(x=>x.id===id);if(!e)return;
   if(!confirm('Удалить эту проводку? Остатки кассы/партнёра будут пересчитаны.'))return;
-  const kassaId=e.kassa_id,partnerId=e.partner_id;
   const ok=await dbDelete('finance_entries',id);
   if(!ok){toast('Не удалось удалить');return;}
-  S.finance_entries=(S.finance_entries||[]).filter(x=>x.id!==id);
-  await recalcKassaBalances(kassaId);
-  if(partnerId)await recalcPartnerBalances(partnerId);
+  await finRecalc(e.kassa_id,e.partner_id,finPosOf(e));
+  finInvalidate();finBalLoad();
   toast('Удалено');renderFinance();
 }
 /* Справочник касс */

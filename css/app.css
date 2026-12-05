@@ -3924,3 +3924,7 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb-city-total{font-size:12px;color:var(--ink);margin:6px 0 2px}
 .inb-city-total span{color:var(--muted)}
 .inb-city-no{font-style:normal;color:var(--muted);display:inline-block;min-width:22px}
+
+/* Финансы: итоги по фильтру над таблицей проводок (05.12.2026) */
+.fin-totals{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.fin-totals b{font-weight:700}

@@ -1124,6 +1124,7 @@ function postIpBalanceHtml(ip){
   if(!ip||!ip.kassa_id)return '<span class="wh-cat">касса не выбрана</span>';
   if(typeof can==='function'&&!can('finance','view'))return '<span class="wh-cat">нет доступа</span>';
   if(typeof currentKassaBalance!=='function')return '—';
+  if(!S.finBal&&typeof finBalLoad==='function'){finBalLoad().then(()=>{if($('dirContent')&&typeof dirPostIp==='function'&&S.dir==='post_ips')dirPostIp();});return '…';}
   const v=currentKassaBalance(ip.kassa_id);
   return `<span style="font-weight:600">${Math.round(v).toLocaleString('ru-RU')} ₸</span>`;
 }

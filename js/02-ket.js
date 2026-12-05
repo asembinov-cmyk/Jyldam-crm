@@ -730,7 +730,8 @@ async function loadAll(){
     dbList('finance_categories',{order:'name'}).catch(()=>[]),
     dbList('finance_income_categories',{order:'name'}).catch(()=>[]),
     dbList('finance_partners',{order:'name'}).catch(()=>[]),
-    dbList('finance_entries',{order:'entry_date',asc:false}).catch(()=>[]),
+    // проводки финансов при входе не грузятся (05.12.2026, 2,5 млн строк) — «Финансы» читают их страницами
+    Promise.resolve([]),
     // Цены размеров пакета и перевеса. Грузим ВСЕМ, а не по праву «Калькуляция»:
     // размер пакета выбирает менеджер заказов, и без этих значений сумма заказа
     // посчиталась бы по прежним, зашитым в код (см. priceNorm в js/01-yadro.js).
