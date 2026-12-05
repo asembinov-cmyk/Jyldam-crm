@@ -3940,3 +3940,6 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 #orderTable tbody tr.order-row-done td{background:#DFF3E3!important}
 #orderTable tbody tr.order-row-done:hover td{background:#D3EDD8!important}
 @media (max-width:760px){#orderTable tbody tr.order-row-done{background:#DFF3E3}#orderTable tbody tr.order-row-done td{background:transparent!important}}
+/* широкое окно фильтра (курьеры): строка переносится, а не обрезается — город виден целиком */
+.inb-pp-wide .excl-row span{white-space:normal;overflow:visible;text-overflow:clip}
+.inb-pp-wide .inb-pp-city{white-space:nowrap}

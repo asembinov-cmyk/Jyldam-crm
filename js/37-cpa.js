@@ -1064,7 +1064,10 @@ function inbPickPop(anchor,o){
   const pop=document.createElement('div');
   pop.className='inb-city-pop';
   const r=anchor.getBoundingClientRect();
-  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-316))+'px';
+  // окно шире обычного, если строки длинные (курьер · номер · город); на узком экране — по ширине экрана
+  const pw=Math.min(o.width||300,window.innerWidth-16);
+  if(o.width){pop.style.width=pw+'px';pop.classList.add('inb-pp-wide');}
+  pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-pw-16))+'px';
   const below=window.innerHeight-r.bottom-12,above=r.top-12;
   const up=below<300&&above>below;
   if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
@@ -1158,7 +1161,7 @@ async function inbCourierNoPop(btn){
   const groups=[{key:'',label:'Все города',count:list.length},...cities.map(k=>({key:k,label:k,count:cc[k]})),...(cc['-']?[{key:'-',label:'Город не указан',count:cc['-']}]:[])];
   inbCourierNoPicked().forEach(k=>{if(k!=='-'&&!list.some(x=>x.id===k))list.push({id:k,name:'№ '+k});});
   list.push({id:'-',name:'курьер не назначен',html:'<i>— курьер не назначен —</i>'});
-  inbPickPop(btn,{list,groups,picked:inbCourierNoPicked(),placeholder:'Поиск по курьерам…',
+  inbPickPop(btn,{list,groups,width:440,picked:inbCourierNoPicked(),placeholder:'Поиск по курьерам…',
     hint:'Отметьте одного или нескольких курьеров — покажутся их заказы за любые даты',
     empty:'Курьеров нет — номер курьера задаётся в карточке сотрудника',
     apply:async ids=>{inbFilter.courierNo=ids.join(',');await inboundApplyFilterChange();drawInboundOrders();}});
