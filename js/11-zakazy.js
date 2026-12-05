@@ -226,6 +226,48 @@ async function orderCourierNoSet(sel,o){
 }
 /* «НАЗНАЧИТЬ КУРЬЕРА» отмеченным заказам — одним запросом на двести заказов. По умолчанию только курьерским:
    доставщик возит курьерскую доставку, почтовый заказ в его кабинете был бы ошибкой. */
+/* МАССОВАЯ СМЕНА ДАТЫ ДОСТАВКИ (просьба владельца 05.12.2026): «Действие» → «Изменить дату доставки» — отмеченным
+   заказам, по умолчанию только курьерским (у почтовых даты доставки нет). Одним запросом на двести заказов.
+   Заказ, отправленный в KET: дата там НЕ меняется (обратной передачи для «Заказов» нет), и при следующем изменении
+   заказа в KET вернётся дата KET — окно об этом говорит. */
+function ordersDeliveryDateModal(){
+  const rows=ketSelRows();
+  if(!rows.length){toast('Сначала отметьте заказы галочками');return;}
+  const cour=rows.filter(o=>o.delivery_id&&isCourierDelivery(o.delivery_id)).length;
+  const inKet=rows.filter(o=>String(o.ket_id||'').trim()&&['0','6'].includes(String(o.ket_send_status==null?'':o.ket_send_status))).length;
+  const td=localToday(),tm=localDaysAgo(-1);
+  showModal('Изменить дату доставки',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${rows.length}</b>, из них курьерских: <b>${cour}</b>.</p>
+    <div class="field"><label>Новая дата доставки</label><input type="date" id="ordDelDate" value="${esc(tm)}"></div>
+    <div style="display:flex;gap:8px;margin:-4px 0 10px"><button type="button" class="btn sm ghost" data-oddset="${esc(td)}">Сегодня</button><button type="button" class="btn sm ghost" data-oddset="${esc(tm)}">Завтра</button><button type="button" class="btn sm ghost" data-oddset="${esc(localDaysAgo(-2))}">Послезавтра</button></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px">
+      <input type="checkbox" id="ordDelCourOnly" checked> только курьерским заказам</label>
+    ${inKet?`<div class="hint" style="color:var(--rust)">Отмеченных заказов, которые сейчас в работе в KET: <b>${inKet}</b>. В KET дата не изменится, и при следующем изменении заказа там вернётся дата KET — такие заказы переносите в KET.</div>`:''}`,
+    async()=>{
+      const d=String($('ordDelDate').value||'').trim();
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){toast('Выберите дату');return false;}
+      const courOnly=$('ordDelCourOnly').checked;
+      const ids=rows.filter(o=>(!courOnly||(o.delivery_id&&isCourierDelivery(o.delivery_id)))&&String(o.deliver_date||'').slice(0,10)!==d).map(o=>o.id);
+      if(!ids.length){toast(courOnly&&!cour?'Среди отмеченных нет курьерских заказов':'У отмеченных заказов эта дата уже стоит');return false;}
+      let done=0,fail='';
+      const got=new Set();
+      for(let i=0;i<ids.length;i+=200){
+        let r;
+        try{r=await sb.from('orders').update({deliver_date:d}).in('id',ids.slice(i,i+200)).select('id');}
+        catch(e){fail=dbErrText(e);break;}
+        if(r.error){fail=dbErrText(r.error);break;}
+        (r.data||[]).forEach(x=>got.add(x.id));
+        done+=(r.data||[]).length;
+      }
+      (S.orders||[]).forEach(o=>{if(got.has(o.id))o.deliver_date=d;});
+      if(done)logAction('update','orders',{entity_label:`Дата доставки ${fmtDate(d)} — заказов ${done}`,meta:{count:done,deliver_date:d}});
+      drawOrders();
+      if(fail){showInfo('Дата изменена не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+      toast(done?`Дата доставки ${fmtDate(d)} — заказов: ${done}`+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён');
+      return true;
+    },{mid:true});
+  document.querySelectorAll('[data-oddset]').forEach(b=>b.onclick=()=>{const i=$('ordDelDate');if(i)i.value=b.dataset.oddset;});
+}
 async function ordersAssignCourierModal(){
   const rows=ketSelRows();
   if(!rows.length){toast('Сначала отметьте заказы галочками');return;}
@@ -1142,6 +1184,7 @@ function renderOrders(mode){
             ${(canOrder('create')&&isStaff())?'<button type="button" class="act-item" id="kazpostAssignSel">📮 Присвоить трек-номер</button>':''}
             ${(canOrder('edit')&&isStaff())?'<button type="button" class="act-item" id="ordersAssignIp">🏷 Присвоить ИП</button>':''}
             ${(canOrder('edit')&&isStaff()&&!bar&&orderCourierNoReady())?'<button type="button" class="act-item" id="ordersAssignCourier">🚚 Назначить курьера</button>':''}
+            ${(canOrder('edit')&&isStaff()&&!bar)?'<button type="button" class="act-item" id="ordersDelDate">📅 Изменить дату доставки</button>':''}
             ${(isStaff()&&!bar&&typeof kpRegOpen==='function')?'<button type="button" class="act-item" id="ordersKpReg">📄 Реестр Казпочты по ИП</button>':''}
             ${(typeof robotCanQueue==='function'&&robotCanQueue())?'<button type="button" class="act-item" id="ordersRobot">🤖 Робот-обзвон</button>':''}
             ${(isStaff()&&(bar||!ordersMode))?'<button type="button" class="act-item" id="ordersTrackDup">🔁 Дубль — повторы трек-кода</button>':''}
@@ -1291,6 +1334,7 @@ function renderOrders(mode){
   };
   if($('ordersAssignIp'))$('ordersAssignIp').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersAssignIpModal();};
   if($('ordersAssignCourier'))$('ordersAssignCourier').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersAssignCourierModal();};
+  if($('ordersDelDate'))$('ordersDelDate').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersDeliveryDateModal();};
   if($('ordersKpReg'))$('ordersKpReg').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersKpRegistry();};
   if($('kazpostAssignSel'))$('kazpostAssignSel').onclick=async()=>{
     if(actMenu){actMenu.style.display='none';if(actBtn)actBtn.classList.remove('active');}   // кнопка теперь в меню «Действие»

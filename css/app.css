@@ -4033,3 +4033,21 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 @media(max-width:760px){.fe-grid{grid-template-columns:minmax(0,1fr)}.fe-amount input{font-size:22px}}
 .fe-card input.fe-locked{background:#eef0f5;color:var(--muted);pointer-events:none}
 .modal:has(.fe-card){will-change:auto}
+
+/* Время статуса курьера под значком статуса в гридах «Заказов» и Fullfilment (05.12.2026) */
+.xst-at{margin-top:3px;font-size:11px;line-height:1.2;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.xst-at:empty{display:none}
+
+/* Fullfilment: итоги «Сумма» и «Сумма итого» под таблицей (05.12.2026) — строки tfoot на компьютере, полоса на телефоне */
+.inb-table tfoot td{padding:10px 12px;border-top:1px solid #DDE1F0;background:#F3F5FB;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.inb-table tfoot tr.all td{background:#E9EDF8}
+.inb-table tfoot td.inb-sum-l{text-align:right;font-weight:600;color:#4a5170}
+.inb-sum-note{font-weight:500;color:var(--muted)}
+.inb-sumbar{display:none}
+@media (max-width:760px){
+  .inb-table tfoot{display:none}
+  .inb-sumbar{display:grid;gap:8px;margin:10px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#F3F5FB;font-size:14px}
+  .inb-sumbar>div{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+  .inb-sumbar span{flex:1 0 100%;font-size:12px;color:var(--muted)}
+  .inb-sumbar i{font-style:normal;color:var(--muted);font-size:13px}
+}

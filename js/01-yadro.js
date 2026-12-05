@@ -698,12 +698,25 @@ function extraStatusOptions(kind,selId,empty){
 }
 // ячейка грида: значок, а поверх него невидимый список — как у статуса заказа.
 // attr — имя data-атрибута, по которому раздел находит свои списки (в нём id строки).
+/* ВРЕМЯ СТАТУСА КУРЬЕРА (просьба владельца 05.12.2026): под значком статуса курьера в гридах «Заказов» и Fullfilment
+   стоит, когда он поставлен — courier_status_at (ставит триггер базы inb_courier_auto; из KET приходит время KET). */
+function extraStatusAtText(ts){
+  if(!ts)return '';const d=new Date(ts);if(isNaN(d))return '';
+  const p=n=>String(n).padStart(2,'0');
+  return p(d.getDate())+'.'+p(d.getMonth()+1)+(d.getFullYear()!==new Date(nowMs()).getFullYear()?'.'+d.getFullYear():'')+' '+p(d.getHours())+':'+p(d.getMinutes());
+}
+function extraStatusAtHtml(kind,row){
+  if(kind!=='courier'||!row)return '';
+  const t=row.courier_status_id&&row.courier_status_at?extraStatusAtText(row.courier_status_at):'';
+  return `<div class="xst-at" title="Когда поставлен статус курьера">${esc(t)}</div>`;
+}
 function extraStatusCell(kind,row,attr,canEdit){
   const label=EXTRA_STATUS_KINDS[kind],id=row[EXTRA_STATUS_FIELD[kind]]||'';
   const s=extraStatusObj(id)||{};
   const badge=`<span class="status-badge" style="${extraStatusStyle(s)}">${id?esc(s.name||'—'):'— нет —'}</span>`;
-  if(!canEdit)return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div></td>`;
-  return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" ${attr}="${row.id}" data-xkind="${kind}" title="${label}: изменить">${extraStatusOptions(kind,id)}</select></div></td>`;
+  const at=extraStatusAtHtml(kind,row);
+  if(!canEdit)return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div>${at}</td>`;
+  return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" ${attr}="${row.id}" data-xkind="${kind}" title="${label}: изменить">${extraStatusOptions(kind,id)}</select></div>${at}</td>`;
 }
 // запись выбранного в ячейке: table — orders или inbound_orders.
 // Мимо dbUpdate намеренно: это одно поле, а .select отличает запись от молчаливого отказа правила доступа.
@@ -714,12 +727,16 @@ async function extraStatusSet(sel,table,row,entityLabel){
   if(old===next)return;
   sel.disabled=true;
   let ok=false,err='';
-  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select('id');
-    ok=!r.error&&(r.data||[]).length>0;if(r.error)err=dbErrText(r.error);}
+  let at=null;
+  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?'id,courier_status_at':'id');
+    ok=!r.error&&(r.data||[]).length>0;if(r.error)err=dbErrText(r.error);
+    if(ok&&kind==='courier')at=r.data[0].courier_status_at||null;}
   catch(e){err=dbErrText(e);}
   sel.disabled=false;
   if(!ok){sel.value=old||'';toast(EXTRA_STATUS_KINDS[kind]+' не сохранён'+(err?': '+err:' — нет прав или запись удалена'));return;}
   row[field]=next;
+  if(kind==='courier'){row.courier_status_at=at;
+    const td=sel.closest('td'),el=td&&td.querySelector('.xst-at');if(el)el.textContent=next&&at?extraStatusAtText(at):'';}
   const shown=next||extraStatusDefaultId(kind),shownOld=old||extraStatusDefaultId(kind);
   const s=extraStatusObj(shown)||{};
   const badge=sel.parentElement.querySelector('.status-badge');

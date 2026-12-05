@@ -71,6 +71,7 @@ function inbActHtml(){
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActAdmin">👤 Назначить админа логистики</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActStatus">🔁 Изменить статус</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActCourier">🚚 Назначить номер курьера</button>':''}
+        ${inbCanEdit()?'<button type="button" class="act-item" id="inbActDelDate">📅 Изменить дату доставки</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActPay">💰 Проставить дату оплаты</button>':''}
         ${inbCanDelete()?'<button type="button" class="act-item act-danger" id="inbActDel">🗑 Удалить выделенные</button>':''}
       </span></span>`;
@@ -108,6 +109,7 @@ function inbBindActions(){
   if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
   if($('inbActStatus'))$('inbActStatus').onclick=()=>{inbActClose();inbBulkStatusModal();};
   if($('inbActCourier'))$('inbActCourier').onclick=()=>{inbActClose();inbAssignCourierModal();};
+  if($('inbActDelDate'))$('inbActDelDate').onclick=()=>{inbActClose();inbDeliveryDateModal();};
   if($('inbActPay'))$('inbActPay').onclick=()=>{inbActClose();inbPayDateModal();};
   if($('inbActDel'))$('inbActDel').onclick=()=>{inbActClose();
     if(!inbSelected.size){toast('Сначала отметьте заказы галочками');return;}
@@ -1470,6 +1472,100 @@ function inbHScrollSetup(){
 }
 
 /* ---------- дата оплаты пачкой ---------- */
+/* МАССОВАЯ СМЕНА ДАТЫ ДОСТАВКИ (просьба владельца 05.12.2026): «Действие» → «Изменить дату доставки» — отмеченным заказам.
+   Пишет функция базы inb_bulk_delivery_date: она же заносит date_delivery в edited_fields (отправитель дату не
+   перезапишет) и сохраняет время суток, если оно стояло. Правка сотрудника уходит в KET обратной передачей. */
+function inbDeliveryDateModal(){
+  const ids=[...inbSelected];
+  if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
+  const td=localToday(),tm=localDaysAgo(-1);
+  showModal('Изменить дату доставки',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
+    <div class="field"><label>Новая дата доставки</label><input type="date" id="inbDelDate" value="${esc(tm)}"></div>
+    <div style="display:flex;gap:8px;margin:-4px 0 10px"><button type="button" class="btn sm ghost" data-ddset="${esc(td)}">Сегодня</button><button type="button" class="btn sm ghost" data-ddset="${esc(tm)}">Завтра</button><button type="button" class="btn sm ghost" data-ddset="${esc(localDaysAgo(-2))}">Послезавтра</button></div>
+    <div class="hint">Дата изменится у всех отмеченных заказов и уйдёт в KET. Заказы, у которых уже стоит эта дата, не трогаются.</div>`,
+    async()=>{
+      const d=String($('inbDelDate').value||'').trim();
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){toast('Выберите дату');return false;}
+      let done=0,fail='';
+      for(let i=0;i<ids.length;i+=500){
+        let r;try{r=await sb.rpc('inb_bulk_delivery_date',{p_ids:ids.slice(i,i+500),p_date:d});}catch(e){fail=dbErrText(e);break;}
+        if(r.error){fail=dbErrText(r.error);break;}
+        done+=(+r.data||0);
+      }
+      const set=new Set(ids);
+      if(!fail)(S.inbound_orders||[]).forEach(o=>{if(set.has(o.id)){const tt=String(o.date_delivery||'').slice(11,19);o.date_delivery=d+' '+(/^\d\d:\d\d:\d\d$/.test(tt)?tt:'00:00:00');
+        o.edited_fields=[...new Set([...(o.edited_fields||[]),'date_delivery'])];}});
+      if(done)logAction('update','inbound_orders',{entity_label:`CPA: дата доставки ${fmtDate(d)} — заказов ${done}`,meta:{count:done,date_delivery:d}});
+      if(typeof _inboundPageCache!=='undefined'&&_inboundPageCache.clear)_inboundPageCache.clear();
+      if(fail){drawInboundOrders();showInfo('Дата изменена не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+      // в быстром режиме страница отобрана по прежней дате — перечитываем, чтобы список совпал с фильтром
+      if(typeof inboundApplyFilterChange==='function'&&!S.inbound_full_loaded){try{await inboundApplyFilterChange();}catch(e){}}
+      drawInboundOrders();
+      toast(done?`Дата доставки ${fmtDate(d)} — заказов: ${done}`+(done<ids.length?` · у ${ids.length-done} она уже стояла`:''):'У отмеченных заказов эта дата уже стоит');
+      return true;
+    },{mid:true});
+  document.querySelectorAll('[data-ddset]').forEach(b=>b.onclick=()=>{const i=$('inbDelDate');if(i)i.value=b.dataset.ddset;});
+}
+
+/* ИТОГИ СУММ ПОД ТАБЛИЦЕЙ FULLFILMENT (просьба владельца 05.12.2026): «Сумма» и «Сумма итого» — по странице и по
+   всему отбору. По странице считается сразу. По отбору в быстром режиме (в памяти одна страница) — отдельным чтением
+   двух колонок страницами по 1000; больше INB_SUM_MAX заказов не читаем — просим сузить фильтр. Итог помнится минуту. */
+const INB_SUM_MAX=30000,INB_SUM_TTL=60000;
+let _inbSum={key:'',at:0,a:0,t:0,n:0,busy:''};
+const inbSumA=o=>+(o.price!=null?o.price:o.total_price)||0, inbSumT=o=>+(o.total_price!=null?o.total_price:o.price)||0;
+const inbSumFmt=n=>Math.round(+n||0).toLocaleString('ru-RU')+' ₸';
+function inbSumOf(rows){let a=0,t=0;(rows||[]).forEach(o=>{a+=inbSumA(o);t+=inbSumT(o);});return {a,t,n:(rows||[]).length};}
+function inbSumKey(total){return [typeof _inbLoadGen!=='undefined'?_inbLoadGen:0,total,JSON.stringify(inbFilter),JSON.stringify(inbColFilters||{})].join('|');}
+// строки tfoot и полоса для телефона; all=null — итог по отбору ещё считается (заполнит inbSumsLoad)
+function inbTotalsHtml(rows,allRows,lazy,totalCount,selOn){
+  const cols=inbColumnsInOrder(),pg=inbSumOf(rows);
+  let all=null,note='';
+  if(!lazy)all=inbSumOf(allRows);
+  else if(totalCount<=rows.length)all={a:pg.a,t:pg.t,n:pg.n};
+  else if(totalCount>INB_SUM_MAX)note='больше '+INB_SUM_MAX.toLocaleString('ru-RU')+' заказов — сузьте фильтр';
+  else if(_inbSum.key===inbSumKey(totalCount)&&Date.now()-_inbSum.at<INB_SUM_TTL)all={a:_inbSum.a,t:_inbSum.t,n:_inbSum.n};
+  const ia=cols.findIndex(c=>c.key==='amount'),it=cols.findIndex(c=>c.key==='total');
+  const first=Math.min(ia<0?1e9:ia,it<0?1e9:it);
+  const line=(label,sm,cls,tag,dash)=>{
+    if(first===1e9)return '';
+    let h=`<tr class="inb-sum ${cls}"><td colspan="${(selOn?1:0)+first}" class="inb-sum-l">${label}</td>`;
+    for(let i=first;i<cols.length;i++){const k=cols[i].key;
+      h+=k==='amount'?(dash?'<td>—</td>':`<td data-inbsum="${tag}-a">${sm?inbSumFmt(sm.a):'…'}</td>`):k==='total'?(dash?'<td>—</td>':`<td data-inbsum="${tag}-t">${sm?inbSumFmt(sm.t):'…'}</td>`):'<td></td>';}
+    return h+'<td></td></tr>';};
+  const allLabel=note?`Итого по отбору · ${totalCount.toLocaleString('ru-RU')} заказов <span class="inb-sum-note">(${esc(note)})</span>`
+    :`Итого по отбору · <span data-inbsum="all-n">${(all?all.n:totalCount).toLocaleString('ru-RU')}</span> заказов`;
+  const foot=rows.length?`<tfoot>${line(`Итого на странице · ${pg.n}`,pg,'pg','pg')}${note?line(allLabel,null,'all note','all',true):line(allLabel,all,'all','all')}</tfoot>`:'';
+  const bar=rows.length?`<div class="inb-sumbar"><div><span>На странице · ${pg.n}</span><b>Сумма ${inbSumFmt(pg.a)}</b><b>Итого ${inbSumFmt(pg.t)}</b></div>
+    <div><span>По отбору · ${totalCount.toLocaleString('ru-RU')}</span>${note?`<i>${esc(note)}</i>`:`<b>Сумма <span data-inbsum="all-a">${all?inbSumFmt(all.a):'…'}</span></b><b>Итого <span data-inbsum="all-t">${all?inbSumFmt(all.t):'…'}</span></b>`}</div></div>`:'';
+  return {foot,bar,need:lazy&&!all&&!note&&rows.length>0};
+}
+function inbSumPaint(sm){
+  document.querySelectorAll('[data-inbsum="all-a"]').forEach(e=>{e.textContent=inbSumFmt(sm.a);});
+  document.querySelectorAll('[data-inbsum="all-t"]').forEach(e=>{e.textContent=inbSumFmt(sm.t);});
+  document.querySelectorAll('[data-inbsum="all-n"]').forEach(e=>{e.textContent=sm.n.toLocaleString('ru-RU');});
+}
+async function inbSumsLoad(totalCount){
+  const key=inbSumKey(totalCount);
+  if(_inbSum.busy===key)return;
+  _inbSum.busy=key;
+  try{
+    const CH=1000,parts=[];
+    for(let a=0;a<totalCount;a+=CH)parts.push([a,Math.min(a+CH-1,totalCount-1)]);
+    let sa=0,st=0,n=0;
+    for(let i=0;i<parts.length;i+=6){
+      const rs=await Promise.all(parts.slice(i,i+6).map(([a,b])=>inboundApplyServerFilters(
+        sb.from('inbound_orders').select(inbSel('price,total_price')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
+      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{sa+=inbSumA(o);st+=inbSumT(o);n++;});}
+      if(key!==inbSumKey(totalCount))return;         // пока считали, фильтр сменили
+    }
+    _inbSum={key,at:Date.now(),a:sa,t:st,n,busy:''};
+    inbSumPaint(_inbSum);
+  }catch(e){console.error('inbSumsLoad',e);
+    document.querySelectorAll('[data-inbsum="all-a"],[data-inbsum="all-t"]').forEach(el=>{el.textContent='не посчиталось';});}
+  finally{if(_inbSum.busy===key)_inbSum.busy='';}
+}
+
 /* Дата оплаты — наша колонка (inbound_orders.pay_date, db/92): отправитель её не присылает.
    Ставится в карточке или сразу отмеченным заказам; пустая дата снимает отметку. */
 function inbPayDateModal(){
@@ -1541,8 +1637,9 @@ function inbXCell(kind,o){
   const label=EXTRA_STATUS_KINDS[kind],id=extraStatusEff(kind,o)||'';   // пустые «проверка» и «контроль» — «В работе»
   const st=extraStatusObj(id)||{};
   const badge=`<span class="status-badge" style="${extraStatusStyle(st)}">${id?esc(st.name||'—'):'— нет —'}</span>`;
-  if(!inbCanEdit())return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div></td>`;
-  return `<td data-label="${label}" class="td-xstatus"><div class="status-cell inb-lz" data-lz="x:${kind}" title="${label}: изменить">${badge}</div></td>`;
+  const at=typeof extraStatusAtHtml==='function'?extraStatusAtHtml(kind,o):'';   // когда поставлен статус курьера
+  if(!inbCanEdit())return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div>${at}</td>`;
+  return `<td data-label="${label}" class="td-xstatus"><div class="status-cell inb-lz" data-lz="x:${kind}" title="${label}: изменить">${badge}</div>${at}</td>`;
 }
 // создаёт список в ячейке (один раз) и возвращает его
 function inbLazyMake(cell){

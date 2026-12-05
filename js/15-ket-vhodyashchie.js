@@ -1466,6 +1466,8 @@ function drawInboundOrders(){
   const selOn=typeof inbCanSelect==='function'?inbCanSelect():admin;
   if(inbSelectAll)allRows.forEach(o=>inbSelected.add(o.id));
   const colCount=inbColumnsInOrder().length+1+(selOn?1:0);
+  // итоги «Сумма» и «Сумма итого» под таблицей — по странице и по всему отбору (inbTotalsHtml, js/37)
+  const _sum=typeof inbTotalsHtml==='function'?inbTotalsHtml(rows,allRows,lazy,totalCount,selOn):{foot:'',bar:'',need:false};
   $('main').innerHTML=`
     ${moduleHead({title:'Fullfilment',
       lead:typeof ordersViewSwitch==='function'?ordersViewSwitch(false):'',
@@ -1537,7 +1539,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
           <td data-label="" class="cell-actions inb-rowact"><button type="button" class="inb-more" data-inbmore="${o.id}" data-candel="${admin?1:''}" title="Действия с заказом">⋯</button></td>
         </tr>`;
       }).join(''):`<tr><td colspan="${colCount}"><div class="empty"><div class="big">${list.length?'Ничего не найдено':'Пока нет заказов из KET'}</div>${list.length?'Измените фильтры.':'Заказы появятся здесь, когда KET начнёт их присылать.'}</div></td></tr>`}
-      </tbody></table></div>
+      </tbody>${_sum.foot}</table></div>${_sum.bar}
       </div>
     </div>`;
   $('main').querySelectorAll('[data-inbdel]').forEach(b=>b.onclick=()=>delInboundOrder(b.dataset.inbdel));
@@ -1548,6 +1550,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if(typeof cdBind==='function')cdBind();
   if(typeof inbHiddenDom==='function')inbHiddenDom();
   if(typeof inbCallsLoad==='function')inbCallsLoad();
+  if(_sum.need&&typeof inbSumsLoad==='function')inbSumsLoad(totalCount);
   ketHiddenLoad();
   $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{
     if(e.target.closest('button,input,select,a,.inb-lz'))return;
