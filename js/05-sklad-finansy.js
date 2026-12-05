@@ -1386,7 +1386,8 @@ async function delFinanceEntry(id){
 }
 /* Справочник касс */
 function dirFinanceKassa(){
-  dirGrid({rowNum:true,title:'Кассы',filterRows:r=>r.filter(k=>!k.archived),arrKey:'finance_kassa',table:'finance_kassa',modalFn:financeKassaModal,emptyText:'Нет касс',
+  dirGrid({rowNum:true,title:'Кассы',filterRows:r=>r.filter(k=>!k.archived&&!/^\s*\d/.test(k.name||'')), // кассы, чьё название начинается с цифры (курьерские), в справочнике не показываются (05.12.2026)
+    arrKey:'finance_kassa',table:'finance_kassa',modalFn:financeKassaModal,emptyText:'Нет касс',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:k=>k.name||'',cell:k=>`<strong>${esc(k.name)}</strong>${k.is_technical?' <span class="wh-cat">⚙ техническая</span>':''}`},
       // тип — как разделы «Общей сводки»: «Касса городов» и «Безналичная касса» (05.12.2026)
