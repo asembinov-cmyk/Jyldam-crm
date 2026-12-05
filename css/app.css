@@ -3999,3 +3999,7 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 @media (max-width:760px){
   #ofFiltersBody .fdate-btns .of-ontoday{grid-column:1/-1;height:44px;justify-content:center;font-size:14px}
 }
+
+/* выпадающий список категорий в «Движении денежных средств» — шире поля, название до двух строк (05.12.2026) */
+.ac-wrap.ac-wide .ac-dropdown{right:auto;width:max(100%,min(460px,calc(100vw - 32px)));max-height:360px;overflow-y:auto}
+.ac-wrap.ac-wide .ac-item{white-space:normal;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}

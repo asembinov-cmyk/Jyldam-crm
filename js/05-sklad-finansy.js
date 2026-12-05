@@ -194,10 +194,19 @@ function financeCategoryName(id){
 function finCatNeedCity(id){const c=(S.finance_categories||[]).find(x=>x.id===id);return !!(c&&c.need_city);}
 function finCityName(id){return ((S.courier_cities||[]).find(c=>c.id===id)||{}).name||'';}
 function finCatLabel(e){const n=financeCategoryName(e.category_id);const c=e.city_id?finCityName(e.city_id):'';return c?n+' · '+c:n;}
-function finCatsForPick(){return [
-  ...(S.finance_categories||[]).filter(c=>!c.archived).map(c=>({id:c.id,name:c.name,type:'expense'})),
-  ...(S.finance_income_categories||[]).filter(c=>!c.archived).map(c=>({id:c.id,name:c.name,type:'income'})),
+// выбор категории в проводке — ровно тот список, что в справочнике категорий (finCatRowsKeep)
+function finCatsForPick(){
+  if(!finCatsUsed&&!_finCatsUsedLoading){_finCatsUsedLoading=finCatsUsedLoad().finally(()=>{_finCatsUsedLoading=null;if(S.tab==='finance')renderFinance();});}
+  const srt=a=>a.sort((x,y)=>(x.name||'').localeCompare(y.name||'','ru'));
+  return [
+  ...srt(finCatRowsKeep(S.finance_categories||[])).map(c=>({id:c.id,name:c.name,type:'expense'})),
+  ...srt(finCatRowsKeep(S.finance_income_categories||[])).map(c=>({id:c.id,name:c.name,type:'income'})),
 ];}
+let _finCatsUsedLoading=null;
+function finCatWide(id){const el=document.getElementById(id);const w=el&&el.parentElement;if(!w||!w.classList.contains('ac-wrap'))return;w.classList.add('ac-wide');
+  // список шире поля: у правого края окна раскрываем его влево
+  const fit=()=>{const d=w.querySelector('.ac-dropdown');if(!d)return;const r=w.getBoundingClientRect();const right=r.left+Math.min(460,innerWidth-32)>innerWidth-16;d.style.left=right?'auto':'0';d.style.right=right?'0':'auto';};
+  if(!w._finFit){w._finFit=1;el.addEventListener('focus',fit);el.addEventListener('input',fit);}fit();}
 function finCityList(){return (S.courier_cities||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru')).map(c=>({id:c.id,name:c.name}));}
 /* Справочник категорий ПРИХОДА — отдельный от категорий расхода */
 function dirFinanceIncomeCategories(){
@@ -619,7 +628,7 @@ function renderFinance(){
     bindSearchDropdown('fen_partner',(S.finance_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})));
     const fenCity=()=>{const box=$('fen_city_box');if(box)box.style.display=finCatNeedCity($('fen_cat').dataset.selid)?'':'none';};
     bindSearchDropdown('fen_city',finCityList());
-    bindSearchDropdown('fen_cat',finCatsForPick(),item=>{
+    setTimeout(()=>finCatWide('fen_cat'),0);bindSearchDropdown('fen_cat',finCatsForPick(),item=>{
       const catEl=$('fen_cat');
       catEl.dataset.seltype=item?item.type:'';
       if($('fen_type_hint'))$('fen_type_hint').textContent=item?(item.type==='income'?'приход':'расход'):'по категории';
@@ -783,7 +792,7 @@ function financeSetBalanceModal(){
     if($('fsb_amount'))$('fsb_amount').addEventListener('input',updatePreview);
     bindSearchDropdown('fsb_kassa',(S.finance_kassa||[]).map(k=>({id:k.id,name:k.name})),updatePreview);
     bindSearchDropdown('fsb_partner',(S.finance_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),updatePreview);
-    bindSearchDropdown('fsb_cat',finCatsForPick(),item=>{$('fsb_cat').dataset.seltype=item?item.type:'';});
+    setTimeout(()=>finCatWide('fsb_cat'),0);bindSearchDropdown('fsb_cat',finCatsForPick(),item=>{$('fsb_cat').dataset.seltype=item?item.type:'';});
   },0);
 }
 function financeEntryModal(id){
@@ -844,7 +853,7 @@ function financeEntryModal(id){
     // объединённый список: категории расхода и прихода вместе, каждая помечена своим типом —
     // по выбору сразу понятно, приход это или расход, без отдельного поля «Тип»
     bindSearchDropdown('fe_city',finCityList());
-    bindSearchDropdown('fe_cat',finCatsForPick(),item=>{
+    setTimeout(()=>finCatWide('fe_cat'),0);bindSearchDropdown('fe_cat',finCatsForPick(),item=>{
       const catEl=$('fe_cat');
       catEl.dataset.seltype=item?item.type:'';
       if($('fe_cat_hint'))$('fe_cat_hint').textContent=item?`(${item.type==='income'?'приход':'расход'})`:'';
