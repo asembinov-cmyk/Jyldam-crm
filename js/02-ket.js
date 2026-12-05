@@ -1683,7 +1683,7 @@ function navClickStays(e){
 // «Барахолка» открывается из «Заказов», поэтому пункт «Заказы» остаётся выбранным
 // и когда на экране список барахолки.
 function navItemActive(k){
-  return S.tab===k||(k==='orders'&&(S.tab==='baraholka'||S.tab==='ket_orders'));
+  return S.tab===k||(k==='orders'&&(S.tab==='baraholka'||S.tab==='ket_orders'||S.tab==='orders_all'));
 }
 function buildNav(opts){
   opts=opts||{};
@@ -1791,6 +1791,7 @@ function buildNav(opts){
   // счёл бы вкладку чужой и увёл бы человека на первый пункт меню.
   if(canMod('baraholka')&&!activeKeys.includes('baraholka'))activeKeys.push('baraholka');
   if(canMod('ket_orders')&&!activeKeys.includes('ket_orders'))activeKeys.push('ket_orders');
+  if(typeof ordersAllCan==='function'&&ordersAllCan()&&!activeKeys.includes('orders_all'))activeKeys.push('orders_all');
   // Кабинет доставщика в боковом меню больше не висит, но открытая
   // вкладка и прямая ссылка остаются рабочими.
   if((isAdmin()||canMod('ket_orders'))&&!activeKeys.includes('mydelivery'))activeKeys.push('mydelivery');

@@ -4104,3 +4104,21 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb-city-pop{overflow:hidden}
 .inb-city-pop>*{flex-shrink:0}
 .inb-city-pop>.inb-city-list{flex:0 1 auto;min-height:110px}
+/* вкладка «Все заказы» (js/48, 05.12.2026) */
+.oa-panel{padding:16px}
+.oa-filters{display:flex;gap:10px;flex-wrap:wrap}
+.oa-filters input{flex:1;min-width:240px;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;font:inherit}
+.oa-filters select{height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit}
+.oa-secs,.oa-dates{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.oa-chip{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.oa-chip i{font-style:normal;color:var(--muted);margin-left:4px}
+.oa-chip.on{background:#1f3fbf;color:#fff;border-color:#1f3fbf}.oa-chip.on i{color:#dfe6ff}
+.oa-dl{font-size:13px;color:var(--muted)}
+.oa-dates input[type=date]{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font:inherit}
+.oa-pager{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 8px;font-size:13px}
+.oa-pg{display:flex;gap:6px;align-items:center}
+.oa-table td,.oa-table th{white-space:nowrap}
+.oa-row{cursor:pointer}
+.oa-sec{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
+.oa-sec-jy{background:#e6edff;color:#1f3fbf}.oa-sec-bar{background:#fff1e0;color:#a35a00}.oa-sec-cpa{background:#e7f6ec;color:#1a7f37}
+@media(max-width:760px){.oa-table td,.oa-table th{white-space:normal}}

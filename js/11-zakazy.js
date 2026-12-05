@@ -1070,16 +1070,19 @@ function applyOrdersFiltersToggle(){
 // есть право, и только когда их больше одной — иначе переключать нечего.
 function ordersViewSwitch(bar){
   const items=[];
+  // «Все заказы» — первой (просьба владельца 05.12.2026, js/48)
+  if(typeof ordersAllCan==='function'&&ordersAllCan())items.push(['orders_all','Все заказы']);
   if(canMod('orders'))items.push(['orders','Jyldam']);
   if(canMod('baraholka'))items.push(['baraholka','Jyldam Almaty Baraholka']);
   if(canMod('ket_orders'))items.push(['ket_orders','Fullfilment']);
-  if(items.length<2)return '';
-  const on=S.tab==='ket_orders'?'ket_orders':(bar||S.tab==='baraholka')?'baraholka':(!ordersMode&&S.tab!=='ket_orders'?'orders':'');
+  if(items.filter(x=>x[0]!=='orders_all').length<2)return '';
+  const on=S.tab==='orders_all'?'orders_all':S.tab==='ket_orders'?'ket_orders':(bar||S.tab==='baraholka')?'baraholka':(!ordersMode&&S.tab!=='ket_orders'?'orders':'');
   return `<div class="orders-views">${items.map(([k,label])=>
     `<button type="button" data-ordersview="${k}" class="${on===k?'on':''}">${label}</button>`).join('')}</div>`;
 }
 function openOrdersSection(which){
-  const next=which==='baraholka'?'baraholka':which==='ket_orders'?'ket_orders':'orders';
+  const next=which==='orders_all'?'orders_all':which==='baraholka'?'baraholka':which==='ket_orders'?'ket_orders':'orders';
+  if(next==='orders_all'&&!(typeof ordersAllCan==='function'&&ordersAllCan()))return;
   if(S.tab===next)return;
   if(next==='baraholka'&&!canMod('baraholka'))return;
   if(next==='ket_orders'&&!canMod('ket_orders'))return;

@@ -995,6 +995,7 @@ function render(){
   else if(S.tab==='orders')renderOrders();
   else if(S.tab==='baraholka')renderOrders('baraholka');
   else if(S.tab==='ket_orders')renderInboundOrders();
+  else if(S.tab==='orders_all')renderOrdersAll();
   else if(S.tab==='courier')renderOrders('courier');
   else if(S.tab==='mail')renderOrders('mail');
   else if(S.tab==='today')renderOrders('today');
