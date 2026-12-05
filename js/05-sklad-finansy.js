@@ -1445,7 +1445,7 @@ function financeKassaModal(id){const k=id?S.finance_kassa.find(x=>x.id===id):{na
     </select></div>
     <div class="field" id="fk_rentf"><label>Аренда за ИП, ₸ в месяц</label><input id="fk_rent" inputmode="numeric" placeholder="пусто — аренды нет" value="${k.ip_rent!=null&&k.ip_rent!==''?k.ip_rent:(id?'':20000)}"></div>
     <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="fk_tech" ${k.is_technical?'checked':''}> Техническая касса <span class="pom-paidhint">(например «Ввод» — для обнуления/корректировки остатка партнёра; её собственный остаток не имеет смысла и не будет показываться в таблице)</span></label>`,
-    async()=>{const name=val('fk_name').trim();if(!name){toast('Укажите название');return false;}
+    async()=>{const name=val('fk_name').trim().replace(/(^|[^A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі])ип(?=$|[^A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі])/gi,'$1ИП');if(!name){toast('Укажите название');return false;}
       const row={name,kassa_type:val('fk_type')||'city',is_technical:!!($('fk_tech')&&$('fk_tech').checked)};
       if(finKassaRentReady()){const rs=String(val('fk_rent')||'').replace(/[\s ]/g,'').replace(',','.');
         if(row.kassa_type!=='cashless')row.ip_rent=null;
