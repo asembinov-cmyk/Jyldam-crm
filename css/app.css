@@ -3979,6 +3979,8 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
   .fin-table td[data-label="Дата"]{white-space:normal}
   .fin-table td .pill{white-space:nowrap}
   .fin-new-row input{padding:9px 8px;font-size:13px;min-width:0}
+}
+
 /* Кабинет доставщика: отборы плитками (05.12.2026). Два ряда равных плиток: «Все · Выкуп · Другие» и четыре
    статуса курьера. Число сверху, подпись снизу — на 320 px «Уточнить 12» в одну строку не помещалось. */
 .dc2-flt{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
