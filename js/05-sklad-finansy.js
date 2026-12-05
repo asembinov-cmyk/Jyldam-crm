@@ -289,7 +289,7 @@ let finTab='entries'; // entries | summary | dirs
 // Справочники финансов — вкладка «Справочник категорий и партнёров» в самом модуле
 // (просьба владельца 30.11.2026), а не три пункта в «Настройках»: категории и партнёров
 // заводят те, кто ведёт проводки, и ходить за ними в другой раздел было незачем.
-let finDir='expense'; // expense | income | partners
+let finDir='expense'; // expense | income | partners | kassa
 let finPage=1;
 let finSummaryPage=1;
 let finSort={col:null,dir:1}; // col: 'category'|'amount'; dir: 1=по возрастанию, -1=по убыванию
@@ -428,7 +428,7 @@ function renderFinance(){
     <div class="subtabs">
       <button data-fintab="entries" class="${finTab==='entries'?'active':''}">Приход/Расход</button>
       <button data-fintab="summary" class="${finTab==='summary'?'active':''}">Общая сводка</button>
-      <button data-fintab="dirs" class="${finTab==='dirs'?'active':''}">Справочник категорий и партнёров</button>
+      <button data-fintab="dirs" class="${finTab==='dirs'?'active':''}">Справочник категорий, партнёров и касс</button>
     </div>`;
   if(finTab==='dirs'){
     // Права — по модулю «Финансы» (или «Справочники», у кого были): так же их спрашивает
@@ -437,7 +437,8 @@ function renderFinance(){
     dirRight='finance';
     const dirs=[['expense','Категории расходов',dirFinanceCategories],
                 ['income','Категории приходов',dirFinanceIncomeCategories],
-                ['partners','Партнёры',dirFinancePartners]];
+                ['partners','Партнёры',dirFinancePartners],
+                ['kassa','Кассы',dirFinanceKassa]];
     if(!dirs.some(d=>d[0]===finDir))finDir='expense';
     $('main').innerHTML=head+`<div class="filters fin-dirs" style="margin-bottom:14px">${dirs.map(([k,l])=>
       `<button type="button" class="btn sm ghost${finDir===k?' active':''}" data-findir="${k}">${l}</button>`).join('')}</div>
