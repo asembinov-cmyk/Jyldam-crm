@@ -1712,12 +1712,6 @@ function buildNav(opts){
     if(canMod('greenapi'))main.push({k:'greenapi',label:'WhatsApp Ассистент приёма заявок',icon:'assistant'});
     if(main.length)groups.push({title:'Основное',items:main});
 
-    const warehouse=[];
-    if(canMod('cash'))warehouse.push({k:'cash',label:'Склад',icon:'warehouse'});
-    if(canMod('sorting'))warehouse.push({k:'sorting',label:'Сортировка',icon:'scan'});
-    if(canMod('intercity'))warehouse.push({k:'intercity',label:'Отправки межгород',icon:'intercity'});
-    if(warehouse.length)groups.push({title:'Склад',items:warehouse});
-
     const money=[];
     if(canMod('finance'))money.push({k:'finance',label:'Движение денежных средств',icon:'finance'});
     if(canMod('settlements'))money.push({k:'settlements',label:'Взаиморасчёты с отправителями Jyldam',icon:'settlements'});
@@ -1725,6 +1719,12 @@ function buildNav(opts){
     // «Прибыль» — только администратору, в «Ролях и правах» её нет (js/42)
     if(isAdmin())money.push({k:'profit',label:'Прибыль',icon:'profit'});
     if(money.length)groups.push({title:'Финансы',items:money});
+
+    const warehouse=[];
+    if(canMod('cash'))warehouse.push({k:'cash',label:'Склад',icon:'warehouse'});
+    if(canMod('sorting'))warehouse.push({k:'sorting',label:'Сортировка',icon:'scan'});
+    if(canMod('intercity'))warehouse.push({k:'intercity',label:'Отправки межгород',icon:'intercity'});
+    if(warehouse.length)groups.push({title:'Склад',items:warehouse});
 
     const histItems=[];
     if(canMod('history'))histItems.push({k:'history',label:'История изменений',icon:'history'});
