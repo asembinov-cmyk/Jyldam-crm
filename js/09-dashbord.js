@@ -30,9 +30,14 @@ async function aiRecognizeFromPhoto(o){
     const resp=await fetch(url);const blob=await resp.blob();
     const media_type=blob.type||'image/jpeg';
     const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(blob);});
-    const system='Ты распознаёшь рукописные и печатные бланки посылок логистической компании (Казахстан). На фото есть поле ПОЛУЧАТЕЛЬ с ФИО, адресом и телефоном. Верни СТРОГО JSON без пояснений и markdown, формат: {"client":"ФИО получателя","address":"адрес получателя","phone":"телефон только цифры"}. Телефон верни как есть на бланке, только цифры без пробелов и скобок (например 87026679187 или 7026679187). Если поле не читается — пустая строка. Не выдумывай — если не уверен, пустая строка.';
-    const prompt='Извлеки данные ПОЛУЧАТЕЛЯ (ФИО, адрес, телефон) с этого бланка. Верни только JSON.';
-    const r=await callAI({system,prompt,image:{media_type,data:b64},model:'claude-sonnet-5',max_tokens:400});
+    // БАРАХОЛКА: с фото читается ещё и ТРЕК-НОМЕР (просьба владельца 05.12.2026) — подпись под штрих-кодом наклейки
+    // Казпочты. В заказах заборов трек выдаём мы сами, там его с фото не берём.
+    const bar=(typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(o))||(typeof ordersMode!=='undefined'&&ordersMode==='baraholka');
+    const trackAsk=bar?' Ещё верни поле "track" — трек-номер (ШПИ) Казпочты: он напечатан цифрами под штрих-кодом наклейки, вид строго такой — 2 латинские буквы, 9 цифр и KZ на конце (например QS013822592KZ). Перепиши его знак в знак. Если наклейки с трек-номером на фото нет или хотя бы один знак читается неуверенно — пустая строка.':'';
+    const system='Ты распознаёшь рукописные и печатные бланки посылок логистической компании (Казахстан). На фото есть поле ПОЛУЧАТЕЛЬ с ФИО, адресом и телефоном. Верни СТРОГО JSON без пояснений и markdown, формат: {"client":"ФИО получателя","address":"адрес получателя","phone":"телефон только цифры"}. Телефон верни как есть на бланке, только цифры без пробелов и скобок (например 87026679187 или 7026679187). Если поле не читается — пустая строка. Не выдумывай — если не уверен, пустая строка.'+trackAsk;
+    const prompt=bar?'Извлеки данные ПОЛУЧАТЕЛЯ (ФИО, адрес, телефон) и трек-номер с этого фото. Верни только JSON с полями client, address, phone, track.'
+      :'Извлеки данные ПОЛУЧАТЕЛЯ (ФИО, адрес, телефон) с этого бланка. Верни только JSON.';
+    const r=await callAI({system,prompt,image:{media_type,data:b64},model:'claude-sonnet-5',max_tokens:bar?500:400});
     if(r.error){setNote('Ошибка: '+r.error,'err');if(btn)btn.disabled=false;return;}
     let txt=(r.text||'').trim().replace(/^```json/i,'').replace(/```$/,'').trim();
     let data;try{data=JSON.parse(txt);}catch(e){setNote('Не удалось разобрать ответ ИИ. Попробуйте ещё раз.','err');if(btn)btn.disabled=false;return;}
@@ -58,8 +63,28 @@ async function aiRecognizeFromPhoto(o){
     // Телефон вписан кодом, без нажатий — подсказку «такой клиент уже есть» зовём сами:
     // постоянного получателя надёжнее узнать по номеру, чем разбирать почерк.
     if(typeof ocsTrigger==='function')ocsTrigger('phone');
-    if(filled.length)setNote('Заполнено: '+filled.join(', ')+'. Проверьте и при необходимости поправьте.','ok');
-    else setNote('Не удалось распознать данные. Впишите вручную.','err');
+    // ТРЕК-НОМЕР (только Барахолка). Вставляем САМ только в пустое поле и только номер правильного вида;
+    // трек, который уже стоит в заказе, не заменяем — одна неверная цифра это чужая посылка.
+    const warn=[];
+    if(bar&&$('o_track')&&!$('o_track').disabled){
+      const key=v=>String(v||'').replace(/\s+/g,'').toUpperCase();
+      let tr=key(data.track);
+      // в цифровой части буква «O» — это ноль: так её иногда читает распознавание
+      if(tr.length===13)tr=tr.slice(0,2)+tr.slice(2,11).replace(/O/g,'0')+tr.slice(11);
+      const cur=key($('o_track').value);
+      if(!tr){if(!cur)warn.push('трек-номер на фото не прочитан — впишите вручную');}
+      else{
+        const prob=typeof barTrackProblem==='function'?barTrackProblem(tr):(/^[A-Z]{2}\d{9}KZ$/.test(tr)?'':'номер не похож на трек Казпочты');
+        if(prob)warn.push('трек на фото прочитан как «'+tr+'», но '+prob.split(' — ')[0]+' — не вставлен, впишите вручную');
+        else if(!cur){
+          $('o_track').value=tr;$('o_track').dispatchEvent(new Event('input',{bubbles:true}));
+          filled.push('трек-номер '+tr+' (сверьте с наклейкой)');
+        }else if(cur!==tr)warn.push('на фото трек '+tr+', а в заказе стоит '+cur+' — проверьте, какой верный');
+      }
+    }
+    const tail=warn.length?' '+warn.map(w=>w.charAt(0).toUpperCase()+w.slice(1)+'.').join(' '):'';
+    if(filled.length)setNote('Заполнено: '+filled.join(', ')+'. Проверьте и при необходимости поправьте.'+tail,'ok');
+    else setNote('Не удалось распознать данные. Впишите вручную.'+tail,'err');
   }catch(e){setNote('Ошибка распознавания: '+String(e&&e.message||e),'err');}
   if(btn)btn.disabled=false;
 }
