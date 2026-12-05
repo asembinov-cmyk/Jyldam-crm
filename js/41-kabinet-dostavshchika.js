@@ -29,7 +29,17 @@
    ВИД — по макету владельца от 03.12.2026 (стили .dc2-* в css/app.css): описание экранов — у
    блока «ВИД КАБИНЕТА ПО МАКЕТУ» ниже. */
 let dcab=null,dcabErr='',dcabBusy=false,dcabKey='',dcabAt=0,dcabTimer=null;
-let dcabF={view:'all',q:'',courier:null};
+let dcabF={view:'all',q:'',courier:null,day:'today'};
+/* «СЕГОДНЯ» И «ДРУГИЕ ДНИ» (05.12.2026). Вопрос владельца: «почему у курьера заказов 102, а в KET 69».
+   KET показывает курьеру заказы с датой доставки на сегодня, а кабинет показывал все незакрытые —
+   и завтрашние, и просроченные без итогового статуса. Теперь по умолчанию — только сегодняшние:
+   дата доставки сегодня ИЛИ итоговый статус поставлен сегодня (такой заказ уже в кассе и зарплате
+   дня, какой бы ни была его дата). Остальные незакрытые — под переключателем «Другие дни».
+   Счётчики в шапке («Заказов», «готово N из M», процент выкупа) и «Итоги дня» считаются по
+   сегодняшним. Поиск ищет по всем заказам курьера, не только по выбранному дню. */
+function dcabIsToday(o){return !!(dcab&&o&&((o.day&&o.day===dcab.today)||(o.closed&&o.today)));}
+function dcabDayRows(all,day){const t=(day||dcabF.day)!=='other';return (all||[]).filter(o=>dcabIsToday(o)===t);}
+
 let dcabCouriers=null;
 let dcabSub='orders';            // у офиса: 'orders' | 'report'
 function dcabSubSwitch(cur){
@@ -236,12 +246,12 @@ function dcabStatusTiles(all){
 function dcabRows(){
   const all=dcabSorted((dcab&&dcab.orders)||[]);
   const st=id=>(S.extraStatuses||[]).find(s=>s.id===id);
-  let rows=all;
+  const q=dcabF.q.trim().toLowerCase();
+  let rows=q?all:dcabDayRows(all);        // поиск — по всем заказам, без него — по выбранному дню
   if(dcabF.view==='open')rows=rows.filter(o=>!o.closed);
   else if(dcabF.view==='buyout')rows=rows.filter(o=>{const s=st(o.status_id);return !!(s&&s.buyout);});
   else if(dcabF.view==='other')rows=rows.filter(o=>{const s=st(o.status_id);return !(s&&s.buyout);});
   else if(String(dcabF.view).startsWith('st:')){const sid=dcabF.view.slice(3);rows=rows.filter(o=>sid==='-'?!o.status_id:o.status_id===sid);}
-  const q=dcabF.q.trim().toLowerCase();
   if(q){
     const qd=q.replace(/\D/g,'');
     rows=rows.filter(o=>String(o.code||'').includes(q)||String(o.client||'').toLowerCase().includes(q)
@@ -390,20 +400,23 @@ function dcabDraw(force){
   const office=dcabIsOffice();
   const ready=!!(dcab&&!dcab.error);
   const sum=(dcab&&dcab.summary)||{total:0,buyout:0,cash:0,kaspi:0,salary:0,with_status:0,no_rate:0,open:0};
-  const pct=sum.total?Math.round(sum.buyout*100/sum.total):0;
-  const done=Math.max(0,(+sum.total||0)-(+sum.open||0));
+  // «Заказов», процент выкупа и «готово N из M» — по сегодняшним заказам (см. dcabIsToday)
+  const allToday=ready?dcabDayRows(dcab.orders||[],'today'):[];
+  const nTotal=allToday.length;
+  const pct=nTotal?Math.min(100,Math.round(sum.buyout*100/nTotal)):0;
+  const done=allToday.filter(o=>o.closed).length;
   const who=ready?[`№ ${dcab.courier_no}`,office?dcab.name:dcabShortName(dcab.name),dcab.city].filter(Boolean).join(' · '):'';
   const cSel=office?`<select id="dcabCourier">${(dcabCouriers||[]).map(c=>
     `<option value="${c.no}" ${String(dcabF.courier)===String(c.no)?'selected':''}>№ ${c.no} · ${esc(c.name||'')}</option>`).join('')||'<option value="">курьеров с номером нет</option>'}</select>`:'';
   const top=`<div class="dc2-top">
       <div class="dc2-ttl"><h1>${office?'Кабинет доставщика':'Мои доставки'}</h1>${who?`<p>${esc(who)}</p>`:''}</div>
       ${office?`<div class="dc2-office">${cSel}${dcabSubSwitch('orders')}</div>`:''}
-      ${ready&&!office&&!dcabFinished()?`<button type="button" class="dc2-fin" id="dcabFinish">${DC.check}<span><b>Закончил работу</b><small>готово ${done} из ${sum.total}</small></span></button>`:''}
+      ${ready&&!office&&!dcabFinished()?`<button type="button" class="dc2-fin" id="dcabFinish">${DC.check}<span><b>Закончил работу</b><small>готово ${done} из ${nTotal}</small></span></button>`:''}
     </div>
     <div class="dc2-hero">
       <div class="dc2-hrow">
-        <div><span>Заказов</span><b>${sum.total}</b></div>
-        <div title="Заказы, которым сегодня поставлен статус с отметкой «Считать выкупом», от всех заказов в списке"><span>Выкуп</span><b>${pct}<small>%</small></b></div>
+        <div title="Заказы на сегодня: дата доставки сегодня или итоговый статус поставлен сегодня"><span>Заказов</span><b>${nTotal}</b></div>
+        <div title="Заказы, которым сегодня поставлен статус с отметкой «Считать выкупом», от заказов на сегодня"><span>Выкуп</span><b>${pct}<small>%</small></b></div>
         <div title="Сумма ставок за статусы, поставленные сегодня"><span>Зарплата</span><b>${dcabMoney(sum.salary)}</b></div>
       </div>
       <div class="dc2-hfoot"><span>Наличные <b>${dcabMoney(sum.cash)}</b></span><span>Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></span></div>
@@ -415,7 +428,13 @@ function dcabDraw(force){
   else if(dcab.error==='no_number')body='<div class="panel"><div class="empty">В вашей карточке сотрудника нет номера курьера. Попросите администратора проставить его в разделе «Сотрудники».</div></div>';
   else if(dcab.error)body='<div class="panel"><div class="empty">Нет доступа к кабинету доставщика.</div></div>';
   else{
-    const all=dcab.orders||[];
+    const every=dcab.orders||[];
+    const nOther=dcabDayRows(every,'other').length;
+    if(dcabF.day==='other'&&!nOther)dcabF.day='today';
+    const all=dcabDayRows(every);
+    const dayBtn=(k,t,n)=>`<button type="button" class="${dcabF.day===k?'on':''}" data-dcabday="${k}">${t} <i>${n}</i></button>`;
+    // переключатель виден, только когда есть заказы не на сегодня
+    const days=nOther?`<div class="dc2-days">${dayBtn('today','Сегодня',every.length-nOther)}${dayBtn('other','Другие дни',nOther)}</div>`:'';
     const stTiles=dcabStatusTiles(all);
     if(!['all','open','buyout'].includes(dcabF.view)&&!stTiles.some(t=>'st:'+t.id===dcabF.view))dcabF.view='all';
     const nBuy=all.filter(o=>{const s=dcabSt(o.status_id);return !!(s&&s.buyout);}).length;
@@ -432,6 +451,7 @@ function dcabDraw(force){
     body=`<div id="dcabBody">
       ${finBar}
       ${notes.length?`<div class="dcab-note">${notes.map(esc).join('<br>')}</div>`:''}
+      ${days}
       <div class="dc2-flt">${chip('all','Все',all.length)}${chip('buyout','Выкуп',nBuy)}${stTiles.map(t=>chip('st:'+t.id,esc(t.label),t.n)).join('')}</div>
       ${dcabF.view==='open'?`<div class="dc2-chips"><button type="button" class="dc2-chip active" data-dcabv="all">Без итогового статуса <i>${nOpen}</i> ✕</button></div>`:''}
       <label class="dc2-search">${DC.search}<input type="search" id="dcabQ" placeholder="${office?'ID, имя, телефон, адрес':'ID, имя или адрес'}" value="${esc(dcabF.q)}"></label>
@@ -442,13 +462,14 @@ function dcabDraw(force){
   main.innerHTML=`<div class="dc2">${top}${body}</div>`;
   if(force&&dcabLockY==null)window.scrollTo(0,keepY);
   main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{const v=b.dataset.dcabv;dcabF.view=(v!=='all'&&dcabF.view===v)?'all':v;dcabDraw(true);});
+  main.querySelectorAll('[data-dcabday]').forEach(b=>b.onclick=()=>{if(dcabF.day===b.dataset.dcabday)return;dcabF.day=b.dataset.dcabday;dcabF.view='all';dcabDraw(true);});
   if($('dcabRetry'))$('dcabRetry').onclick=()=>dcabLoad(true);
   main.querySelectorAll('[data-dcabsub]').forEach(b=>b.onclick=()=>{dcabSub=b.dataset.dcabsub;dcabOvClose();renderCourierCab();});
   if($('dcabFinish'))$('dcabFinish').onclick=()=>dcabOvOpen({kind:'sum'});
   if($('dcabReopen'))$('dcabReopen').onclick=()=>dcabFinish(false);
   if($('dcabCourier'))$('dcabCourier').onchange=e=>{dcabF.courier=e.target.value;dcab=null;dcabOvClose();dcabDraw(true);dcabLoad(true);};
   const q=$('dcabQ'),list=main.querySelector('.dcab-list');
-  if(q)q.oninput=()=>{dcabF.q=q.value;if(list)list.innerHTML=dcabListHtml(dcabRows(),((dcab&&dcab.orders)||[]).length);};
+  if(q)q.oninput=()=>{dcabF.q=q.value;if(list)list.innerHTML=dcabListHtml(dcabRows(),dcabF.q.trim()?((dcab&&dcab.orders)||[]).length:dcabDayRows((dcab&&dcab.orders)||[]).length);};
   dcabBindList(list);
   dcabOvRender();
 }
@@ -523,7 +544,7 @@ function dcabOvRender(){
       const pick=t.closest('[data-dcabpick]');if(pick){dcabSheetOpen(pick.dataset.dcabpick,pick.dataset.mode||'all');return;}
       const nt=t.closest('[data-dcabnote]');if(nt){dcabNoteOpen(nt.dataset.dcabnote);return;}
       if(t.closest('[data-dcov="finish"]')){const b=t.closest('[data-dcov="finish"]');if(b.disabled)return;b.disabled=true;dcabFinish(true);return;}
-      if(t.closest('[data-dcov="showopen"]')){dcabF.view='open';dcabF.q='';dcabOvClose();dcabDraw(true);window.scrollTo(0,0);}
+      if(t.closest('[data-dcov="showopen"]')){dcabF.view='open';dcabF.day='today';dcabF.q='';dcabOvClose();dcabDraw(true);window.scrollTo(0,0);}
     });
     el.addEventListener('change',e=>{
       if(e.target&&e.target.id==='dcabSumOk'){dcabSumOk=!!e.target.checked;const b=el.querySelector('[data-dcov="finish"]');if(b)b.disabled=!dcabSumOk;}
@@ -566,8 +587,8 @@ function dcabOrderHtml(o){
   </div>`;
 }
 function dcabSumHtml(){
-  const sum=(dcab&&dcab.summary)||{},all=(dcab&&dcab.orders)||[];
-  const total=+sum.total||0,buy=+sum.buyout||0,pct=total?Math.round(buy*100/total):0;
+  const sum=(dcab&&dcab.summary)||{},all=dcabDayRows((dcab&&dcab.orders)||[],'today');   // итоги — по заказам на сегодня
+  const total=all.length,buy=Math.min(+sum.buyout||0,total),pct=total?Math.round(buy*100/total):0;
   const open=all.filter(o=>!o.closed),by=new Map();
   open.forEach(o=>{const n=dcabStName(o);by.set(n,(by.get(n)||0)+1);});
   const names=[...by.entries()].sort((a,b)=>b[1]-a[1]);
