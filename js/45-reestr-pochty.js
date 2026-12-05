@@ -63,7 +63,9 @@ function kpRegFromInbound(rows){
     if(!String(o.kz_code||'').trim()){out.noTrack++;return;}
     const w=typeof inbWeightKg==='function'?inbWeightKg(o):'';
     out.ok.push({id:o.id,code:o.code||o.external_id,ipId:o.post_ip_id||'',client:o.client||'',index:String(o.index||''),address:o.address||'',
-      track:String(o.kz_code||'').trim(),weight:w||'',sum:inbTotalSum(o)||'',phone:o.phone||'',mgr:String(o._kpStaff||'')});
+      track:String(o.kz_code||'').trim(),weight:w||'',sum:inbTotalSum(o)||'',phone:o.phone||'',
+      // номер клиента CPA целиком — только администратору; остальным последние 4 цифры, как в реестре самого KET
+      phoneText:(typeof isAdmin==='function'&&isAdmin())?null:String(o.phone||'').replace(/\D/g,'').slice(-4),mgr:String(o._kpStaff||'')});
   });
   return out;
 }
@@ -130,7 +132,7 @@ async function kpRegOpen(src,rows){
           if(!part.length)continue;
           const wb=barRegistryWorkbook(part,{noTotal:true,reg:Object.assign({ctg,ops,sender:kpRegSender(g.ip,common)},kpRegContract(g.ip)||{}),
             // в реестре «по нулю» обе суммы — ноль: получатель на почте ничего не платит
-            map:r=>({client:r.client,index:r.index,address:r.address,track:r.track,weight:r.weight,sum:ctg===4?r.sum:0,phone:r.phone,manager:r.mgr||''})});
+            map:r=>({client:r.client,index:r.index,address:r.address,track:r.track,weight:r.weight,sum:ctg===4?r.sum:0,phone:r.phone,phoneText:r.phoneText,manager:r.mgr||''})});
           XLSX.writeFile(wb,kpRegFileName(g.ip.name,ctg,part.length),{bookType:'biff8'});
           files++;total+=part.length;out.push({ip:g.ip.name,ctg,n:part.length});
           await new Promise(r=>setTimeout(r,450));       // браузеры глотают загрузки, идущие вплотную

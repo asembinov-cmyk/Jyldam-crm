@@ -273,6 +273,15 @@ const INB_FIELD_RU={items:'Товары',delivery_kind:'Тип доставки'
    «Показать» есть только у администратора и превращает её в обычное поле (его можно править). Само поле
    с номером в карточке есть всегда (скрытое), поэтому кнопка «Позвонить» звонит на номер из карточки,
    даже когда он не показан. Остальным номер не виден и не правится. */
+/* НОМЕР КЛИЕНТА В ФАЙЛАХ И ОКНАХ CPA — ЦЕЛИКОМ ТОЛЬКО АДМИНИСТРАТОРУ (жалоба владельца 05.12.2026: в выгрузке Excel
+   номер скачивался у всех, хотя в гриде и карточке он скрыт). Остальным — последние 4 цифры: ровно так номер стоит
+   в реестре и на бланке, которые выгружает сам KET. Новое место, куда попадает номер клиента CPA, — через эту функцию. */
+function inbPhoneOut(v){
+  const d=String(v||'').replace(/\D/g,'');
+  if(!d)return '';
+  if(typeof isAdmin==='function'&&isAdmin())return typeof phoneDisplay==='function'?phoneDisplay(v):String(v);
+  return d.slice(-4);
+}
 function inbPhoneField(id,v,ph,dis){
   const has=!!String(v||'').trim();
   const adm=typeof isAdmin==='function'&&isAdmin();
@@ -1922,7 +1931,7 @@ async function inbCallsLoad(){
 function inbCallPick(o){
   const nums=[['Основной',o.phone],['Доп. номер',o.phone2]].filter(x=>inbPhone10(x[1]));
   const ov=showInfo('На какой номер звонить',`<div class="inbc-callpick">${nums.map((x,i)=>
-    `<button type="button" class="btn ${i?'':'primary'}" data-inbpicknum="${esc(inbPhone10(x[1]))}"><span>${esc(x[0])}</span><b>${esc(typeof phoneDisplay==='function'?phoneDisplay(x[1]):x[1])}</b></button>`).join('')}</div>`,{mid:true});
+    `<button type="button" class="btn ${i?'':'primary'}" data-inbpicknum="${esc(inbPhone10(x[1]))}"><span>${esc(x[0])}</span>${isAdmin()?`<b>${esc(typeof phoneDisplay==='function'?phoneDisplay(x[1]):x[1])}</b>`:''}</button>`).join('')}</div>`,{mid:true});
   ov.querySelectorAll('[data-inbpicknum]').forEach(b=>b.onclick=()=>{
     const num=b.dataset.inbpicknum;
     ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();
@@ -2193,7 +2202,8 @@ function inbCallHistHtml(o,calls,events){
   return rows.join('');
 }
 async function inbCallHistModal(o){
-  const phones=[o.phone,o.phone2].filter(Boolean).map(p=>typeof phoneDisplay==='function'?phoneDisplay(p):String(p)).join(' · ');
+  const phones=isAdmin()?[o.phone,o.phone2].filter(Boolean).map(p=>typeof phoneDisplay==='function'?phoneDisplay(p):String(p)).join(' · ')
+    :((o.phone||o.phone2)?'номер клиента скрыт':'');
   // СПРАВА — БОКОВАЯ КАРТОЧКА ЗАКАЗА (просьба владельца 02.12.2026): ID, ФИО, адрес, цена, город —
   // чтобы, слушая звонок, не открывать заказ отдельно. На телефоне она встаёт над звонками.
   const price=inbTotalSum(o)!=null?Math.round(inbTotalSum(o)).toLocaleString('ru-RU')+' ₸':'—';   // «Сумма итого»
