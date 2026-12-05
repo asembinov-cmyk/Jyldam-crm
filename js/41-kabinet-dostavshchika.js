@@ -618,6 +618,10 @@ DC.hang=dcSvg('<path d="M3.5 14.5c5-4.6 12-4.6 17 0l-1.9 2.6a1.3 1.3 0 0 1-1.6.4
    оставляет наверху маленькую плашку «● Имя · 0:45»: кабинетом можно пользоваться дальше — менять
    статусы, смотреть заказ, строить маршрут. Нажатие на плашку возвращает экран звонка. Из самого
    приложения тоже можно выйти (2ГИС, другие программы): в сборке 1.2 разговор продолжается в фоне. */
+/* ЗАПАСНАЯ КНОПКА «ПОЗВОНИТЬ ОБЫЧНЫМ ЗВОНКОМ» ВЫКЛЮЧЕНА (решение владельца 05.12.2026, после
+   того как интернет-звонок заработал через свой STUN: «обычный звонок убери, пусть звонят
+   через CRM»). Код кнопки оставлен; вернуть — true. */
+const DCAB_CALL_FALLBACK=false;
 let dcabCallOn=false,dcabCallInfo=null,dcabCallCloseT=null,dcabCallMin=false,dcabCallPick=false,dcabVoipWait=false;
 const DCAB_ROUTE_RU={receiver:'в трубке',speaker:'на громкой связи',bluetooth:'в гарнитуре',headphones:'в наушниках'};
 const DCAB_SINK_RU={receiver:'Телефон (трубка)',speaker:'Громкая связь',bluetooth:'Гарнитура',headphones:'Наушники'};
@@ -642,11 +646,11 @@ function dcabVoipCall(btn){
       if(Date.now()-t0>8000||(sfState==='error'&&Date.now()-t0>2500)){
         dcabVoipWait=false;
         if(typeof sfDiag==='function')sfDiag('nolinefail',{state:sfState,err:String(sfErr||'').slice(0,80)});
-        dcabCallInfo={name:'Клиент',code:'',id,w:+w===2?2:1,failed:true,ended:'Нет связи с телефонией'+(sfErr?': '+sfErr:'')+'. Проверьте интернет или позвоните обычным звонком.'};
+        dcabCallInfo={name:'Клиент',code:'',id,w:+w===2?2:1,failed:true,ended:'Нет связи с телефонией'+(sfErr?': '+sfErr:'')+'. Проверьте интернет и позвоните ещё раз.'};
         const o2=dcabOrderOf(id);if(o2){dcabCallInfo.name=o2.client||'Клиент';dcabCallInfo.code=o2.code||'';}
         clearTimeout(dcabCallCloseT);
         dcabCallOn=true;dcabCallMin=false;dcabLock();dcabCallRender();
-        dcabCallCloseT=setTimeout(dcabCallClose,20000);
+        dcabCallCloseT=setTimeout(dcabCallClose,DCAB_CALL_FALLBACK?20000:8000);
         return;
       }
       setTimeout(tick,300);
@@ -731,8 +735,8 @@ function dcabCallRender(){
      «Звонки через приложение»). Та же кнопка остаётся на экране, когда звонок сорвался. */
   const stuck=live&&!talk&&typeof sfStuck==='string'&&sfStuck;
   const warn=stuck==='mic'?'Телефон не даёт микрофон. Если на экране вопрос про микрофон — нажмите «Разрешить». Если вопроса нет: Настройки телефона → Jyldam (или Safari / Chrome) → Микрофон → включить, потом позвоните ещё раз.'
-    :stuck==='net'?'Звонок не уходит — слабый интернет или связь с телефонией оборвалась. Завершите и позвоните ещё раз, либо позвоните обычным звонком.':'';
-  const fbOn=!!dcabCallInfo.id&&(!!stuck||(!live&&dcabCallInfo.failed));
+    :stuck==='net'?'Звонок не уходит — слабый интернет или связь с телефонией оборвалась. Нажмите «Завершить» и позвоните ещё раз.':'';
+  const fbOn=DCAB_CALL_FALLBACK&&!!dcabCallInfo.id&&(!!stuck||(!live&&dcabCallInfo.failed));
   const fb=fbOn?`<a class="dc2-call-fb" href="tel:${dcabDial()}" data-dcabcall="${dcabCallInfo.id}:${dcabCallInfo.w||1}">${DC.phone} Позвонить обычным звонком</a>`:'';
   // список устройств вывода, как их называет сам телефон
   const pick=dcabCallPick?`<div class="dc2-call-pick">${sfSinks.map((d,i)=>`<button type="button" data-dccall="sink:${i}" class="${sfRoute&&sfRoute.label===d.label&&sfRoute.kind===d.kind?'on':''}">${esc(d.label||DCAB_SINK_RU[d.kind]||'Устройство '+(i+1))}</button>`).join('')}</div>`:'';
@@ -767,7 +771,7 @@ window.sfHook=function(){
       if(dcabCallMin){dcabCallMin=false;const mini=$('dcabCallMini');if(mini)mini.remove();dcabLock();}
       dcabCallRender();
       clearTimeout(dcabCallCloseT);
-      dcabCallCloseT=setTimeout(dcabCallClose,dcabCallInfo.failed?20000:sfNote?4000:1300);
+      dcabCallCloseT=setTimeout(dcabCallClose,dcabCallInfo.failed?(DCAB_CALL_FALLBACK?20000:8000):sfNote?4000:1300);
     }
     return;
   }
