@@ -3928,3 +3928,8 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 /* Финансы: итоги по фильтру над таблицей проводок (05.12.2026) */
 .fin-totals{margin:0 0 10px;font-size:13px;color:var(--muted)}
 .fin-totals b{font-weight:700}
+
+/* «ЗАКАЗЫ»: строка заказа, оплаченного по статусу курьера («ОПЛ…», зелёная отметка статуса) — как в «CPA трафике» (05.12.2026) */
+#orderTable tbody tr.order-row-done td{background:#DFF3E3!important}
+#orderTable tbody tr.order-row-done:hover td{background:#D3EDD8!important}
+@media (max-width:760px){#orderTable tbody tr.order-row-done{background:#DFF3E3}#orderTable tbody tr.order-row-done td{background:transparent!important}}
