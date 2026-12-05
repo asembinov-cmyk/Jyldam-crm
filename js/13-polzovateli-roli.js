@@ -3,13 +3,13 @@
 const MODULES=[
   ['dashboard','Статистика'],
   ['pickups','Заявки на забор'],
-  ['orders','Заказы'],
+  ['orders','Jyldam'],
   ['baraholka','Барахолка'],
   ['whatsapp','WhatsApp СЗК'],
   ['greenapi','WhatsApp Ассистент приёма заявок'],
   ['telephony','Телефония'],
   ['filling','Заполнение'],
-  ['ket_orders','CPA трафик'],
+  ['ket_orders','Fullfilment'],
   ['courier','Курьерская доставка'],
   ['mail','Почтовая доставка'],
   ['intercity','Отправки межгород'],
@@ -301,9 +301,9 @@ function staffViewPrefsHtml(u){
       <div class="vp-sub">Фильтры, которые показываются</div>
       <div class="vp-list">${VIEW_FILTERS[mod].map(([k,l])=>chk(k,esc(l),!hide.has(k),'data-vpf')).join('')}</div></div>`;
   };
-  return `<details class="field full vp-box" id="u_vp"><summary>Что видит в «Заказах» и «CPA трафике»</summary>
+  return `<details class="field full vp-box" id="u_vp"><summary>Что видит в «Jyldam» и «Fullfilment»</summary>
     <div class="hint" style="margin:8px 0">Статусы: отмеченные — сотрудник видит заказы только с ними и только их может ставить; ни один не отмечен — видит все. Фильтры: снимите галочку — фильтр ему не показывается. Администраторов настройка не касается. Сотруднику нужно обновить страницу.</div>
-    <div class="vp-cols">${block('orders','Заказы')}${block('cpa','CPA трафик')}</div></details>`;
+    <div class="vp-cols">${block('orders','Jyldam')}${block('cpa','Fullfilment')}</div></details>`;
 }
 function staffViewPrefsRead(){
   const out={};
@@ -542,7 +542,7 @@ const ZP_MODES=[['manual','Полученная ЗП вручную'],['per_orde
    'manual' — число вписано руками, остальное — все заказы модуля за месяц (staff_month_volume).
    Источник хранится в записи (vol_src) и вместе с тарифами переходит на следующий месяц. */
 const ZP_SRC=[['','по сотруднику — его заказы'],['zab','Заказы заборов — все'],['zab_c','Заказы заборов — курьерские'],['zab_p','Заказы заборов — почтовые'],
-  ['bar','Барахолка — все'],['orders_all','Заборы + Барахолка'],['cpa','CPA трафик — все'],['cpa_c','CPA трафик — курьерские'],['cpa_m','CPA трафик — почтовые'],['manual','вписать руками']];
+  ['bar','Барахолка — все'],['orders_all','Заборы + Барахолка'],['cpa','Fullfilment — все'],['cpa_c','Fullfilment — курьерские'],['cpa_m','Fullfilment — почтовые'],['manual','вписать руками']];
 function zpSrcName(v){const r=ZP_SRC.find(x=>x[0]===v);return r?r[1]:'';}
 function zpSrcSelect(f){return `<select id="zp_src_${f}" title="Откуда брать объём заказов за месяц" style="margin-bottom:6px;font-size:13px">${ZP_SRC.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select>`;}
 let zpSrcReady=null;   // есть ли колонка staff_salary_months.vol_src (db/126)
@@ -689,7 +689,7 @@ function staffZpBind(pid,opts){
           e=>{delete zpCnt[key2];if(cur()===m)hint.textContent='не удалось посчитать: '+dbErrText(e)+' — выберите «вписать руками»';});
         return;}
       const key=m+'|'+kind;
-      const put=d=>{if(cur()!==m)return;if(d.basis==='sales_none'){hint.textContent='сотрудника нет в справочнике «Менеджеры по продажам» (по ФИО и телефону) — впишите руками';return;}hint.textContent=(d.basis==='sales'?'посчитано: заказы, где он стоит менеджером по продажам (месяц по дате забора)':d.basis==='sales_diff'?'посчитано: его почтовые заказы у партнёров с заполненной «Долей менеджера · почта»':d.basis==='sales_cpa'?'посчитано: заказы «CPA трафика» за месяц у партнёров CPA, где он указан привлекателем (Партнёры → CPA трафик)':d.basis==='courier'?'посчитано: заказы CPA со статусом курьера «выкуп» за месяц':d.basis==='filled_cs'?'посчитано: курьерские заказы, заполненные сотрудником за месяц':'посчитано: все заказы, заполненные сотрудником за месяц')+' — '+d.orders;
+      const put=d=>{if(cur()!==m)return;if(d.basis==='sales_none'){hint.textContent='сотрудника нет в справочнике «Менеджеры по продажам» (по ФИО и телефону) — впишите руками';return;}hint.textContent=(d.basis==='sales'?'посчитано: заказы, где он стоит менеджером по продажам (месяц по дате забора)':d.basis==='sales_diff'?'посчитано: его почтовые заказы у партнёров с заполненной «Долей менеджера · почта»':d.basis==='sales_cpa'?'посчитано: заказы «Fullfilment» за месяц у партнёров CPA, где он указан привлекателем (Партнёры → Fullfilment)':d.basis==='courier'?'посчитано: заказы CPA со статусом курьера «выкуп» за месяц':d.basis==='filled_cs'?'посчитано: курьерские заказы, заполненные сотрудником за месяц':'посчитано: все заказы, заполненные сотрудником за месяц')+' — '+d.orders;
         if(!el.dataset.man&&String(el.value).trim()!==String(d.orders)){const was=el.value.trim();el.value=d.orders;paintTotal();
           if(was!==''&&was!=='0')hint.textContent+=' · было сохранено '+was+' — новое число запишется кнопкой «Сохранить» внизу';}
         else if(el.dataset.man&&String(el.value).trim()!==String(d.orders))hint.textContent+=' · в поле число, вписанное руками, — оно и считается. Сотрите его, чтобы подставилось посчитанное';};
@@ -837,7 +837,7 @@ function staffModal(id){
       <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${cOk?'':'disabled'}>
         <span class="hint" id="u_cno_hint"></span>
         ${cOk&&Object.prototype.hasOwnProperty.call(u,'ket_courier_ids')?`<label style="margin-top:10px">Номер курьера в KET</label><input id="u_ketcno" placeholder="например 1212 · несколько через запятую" value="${esc(u.ket_courier_ids||'')}">
-        <span class="hint">Номер этого курьера в панели KET. По нему синхронизация ставит наш номер курьера в заказы «CPA трафика», которые KET присвоил ему.</span>`:''}
+        <span class="hint">Номер этого курьера в панели KET. По нему синхронизация ставит наш номер курьера в заказы «Fullfilment», которые KET присвоил ему.</span>`:''}
         ${cOk&&Object.prototype.hasOwnProperty.call(u,'app_calls')?`<label class="pom-paid" style="margin-top:10px"><input type="checkbox" id="u_appcalls" ${u.app_calls?'checked':''}> Звонки через приложение <span class="pom-paidhint">(курьер звонит клиенту из приложения через интернет, а не со своей сим-карты; без галочки — как раньше, через номер компании)</span></label>`:''}</div>
       <div class="field full"><label class="pom-paid"><input type="checkbox" id="u_bar" ${u.works_baraholka?'checked':''}> Работает по заявкам на забор, заказам и партнёрам Барахолки</label>
         <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
@@ -988,7 +988,7 @@ function staffModal(id){
   }
   const paintUCno=()=>{const h=$('u_cno_hint'),el=$('u_cno');if(!h||!el)return;
     const inn=staffIntNo(String(el.value||'').trim());
-    h.textContent=inn?('Внутренний номер телефона — '+inn+'. Доставщику этот же номер вписывают заказу в «CPA трафике». Пусто — база поставит следующий свободный.')
+    h.textContent=inn?('Внутренний номер телефона — '+inn+'. Доставщику этот же номер вписывают заказу в «Fullfilment». Пусто — база поставит следующий свободный.')
       :'Внутренний номер телефона — 2000 + номер курьера. Пусто — база поставит следующий свободный.';};
   const ur=$('u_role');const toggleUKind=()=>{const bt=(S.roles.find(r=>r.id===ur.value)||{}).base_type;
     $('u_kind_field').style.display=bt==='courier'?'':'none';
@@ -1012,7 +1012,7 @@ function permLevel(p){
 const PERM_LEVEL_LABEL={none:'нет доступа',view:'только просмотр',partial:'просмотр + частично',full:'полный доступ'};
 // Короткие подписи столбцов: в матрице они стоят вертикально, и «Курьерская доставка»
 // растянула бы шапку вдвое. Полное название всё равно видно в подсказке ячейки.
-const MODULE_SHORT={pickups:'Заявки',orders:'Заказы',ket_orders:'CPA трафик',courier:'Курьерская',
+const MODULE_SHORT={pickups:'Заявки',orders:'Jyldam',ket_orders:'Fullfilment',courier:'Курьерская',
   mail:'Почтовая',intercity:'Межгород',cash:'Склад',notify:'Контроль',history:'История',
   directories:'Настройки',greenapi:'Green API'};
 const moduleShort=(m,lbl)=>MODULE_SHORT[m]||lbl;

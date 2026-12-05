@@ -980,7 +980,7 @@ const ENTITY_LABEL={
   courier_cities:'Курьерский город',post_ips:'ИП для Почты',extra_statuses:'Статус (курьера, проверки, контроля)',profiles:'Сотрудник',roles:'Роль',warehouses:'Склад отправки',auth:'Система',
   finance_entries:'Проводка',finance_kassa:'Касса',finance_categories:'Категория расхода',
   finance_income_categories:'Категория прихода',finance_partners:'Партнёр (финансы)',
-  warehouse_partners:'Партнёр CPA трафика',products:'Товар',inbound_orders:'Заказ КЕТ',shipments:'Отправка межгород',
+  warehouse_partners:'Партнёр Fullfilment',products:'Товар',inbound_orders:'Заказ КЕТ',shipments:'Отправка межгород',
 };
 // человекочитаемые подписи полей (для детальных правок)
 const FIELD_LABEL={

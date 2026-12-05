@@ -972,9 +972,9 @@ function applyOrdersFiltersToggle(){
 // есть право, и только когда их больше одной — иначе переключать нечего.
 function ordersViewSwitch(bar){
   const items=[];
-  if(canMod('orders'))items.push(['orders','Заказы']);
+  if(canMod('orders'))items.push(['orders','Jyldam']);
   if(canMod('baraholka'))items.push(['baraholka','Барахолка']);
-  if(canMod('ket_orders'))items.push(['ket_orders','CPA трафик']);
+  if(canMod('ket_orders'))items.push(['ket_orders','Fullfilment']);
   if(items.length<2)return '';
   const on=S.tab==='ket_orders'?'ket_orders':(bar||S.tab==='baraholka')?'baraholka':(!ordersMode&&S.tab!=='ket_orders'?'orders':'');
   return `<div class="orders-views">${items.map(([k,label])=>
@@ -1012,7 +1012,7 @@ function renderOrders(mode){
   ordersHiddenClear();
   const list=ordersDateScopedList();
   const totalCost=list.reduce((s,o)=>s+orderSum(o),0);
-  const titles={'':'Заказы',courier:'Курьерская доставка',mail:'Почтовая доставка',today:'Заказы сегодня',
+  const titles={'':'Jyldam',courier:'Курьерская доставка',mail:'Почтовая доставка',today:'Заказы сегодня',
     baraholka:'Барахолка'};
   const subs={'':'Отправления: курьерская и почтовая доставка',courier:'Заказы с курьерской доставкой',
     mail:'Заказы с почтовой доставкой',today:'Заказы, созданные сегодня'};

@@ -181,7 +181,7 @@ function renderApiDocsSettings(){
       <div class="panel-head"><h2>Документация</h2></div>
       <div style="display:flex;flex-direction:column;gap:10px;padding:4px 16px 18px">
         <button class="btn ghost" id="docsStatusBtn" style="justify-content:flex-start">📄 Статусы заказов — три набора, кто и когда их ставит</button>
-        <button class="btn ghost" id="docsKetBtn" style="justify-content:flex-start">📄 Интеграция с KET — приём заказов «CPA трафика» и отправка наших заказов</button>
+        <button class="btn ghost" id="docsKetBtn" style="justify-content:flex-start">📄 Интеграция с KET — приём заказов «Fullfilment» и отправка наших заказов</button>
         <button class="btn ghost" id="docsPartnerBtn" style="justify-content:flex-start">📄 API «Заказы» — партнёр доставки присылает заказы сам</button>
         <a class="btn ghost" href="api-docs.html" target="_blank" rel="noopener" style="justify-content:flex-start;text-decoration:none">🔗 Страница для партнёра — протокол приёма заказов (можно отправить ссылкой)</a>
         <div class="hint">Тексты сверены с кодом функций на сервере. Списки статусов читаются из справочника, поэтому всегда актуальны.</div>
@@ -213,11 +213,11 @@ function renderPartnersPage(){
   if(partnersTab==='cpa'&&!cpaTab)partnersTab='delivery';
   if(!['delivery','baraholka','cpa'].includes(partnersTab))partnersTab='delivery';
   $('main').innerHTML=`
-    <div class="page-head"><div><h1>${barOnly?'Партнёры Барахолки':'Партнёры'}</h1><p>${barOnly?'Партнёры Барахолки.':`Партнёры доставки${barTab?', Барахолки':''}${cpaTab?' и CPA трафика':''} — каждый список на своей вкладке.`}</p></div></div>
+    <div class="page-head"><div><h1>${barOnly?'Партнёры Барахолки':'Партнёры'}</h1><p>${barOnly?'Партнёры Барахолки.':`Партнёры доставки${barTab?', Барахолки':''}${cpaTab?' и Fullfilment':''} — каждый список на своей вкладке.`}</p></div></div>
     ${!barOnly&&(barTab||cpaTab)?`<div class="subtabs">
       <button data-ptab="delivery" class="${partnersTab==='delivery'?'active':''}">🚚 Партнёры доставки</button>
       ${barTab?`<button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Барахолка</button>`:''}
-      ${cpaTab?`<button data-ptab="cpa" class="${partnersTab==='cpa'?'active':''}">📦 CPA трафик</button>`:''}
+      ${cpaTab?`<button data-ptab="cpa" class="${partnersTab==='cpa'?'active':''}">📦 Fullfilment</button>`:''}
     </div>`:''}
     <div id="dirContent"></div>`;
   $('main').querySelectorAll('[data-ptab]').forEach(b=>b.onclick=()=>{partnersTab=b.dataset.ptab;renderPartnersPage();});
@@ -941,9 +941,9 @@ function orderStatusModal(id){
   const nextSort=()=>{const xs=(S.orderStatuses||[]).filter(x=>statusKind(x)===curKind&&x.sort!=null).map(x=>+x.sort||0);return xs.length?Math.max(...xs)+10:10;};
   showModal(id?'Статус заказа':'Новый статус заказа',`
     <div class="field"><label>Название статуса</label><input id="os_name" value="${esc(s.name)}"></div>
-    ${ready?`<div class="field"><label>Для каких заказов</label><select id="os_kind">${[['courier','Курьерские — в «Заказах» (JYLDAM)'],['cpa','Курьерские — в «CPA трафике» (СРА)'],['post','Почтовые — в «Заказах», Барахолке и «CPA трафике»'],['','Любые — у курьерских и почтовых в «Заказах»']].map(([v,t])=>
+    ${ready?`<div class="field"><label>Для каких заказов</label><select id="os_kind">${[['courier','Курьерские — в «Jyldam»'],['cpa','Курьерские — в «Fullfilment» (СРА)'],['post','Почтовые — в «Заказах», Барахолке и «Fullfilment»'],['','Любые — у курьерских и почтовых в «Заказах»']].map(([v,t])=>
       `<option value="${v}" ${curKind===v?'selected':''}>${esc(t)}</option>`).join('')}</select>
-      <span class="hint">Статус предлагается заказу своего типа доставки. Почтовый статус один на «Заказы» и «CPA трафик» — он виден в обоих списках справочника.</span></div>
+      <span class="hint">Статус предлагается заказу своего типа доставки. Почтовый статус один на «Заказы» и «Fullfilment» — он виден в обоих списках справочника.</span></div>
     <div class="field"><label>Порядок в списке</label><input id="os_sort" type="number" inputmode="numeric" step="1" value="${s.sort!=null?esc(s.sort):(id?'':nextSort())}">
       <span class="hint">Меньше число — выше в списке. Удобно идти через десять: 10, 20, 30 — тогда новый статус можно вставить между.</span></div>`:''}
     <div class="field"><label>Цвет метки</label><input type="color" id="os_color" value="${esc(s.color||'#3a7d44')}" style="height:44px;padding:4px;cursor:pointer"></div>
@@ -980,7 +980,7 @@ async function dirKetStatuses(field){
   const codes=Object.keys(d).sort((a,b)=>(+a)-(+b));
   const live=codes.filter(c=>!hid.has(c)),gone=codes.filter(c=>hid.has(c));
   $('dirContent').innerHTML=`<div class="panel"><div class="panel-head"><h2>${esc(title)}</h2><span class="count">${live.length}</span></div>
-    <div class="hint" style="margin:10px 20px 12px;font-size:12.5px;color:var(--muted)">Статусы ставит KET и присылает синхронизация; в «CPA трафике» их можно сменить в ячейке.
+    <div class="hint" style="margin:10px 20px 12px;font-size:12.5px;color:var(--muted)">Статусы ставит KET и присылает синхронизация; в «Fullfilment» их можно сменить в ячейке.
       ${canDel?'«Удалить» убирает статус из НАШИХ списков — фильтров, выбора в ячейке и сценариев обзвона. Заказ, у которого он уже стоит или которому его пришлёт KET, показывает его как раньше.':''}${field==='send_status'?' Смена статуса отправки ставит «Статус заказа СРА к/с» по своей таблице соответствий.':''}</div>
     <div class="table-scroll"><table class="dir-ket"><thead><tr><th style="width:80px">Код</th><th>Статус</th>${canDel?'<th style="width:120px"></th>':''}</tr></thead>
     <tbody>${live.length?live.map(c=>`<tr><td>${esc(c)}</td><td><b>${esc(d[c])}</b></td>${canDel?`<td style="text-align:right"><button type="button" class="btn sm danger" data-kethide="${esc(c)}">Удалить</button></td>`:''}</tr>`).join('')

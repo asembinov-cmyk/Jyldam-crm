@@ -1046,7 +1046,7 @@ function wmsSettings(box){
         <td data-label="">${canEdit?`<button class="btn sm ghost" data-wmswh="${esc(w.id)}">Изменить</button>`:''}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="hint" style="padding:10px 16px">Те же склады выбираются в «Отправках межгород». Склад, отмеченный «не работает», пропадает из выбора в «Складе», история по нему остаётся.</div></div>
-    <div class="panel"><div class="hint" style="padding:12px 16px">Партнёры склада (магазины, чьи товары лежат на складе) с 02.12.2026 ведутся на странице <b>«Партнёры» → «CPA трафик»</b>: там их добавляют, меняют и удаляют.
+    <div class="panel"><div class="hint" style="padding:12px 16px">Партнёры склада (магазины, чьи товары лежат на складе) с 02.12.2026 ведутся на странице <b>«Партнёры» → «Fullfilment»</b>: там их добавляют, меняют и удаляют.
       ${typeof canMod==='function'&&canMod('partners')?'<button class="btn sm" id="wmsGoPartners" style="margin-left:8px">Открыть</button>':''}</div></div>
     <div class="panel"><div class="panel-head"><h2>Пороги</h2></div>
       <div class="form-grid" style="padding:14px 16px">

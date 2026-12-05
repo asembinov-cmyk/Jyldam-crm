@@ -1272,7 +1272,7 @@ function productWeightFieldsHtml(p,canEdit){
         ${canEdit?`<div class="vw-calc"><input id="p_vl" inputmode="decimal" placeholder="Длина, см"><input id="p_vw" inputmode="decimal" placeholder="Ширина, см"><input id="p_vh" inputmode="decimal" placeholder="Высота, см"></div>
         <span class="hint">Впишите размеры в сантиметрах — вес посчитается сам: длина × ширина × высота ÷ 5.</span>`:''}</div>
       <div class="field"><label>Фактический вес, г</label><input id="p_wfact" inputmode="decimal" value="${v(p.weight_fact_g)}" placeholder="напр. 250" ${dis}>
-        <span class="hint">Вес одной штуки на весах, в граммах. По нему считается вес заказа в реестре «CPA трафика»; не заполнен — берётся габаритный.</span></div>`;
+        <span class="hint">Вес одной штуки на весах, в граммах. По нему считается вес заказа в реестре «Fullfilment»; не заполнен — берётся габаритный.</span></div>`;
 }
 function productWeightBind(){
   const ids=['p_vl','p_vw','p_vh'];
@@ -1302,7 +1302,7 @@ function productModal(){
       <div class="field full"><label>Название товара <span style="color:var(--rust)">*</span></label><input id="p_name" placeholder="Напр. Кроссовки Nike Air Max 42"></div>
       <div class="field full"><label>Партнёр склада <span style="color:var(--rust)">*</span></label>
         <select id="p_partner"><option value="">— выберите партнёра склада —</option>${(S.warehouse_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(pt=>`<option value="${pt.id}">${esc(pt.name)}</option>`).join('')}</select>
-        ${(!S.warehouse_partners||!S.warehouse_partners.length)?'<span class="hint" style="color:var(--rust)">Сначала добавьте партнёра: «Партнёры» → «CPA трафик»</span>':''}</div>
+        ${(!S.warehouse_partners||!S.warehouse_partners.length)?'<span class="hint" style="color:var(--rust)">Сначала добавьте партнёра: «Партнёры» → «Fullfilment»</span>':''}</div>
       <div class="field"><label>Штрих-код</label><input id="p_barcode" placeholder="Оставьте пустым — сгенерируем"></div>
       <div class="field"><label>Артикул</label><input id="p_sku" placeholder="напр. NK-42"><span class="hint">Внутренний код товара. Раньше его можно было задать только импортом, поэтому колонка «Артикул» в списке почти всегда пустовала.</span></div>
       <div class="field full"><label>Тех название</label><input id="p_ketsku" placeholder="напр. brutalin, brutalin2, brutalin-m"><span class="hint">Название товара у отправителя (KET). Если их несколько (разные листинги) — перечислите через запятую.</span></div>

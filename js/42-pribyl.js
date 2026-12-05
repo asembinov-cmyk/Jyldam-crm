@@ -560,7 +560,7 @@ function profitRevHtml(){
   return `<div class="prf-rev"><div class="prf-rev-title">Заказы за ${esc(mn)}</div><div class="prf-rev-row">
     ${card('Заказы заборов','main','сумма доставки, которую должны нам')}
     ${card('Барахолка','bar','сумма доставки, которую должны нам')}
-    ${card('CPA трафик','cpa','по тарифу партнёра (курьер / почта)')}</div></div>`;
+    ${card('Fullfilment','cpa','по тарифу партнёра (курьер / почта)')}</div></div>`;
 }
 
 function renderProfit(){
