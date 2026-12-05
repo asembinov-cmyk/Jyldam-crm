@@ -1,5 +1,5 @@
 /* ================= МОДУЛЬ: ЗАКАЗЫ ================= */
-let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
+let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',payFrom:'',payTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
@@ -119,6 +119,16 @@ function ordersStatusColsAll(){
    на сервере KET (tools/ket-sync.py, run_orders) раз в пять минут читает по номеру KET (orders.ket_id) статус отправки,
    статус посылки, статус курьера и номер курьера и пишет их в заказ (ket_sync_orders_apply). В заказе статусы лежат
    КОДАМИ KET, как в CPA; слова — ketSendLabel / ketKzLabel (js/15). У нас они не меняются. */
+/* ДАТЫ В ФИЛЬТРЕ «ЗАКАЗОВ» — КНОПКАМИ, КАК В FULLFILMENT (просьба владельца 05.12.2026): «Добавлен · Забор · Доставка ·
+   Оплата», по нажатию — то же окно периодов (inbDateRangePop). Вместо шести полей дат и кнопок «Сегодня · Вчера ·
+   Все даты»: эти периоды стоят в окне. id кнопок прежние (ofpickfrom, ofdelfrom) — по ним фильтр скрывается сотруднику. */
+const ORDERS_DR={add:{name:'Добавлен',title:'Дата создания заказа',f:['createFrom','createTo'],id:'ofcreatefrom',pop:'oadd'},
+  pick:{name:'Забор',title:'Дата забора',f:['pickFrom','pickTo'],id:'ofpickfrom',pop:'del'},
+  del:{name:'Доставка',title:'Дата доставки',f:['delFrom','delTo'],id:'ofdelfrom',pop:'del'},
+  pay:{name:'Оплата',title:'Дата оплаты',f:['payFrom','payTo'],id:'ofpayfrom',pop:'pay'}};
+function ordersDrKinds(){return ordersMode==='baraholka'?['add']:['add','pick','del','pay'];}
+function ordersDrValue(k){const F=ORDERS_DR[k],t=typeof inbDrText==='function'?inbDrText(of[F.f[0]],of[F.f[1]]):[of[F.f[0]],of[F.f[1]]].filter(Boolean).join(' — ');
+  return {name:F.name,title:F.title,id:F.id,on:!!t,text:t||'любая'};}
 /* «НА ДОСТАВКЕ СЕГОДНЯ» — тот же отбор, что в Fullfilment (просьба владельца 05.12.2026): курьерские заказы,
    «Статус отправки» KET — «Отправлен», «Статус посылки» — «На доставку», дата доставки — сегодня. Дата СОЗДАНИЯ
    при этом снимается: заказ, который везут сегодня, создан раньше. Галочка горит, пока стоят ровно эти фильтры. */
@@ -1000,7 +1010,7 @@ function activeOrdersFilterCount(){
   ['status','delivery','partner','sales','processor','missing','pickupCity','destCity',
    'paidBySender','payer','partnerQ'].forEach(k=>{if(of[k])n++;});
   if(of.q)n++;
-  if(of.pickFrom||of.pickTo||of.delFrom||of.delTo)n++;
+  if(of.pickFrom||of.pickTo||of.delFrom||of.delTo||of.payFrom||of.payTo)n++;
   return n;
 }
 function applyOrdersFiltersToggle(){
@@ -1081,8 +1091,8 @@ function renderOrders(mode){
      ПРЯЧЕМ — ЗНАЧИТ И СНИМАЕМ: оставленный в памяти фильтр продолжал бы отсекать заказы,
      а поля, которым его видно, на экране больше нет — вышел бы пустой список без всякого
      объяснения. */
-  if(bar&&(of.pickFrom||of.pickTo||of.delFrom||of.delTo)){
-    of.pickFrom='';of.pickTo='';of.delFrom='';of.delTo='';
+  if(bar&&(of.pickFrom||of.pickTo||of.delFrom||of.delTo||of.payFrom||of.payTo)){
+    of.pickFrom='';of.pickTo='';of.delFrom='';of.delTo='';of.payFrom='';of.payTo='';
   }
   const head=isCourier()?'Мои заказы':(titles[ordersMode]||'Заказы');
   const ordersViewLead=ordersViewSwitch(bar);
@@ -1181,24 +1191,11 @@ function renderOrders(mode){
         </select>
         <button type="button" class="of-resetall" id="ofresetall" title="Снять все фильтры и показать сегодняшние заказы">✕ Сбросить все фильтры</button>
         </div>
-        <div class="filters filters-dates of-dates" style="padding:0;margin:0">
-          <span class="fdate-grp"><span class="fdate-lbl">Создан</span><span class="fdate-pair">
-          <input type="date" id="ofcreatefrom" value="${esc(of.createFrom)}" title="Дата создания с">
-          <input type="date" id="ofcreateto" value="${esc(of.createTo)}" title="Дата создания по"></span></span>
-          ${bar?'':`<span class="fdate-grp"><span class="fdate-lbl">Забор</span><span class="fdate-pair">
-          <input type="date" id="ofpickfrom" value="${esc(of.pickFrom)}" title="Дата забора с">
-          <input type="date" id="ofpickto" value="${esc(of.pickTo)}" title="Дата забора по"></span></span>
-          <span class="fdate-grp"><span class="fdate-lbl">Доставка</span><span class="fdate-pair">
-          <input type="date" id="ofdelfrom" value="${esc(of.delFrom)}" title="Дата доставки с">
-          <input type="date" id="ofdelto" value="${esc(of.delTo)}" title="Дата доставки по"></span></span>`}
+        <div class="inb-dr-row of-dr-row">${ordersDrKinds().map(k=>{const v=ordersDrValue(k);
+          return `<button type="button" class="inb-dr${v.on?' on':''}" id="${v.id}" data-odr="${k}" title="${esc(v.title)}"><span class="inb-dr-ic" aria-hidden="true"></span><span class="inb-dr-k">${esc(v.name)}</span><span class="inb-dr-v">${esc(v.text)}</span>${v.on?'<span class="inb-dr-x" data-odrx="'+k+'" title="Снять">×</span>':''}</button>`;}).join('')}
+          <div class="of-dr-foot">${ordersOnTodayCan()?`<label class="inb-ontoday of-ontoday${ordersOnDeliveryToday()?' on':''}" title="Курьерские · статус отправки «Отправлен» · статус посылки «На доставку» · дата доставки сегодня"><input type="checkbox" id="ofontoday" ${ordersOnDeliveryToday()?'checked':''}> На доставке сегодня</label>`:''}
+          <button class="btn ghost sm" id="ofreset" title="Снять все фильтры и показать сегодняшние заказы">× Сбросить</button></div>
         </div>
-          <span class="fdate-btns">
-            <button class="btn sm ghost${isToday?' active':''}" id="oftoday">Сегодня</button>
-            <button class="btn sm ghost${isYday?' active':''}" id="ofyday">Вчера</button>
-            <button class="btn sm ghost${(!of.createFrom&&!of.createTo&&!of.pickFrom&&!of.pickTo&&!of.delFrom&&!of.delTo)?' active':''}" id="ofdateclear">Все даты</button>
-            ${ordersOnTodayCan()?`<label class="inb-ontoday of-ontoday${ordersOnDeliveryToday()?' on':''}" title="Курьерские · статус отправки «Отправлен» · статус посылки «На доставку» · дата доставки сегодня"><input type="checkbox" id="ofontoday" ${ordersOnDeliveryToday()?'checked':''}> На доставке сегодня</label>`:''}
-            <button class="btn sm ghost" id="ofreset" title="Снять все фильтры и показать сегодняшние заказы">✕ Сброс</button>
-          </span>
         </div>
       </div>
       <div id="orderTable"></div>
@@ -1552,6 +1549,12 @@ function renderOrders(mode){
   // Период «вчера–сегодня» собирается двумя полями дат, отдельной кнопки для него нет.
   if($('ofyday'))$('ofyday').onclick=()=>{const y=localDaysAgo(1);of.createFrom=y;of.createTo=y;renderOrders(ordersMode);};
   if($('ofontoday'))$('ofontoday').onchange=e=>ordersOnTodaySet(e.target.checked);
+  // кнопки дат — как в Fullfilment: окно с готовыми периодами и своим «с — по» (inbDateRangePop, js/37)
+  $('main').querySelectorAll('[data-odrx]').forEach(x=>x.onclick=e=>{e.stopPropagation();const F=ORDERS_DR[x.dataset.odrx];if(!F)return;
+    of[F.f[0]]='';of[F.f[1]]='';renderOrders(ordersMode);});
+  $('main').querySelectorAll('[data-odr]').forEach(b=>b.onclick=e=>{e.stopPropagation();if(typeof inbDateRangePop!=='function')return;
+    const F=ORDERS_DR[b.dataset.odr];if(!F)return;
+    inbDateRangePop(b,{kind:F.pop,from:of[F.f[0]],to:of[F.f[1]],onApply:(from,to)=>{of[F.f[0]]=from||'';of[F.f[1]]=to||'';renderOrders(ordersMode);}});});
   if($('ofdateclear'))$('ofdateclear').onclick=()=>{of.pickFrom='';of.pickTo='';of.delFrom='';of.delTo='';of.createFrom='';of.createTo='';renderOrders(ordersMode);};
   // «Сброс» — снять ВСЕ фильтры и вернуться к обычному виду: сегодняшние заказы, ничего
   // больше не отобрано. Полезно, когда после десятка правок фильтров непонятно, почему
@@ -1744,7 +1747,7 @@ function ordersScopedList(){
 const ORDERS_HIDE_MAP={status:[['ofstatus'],['status']],pickStatus:[['ofpickstatus'],['pickStatus']],cstatus:[['ofcstatus'],['cstatus']],cno:[['ofcno'],['cno']],ksend:[['ofksend'],['ksend']],kkz:[['ofkkz'],['kkz']],
   delivery:[['ofdelivery'],['delivery']],partner:[['ofpartner'],['partnerQ']],pickupCity:[['ofpickupcity'],['pickupCity']],
   destCity:[['ofdestcity'],['destCity']],manager:[['ofsales','ofcreator'],['sales','creator']],missing:[['ofmissing'],['missing']],
-  paid:[['ofpaid'],['paidBySender']],payer:[['ofpayer'],['payer']],pickDates:[['ofpickfrom'],['pickFrom','pickTo']],delDates:[['ofdelfrom'],['delFrom','delTo']]};
+  paid:[['ofpaid'],['paidBySender']],payer:[['ofpayer'],['payer']],pickDates:[['ofpickfrom'],['pickFrom','pickTo']],delDates:[['ofdelfrom'],['delFrom','delTo']],payDates:[['ofpayfrom'],['payFrom','payTo']]};
 function ordersHiddenClear(){viewPrefs('orders').hide.forEach(k=>{const m=ORDERS_HIDE_MAP[k];if(m)m[1].forEach(f=>{of[f]='';});});}
 function ordersHiddenDom(){
   viewPrefs('orders').hide.forEach(k=>{const m=ORDERS_HIDE_MAP[k];if(!m)return;
@@ -1809,6 +1812,10 @@ function filteredOrders(){
     const dd=(o.deliver_date||'').slice(0,10);
     if(of.delFrom&&(!dd||dd<of.delFrom))return false;
     if(of.delTo&&(!dd||dd>of.delTo))return false;
+    // диапазон даты оплаты (в Барахолке кнопки нет — и отбора нет)
+    if(ordersMode!=='baraholka'&&(of.payFrom||of.payTo)){const py=String(o.pay_date||'').slice(0,10);
+      if(of.payFrom&&(!py||py<of.payFrom))return false;
+      if(of.payTo&&(!py||py>of.payTo))return false;}
     // фильтр незаполненных полей: показать заказы, где выбранное поле пустое
     if(of.missing){
       // «Готовы: склад + вес» — единственный пункт этого списка, который спрашивает

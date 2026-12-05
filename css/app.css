@@ -3994,10 +3994,19 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
   .dc2-flt{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
 }
 
-/* «Заказы»: галочка «На доставке сегодня» в ряду кнопок дат (05.12.2026) — та же, что в Fullfilment */
-.of-filters .fdate-btns .of-ontoday{height:38px;border-radius:10px;font-size:13.5px}
+/* «Заказы»: ряд дат как в Fullfilment (05.12.2026) — кнопки «Добавлен · Забор · Доставка · Оплата», галочка
+   «На доставке сегодня» и «× Сбросить» одной высоты; стили кнопок общие (.inb-dr, .inb-ontoday) */
+.of-dr-row{margin-top:14px}
+/* галочка и «Сбросить» — одним блоком: помещаются в строку с кнопками дат — галочка сразу за ними, «Сбросить» у
+   правого края; не помещаются — уходят на свою строку целиком (галочка слева, «Сбросить» справа) */
+.of-dr-foot{display:flex;align-items:center;gap:10px;flex:1 1 auto;justify-content:space-between}
+/* общее правило .filters input задаёт min-width:140px — галочка из-за него растягивалась на полстроки */
+.of-dr-foot .inb-ontoday input{min-width:0;width:16px;height:16px;flex:0 0 16px;padding:0;border-radius:3px;accent-color:#1f5eff}
+.of-dr-foot #ofreset{margin-left:auto;height:40px;background:none;border-color:transparent;color:var(--rust);white-space:nowrap}
 @media (max-width:760px){
-  #ofFiltersBody .fdate-btns .of-ontoday{grid-column:1/-1;height:44px;justify-content:center;font-size:14px}
+  .of-dr-row{margin-top:8px}
+  .of-dr-foot .inb-ontoday{flex:1;height:46px;font-size:15px;justify-content:center}
+  .of-dr-foot #ofreset{height:46px}
 }
 
 /* выпадающий список категорий в «Движении денежных средств» — шире поля, название до двух строк (05.12.2026) */
