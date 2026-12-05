@@ -256,10 +256,15 @@ async function finTransferPair(src,targetId,incOverride){
 async function finTransferSync(src){
   if(src.transfer_of){
     const {data:par}=await sb.from('finance_entries').select('id,kassa_id,partner_id,amount,entry_date').eq('id',src.transfer_of).maybeSingle();
-    const pid=src.partner_id||null;
-    if(par&&(Number(par.amount)!==Number(src.amount)||(par.partner_id||null)!==pid)){
-      const u=await dbUpdate('finance_entries',par.id,{amount:src.amount,partner_id:pid});
-      if(u){const d={date:(par.entry_date||'').slice(0,10)};await finRecalc(par.kassa_id,pid,d);if(par.partner_id&&par.partner_id!==pid)await finRecalc(null,par.partner_id,d);}
+    // партнёр у пары главный в расходе: из прихода в расход идёт только сумма, а партнёр прихода
+    // возвращается к партнёру расхода (иначе устаревшая карточка прихода стирала «Вывод» у обоих)
+    if(par&&(par.partner_id||null)!==(src.partner_id||null)){
+      const u2=await dbUpdate('finance_entries',src.id,{partner_id:par.partner_id||null});
+      if(u2){const old=src.partner_id;Object.assign(src,u2);const d={date:(src.entry_date||'').slice(0,10)};await finRecalc(src.kassa_id,par.partner_id||null,d);if(old)await finRecalc(null,old,d);}
+    }
+    if(par&&Number(par.amount)!==Number(src.amount)){
+      const u=await dbUpdate('finance_entries',par.id,{amount:src.amount});
+      if(u)await finRecalc(par.kassa_id,par.partner_id||null,{date:(par.entry_date||'').slice(0,10)});
       else alert('Сумма прихода изменена, но в парном расходе не обновилась — поправьте его вручную.');
     }
     return;
