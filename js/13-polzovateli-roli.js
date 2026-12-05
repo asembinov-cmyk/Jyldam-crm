@@ -146,7 +146,7 @@ function renderStaff(){
         // старший отдела — сотрудникам своего отдела (deptHeadCanPass, js/43). Право проверяет сервер (set-password)
         const canPass=(can('users','edit')&&(isAdmin()||(S.roles.find(r=>r.id===u.role_id)||{}).base_type==='courier'))
           ||(typeof deptHeadCanPass==='function'&&deptHeadCanPass(u));
-        const canDel=can('users','delete')&&u.id!==S.me.id;
+        const canDel=can('users','delete')&&u.id!==S.me.id&&(isAdmin()||!(u.role==='admin'||(S.roles.find(r=>r.id===u.role_id)||{}).base_type==='admin'));
         const nm=u.full_name||u.email||'—';
         const grp=staffRoleGroup(u), bad=roleLooksWrong(u), none=!roleOf(u);
         return `<tr data-srow="${u.id}" class="st-row ${grp==='admin'?'st-admin':''} ${bad||none?'st-bad':''}">
