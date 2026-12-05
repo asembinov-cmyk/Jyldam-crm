@@ -2715,6 +2715,7 @@ async function exportInboundToExcel(rows){
     'Товар':typeof inbGoodsText==='function'?inbGoodsText(o):'',
     'Вес, кг':typeof inbWeightKg==='function'?inbWeightKg(o):'',
     'Сумма':o.price!=null?o.price:'',
+    'Сумма итого':o.total_price!=null?o.total_price:(o.price!=null?o.price:''),
     'Статус отправки':ketSendLabel(o.send_status),
     'Статус посылки':ketKzLabel(o.status_kz),
     'Звонковый статус':o.call_status!=null?ketCallLabel(o.call_status):'',

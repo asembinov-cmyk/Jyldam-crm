@@ -1193,6 +1193,11 @@ const INB_COLUMNS=[
     cell:o=>{const w=typeof inbWeightKg==='function'?inbWeightKg(o):'';return `<td data-label="Вес">${w===''?'—':esc(fmtWeight(w))+' кг'}</td>`;}},
   {key:'amount',label:'Сумма',text:o=>{const a=o.price!=null?o.price:o.total_price;return a!=null?String(a):'';},
     cell:o=>{const a=o.price!=null?o.price:o.total_price;return `<td data-label="Сумма">${a!=null?Math.round(+a).toLocaleString('ru-RU'):'—'}</td>`;}},
+  // «Сумма итого» — total_price отправителя: сумма заказа после скидки, её и платит клиент. Чаще равна «Сумме»;
+  // где отличается, число выделено (просьба владельца 05.12.2026)
+  {key:'total',label:'Сумма итого',text:o=>{const a=o.total_price!=null?o.total_price:o.price;return a!=null?String(a):'';},
+    cell:o=>{const a=o.total_price!=null?o.total_price:o.price;const d=a!=null&&o.price!=null&&+a!==+o.price;
+      return `<td data-label="Сумма итого"${d?` title="Сумма ${Math.round(+o.price).toLocaleString('ru-RU')} ₸, итого ${Math.round(+a).toLocaleString('ru-RU')} ₸"`:''}>${a!=null?(d?'<b>':'')+Math.round(+a).toLocaleString('ru-RU')+(d?'</b>':''):'—'}</td>`;}},
   {key:'comment',label:'Комментарий',text:o=>o.comment||'',cell:o=>`<td data-label="Комментарий" title="${esc(o.comment||'')}">${esc(o.comment||'—')}</td>`},
   {key:'delivery',label:'Тип доставки',text:o=>inboundDeliveryLabel(o),
     cell:o=>`<td data-label="Тип доставки"><span class="pill ${inboundDeliveryType(o)==='mail'?'gold':'moss'}">${esc(inboundDeliveryLabel(o))}</span></td>`},
@@ -1310,7 +1315,7 @@ async function inbSetOrderStatus(sel){
 function inbColumnsInOrder(){inbColsSync();return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
 const INB_COL_DEFAULT_WIDTHS={send_status:150,status_kz:170,call_hist:130,district:152,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:116,call:72,comment:200,sent_city:190,code:124,external_id:124,partner_ext_id:140,created_at:132,date_delivery:116,client:224,phone:156,city:112,index:96,
-  weight:90,amount:110,delivery:130,ket_delivery:150,shop:170,ket_status:170,return_status:170,calls_total:110,
+  weight:90,amount:110,total:120,delivery:130,ket_delivery:150,shop:170,ket_status:170,return_status:170,calls_total:110,
   calls_today:120,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
 let inbColWidths={};
 function inbColWidth(key){return inbColWidths[key]||INB_COL_DEFAULT_WIDTHS[key]||140;}

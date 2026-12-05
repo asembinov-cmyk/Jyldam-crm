@@ -268,7 +268,7 @@ async function inbTrackSelected(){
 
 /* ---------- карточка заказа CPA ---------- */
 const INB_FIELD_RU={items:'Товары',delivery_kind:'Тип доставки',phone2:'Доп. номер',district_id:'Район города',courier_no:'Номер курьера',logist_admin:'Админ логистики',logistics_operator:'Оператор логистики',pay_date:'Дата оплаты',comment:'Комментарий',client:'Клиент',phone:'Телефон',address:'Адрес',city:'Город',index:'Индекс',price:'Сумма',
-  total_price:'Сумма (итого)',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
+  total_price:'Сумма итого',kz_code:'Трек-номер',date_delivery:'Дата доставки',post_ip_id:'ИП',order_status_id:'Статус заказа'};
 /* ТЕЛЕФОН КЛИЕНТА В КАРТОЧКЕ CPA СКРЫТ (просьба владельца 04.12.2026). Видна полоса «скрыт»; кнопка
    «Показать» есть только у администратора и превращает её в обычное поле (его можно править). Само поле
    с номером в карточке есть всегда (скрытое), поэтому кнопка «Позвонить» звонит на номер из карточки,
@@ -296,7 +296,8 @@ function inbCardModal(id){
   const dis=ro?'disabled':'';
   const items=inboundItemsFor(o.id);
   const sum=o.price!=null?o.price:o.total_price;
-  const kept=Array.isArray(o.edited_fields)?o.edited_fields.filter(f=>f!=='total_price'):[];
+  const total=o.total_price!=null?o.total_price:sum;      // «Сумма итого» — после скидки; пусто у отправителя — равна сумме
+  const kept=Array.isArray(o.edited_fields)?o.edited_fields:[];
   const prodName=it=>{const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;return p?(p.name||''):'';};
   // состав правится, пока склад не списал товар; рабочая копия позиций живёт до закрытия карточки
   const itemsEdit=!ro&&!o.stock_written;
@@ -325,6 +326,8 @@ function inbCardModal(id){
       <div class="field"><label>Курьер</label><select id="ic_cno" ${dis}>${inbCourierSelectOptions(o.courier_no)}</select></div>
       <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
       <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis}></div>
+      <div class="field"><label>Сумма итого, ₸</label><input id="ic_total" inputmode="decimal" value="${total!=null?esc(String(+total)):''}" ${dis}>
+        <span class="hint">Сколько платит клиент — с учётом скидки. Пусто — как «Сумма».</span></div>
       <div class="field"><label>Дата доставки</label><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
       <div class="field"><label>Трек-номер</label><input id="ic_track" value="${esc(o.kz_code||'')}" ${dis}>
         ${!ro&&!String(o.kz_code||'').trim()?'<button type="button" class="btn sm" id="ic_trackbtn" style="margin-top:6px;align-self:flex-start">📮 Присвоить трек-номер</button>':''}
@@ -445,6 +448,12 @@ async function inbCardSave(o){
   if(price!=null&&(!Number.isFinite(price)||price<0)){toast('Сумма — число, не меньше нуля');return false;}
   const dday=g('ic_ddate');
   const sumOld=o.price!=null?+o.price:(o.total_price!=null?+o.total_price:null);
+  // «Сумма итого»: пустое поле — «как сумма»
+  const totalOld=o.total_price!=null?+o.total_price:null;
+  const totalShown=totalOld!=null?totalOld:sumOld;                 // что стояло в поле при открытии
+  const totalRaw=$('ic_total')?g('ic_total').replace(/\s/g,'').replace(',','.'):null;
+  let total=totalRaw==null?totalShown:(totalRaw===''?price:Number(totalRaw));
+  if(total!=null&&(!Number.isFinite(total)||total<0)){toast('Сумма итого — число, не меньше нуля');return false;}
   // доп. номер: пусто или полный номер
   let phone2=g('ic_phone2').replace(/\D/g,'');
   if(phone2){
@@ -470,8 +479,13 @@ async function inbCardSave(o){
     patch[k]=next[k];
     changes.push({field:k,label:INB_FIELD_RU[k],old:k==='date_delivery'?show(inbDeliveryDay(o)&&fmtDate(inbDeliveryDay(o))):show(o[k]),new:k==='date_delivery'?show(dday&&fmtDate(dday)):show(next[k])});
   });
-  if(price!==sumOld){patch.price=price;patch.total_price=price;
+  if(price!==sumOld){patch.price=price;
     changes.push({field:'price',label:'Сумма',old:show(sumOld),new:show(price)});}
+  // ИТОГ: вписали сами — пишем его. Не трогали, а он шёл вровень с суммой — идёт за суммой, как раньше;
+  // итог со скидкой (отличался от суммы) правка суммы не затирает.
+  if(total!==totalShown){
+    if(total!==totalOld){patch.total_price=total;changes.push({field:'total_price',label:'Сумма итого',old:show(totalShown),new:show(total)});}
+  }else if(price!==sumOld&&(totalOld==null||totalOld===sumOld)){patch.total_price=price;}
   // что из исправленного отправитель больше не должен перезаписывать
   const keep=new Set(Array.isArray(o.edited_fields)?o.edited_fields:[]);
   Object.keys(patch).forEach(k=>{if(INB_KEEP_FIELDS.includes(k))keep.add(k);});
