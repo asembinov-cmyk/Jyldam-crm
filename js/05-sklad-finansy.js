@@ -198,15 +198,18 @@ function finCatNeedCity(id){const c=(S.finance_categories||[]).find(x=>x.id===id
    ссылка на расход). Правка суммы расхода правит и приход. */
 function finCatTransfer(id){const c=(S.finance_categories||[]).find(x=>x.id===id);return (c&&c.transfer_income_cat_id)||'';}
 function finCashlessList(){return (S.finance_kassa||[]).filter(k=>!k.archived&&k.kassa_type==='cashless').map(k=>({id:k.id,name:k.name})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));}
-function finTransferComment(src){return (finCatTransfer(src.category_id)?'Перевод наличных с кассы города: ':'Вывод с кассы: ')+(financeKassaName(src.kassa_id)||'—')+(src.comment?' · '+src.comment:'');}
+function finTransferComment(src){return (finCatTransfer(src.category_id)?'Перевод наличных с кассы: ':'Вывод с кассы: ')+(financeKassaName(src.kassa_id)||'—')+(src.comment?' · '+src.comment:'');}
 /* ВЫВОД (05.12.2026, просьба владельца): расход любой категории с партнёром «Вывод» требует кассу и
    категорию прихода — туда сразу пишется парный приход (тот же transfer_of). */
 function finIsWithdrawPartner(pid){const p=(S.finance_partners||[]).find(x=>x.id===pid);return !!p&&(p.name||'').trim().toLowerCase()==='вывод';}
+/* С 05.12.2026 (просьба владельца) парный приход — ТОЛЬКО при партнёре «Вывод»: выбрали «Вывод» —
+   категория сама встаёт «Перевод наличных с кассы», категория прихода — из её transfer_income_cat_id
+   («Приход наличных с кассы»), касса прихода обязательна. Без «Вывода» категория перевода приход не создаёт. */
 function finPairMode(catId,type,partnerId){
-  if(catId&&finCatTransfer(catId))return 'transfer';
   if(type==='expense'&&finIsWithdrawPartner(partnerId))return 'withdraw';
   return '';
 }
+function finWithdrawCat(){return (S.finance_categories||[]).find(c=>!c.archived&&(c.name||'').trim().toLowerCase()==='перевод наличных с кассы')||null;}
 /* курьерские кассы — касса города, название которой начинается с номера курьера («1016 Фухрат Алматы»);
    в новую проводку их не предлагаем (просьба владельца 05.12.2026) */
 function finIsCourierKassa(k){return !!k&&k.kassa_type!=='cashless'&&/^\s*\d/.test(k.name||'');}
@@ -218,6 +221,11 @@ function finPairUi(o){
   const mode=finPairMode(o.catId(),o.type(),o.partnerId());
   const box=$(o.box);if(box)box.style.display=mode?'':'none';
   const tb=$(o.tiBox);if(tb)tb.style.display=mode==='withdraw'?'':'none';
+  // категория прихода подставляется сама из категории расхода; выбранную руками не трогаем
+  const ti=$(o.ti);
+  if(ti&&mode==='withdraw'){const auto=finCatTransfer(o.catId());
+    if(auto&&(!ti.dataset.selid||ti.dataset.auto==='1')&&ti.dataset.selid!==auto){ti.value=financeCategoryName(auto);ti.dataset.selid=auto;ti.dataset.auto='1';}
+    else if(!auto&&ti.dataset.auto==='1'){ti.value='';ti.dataset.selid='';ti.dataset.auto='';}}
   const tk=$(o.tk);
   if(tk&&tk.dataset.mode!==mode){tk.dataset.mode=mode;tk.value='';tk.dataset.selid='';
     tk.placeholder=mode==='transfer'?'Касса получатель…':'Касса, куда приход…';
@@ -926,16 +934,20 @@ function renderFinance(){
     setTimeout(()=>['fen_kassa','fen_partner','fen_tk','fen_ti','fen_city','fen_sub','fen_dept','fen_pos','fen_staff'].forEach(finCatWide),0);
     bindSearchDropdown('fen_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})));
     const fenCity=()=>{const box=$('fen_city_box');if(box)box.style.display=finCatNeedCity($('fen_cat').dataset.selid)?'':'none';fenPair();};
-    const fenPair=()=>finPairUi({box:'fen_tk_box',tiBox:'fen_ti_box',tk:'fen_tk',catId:()=>$('fen_cat').dataset.selid||'',type:()=>$('fen_cat').dataset.seltype||'',partnerId:()=>($('fen_partner').dataset||{}).selid||''});
-    bindSearchDropdown('fen_ti',finIncomeCatList());
-    bindSearchDropdown('fen_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),()=>fenPair());
+    const fenPair=()=>finPairUi({box:'fen_tk_box',tiBox:'fen_ti_box',tk:'fen_tk',ti:'fen_ti',catId:()=>$('fen_cat').dataset.selid||'',type:()=>$('fen_cat').dataset.seltype||'',partnerId:()=>($('fen_partner').dataset||{}).selid||''});
+    bindSearchDropdown('fen_ti',finIncomeCatList(),()=>{$('fen_ti').dataset.auto='';});
+    $('fen_ti').addEventListener('input',()=>{$('fen_ti').dataset.auto='';});
+    bindSearchDropdown('fen_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),item=>{
+      const wc=item&&finIsWithdrawPartner(item.id)&&finWithdrawCat();
+      if(wc&&$('fen_cat').dataset.selid!==wc.id){const c=$('fen_cat');c.value=wc.name;c.dataset.selid=wc.id;fenCatPick({id:wc.id,name:wc.name,type:'expense'});}
+      fenPair();});
     $('fen_partner').addEventListener('input',()=>setTimeout(fenPair,0));
     bindSearchDropdown('fen_city',finCityList());
     const fenStaff=()=>{const on=finCatNeedStaff($('fen_cat').dataset.selid);document.querySelectorAll('.fen-staff').forEach(x=>x.style.display=on?'':'none');};
     const PRN=finPayrollUi({box:'fen_payroll',dept:'fen_dept',cat:'fen_cat',amount:'fen_amount',one:'fen_staff_one',
       toggle:on=>{const tr=document.querySelector('.fin-new-payroll');if(tr)tr.style.display=on?'':'none';}});
     finStaffBind({dept:'fen_dept',pos:'fen_pos',staff:'fen_staff',onChange:PRN.draw});
-    setTimeout(()=>finCatWide('fen_cat'),0);bindSearchDropdown('fen_cat',finCatsForPick(),item=>{
+    function fenCatPick(item){
       const catEl=$('fen_cat');
       catEl.dataset.seltype=item?item.type:'';
       if($('fen_type_hint'))$('fen_type_hint').textContent=item?(item.type==='income'?'приход':'расход'):'по категории';
@@ -943,8 +955,9 @@ function renderFinance(){
       PRN.draw(item&&finCatNeedStaff(item.id)?($('fen_dept').dataset.selid||''):'',($('fen_pos').value.trim()&&$('fen_pos').dataset.selid)||'');
       if(item&&finSubPickList(item.id).length&&$('fen_sub'))setTimeout(()=>$('fen_sub').focus(),0);
       else if(item&&finCatNeedCity(item.id)&&$('fen_city'))setTimeout(()=>$('fen_city').focus(),0);
-      else if(item&&finCatTransfer(item.id)&&$('fen_tk'))setTimeout(()=>$('fen_tk').focus(),0);
-    });
+      else if(item&&finPairMode(item.id,item.type,($('fen_partner').dataset||{}).selid||'')&&$('fen_tk'))setTimeout(()=>$('fen_tk').focus(),0);
+    }
+    setTimeout(()=>finCatWide('fen_cat'),0);bindSearchDropdown('fen_cat',finCatsForPick(),fenCatPick);
     $('fen_cat').addEventListener('input',()=>{finSubBind('fen_sub_box','fen_sub','');$('fen_cat').dataset.seltype='';if($('fen_type_hint'))$('fen_type_hint').textContent='по категории';});
     if($('fenCancel'))$('fenCancel').onclick=()=>{finAddingNew=false;renderFinance();};
     // сохранение вынесено в отдельную функцию — вызывается и кнопкой, и клавишей Enter из любого
@@ -1233,9 +1246,9 @@ function financeEntryModal(id){
     // объединённый список: категории расхода и прихода вместе, каждая помечена своим типом —
     // по выбору сразу понятно, приход это или расход, без отдельного поля «Тип»
     bindSearchDropdown('fe_city',finCityList());
-    const fePair=()=>{if(id||!$('fe_tk'))return;finPairUi({box:'fe_tk_field',tiBox:'fe_ti_field',tk:'fe_tk',label:'fe_tk_lbl',hint:'fe_tk_hint',
+    const fePair=()=>{if(id||!$('fe_tk'))return;finPairUi({box:'fe_tk_field',tiBox:'fe_ti_field',tk:'fe_tk',ti:'fe_ti',label:'fe_tk_lbl',hint:'fe_tk_hint',
       catId:()=>$('fe_cat').dataset.selid||'',type:()=>$('fe_cat').dataset.seltype||($('fe_typebox')||{dataset:{}}).dataset.t||'',partnerId:()=>($('fe_partner').dataset||{}).selid||''});};
-    if($('fe_ti'))bindSearchDropdown('fe_ti',finIncomeCatList());
+    if($('fe_ti')){bindSearchDropdown('fe_ti',finIncomeCatList(),()=>{$('fe_ti').dataset.auto='';});$('fe_ti').addEventListener('input',()=>{$('fe_ti').dataset.auto='';});}
     const PR=finPayrollUi({box:'fe_payroll',dept:'fe_dept',cat:'fe_cat',amount:'fe_amount',one:'fe_staff_one',after:()=>feBal()});
     const prDraw=PR.draw;
     window._fePayroll=PR.get;
@@ -1247,7 +1260,10 @@ function financeEntryModal(id){
     // при открытии формы редактирования — сразу показываем тип уже сохранённой проводки
     if(e&&$('fe_cat_hint'))$('fe_cat_hint').textContent=`(${e.type==='income'?'приход':'расход'})`;
     bindSearchDropdown('fe_kassa',id?(S.finance_kassa||[]).filter(k=>!k.archived).map(k=>({id:k.id,name:k.name})):finKassaNewList(),()=>feBal());
-    bindSearchDropdown('fe_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),()=>{feBal();fePair();});
+    bindSearchDropdown('fe_partner',(S.finance_partners||[]).slice().filter(k=>!k.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),item=>{
+      const wc=!id&&item&&finIsWithdrawPartner(item.id)&&finWithdrawCat();
+      if(wc&&$('fe_cat').dataset.selid!==wc.id){const c=$('fe_cat');c.value=wc.name;c.dataset.selid=wc.id;rebindCats('expense');onCat({id:wc.id,name:wc.name,type:'expense'});}
+      feBal();fePair();});
     $('fe_partner').addEventListener('input',()=>setTimeout(fePair,0));
     // тип сверху: показывает, приход это или расход, и сужает список категорий
     const setTypeUi=t=>{document.querySelectorAll('#fe_typebox [data-fetype]').forEach(b=>b.classList.toggle('on',b.dataset.fetype===t));
