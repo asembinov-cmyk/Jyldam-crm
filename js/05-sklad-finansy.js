@@ -249,14 +249,31 @@ function finSubModal(catId,kind){
     L.querySelectorAll('[data-fsmback]').forEach(b=>b.onclick=()=>arch(b.dataset.fsmback,false));
   };
   const after=()=>{if($('dirContent'))(kind==='income'?dirFinanceIncomeCategories:dirFinanceCategories)();};
-  showModal('Подкатегории: '+catName,`<div id="fsm_list" class="fsm-list"></div>
-    ${canC?`<div class="fsm-add"><input id="fsm_new" placeholder="Новая подкатегория…" autocomplete="off"><button class="btn sm" id="fsm_addbtn" type="button">＋ Добавить</button></div>`:''}`,null,{mid:true,readonly:true,closeLabel:'Готово'});
-  const add=async()=>{const inp=$('fsm_new');const name=(inp.value||'').trim();if(!name){toast('Впишите название');return;}
-    const same=finSubsOf(catId,true).find(x=>x.name.trim().toLowerCase()===name.toLowerCase());
-    if(same){if(same.archived){await (async()=>{const u=await dbUpdate('finance_subcategories',same.id,{archived:false});if(u)Object.assign(same,u);})();toast('Была скрыта — вернул');}else toast('Такая подкатегория уже есть');inp.value='';draw();after();return;}
-    const u=await dbInsert('finance_subcategories',{category_id:catId,kind,name});if(!u)return;
-    S.finance_subcategories=S.finance_subcategories||[];S.finance_subcategories.push(u);inp.value='';inp.focus();toast('Добавлено');draw();after();};
-  setTimeout(()=>{draw();if($('fsm_addbtn'))$('fsm_addbtn').onclick=add;if($('fsm_new')){$('fsm_new').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();add();}};$('fsm_new').focus();}},0);
+  // несколько названий за раз — по одному в строке или через запятую; набранное, но не добавленное
+  // сохраняется и при «Готово», и при закрытии окна (жалоба владельца 05.12.2026: сохранялась только первая)
+  let _adding=null,_pend='';
+  const add=()=>{if(_adding)return _adding;_adding=(async()=>{
+    const inp=$('fsm_new');const txt=inp?inp.value:_pend;_pend='';
+    const names=[...new Set(String(txt||'').split(/[\n,;]+/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean))];
+    if(!names.length)return true;
+    let added=0,back=0,dup=0,fail=[];
+    for(const name of names){
+      const same=finSubsOf(catId,true).find(x=>x.name.trim().toLowerCase()===name.toLowerCase());
+      if(same){if(same.archived){const u=await dbUpdate('finance_subcategories',same.id,{archived:false});if(u){Object.assign(same,u);back++;}else fail.push(name);}else dup++;continue;}
+      const u=await dbInsert('finance_subcategories',{category_id:catId,kind,name});
+      if(u){S.finance_subcategories=S.finance_subcategories||[];S.finance_subcategories.push(u);added++;}else fail.push(name);
+    }
+    if($('fsm_new')){$('fsm_new').value=fail.join('\n');}_pend=fail.join('\n');
+    toast([added?`Добавлено: ${added}`:'',back?`возвращено из скрытых: ${back}`:'',dup?`уже были: ${dup}`:'',fail.length?`не сохранились: ${fail.join(', ')}`:''].filter(Boolean).join(' · ')||'Нечего добавлять');
+    if($('fsm_list'))draw();after();return !fail.length;
+  })().finally(()=>{_adding=null;});return _adding;};
+  const ov=showModal('Подкатегории: '+catName,`<div id="fsm_list" class="fsm-list"></div>
+    ${canC?`<div class="fsm-add"><textarea id="fsm_new" rows="2" placeholder="Новые подкатегории — по одной в строке или через запятую" autocomplete="off"></textarea><button class="btn sm" id="fsm_addbtn" type="button">＋ Добавить</button></div><div class="wh-cat" style="margin-top:4px">Enter — добавить, Shift+Enter — новая строка. Набранное сохранится и при «Готово».</div>`:''}`,null,
+    {mid:true,readonly:true,closeLabel:'Готово',
+     beforeClose:()=>{const t=$('fsm_new');if(t&&t.value.trim()){add().then(ok=>{if(ok&&t.closest('.overlay'))closeTopModal();});return false;}return true;},
+     onDismiss:()=>{add();}});
+  setTimeout(()=>{draw();if($('fsm_addbtn'))$('fsm_addbtn').onclick=()=>{add().then(()=>{if($('fsm_new'))$('fsm_new').focus();});};
+    if($('fsm_new')){$('fsm_new').oninput=ev=>{_pend=ev.target.value;};$('fsm_new').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();add().then(()=>{if($('fsm_new'))$('fsm_new').focus();});}};$('fsm_new').focus();}},0);
 }
 document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-finsub]');if(!b)return;ev.preventDefault();ev.stopPropagation();
   finSubLoad().then(()=>finSubModal(b.dataset.finsub,b.dataset.finsubkind));},true);

@@ -4091,5 +4091,6 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .fsm-row .fsm-name{flex:1;min-width:0}
 .fsm-row .fsm-txt{flex:1}
 .fsm-add{display:flex;gap:6px;margin-top:12px}
-.fsm-add input{flex:1;min-width:0}
+.fsm-add textarea{flex:1;min-width:0;resize:vertical;font:inherit}
+.fsm-add{align-items:flex-start}
 .fsm-hid{margin-top:8px;color:var(--muted)}
