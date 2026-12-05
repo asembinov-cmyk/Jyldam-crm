@@ -2593,7 +2593,15 @@ async function inbCallHistModal(o){
    Партнёр — по номеру у KET (raw.staff_id), а без него по товару в составе, как в «Прибыли».
    Нажатие на партнёра ставит фильтр «Партнёр», повторное — снимает. */
 let inbPartBar={key:null,rows:null,at:0,busy:false,err:''};
-const INB_PAID_SEND='5';   // KET_SEND_STATUS: '5' — «Оплачен»
+/* «Оплачено» на плашках партнёров — заказы с этими СТАТУСАМИ КУРЬЕРА (список владельца 06.12.2026).
+   Сравнение по названию без учёта регистра и пробелов; статус, которого нет в справочнике, пропускается. */
+const INB_PAID_COURIER=['ОПЛ','ОПЛ PAY','ОПЛ Дальний','ВЫЕЗД ДВАЖДЫ','ОПЛ нал/безнал PAY','ОПЛ PAY удаленно',
+  'ОПЛ дальний располовинен','ОПЛ располовинен','ОПЛ располовинен PAY','ВЫЕЗД ДВАЖДЫ PAY','ВЫЕЗД ДВАЖДЫ РАСПОЛ',
+  'ОПЛ КАРТА ПАРТНЕР','ОПЛ КАРТА РАСПОЛ ПАРТНЕР','ОПЛ дальний располовинен PAY','ВЫЕЗД ДВАЖДЫ карта партнер',
+  'ОПЛ карта партнер дальний','ОПЛ PAY удаленно дальний','ОПЛ PAY удаленно дальний распол','ОПЛ PAY удаленно распол',
+  'ОПЛ PAY удаленно дважды','ОПЛ PAY удаленно дважды распол','ОПЛ дальний PAY','ВЫЕЗД ДВАЖДЫ располовинен PAY'];
+function inbPaidNorm(s){return String(s||'').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();}
+function inbPaidCourierIds(){const set=new Set(INB_PAID_COURIER.map(inbPaidNorm));return extraStatusList('courier').filter(s=>set.has(inbPaidNorm(s.name))).map(s=>s.id);}
 function inbPartBarKey(){const b=inboundQueryDateBounds();const k=(b.gte||'')+'|'+(b.lt||'');const o=inbPartBarOther();return o?k+'|'+o:k;}
 /* С 05.12.2026 разбивка считается С УЧЁТОМ остальных фильтров страницы (просьба владельца): статусы, тип
    доставки, курьер, город, даты доставки и оплаты и т. д. Фильтр «Партнёр» не действует — плашки нужны,
@@ -2629,8 +2637,9 @@ async function inbPartBarFiltered(baseKey){
     const base=()=>inboundApplyServerFilters(sb.from('inbound_orders').select('id',{count:'exact',head:true}));
     const prod=(pid)=>{inbFilter.partner=pid;try{let q=inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}));
       if(allNums.length)q=q.not('raw->>staff_id','in','('+allNums.join(',')+')');return q;}finally{inbFilter.partner='';}};
-    // 'p' — оплаченные среди отобранных (статус отправки KET «Оплачен», код INB_PAID_SEND): от них процент на плашке
-    const add=(i,mk)=>{jobs.push({i,k:'t',q:mk()});if(!dl)jobs.push({i,k:'m',q:mk().eq('delivery_eff','mail')});jobs.push({i,k:'p',q:mk().eq('send_status',INB_PAID_SEND)});};
+    // 'p' — оплаченные среди отобранных (статусы курьера из INB_PAID_COURIER): от них процент на плашке
+    const paidIds=inbPaidCourierIds();
+    const add=(i,mk)=>{jobs.push({i,k:'t',q:mk()});if(!dl)jobs.push({i,k:'m',q:mk().eq('delivery_eff','mail')});if(paidIds.length)jobs.push({i,k:'p',q:mk().in('courier_status_id',paidIds)});};
     add(-1,base);
     parts.forEach((r,i)=>{
       const ns=nums(r.partner_id);
