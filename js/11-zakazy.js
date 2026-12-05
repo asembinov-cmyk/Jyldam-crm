@@ -1,5 +1,5 @@
 /* ================= МОДУЛЬ: ЗАКАЗЫ ================= */
-let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
+let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
@@ -86,6 +86,8 @@ function ordersStatusColLabel(c){
   if(c==='pickup')return ORDER_STATUS_COL_LABEL.pickup;
   if(c==='cstatus')return EXTRA_STATUS_KINDS.courier;
   if(c==='cno')return 'Курьер';
+  if(c==='ksend')return 'Статус отправки';
+  if(c==='kkz')return 'Статус посылки';
   return ordersMode==='baraholka'?'Статус заказа':ORDER_STATUS_COL_LABEL[''];
 }
 // набор статусов раздела для ФИЛЬТРА: «Курьерская» — JYLDAM к/с, «Почтовая» — «Почта», общий грид — оба
@@ -97,7 +99,10 @@ function ordersStatusColsAll(){
   const i=cols.indexOf('post');
   const out=i<0?cols.concat(['pickup']):cols.slice(0,i).concat(['pickup'],cols.slice(i));
   // «Статус курьера» (02.12.2026, db/93) — последней из колонок статусов; в Барахолке её нет
-  const o2=orderCourierStatusReady()?out.concat(['cstatus']):out;
+  // «Статус отправки» и «Статус посылки» KET (05.12.2026): заказ уходит в KET под нашим аккаунтом, а его статусы
+  // оттуда забирает синхронизация (orders.ket_send_status / ket_status_kz). Только показ; в Барахолке их нет
+  const out2=orderKetStatusReady()?out.concat(['ksend','kkz']):out;
+  const o2=orderCourierStatusReady()?out2.concat(['cstatus']):out2;
   // «Курьер» (05.12.2026, db/136) — курьер-доставщик заказа, как в «CPA трафике»; в Барахолке его нет
   return orderCourierNoReady()?o2.concat(['cno']):o2;
 }
@@ -109,6 +114,28 @@ function ordersStatusColsAll(){
    (inbCourierSelectOptions / inbCourierLabel / inbCourierKey в js/37). Назначают: ячейка грида, фильтр,
    «Действие» → «Назначить курьера». Это НЕ «Курьер по заказам» из карточки (order_courier_id) — тот список
    другой (order_couriers) и к кабинету доставщика отношения не имеет. */
+/* СТАТУСЫ KET У НАШИХ ЗАКАЗОВ (просьба владельца 05.12.2026: «статусы и номер курьера забрать к нам, статус посылки и
+   статус отправки добавь — как в CPA»). Заказы «Заказов» уходят в KET под аккаунтами Jyldam «Астана» и «Алматы»; скрипт
+   на сервере KET (tools/ket-sync.py, run_orders) раз в пять минут читает по номеру KET (orders.ket_id) статус отправки,
+   статус посылки, статус курьера и номер курьера и пишет их в заказ (ket_sync_orders_apply). В заказе статусы лежат
+   КОДАМИ KET, как в CPA; слова — ketSendLabel / ketKzLabel (js/15). У нас они не меняются. */
+function orderKetStatusReady(){return (S.orders||[]).some(o=>o&&Object.prototype.hasOwnProperty.call(o,'ket_send_status'));}
+function orderKetStatusText(o,kind){
+  const v=o?(kind==='send'?o.ket_send_status:o.ket_status_kz):null;
+  if(v==null||v==='')return '';
+  const f=kind==='send'?(typeof ketSendLabel==='function'?ketSendLabel:null):(typeof ketKzLabel==='function'?ketKzLabel:null);
+  return f?f(v):String(v);
+}
+function orderKetStatusCell(o,kind){
+  const t=orderKetStatusText(o,kind),label=kind==='send'?'Статус отправки':'Статус посылки';
+  return `<td data-label="${label}" class="td-xstatus${t?'':' st-na'}">${t?`<span class="status-badge ro" style="background:transparent;border-color:var(--line)">${esc(t)}</span>`:'—'}</td>`;
+}
+function orderKetFilterOptions(kind){
+  const d=typeof ketDict==='function'?ketDict(kind==='send'?'send_status':'status_kz',kind==='send'?of.ksend:of.kkz):{};
+  const cur=kind==='send'?of.ksend:of.kkz;
+  return `<option value="">${kind==='send'?'Статус отправки':'Статус посылки'}: все</option><option value="-none" ${cur==='-none'?'selected':''}>— нет статуса KET —</option>`
+    +Object.keys(d).sort((a,b)=>(+a)-(+b)).map(c=>`<option value="${esc(c)}" ${String(cur)===c?'selected':''}>${esc(d[c])}</option>`).join('');
+}
 function orderCourierNoReady(){return (S.orders||[]).some(o=>o&&Object.prototype.hasOwnProperty.call(o,'courier_no'));}
 function orderCourierText(no){const n=String(no||'').trim();if(!n)return '';return typeof inbCourierLabel==='function'?inbCourierLabel(n):('№ '+n);}
 function orderCourierBadge(no){const t=orderCourierText(no);
@@ -246,6 +273,7 @@ function orderStatusCells(o,cols,barGrid,pkMap){
   return ordersStatusColsAll().map(c=>c==='pickup'?orderPickupStatusCell(o,pkMap)
     :c==='cstatus'?extraStatusCell('courier',o,'data-ocstatus',canOrder('edit'))
     :c==='cno'?orderCourierNoCell(o)
+    :c==='ksend'?orderKetStatusCell(o,'send'):c==='kkz'?orderKetStatusCell(o,'kz')
     :(own[cols.indexOf(c)]||'')).join('');
 }
 function orderStatusCellList(o,cols,barGrid){
@@ -285,7 +313,10 @@ function orderCardStatusesInner(d,statusId,deliveryId,bar){
   const csHtml=cs?`<span class="status-badge ro" style="${extraStatusStyle(cs)}">${esc(cs.name||'—')}</span>`:'<span class="ocst-na">— нет —</span>';
   // курьер-доставщик (orders.courier_no): только показ — назначают в гриде или через «Действие»
   const cnoHtml=orderCourierNoReady()?row('Курьер',d&&d.courier_no?esc(orderCourierText(d.courier_no)):'<span class="ocst-na">— не назначен —</span>'):'';
-  return row(ORDER_STATUS_COL_LABEL[''],own)+row(ORDER_STATUS_COL_LABEL.pickup,pk)+row(EXTRA_STATUS_KINDS.courier,csHtml)+cnoHtml;
+  // статусы KET (только показ): заказ ушёл в KET под нашим аккаунтом, статусы приходят оттуда
+  const ketRow=k=>{const t=orderKetStatusText(d,k);return t?esc(t):'<span class="ocst-na">— нет —</span>';};
+  const ketHtml=(orderKetStatusReady()&&d&&String(d.ket_id||'').trim())?row('Статус отправки (KET)',ketRow('send'))+row('Статус посылки (KET)',ketRow('kz')):'';
+  return row(ORDER_STATUS_COL_LABEL[''],own)+row(ORDER_STATUS_COL_LABEL.pickup,pk)+ketHtml+row(EXTRA_STATUS_KINDS.courier,csHtml)+cnoHtml;
 }
 function orderCardStatusesHtml(d,bar){
   if(!d||!d.id)return '';
@@ -1096,6 +1127,10 @@ function renderOrders(mode){
         <div class="of-grid">
         ${ordersStatusColsAll().map(c=>c==='pickup'
           ?`<select id="ofpickstatus" title="Статус заявки на забор, из которой заказ"><option value="">Статус заборщика: все</option>${(S.statuses||[]).map(s=>`<option value="${s.id}" ${of.pickStatus===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`
+          :c==='ksend'
+          ?`<select id="ofksend" title="Статус отправки в KET">${orderKetFilterOptions('send')}</select>`
+          :c==='kkz'
+          ?`<select id="ofkkz" title="Статус посылки в KET">${orderKetFilterOptions('kz')}</select>`
           :c==='cno'
           ?`<select id="ofcno" title="Курьер-доставщик, которому назначен заказ">${ordersCourierFilterOptions()}</select>`
           :c==='cstatus'
@@ -1474,6 +1509,8 @@ function renderOrders(mode){
   if($('ofpickstatus'))$('ofpickstatus').onchange=e=>{of.pickStatus=e.target.value;drawOrdersReset();};
   if($('ofcstatus'))$('ofcstatus').onchange=e=>{of.cstatus=e.target.value;drawOrdersReset();};
   if($('ofcno'))$('ofcno').onchange=e=>{of.cno=e.target.value;drawOrdersReset();};
+  if($('ofksend'))$('ofksend').onchange=e=>{of.ksend=e.target.value;drawOrdersReset();};
+  if($('ofkkz'))$('ofkkz').onchange=e=>{of.kkz=e.target.value;drawOrdersReset();};
   if($('ofdelivery'))$('ofdelivery').onchange=e=>{of.delivery=e.target.value;drawOrdersReset();};
   if($('ofpartner'))$('ofpartner').oninput=e=>{
     // Раньше требовалось точное совпадение с названием целиком: набрал часть — список
@@ -1687,7 +1724,7 @@ function ordersScopedList(){
 /* ФИЛЬТРЫ, СКРЫТЫЕ СОТРУДНИКУ (карточка сотрудника → «Что видит…»). Скрытый фильтр ещё и
    СБРАСЫВАЕТСЯ: оставленное в памяти значение продолжало бы отсекать заказы, а поля, которым
    его видно, на экране уже нет. [ключ, id элементов, поля состояния of] */
-const ORDERS_HIDE_MAP={status:[['ofstatus'],['status']],pickStatus:[['ofpickstatus'],['pickStatus']],cstatus:[['ofcstatus'],['cstatus']],cno:[['ofcno'],['cno']],
+const ORDERS_HIDE_MAP={status:[['ofstatus'],['status']],pickStatus:[['ofpickstatus'],['pickStatus']],cstatus:[['ofcstatus'],['cstatus']],cno:[['ofcno'],['cno']],ksend:[['ofksend'],['ksend']],kkz:[['ofkkz'],['kkz']],
   delivery:[['ofdelivery'],['delivery']],partner:[['ofpartner'],['partnerQ']],pickupCity:[['ofpickupcity'],['pickupCity']],
   destCity:[['ofdestcity'],['destCity']],manager:[['ofsales','ofcreator'],['sales','creator']],missing:[['ofmissing'],['missing']],
   paid:[['ofpaid'],['paidBySender']],payer:[['ofpayer'],['payer']],pickDates:[['ofpickfrom'],['pickFrom','pickTo']],delDates:[['ofdelfrom'],['delFrom','delTo']]};
@@ -1734,11 +1771,14 @@ function filteredOrders(){
   const cSt=ordersMode==='baraholka'?'':of.cstatus;   // статус курьера; «-none» — без статуса
   const cNo=ordersMode==='baraholka'?'':String(of.cno||'');   // курьер-доставщик; «-» — не назначен
   const cnoKey=v=>typeof inbCourierKey==='function'?inbCourierKey(v):String(v||'').trim();
+  const kSend=ordersMode==='baraholka'?'':String(of.ksend||''),kKz=ordersMode==='baraholka'?'':String(of.kkz||'');   // статусы KET
   return ordersDateScopedList().filter(o=>{
     if(stAct.length&&!stAct.includes(o.status_id))return false;
     if(pickSt&&orderPickupStatusId(o,pkMapF)!==pickSt)return false;
     if(cSt&&(cSt==='-none'?!!o.courier_status_id:o.courier_status_id!==cSt))return false;
     if(cNo&&(cNo==='-'?!!String(o.courier_no||'').trim():cnoKey(o.courier_no)!==cnoKey(cNo)))return false;
+    if(kSend&&(kSend==='-none'?!(o.ket_send_status==null||o.ket_send_status===''):String(o.ket_send_status==null?'':o.ket_send_status)!==kSend))return false;
+    if(kKz&&(kKz==='-none'?!(o.ket_status_kz==null||o.ket_status_kz===''):String(o.ket_status_kz==null?'':o.ket_status_kz)!==kKz))return false;
     if(!ordersMode&&of.delivery&&o.delivery_id!==of.delivery)return false;
     // Партнёр: по части названия, без учёта регистра. Сверяем с тем же названием,
     // что показано в гриде (своё поле заказа, а если пусто — отправитель): у заказов,
@@ -2669,6 +2709,8 @@ async function exportOrdersToExcel(){
       'Статус':o.status_id?((orderStatusObj(o.status_id)||{}).name||''):'',
       'Статус курьера':extraStatusName(o.courier_status_id),
       'Курьер':orderCourierText(o.courier_no),
+      'Статус отправки (KET)':orderKetStatusText(o,'send'),
+      'Статус посылки (KET)':orderKetStatusText(o,'kz'),
       'Трек-код':o.track||'',
       'Индекс':o.index||'',
       'Партнёр':o.partner_id?partnerName(o.partner_id):'',
