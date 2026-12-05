@@ -797,6 +797,7 @@ async function staffSalaryWrite(pid,name,value,was){
   logAction&&logAction('update','staff_salaries',{entity_id:pid,entity_label:name||'',meta:{was:was||0,now:value}});
   return '';
 }
+let staffZpKindRow=null;  // строка profit_salaries сотрудника, открытого в карточке
 function staffModal(id){
   const u=S.profiles.find(x=>x.id===id);if(!u)return;
   /* курьера правит не только администратор: тот, у кого «Сотрудники → редактирование»
@@ -831,6 +832,10 @@ function staffModal(id){
         <span class="hint">Если сотрудник работает на нескольких должностях. Зарплата по каждой должности вписывается в разделе «Прибыль» → «Зарплаты».</span></div>`:''}
       ${Object.prototype.hasOwnProperty.call(u,'salary_resp_id')?`<div class="field full"><label>Ответственный по ЗП</label><input id="u_zpresp" autocomplete="off" placeholder="${isAdmin()?'Начните печатать фамилию…':'— не выбран —'}" value="${u.salary_resp_id?esc(userNameById(u.salary_resp_id)):''}" data-selid="${esc(u.salary_resp_id||'')}" ${isAdmin()?'':'disabled'}><span class="hint">${isAdmin()?'Выберите из списка сотрудников. Очистите поле — ответственного не будет.':'Ответственного меняет администратор.'}</span></div>`:''}
       ${Object.prototype.hasOwnProperty.call(u,'pay_period')?`<div class="field"><label>Расчётный период ЗП</label><select id="u_payper" ${isAdmin()?'':'disabled'}>${[['','— не задан —'],['daily','Ежедневно'],['half','По полмесяца'],['month','Раз в месяц']].map(([v,l])=>`<option value="${v}" ${(u.pay_period||'')===v?'selected':''}>${l}</option>`).join('')}</select><span class="hint">По нему в «Движении денежных средств» подставляется сумма ЗП к выплате.</span></div>`:''}
+      ${isAdmin()&&typeof staffZpHtml==='function'?`<div class="st-sec">Зарплата</div>
+      <div class="field"><label>Тип расхода в «Прибыли»</label><select id="u_zpkind">${(typeof PROFIT_COST_KINDS!=='undefined'?PROFIT_COST_KINDS:[['common','Общий']]).map(([k,l])=>`<option value="${k}" ${k==='common'?'selected':''}>${l}</option>`).join('')}</select>
+        <span class="hint">То же, что в «Прибыли» → «Зарплаты». ЗП можно менять и там, и здесь.</span></div>
+      <div id="u_zpbox" style="grid-column:1/-1"></div>`:''}
       <div class="st-sec">Роль и доступ</div>
       <div class="field full"><label>Роль</label><select id="u_role">
         <option value="">— не назначена —</option>
@@ -947,6 +952,11 @@ function staffModal(id){
           if(!(zr||[]).some(r=>zpRename&&r.position===zpRename[0]))zpRename=null;
         }
       }
+      // ЗП (блок «Зарплата», 05.12.2026): числа проверяем ДО любой записи
+      const zpChk=$('u_zpbox')&&staffZpApi?staffZpApi.check():null;
+      if(zpChk&&zpChk.error){toast(zpChk.error);return false;}
+      const salChk=$('u_zpbox')?staffSalaryRead():{};
+      if(salChk.error){toast(salChk.error);return false;}
       const u2=await dbUpdate('profiles',id,row);if(!u2)return false;Object.assign(u,u2);
       // номер KET вписали — уже присланные заказы этого курьера без номера получают наш номер
       if(ketBackfill){try{const {data:nb,error:eb}=await sb.rpc('ket_courier_backfill',{p_profile:id});
@@ -960,6 +970,25 @@ function staffModal(id){
         else{zpNote=(zpNote?zpNote+', ':'')+'удалено записей ЗП: '+zpDrop.length;
           logAction&&logAction('delete','staff_salary_months',{entity_id:id,entity_label:row.full_name||u.full_name||'',meta:{positions_removed:[...new Set(zpDrop.map(r=>r.position))],records:zpDrop.length}});}}
       if((zpRename||zpDrop.length)&&typeof profitSalMonthRows!=='undefined')profitSalMonthRows=null;
+      if($('u_zpbox')){
+        const nm=row.full_name||u.full_name||'';
+        const goneP=new Set(zpDrop.map(r=>r.position));
+        if(zpChk&&zpChk.need&&zpRename&&zpChk.row.position===zpRename[0])zpChk.row.position=zpRename[1];
+        const zpWrite=zpChk&&zpChk.need&&!goneP.has(zpChk.row.position);
+        // тип расхода — строка profit_salaries: заводим ДО записи ЗП, иначе база заведёт её с «Общим»
+        const kind=val('u_zpkind')||'common';
+        const pr=staffZpKindRow;
+        if(pr&&pr.kind!==kind){const r2=await dbUpdate('profit_salaries',pr.id,{kind});if(r2)Object.assign(pr,r2);}
+        else if(!pr&&(zpWrite||(salChk.value>0)||kind!=='common')){
+          const r2=await dbInsert('profit_salaries',{profile_id:id,kind,created_by:(S.me&&S.me.id)||null});
+          if(r2){staffZpKindRow=r2;logAction&&logAction('create','profit_salaries',{entity_id:r2.id,entity_label:nm});}}
+        if(salChk.value!==undefined){const e=await staffSalaryWrite(id,nm,salChk.value,salChk.was);
+          if(e)toast('Карточка сохранена, но постоянный оклад не записался: '+e);else zpNote=(zpNote?zpNote+', ':'')+'оклад '+zpMoney(salChk.value);}
+        if(zpWrite){const z=await staffZpApi.save(zpChk.row);
+          if(z.error)toast('Карточка сохранена, но ЗП за месяц не записалась: '+z.error);else zpNote=(zpNote?zpNote+', ':'')+z.note;}
+        if(typeof profitSalaries!=='undefined')profitSalaries=null;
+        if(typeof profitSalMonthRows!=='undefined')profitSalMonthRows=null;
+      }
       const kaspiPhone=phoneVal('u_kaspi');
       if(kaspiPhone&&typeof settlementsSaveKaspi==='function'){
         const holder=staffKaspiHolder(id,courier_kind);
@@ -974,6 +1003,13 @@ function staffModal(id){
       if(S.tab==='profit'&&typeof renderProfit==='function')renderProfit();else renderUsers();return true;});
   attachPhone('u_phone',u.phone);
   attachPhone('u_kaspi',kaspi);
+  // блок «Зарплата» — тот же, что в «Прибыли» → «Зарплаты» (staffZpHtml / staffZpBind)
+  staffZpKindRow=null;
+  if($('u_zpbox')){
+    const zm=(typeof profitSalMonth!=='undefined'&&profitSalMonth)||localToday().slice(0,7);
+    staffZpApi=null;$('u_zpbox').innerHTML=staffZpHtml({month:zm});staffZpBind(id,{month:zm});staffSalaryLoad(id);
+    sb.from('profit_salaries').select('*').eq('profile_id',id).maybeSingle().then(({data})=>{
+      if(!data||!$('u_zpkind'))return;staffZpKindRow=data;$('u_zpkind').value=data.kind||'common';}).catch(()=>{});}
   // «Ответственный по ЗП» (05.12.2026): поле с поиском по сотрудникам (bindSearchDropdown из js/05)
   if($('u_zpresp')&&isAdmin()&&typeof bindSearchDropdown==='function'){
     bindSearchDropdown('u_zpresp',(S.profiles||[]).slice().sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||'','ru'))
