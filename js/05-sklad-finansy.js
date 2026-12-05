@@ -189,6 +189,16 @@ function financeCategoryName(id){
   const inc=(S.finance_income_categories||[]).find(c=>c.id===id);if(inc)return inc.name;
   return '—';
 }
+/* «Отправка в город» (05.12.2026): категория с отметкой need_city требует город из «Курьерских городов»;
+   старые «Отправка <город>» помечены archived — в новых проводках их нет, в старых видны как были */
+function finCatNeedCity(id){const c=(S.finance_categories||[]).find(x=>x.id===id);return !!(c&&c.need_city);}
+function finCityName(id){return ((S.courier_cities||[]).find(c=>c.id===id)||{}).name||'';}
+function finCatLabel(e){const n=financeCategoryName(e.category_id);const c=e.city_id?finCityName(e.city_id):'';return c?n+' · '+c:n;}
+function finCatsForPick(){return [
+  ...(S.finance_categories||[]).filter(c=>!c.archived).map(c=>({id:c.id,name:c.name,type:'expense'})),
+  ...(S.finance_income_categories||[]).filter(c=>!c.archived).map(c=>({id:c.id,name:c.name,type:'income'})),
+];}
+function finCityList(){return (S.courier_cities||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru')).map(c=>({id:c.id,name:c.name}));}
 /* Справочник категорий ПРИХОДА — отдельный от категорий расхода */
 function dirFinanceIncomeCategories(){
   if(!finCatsUsed){finCatsUsedLoad().then(ok=>{if(ok&&$('dirContent'))(dirFinanceIncomeCategories)();});}
@@ -203,7 +213,7 @@ function financeIncomeCategoryModal(id){const c=id?S.finance_income_categories.f
       else{const u=await dbInsert('finance_income_categories',{name});if(!u)return false;S.finance_income_categories.push(u);}
       toast('Сохранено');dirFinanceIncomeCategories();return true;});}
 function financePartnerName(id){return ((S.finance_partners||[]).find(p=>p.id===id)||{}).name||'—';}
-let finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',q:'',managers:[],sumMin:'',sumMax:'',sumEq:''};
+let finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',city:'',q:'',managers:[],sumMin:'',sumMax:'',sumEq:''};
 // столбцы таблицы проводок — можно перетаскивать (менять порядок) и тянуть за правый край
 // (менять ширину), как в Excel. Порядок и ширины запоминаются в браузере.
 // без ₸ — используется и в конфигурации колонок (FIN_COLUMNS), и внутри renderFinance
@@ -231,8 +241,8 @@ const FIN_COLUMNS=[
     cell:e=>`<td data-label="Сумма" style="color:${e.type==='income'?'#1a7f37':'#c0392b'};font-weight:600">${e.type==='income'?'+':'−'}${fmtNum(e.amount)}</td>`,
     newCell:()=>`<td data-label="Сумма"><input type="number" min="0" step="0.01" id="fen_amount" placeholder="0"></td>`},
   {key:'category',label:'Категория',width:170,
-    cell:e=>`<td data-label="Категория">${esc(financeCategoryName(e.category_id))}</td>`,
-    newCell:()=>`<td data-label="Категория"><input id="fen_cat" autocomplete="off" placeholder="Начните печатать…"></td>`},
+    cell:e=>`<td data-label="Категория">${esc(finCatLabel(e))}</td>`,
+    newCell:()=>`<td data-label="Категория"><input id="fen_cat" autocomplete="off" placeholder="Начните печатать…"><div id="fen_city_box" style="display:none;margin-top:4px"><input id="fen_city" autocomplete="off" placeholder="Город отправки…"></div></td>`},
   {key:'comment',label:'Комментарий',width:200,
     cell:e=>`<td data-label="Комментарий">${esc(e.comment||'—')}</td>`,
     newCell:()=>`<td data-label="Комментарий"><input id="fen_comment" autocomplete="off" placeholder="—"></td>`},
@@ -297,6 +307,7 @@ function exportFinanceToExcel(rows){
     'Тип':e.type==='income'?'Приход':'Расход',
     'Сумма':Math.round(e.amount||0),
     'Категория':financeCategoryName(e.category_id),
+    'Город отправки':e.city_id?finCityName(e.city_id):'',
     'Комментарий':e.comment||'',
     'Менеджер':e.manager_name||(e.manager_id?userNameById(e.manager_id):''),
   }));
@@ -340,6 +351,7 @@ function finFilterQ(q){
   if(f.partner)q=q.in('partner_id',ids(f.partner));
   if(f.type)q=q.eq('type',f.type);
   if(f.category)q=q.in('category_id',ids(f.category));
+  if(f.city)q=q.in('city_id',ids(f.city));
   if((f.managers||[]).length)q=q.in('manager_name',f.managers);
   if(f.sumEq!=='' && f.sumEq!=null)q=q.eq('amount',+f.sumEq);
   if(f.sumMin!=='' && f.sumMin!=null)q=q.gte('amount',+f.sumMin);
@@ -361,7 +373,7 @@ function finLoadPage(){
   const needCount=ck!==_finCountKey;
   let q=sb.from('finance_entries').select('*',needCount?{count:'exact'}:undefined);
   q=finOrderQ(finFilterQ(q)).range((finPage-1)*finPerPage,finPage*finPerPage-1);
-  const tp=needCount?sb.rpc('fin_totals',{p:{from:finFilter.dateFrom,to:finFilter.dateTo,kassa:finFilter.kassa,partner:finFilter.partner,type:finFilter.type,category:finFilter.category,q:finFilter.q||'',managers:(finFilter.managers||[]).join(String.fromCharCode(31)),sumMin:finFilter.sumMin,sumMax:finFilter.sumMax,sumEq:finFilter.sumEq}}):null;
+  const tp=needCount?sb.rpc('fin_totals',{p:{from:finFilter.dateFrom,to:finFilter.dateTo,kassa:finFilter.kassa,partner:finFilter.partner,type:finFilter.type,category:finFilter.category,city:finFilter.city||'',q:finFilter.q||'',managers:(finFilter.managers||[]).join(String.fromCharCode(31)),sumMin:finFilter.sumMin,sumMax:finFilter.sumMax,sumEq:finFilter.sumEq}}):null;
   const p=Promise.all([q,tp]).then(([r,t])=>{
     if(r.error)throw r.error;
     if(needCount){_finCountKey=ck;_finCount=r.count||0;_finTotals=t&&!t.error?t.data:null;}
@@ -501,6 +513,7 @@ function renderFinance(){
         <button type="button" class="btn ghost sm fin-pick${finFilter.partner?' on':''}" id="finfPartner">${esc(finPickLabel('Партнёр','Партнёры',finFilter.partner,financePartnerName))}</button>
         <select id="finfType"><option value="">Тип: все</option><option value="income" ${finFilter.type==='income'?'selected':''}>Приход</option><option value="expense" ${finFilter.type==='expense'?'selected':''}>Расход</option></select>
         <button type="button" class="btn ghost sm fin-pick${finFilter.category?' on':''}" id="finfCategory">${esc(finPickLabel('Категория','Категории',finFilter.category,financeCategoryName))}</button>
+        <button type="button" class="btn ghost sm fin-pick${finFilter.city?' on':''}" id="finfCity">${esc(finPickLabel('Город отправки','Города отправки',finFilter.city,finCityName))}</button>
         <button type="button" class="btn ghost sm fin-pick${(finFilter.managers||[]).length?' on':''}" id="finfManager">${esc(finPickLabel('Менеджер','Менеджеры',(finFilter.managers||[]).join('\u001f'),x=>x,'\u001f'))}</button>
         <input type="number" step="any" id="finfSumMin" class="fin-sum" placeholder="Сумма от" title="Сумма от" value="${esc(finFilter.sumMin)}">
         <input type="number" step="any" id="finfSumMax" class="fin-sum" placeholder="Сумма до" title="Сумма до" value="${esc(finFilter.sumMax)}">
@@ -604,14 +617,13 @@ function renderFinance(){
     // привязываем поиск-с-подсказками к строке ввода прямо в гриде — тот же механизм, что и в форме
     bindSearchDropdown('fen_kassa',(S.finance_kassa||[]).map(k=>({id:k.id,name:k.name})));
     bindSearchDropdown('fen_partner',(S.finance_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})));
-    const combinedCats=[
-      ...(S.finance_categories||[]).map(c=>({id:c.id,name:c.name,type:'expense'})),
-      ...(S.finance_income_categories||[]).map(c=>({id:c.id,name:c.name,type:'income'})),
-    ];
-    bindSearchDropdown('fen_cat',combinedCats,item=>{
+    const fenCity=()=>{const box=$('fen_city_box');if(box)box.style.display=finCatNeedCity($('fen_cat').dataset.selid)?'':'none';};
+    bindSearchDropdown('fen_city',finCityList());
+    bindSearchDropdown('fen_cat',finCatsForPick(),item=>{
       const catEl=$('fen_cat');
       catEl.dataset.seltype=item?item.type:'';
       if($('fen_type_hint'))$('fen_type_hint').textContent=item?(item.type==='income'?'приход':'расход'):'по категории';
+      fenCity();if(item&&finCatNeedCity(item.id)&&$('fen_city'))setTimeout(()=>$('fen_city').focus(),0);
     });
     $('fen_cat').addEventListener('input',()=>{$('fen_cat').dataset.seltype='';if($('fen_type_hint'))$('fen_type_hint').textContent='по категории';});
     if($('fenCancel'))$('fenCancel').onclick=()=>{finAddingNew=false;renderFinance();};
@@ -630,9 +642,11 @@ function renderFinance(){
       const categoryId=catEl.dataset.selid||'';
       const type=catEl.dataset.seltype||'';
       if(!categoryId||!type){toast('Выберите категорию из списка — по ней определится приход это или расход');return;}
+      const cityId=finCatNeedCity(categoryId)?((($('fen_city')||{}).dataset||{}).selid||''):'';
+      if(finCatNeedCity(categoryId)&&!cityId){toast('Выберите город отправки из списка');return;}
       const row={
         entry_date:date,kassa_id:kassaId,partner_id:partnerId,type,amount,
-        category_id:categoryId,comment:val('fen_comment').trim()||null,
+        category_id:categoryId,city_id:cityId||null,comment:val('fen_comment').trim()||null,
         manager_id:(S.me&&S.me.id)||null,manager_name:(S.me&&(S.me.full_name||S.me.email))||'',
       };
       _finSaving=true;
@@ -653,7 +667,7 @@ function renderFinance(){
     // Enter в любом поле строки — тоже сохраняет (если поисковые поля Кассы/Партнёра/Категории в
     // этот момент сами не «съели» Enter для выбора подсказки — тогда сначала выбирается подсказка,
     // а уже следующий Enter сохранит проводку)
-    ['fen_date','fen_kassa','fen_partner','fen_cat','fen_amount','fen_comment'].forEach(id=>{
+    ['fen_date','fen_kassa','fen_partner','fen_cat','fen_city','fen_amount','fen_comment'].forEach(id=>{
       const el=$(id);if(!el)return;
       el.addEventListener('keydown',ev=>{
         if(ev.key==='Enter'&&!ev.defaultPrevented){ev.preventDefault();saveInlineEntry();}
@@ -685,6 +699,7 @@ function renderFinance(){
     inbPickPop(b,{list:[...mk(S.finance_income_categories||[],'income','приход'),...mk(S.finance_categories||[],'expense','расход')],width:380,picked,placeholder:'Поиск…',
       hint:'Категории, по которым были проводки с 2026 года',apply:ids=>{finFilter.category=ids.join(',');redraw();}});
   };
+  pick('finfCity','city',finCityList(),'Город из проводок «Отправка в город»');
   if($('finfManager'))$('finfManager').onclick=async()=>{
     const b=$('finfManager');
     if(!finManagers){const {data,error}=await sb.rpc('fin_managers');if(error){toast('Список менеджеров не загрузился: '+dbErrText(error));return;}finManagers=data||[];}
@@ -695,7 +710,7 @@ function renderFinance(){
     const set=()=>{const v=el.value.trim();if(v===(finFilter['sum'+k]||''))return;finFilter['sum'+k]=v;redraw();};
     el.addEventListener('keydown',ev=>{if(ev.key==='Enter')set();});el.addEventListener('change',set);});
   if($('finfToday'))$('finfToday').onclick=()=>{finFilter.dateFrom=localToday();finFilter.dateTo=localToday();redraw();};
-  if($('finfClear'))$('finfClear').onclick=()=>{finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',q:'',managers:[],sumMin:'',sumMax:'',sumEq:''};finSort={col:null,dir:1};redraw();};
+  if($('finfClear'))$('finfClear').onclick=()=>{finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',city:'',q:'',managers:[],sumMin:'',sumMax:'',sumEq:''};finSort={col:null,dir:1};redraw();};
   if($('finfQ')){const el=$('finfQ');el.addEventListener('keydown',ev=>{if(ev.key==='Enter'){finFilter.q=el.value.trim();redraw();}});el.addEventListener('change',()=>{if((finFilter.q||'')!==el.value.trim()){finFilter.q=el.value.trim();redraw();}});}
 }
 function financeSetBalanceModal(){
@@ -768,11 +783,7 @@ function financeSetBalanceModal(){
     if($('fsb_amount'))$('fsb_amount').addEventListener('input',updatePreview);
     bindSearchDropdown('fsb_kassa',(S.finance_kassa||[]).map(k=>({id:k.id,name:k.name})),updatePreview);
     bindSearchDropdown('fsb_partner',(S.finance_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>({id:p.id,name:p.name})),updatePreview);
-    const combinedCats=[
-      ...(S.finance_categories||[]).map(c=>({id:c.id,name:c.name,type:'expense'})),
-      ...(S.finance_income_categories||[]).map(c=>({id:c.id,name:c.name,type:'income'})),
-    ];
-    bindSearchDropdown('fsb_cat',combinedCats,item=>{$('fsb_cat').dataset.seltype=item?item.type:'';});
+    bindSearchDropdown('fsb_cat',finCatsForPick(),item=>{$('fsb_cat').dataset.seltype=item?item.type:'';});
   },0);
 }
 function financeEntryModal(id){
@@ -784,6 +795,7 @@ function financeEntryModal(id){
       <div class="field"><label>Касса <span style="color:var(--rust)">*</span></label><input id="fe_kassa" autocomplete="off" placeholder="Начните печатать…" value="${e&&e.kassa_id?esc(financeKassaName(e.kassa_id)):''}" data-selid="${e&&e.kassa_id?esc(e.kassa_id):''}"></div>
       <div class="field"><label>Партнёр</label><input id="fe_partner" autocomplete="off" placeholder="— без партнёра — (необязательно)" value="${e&&e.partner_id?esc(financePartnerName(e.partner_id)):''}" data-selid="${e&&e.partner_id?esc(e.partner_id):''}"></div>
       <div class="field"><label>Категория <span style="color:var(--rust)">*</span> <span id="fe_cat_hint" style="color:var(--muted);font-weight:400"></span></label><input id="fe_cat" autocomplete="off" placeholder="Начните печатать…" value="${e&&e.category_id?esc(financeCategoryName(e.category_id)):''}" data-selid="${e&&e.category_id?esc(e.category_id):''}" data-seltype="${e?esc(e.type):''}"><small style="color:var(--muted);font-size:12px">Тип (приход/расход) определится сам — по выбранной категории. Если нужной категории ещё нет — сначала добавьте её через «⚙ Категории расходов»/«⚙ Категории приходов».</small></div>
+      <div class="field" id="fe_city_field" style="${e&&(e.city_id||finCatNeedCity(e.category_id))?'':'display:none'}"><label>Город отправки <span style="color:var(--rust)">*</span></label><input id="fe_city" autocomplete="off" placeholder="Начните печатать…" value="${e&&e.city_id?esc(finCityName(e.city_id)):''}" data-selid="${e&&e.city_id?esc(e.city_id):''}"></div>
       <div class="field"><label>Сумма (₸) <span style="color:var(--rust)">*</span></label><input type="number" min="0" step="0.01" id="fe_amount" value="${e&&e.amount!=null?esc(e.amount):''}" placeholder="0"></div>
       <div class="field full"><label>Комментарий</label><textarea id="fe_comment" rows="2">${esc(e?e.comment||'':'')}</textarea></div>
     </div>
@@ -800,9 +812,11 @@ function financeEntryModal(id){
     const categoryId=catEl.dataset.selid||'';
     const type=catEl.dataset.seltype||'';
     if(!categoryId||!type){toast('Выберите категорию из списка — по ней определится приход это или расход');return false;}
+    const cityId=finCatNeedCity(categoryId)?((($('fe_city')||{}).dataset||{}).selid||''):'';
+    if(finCatNeedCity(categoryId)&&!cityId){toast('Выберите город отправки из списка');return false;}
     const row={
       entry_date:date,kassa_id:kassaId,partner_id:partnerId,type,amount,
-      category_id:categoryId,comment:val('fe_comment').trim()||null,
+      category_id:categoryId,city_id:cityId||null,comment:val('fe_comment').trim()||null,
     };
     // старые значения кассы/партнёра — если их поменяли, нужно пересчитать остатки и там, и там
     const prevKassaId=e?e.kassa_id:null,prevPartnerId=e?e.partner_id:null,prevDate=e?(e.entry_date||'').slice(0,10):null;
@@ -829,14 +843,12 @@ function financeEntryModal(id){
   setTimeout(()=>{
     // объединённый список: категории расхода и прихода вместе, каждая помечена своим типом —
     // по выбору сразу понятно, приход это или расход, без отдельного поля «Тип»
-    const combinedCats=[
-      ...(S.finance_categories||[]).map(c=>({id:c.id,name:c.name,type:'expense'})),
-      ...(S.finance_income_categories||[]).map(c=>({id:c.id,name:c.name,type:'income'})),
-    ];
-    bindSearchDropdown('fe_cat',combinedCats,item=>{
+    bindSearchDropdown('fe_city',finCityList());
+    bindSearchDropdown('fe_cat',finCatsForPick(),item=>{
       const catEl=$('fe_cat');
       catEl.dataset.seltype=item?item.type:'';
       if($('fe_cat_hint'))$('fe_cat_hint').textContent=item?`(${item.type==='income'?'приход':'расход'})`:'';
+      if($('fe_city_field'))$('fe_city_field').style.display=item&&finCatNeedCity(item.id)?'':'none';
     });
     // печатают заново — прежний тип тоже больше не действует, пока не выберут категорию снова
     $('fe_cat').addEventListener('input',()=>{$('fe_cat').dataset.seltype='';if($('fe_cat_hint'))$('fe_cat_hint').textContent='';});
@@ -855,7 +867,7 @@ async function finCatsUsedLoad(){
   if(error){toast('Список категорий не загрузился: '+dbErrText(error));return false;}
   finCatsUsed=new Map((data||[]).map(r=>[r.category_id,+r.n||0]));return true;}
 // справочник показывает категории с проводками с 2026 года и заведённые у нас (не из старой CRM)
-function finCatRowsKeep(rows){return finCatsUsed?rows.filter(c=>finCatsUsed.has(c.id)||!c.legacy_id):rows;}
+function finCatRowsKeep(rows){rows=rows.filter(c=>!c.archived);return finCatsUsed?rows.filter(c=>finCatsUsed.has(c.id)||!c.legacy_id):rows;}
 const FIN_CAT_N_COL={key:'n',label:'Проводок с 2026',text:c=>String(finCatsUsed&&finCatsUsed.get(c.id)||0),cell:c=>finCatsUsed?fmtNum(finCatsUsed.get(c.id)||0):'…'};
 function finPickLabel(one,many,v,nameOf,sep){
   const ids=String(v||'').split(sep||',').filter(Boolean);
