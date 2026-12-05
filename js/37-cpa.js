@@ -294,7 +294,7 @@ function inbCardModal(id){
   const o=(id&&typeof id==='object')?id:(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return;
   const ro=!inbCanEdit();
   const dis=ro?'disabled':'';
-  const items=inboundItemsFor(id);
+  const items=inboundItemsFor(o.id);
   const sum=o.price!=null?o.price:o.total_price;
   const kept=Array.isArray(o.edited_fields)?o.edited_fields.filter(f=>f!=='total_price'):[];
   const prodName=it=>{const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;return p?(p.name||''):'';};

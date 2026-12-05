@@ -642,7 +642,8 @@ async function renderInboundOrders(){
 function inboundItemsFor(orderId){
   // используем общий справочник «позиции по заказу», если он уже построен для текущей отрисовки —
   // иначе (редкие разовые вызовы, например открытие карточки одного заказа) строим на лету
-  if(_inboundLookups)return _inboundLookups.itemsByOrder.get(orderId)||[];
+  // заказ, открытый мимо списка (звонок, поиск), в готовом справочнике отсутствует — тогда ищем напрямую
+  if(_inboundLookups&&_inboundLookups.itemsByOrder.has(orderId))return _inboundLookups.itemsByOrder.get(orderId)||[];
   return (S.inbound_items||[]).filter(it=>it.inbound_order_id===orderId);
 }
 function inboundPartnerName(id){return ((S.inbound_partners||[]).find(p=>p.id===id)||{}).partner_name||'—';}

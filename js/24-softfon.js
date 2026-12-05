@@ -580,6 +580,7 @@ function sfBindSession(s){
     // разговор — в трубку: sfRouteInit — страницей, если телефон умеет, иначе просьбой к приложению
     if(sfCourier){if(sfNativeCalls)sfNativeSend('callConnected');sfRouteInit();}
     sfRender();
+    if(!sfCourier&&typeof cdOnTalk==='function'){try{cdOnTalk(s);}catch(x){}}
   };
   s.on('accepted',talk);
   s.on('confirmed',talk);
@@ -636,7 +637,7 @@ function sfOnSession(e){
     const d=sfDialCall;
     if(!document.hidden)setTimeout(()=>{if(sfSession===s&&sfCall==='in')sfAnswer();},500);
     if(typeof cdIncoming==='function'){try{cdIncoming(d);}catch(x){}}
-  }
+  }else if(typeof cdIncomingAny==='function'){try{cdIncomingAny(num,s);}catch(x){}}
 }
 
 /* ЗАКАЗ, ИЗ КАРТОЧКИ КОТОРОГО ЗВОНЯТ. Номер подставляется кнопкой «Позвонить» в карточке;

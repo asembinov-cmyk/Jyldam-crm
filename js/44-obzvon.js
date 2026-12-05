@@ -242,7 +242,62 @@ async function cdIncoming(d){
 }
 function cdCallOpen(c){
   const b=document.getElementById('cdCallBar');if(b)b.remove();
+  if(c&&c.kind==='orders'){if(typeof orderModal==='function')orderModal(c.order);return;}
   if(c&&c.row&&typeof inbCardModal==='function')inbCardModal(c.row);
+}
+
+/* ОБЫЧНЫЙ ВХОДЯЩИЙ (05.12.2026): заказ ищется по номеру звонящего — «CPA трафик» (основной и доп. номер)
+   и «Заказы», функция базы tel_incoming_orders. Пока звонит — полоса «Звонит клиент · заказ N» с кнопкой;
+   оператор взял трубку — карточка самого свежего заказа открывается сама (если не открыто другое окно).
+   Номер звонящего — то, что прислала станция; короче 10 цифр (внутренний номер) не ищем. */
+let cdAny=null;   // {sess, rows, list:[], open:false}
+async function cdIncomingAny(num,sess){
+  const p10=String(num||'').replace(/\D/g,'').slice(-10);
+  cdAny=null;
+  if(p10.length<10)return;
+  const mine=cdAny={sess,rows:null};
+  let data=null;
+  try{const r=await sb.rpc('tel_incoming_orders',{p_phone:p10});if(!r.error)data=r.data;}catch(e){}
+  if(cdAny!==mine||!data||!data.length)return;
+  data.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  mine.rows=data;
+  const st=typeof sfCall!=='undefined'?sfCall:'';
+  if(st==='talk')cdAnyOpen(mine);else cdAnyBar(mine);
+}
+function cdOnTalk(sess){
+  if(!cdAny||cdAny.sess!==sess||!cdAny.rows)return;   // ответ базы ещё не пришёл — откроем по приходу
+  cdAnyOpen(cdAny);
+}
+async function cdAnyOpen(c){
+  if(c.opened)return;c.opened=true;
+  if(document.querySelector('.overlay .modal')){cdAnyBar(c);return;}
+  cdAnyGo(c.rows[0]);
+}
+async function cdAnyGo(r){
+  const b=document.getElementById('cdCallBar');if(b)b.remove();
+  if(!r)return;
+  if(r.kind==='orders'){if(typeof orderModal==='function')orderModal(r.id);return;}
+  let o=(S.inbound_orders||[]).find(x=>x.id===r.id)||null;
+  if(!o){
+    try{const {data,error}=await sb.from('inbound_orders').select(typeof INB_SEL_COLS==='string'?INB_SEL_COLS:'*').eq('id',r.id).maybeSingle();if(!error&&data)o=data;}catch(e){}
+  }
+  if(!o){toast('Заказ '+(r.code||'')+' не удалось открыть — найдите его поиском',6000);return;}
+  if(typeof inbEnsureItems==='function'){try{await inbEnsureItems([o]);}catch(e){}}
+  if(typeof inbCardModal==='function')inbCardModal(o);
+}
+function cdAnyBar(c){
+  let b=document.getElementById('cdCallBar');
+  if(!b){b=document.createElement('div');b.id='cdCallBar';b.className='cd-callbar';document.body.appendChild(b);}
+  const rows=c.rows.slice(0,4);
+  const lbl=r=>(r.kind==='cpa'?'CPA ':'')+(r.code||'')+(r.client?' · '+r.client:'');
+  b.innerHTML=`<span>📞 Звонит клиент · ${rows.length>1?'заказов: '+c.rows.length:'заказ <b>'+esc(rows[0].code||'')+'</b>'+(rows[0].client?' · '+esc(rows[0].client):'')}</span>
+    ${rows.map((r,i)=>`<button type="button" class="btn sm ${i?'':'primary'}" data-cdany="${i}">${rows.length>1?esc(lbl(r)):'Открыть заказ'}</button>`).join('')}
+    <button type="button" class="btn sm ghost" id="cdCallX">✕</button>`;
+  b.querySelectorAll('[data-cdany]').forEach(x=>x.onclick=()=>{
+    document.querySelectorAll('.overlay').forEach(o=>{const k=o.querySelector('.modal-head .x');if(k)k.click();else o.remove();});
+    cdAnyGo(rows[+x.dataset.cdany]);
+  });
+  b.querySelector('#cdCallX').onclick=()=>b.remove();
 }
 function cdCallBar(c){
   let b=document.getElementById('cdCallBar');
