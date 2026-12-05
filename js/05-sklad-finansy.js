@@ -216,16 +216,16 @@ function finPairUi(o){
   const tb=$(o.tiBox);if(tb)tb.style.display=mode==='withdraw'?'':'none';
   const tk=$(o.tk);
   if(tk&&tk.dataset.mode!==mode){tk.dataset.mode=mode;tk.value='';tk.dataset.selid='';
-    tk.placeholder=mode==='transfer'?'Касса получатель (безналичная)…':'Касса, куда приход…';
-    bindSearchDropdown(o.tk,mode==='transfer'?finCashlessList():finKassaAllList());}
-  if(o.label&&$(o.label))$(o.label).textContent=mode==='transfer'?'Касса получатель (безналичная)':'Касса, куда продублировать приход';
+    tk.placeholder=mode==='transfer'?'Касса получатель…':'Касса, куда приход…';
+    bindSearchDropdown(o.tk,finKassaAllList());}
+  if(o.label&&$(o.label))$(o.label).textContent=mode==='transfer'?'Касса получатель':'Касса, куда продублировать приход';
   if(o.hint&&$(o.hint))$(o.hint).textContent=mode==='transfer'?'В неё сразу запишется приход с пометкой кассы, откуда перевели':'В неё сразу запишется приход выбранной категории с пометкой «Вывод с кассы …»';
   return mode;
 }
 function finPairRead(mode,tkId,tiId,kassaId){
   if(!mode)return {ok:true};
   const tk=((($(tkId)||{}).dataset||{}).selid)||'';
-  if(!tk){toast(mode==='transfer'?'Выберите безналичную кассу-получателя из списка':'Партнёр «Вывод»: выберите кассу, куда продублировать приход');return {ok:false};}
+  if(!tk){toast(mode==='transfer'?'Выберите кассу-получателя из списка':'Партнёр «Вывод»: выберите кассу, куда продублировать приход');return {ok:false};}
   if(tk===kassaId){toast('Касса прихода совпадает с кассой расхода');return {ok:false};}
   let inc='';
   if(mode==='withdraw'){inc=((($(tiId)||{}).dataset||{}).selid)||'';if(!inc){toast('Партнёр «Вывод»: выберите категорию прихода из списка');return {ok:false};}}
@@ -520,7 +520,7 @@ const FIN_COLUMNS=[
     newCell:()=>`<td data-label="Сумма"><input type="number" min="0" step="0.01" id="fen_amount" placeholder="0"></td>`},
   {key:'category',label:'Категория',width:170,
     cell:e=>`<td data-label="Категория">${esc(finCatLabel(e))}</td>`,
-    newCell:()=>`<td data-label="Категория"><input id="fen_cat" autocomplete="off" placeholder="Начните печатать…"><div id="fen_sub_box" style="display:none;margin-top:4px"><input id="fen_sub" autocomplete="off" placeholder="Подкатегория (необязательно)…"></div><div id="fen_city_box" style="display:none;margin-top:4px"><input id="fen_city" autocomplete="off" placeholder="Город отправки…"></div><div id="fen_tk_box" style="display:none;margin-top:4px"><input id="fen_tk" autocomplete="off" placeholder="Касса получатель (безналичная)…"><div id="fen_ti_box" style="display:none;margin-top:4px"><input id="fen_ti" autocomplete="off" placeholder="Категория прихода…"></div></div></td>`},
+    newCell:()=>`<td data-label="Категория"><input id="fen_cat" autocomplete="off" placeholder="Начните печатать…"><div id="fen_sub_box" style="display:none;margin-top:4px"><input id="fen_sub" autocomplete="off" placeholder="Подкатегория (необязательно)…"></div><div id="fen_city_box" style="display:none;margin-top:4px"><input id="fen_city" autocomplete="off" placeholder="Город отправки…"></div><div id="fen_tk_box" style="display:none;margin-top:4px"><input id="fen_tk" autocomplete="off" placeholder="Касса получатель…"><div id="fen_ti_box" style="display:none;margin-top:4px"><input id="fen_ti" autocomplete="off" placeholder="Категория прихода…"></div></div></td>`},
   {key:'dept',label:'Отдел',width:140,filter:'dept',
     cell:e=>`<td data-label="Отдел">${e.department_id?esc(deptName(e.department_id)||'—'):'—'}</td>`,
     newCell:()=>`<td data-label="Отдел"><div class="fen-staff" style="display:none"><input id="fen_dept" autocomplete="off" placeholder="Отдел…"></div></td>`},
@@ -1158,7 +1158,7 @@ function financeEntryModal(id){
       </div>
       ${id?'':'<div class="fe-full" id="fe_payroll" style="display:none"></div>'}
       <div class="field fe-full" id="fe_city_field" style="${e&&(e.city_id||finCatNeedCity(e.category_id))?'':'display:none'}"><label>Город отправки ${req}</label><input id="fe_city" autocomplete="off" placeholder="Начните печатать…" value="${e&&e.city_id?esc(finCityName(e.city_id)):''}" data-selid="${e&&e.city_id?esc(e.city_id):''}"></div>
-      ${id?'':`<div class="fe-full fe-grid" id="fe_tk_field" style="display:none"><div class="field"><label><span id="fe_tk_lbl">Касса получатель (безналичная)</span> ${req}</label><input id="fe_tk" autocomplete="off" placeholder="Начните печатать…"><div class="fe-hint" id="fe_tk_hint">В неё сразу запишется приход с пометкой кассы, откуда перевели</div></div><div class="field" id="fe_ti_field" style="display:none"><label>Категория прихода ${req}</label><input id="fe_ti" autocomplete="off" placeholder="Начните печатать…"></div></div>`}
+      ${id?'':`<div class="fe-full fe-grid" id="fe_tk_field" style="display:none"><div class="field"><label><span id="fe_tk_lbl">Касса получатель</span> ${req}</label><input id="fe_tk" autocomplete="off" placeholder="Начните печатать…"><div class="fe-hint" id="fe_tk_hint">В неё сразу запишется приход с пометкой кассы, откуда перевели</div></div><div class="field" id="fe_ti_field" style="display:none"><label>Категория прихода ${req}</label><input id="fe_ti" autocomplete="off" placeholder="Начните печатать…"></div></div>`}
     </div>
     <div class="fe-sec">Деньги</div>
     <div class="fe-grid">
