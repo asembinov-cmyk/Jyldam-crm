@@ -191,9 +191,10 @@ function financeCategoryName(id){
 }
 /* Справочник категорий ПРИХОДА — отдельный от категорий расхода */
 function dirFinanceIncomeCategories(){
-  dirGrid({title:'Категории приходов',arrKey:'finance_income_categories',table:'finance_income_categories',modalFn:financeIncomeCategoryModal,emptyText:'Нет категорий',
+  if(!finCatsUsed){finCatsUsedLoad().then(ok=>{if(ok&&$('dirContent'))(dirFinanceIncomeCategories)();});}
+  dirGrid({title:'Категории приходов',filterRows:finCatRowsKeep,arrKey:'finance_income_categories',table:'finance_income_categories',modalFn:financeIncomeCategoryModal,emptyText:'Нет категорий',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
-    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:c=>`<strong>${esc(c.name)}</strong>`}]});
+    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:c=>`<strong>${esc(c.name)}</strong>`},FIN_CAT_N_COL]});
 }
 function financeIncomeCategoryModal(id){const c=id?S.finance_income_categories.find(x=>x.id===id):{name:''};
   showModal(id?'Категория прихода':'Новая категория прихода',`<div class="field"><label>Название</label><input id="fic_name" value="${esc(c.name)}"></div>`,
@@ -677,8 +678,7 @@ function renderFinance(){
   // уже выбранная в фильтре остаётся в списке
   if($('finfCategory'))$('finfCategory').onclick=async()=>{
     const b=$('finfCategory');
-    if(!finCatsUsed){const {data,error}=await sb.rpc('fin_categories_used',{p_since:FIN_CAT_SINCE});if(error){toast('Список категорий не загрузился: '+dbErrText(error));return;}
-      finCatsUsed=new Map((data||[]).map(r=>[r.category_id,+r.n||0]));}
+    if(!finCatsUsed&&!(await finCatsUsedLoad()))return;
     const picked=String(finFilter.category||'').split(',').filter(Boolean);
     const ok=c=>finCatsUsed.has(c.id)||picked.includes(c.id);
     const mk=(arr,g,t)=>srt(arr.filter(ok)).map(c=>({id:c.id,name:c.name||'—',group:g,n:finCatsUsed.get(c.id)||0,html:esc(c.name||'—')+' <span class="wh-cat">'+t+'</span>'}));
@@ -849,6 +849,14 @@ function financeEntryModal(id){
 /* Подписи кнопок-фильтров «Финансов» и список менеджеров (05.12.2026) */
 let finManagers=null;
 let finCatsUsed=null;const FIN_CAT_SINCE='2026-01-01';
+// категории, по которым были проводки с FIN_CAT_SINCE: id → число проводок (фильтр и справочник, 05.12.2026)
+async function finCatsUsedLoad(){
+  const {data,error}=await sb.rpc('fin_categories_used',{p_since:FIN_CAT_SINCE});
+  if(error){toast('Список категорий не загрузился: '+dbErrText(error));return false;}
+  finCatsUsed=new Map((data||[]).map(r=>[r.category_id,+r.n||0]));return true;}
+// справочник показывает категории с проводками с 2026 года и заведённые у нас (не из старой CRM)
+function finCatRowsKeep(rows){return finCatsUsed?rows.filter(c=>finCatsUsed.has(c.id)||!c.legacy_id):rows;}
+const FIN_CAT_N_COL={key:'n',label:'Проводок с 2026',text:c=>String(finCatsUsed&&finCatsUsed.get(c.id)||0),cell:c=>finCatsUsed?fmtNum(finCatsUsed.get(c.id)||0):'…'};
 function finPickLabel(one,many,v,nameOf,sep){
   const ids=String(v||'').split(sep||',').filter(Boolean);
   if(!ids.length)return one+': все';
@@ -886,9 +894,10 @@ function financeKassaModal(id){const k=id?S.finance_kassa.find(x=>x.id===id):{na
       toast('Сохранено');dirFinanceKassa();return true;});}
 /* Справочник категорий */
 function dirFinanceCategories(){
-  dirGrid({title:'Категории расходов',arrKey:'finance_categories',table:'finance_categories',modalFn:financeCategoryModal,emptyText:'Нет категорий',
+  if(!finCatsUsed){finCatsUsedLoad().then(ok=>{if(ok&&$('dirContent'))(dirFinanceCategories)();});}
+  dirGrid({title:'Категории расходов',filterRows:finCatRowsKeep,arrKey:'finance_categories',table:'finance_categories',modalFn:financeCategoryModal,emptyText:'Нет категорий',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
-    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:c=>`<strong>${esc(c.name)}</strong>`}]});
+    cols:[{key:'name',label:'Название',filter:'text',text:c=>c.name||'',cell:c=>`<strong>${esc(c.name)}</strong>`},FIN_CAT_N_COL]});
 }
 function financeCategoryModal(id){const c=id?S.finance_categories.find(x=>x.id===id):{name:''};
   showModal(id?'Категория':'Новая категория',`<div class="field"><label>Название</label><input id="fc_name" value="${esc(c.name)}"></div>`,
