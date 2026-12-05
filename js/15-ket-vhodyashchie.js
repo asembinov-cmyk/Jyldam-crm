@@ -396,6 +396,11 @@ function inbKetPicked(k){return String(inbFilter[k]||'').split(',').map(x=>x.tri
 function inbPartnerExtList(){return [...new Set(String(inbFilter.partnerExt||'').split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean))].slice(0,500);}
 // КУРЬЕРЫ в фильтре (inbFilter.courierNo): номера через запятую, «-» — курьер не назначен; можно несколько (05.12.2026)
 function inbCourierNoPicked(){return [...new Set(String(inbFilter.courierNo||'').split(',').map(x=>x.trim()).filter(Boolean).map(x=>inbCourierNoIsEmptyMark(x)?'-':inbCourierKey(x)))];}
+// «НА ДОСТАВКЕ СЕГОДНЯ» (просьба владельца 05.12.2026) — галочка ставит набор фильтров: курьерские,
+// статус отправки «Отправлен» (код 0), статус посылки «На доставку» (код 2), дата доставки — сегодня.
+// Галочка горит, пока стоят ровно эти фильтры; сняли — четыре фильтра снимаются.
+const INB_OT_SEND='0',INB_OT_KZ='2';
+function inbOnDeliveryToday(){const t=localToday();return inbFilter.delivery==='courier'&&String(inbFilter.status||'')===INB_OT_SEND&&String(inbFilter.statusKz||'')===INB_OT_KZ&&inbFilter.delFrom===t&&inbFilter.delTo===t;}
 function inbCourierNoAllDates(){return inbCourierNoPicked().some(x=>x!=='-');}
 function inboundQueryDateBounds(){
   if(inbFilter.dateFrom||inbFilter.dateTo){
@@ -1480,6 +1485,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
       </div>
       <div class="inb-dr-row">${['add','del','pay'].map(k=>{const v=inbDrValue(k);
         return `<button type="button" class="inb-dr${v.on?' on':''}" data-dr="${k}" title="${esc(v.title)}"><span class="inb-dr-ic" aria-hidden="true"></span><span class="inb-dr-k">${esc(v.name)}</span><span class="inb-dr-v">${esc(v.text)}</span>${v.on&&k!=='add'?'<span class="inb-dr-x" data-drx="'+k+'" title="Снять">×</span>':''}</button>`;}).join('')}
+        <label class="inb-ontoday${inbOnDeliveryToday()?' on':''}" title="Курьерские · статус отправки «Отправлен» · статус посылки «На доставку» · дата доставки сегодня"><input type="checkbox" id="inbontoday" ${inbOnDeliveryToday()?'checked':''}> На доставке сегодня</label>
         <button class="btn ghost sm" id="inbclear" title="Снять все фильтры и показать все заказы">× Сбросить</button>
       </div>
       </div>
@@ -1671,6 +1677,10 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     inbFilter.delFrom=on?'':d;inbFilter.delTo=on?'':d;redraw();});
   // «Сброс» — снять всё и вернуться к сегодняшним заказам (как «✕ Сброс» в «Заказах»).
   // Данные перечитываются: в быстром режиме в памяти лежит страница, отобранная прежними фильтрами.
+  if($('inbontoday'))$('inbontoday').onchange=e=>{
+    if(e.target.checked){const t=localToday();Object.assign(inbFilter,{delivery:'courier',status:INB_OT_SEND,statusKz:INB_OT_KZ,delFrom:t,delTo:t});}
+    else Object.assign(inbFilter,{delivery:'',status:'',statusKz:'',delFrom:'',delTo:''});
+    redraw();};
   if($('inbclear'))$('inbclear').onclick=async()=>{
     inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',cities:[]};
     inbColFilters={};inbPage=1;inbSelectAll=false;
