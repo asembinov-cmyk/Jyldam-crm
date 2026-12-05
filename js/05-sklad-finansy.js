@@ -1385,14 +1385,26 @@ async function delFinanceEntry(id){
   toast('Удалено');renderFinance();
 }
 /* Справочник касс */
+// кассы с движением с FIN_CAT_SINCE: id → число проводок (справочник касс, 05.12.2026)
+let finKassaUsed=null;
+async function finKassaUsedLoad(){
+  const {data,error}=await sb.rpc('fin_kassa_used',{p_since:FIN_CAT_SINCE});
+  if(error){console.warn('fin_kassa_used',error);return false;}
+  finKassaUsed=new Map((data||[]).map(r=>[r.kassa_id,Number(r.n)||0]));return true;
+}
 function dirFinanceKassa(){
-  dirGrid({rowNum:true,title:'Кассы',filterRows:r=>r.filter(k=>!k.archived&&!/^\s*\d/.test(k.name||'')), // кассы, чьё название начинается с цифры (курьерские), в справочнике не показываются (05.12.2026)
+  if(!finKassaUsed){finKassaUsedLoad().then(ok=>{if(ok&&$('dirContent'))dirFinanceKassa();});}
+  // в справочнике — только кассы с движением за 2026 год и заведённые у нас (без legacy_id); кассы,
+  // чьё название начинается с цифры (курьерские), не показываются (05.12.2026). Это только экран:
+  // в проводках, фильтрах и «Общей сводке» кассы прежние
+  dirGrid({rowNum:true,title:'Кассы',filterRows:r=>r.filter(k=>!k.archived&&!/^\s*\d/.test(k.name||'')&&(!finKassaUsed||finKassaUsed.has(k.id)||!k.legacy_id)), // кассы, чьё название начинается с цифры (курьерские), в справочнике не показываются (05.12.2026)
     arrKey:'finance_kassa',table:'finance_kassa',modalFn:financeKassaModal,emptyText:'Нет касс',
     sort:(a,b)=>(a.name||'').localeCompare(b.name||''),
     cols:[{key:'name',label:'Название',filter:'text',text:k=>k.name||'',cell:k=>`<strong>${esc(k.name)}</strong>${k.is_technical?' <span class="wh-cat">⚙ техническая</span>':''}`},
       // тип — как разделы «Общей сводки»: «Касса городов» и «Безналичная касса» (05.12.2026)
       {key:'ktype',label:'Тип кассы',filter:'select',text:k=>k.kassa_type==='cashless'?'Безналичная касса':'Касса городов',
-        cell:k=>k.kassa_type==='cashless'?'<span class="pill">Безналичная касса</span>':'<span class="pill moss">Касса городов</span>'}]});
+        cell:k=>k.kassa_type==='cashless'?'<span class="pill">Безналичная касса</span>':'<span class="pill moss">Касса городов</span>'},
+      {key:'n26',label:'Проводок с 2026',text:k=>String(finKassaUsed&&finKassaUsed.get(k.id)||0),cell:k=>finKassaUsed?fmtNum(finKassaUsed.get(k.id)||0):'…'}]});
 }
 function financeKassaModal(id){const k=id?S.finance_kassa.find(x=>x.id===id):{name:'',is_technical:false,kassa_type:'city'};
   showModal(id?'Касса':'Новая касса',`<div class="field"><label>Название</label><input id="fk_name" value="${esc(k.name)}"></div>
