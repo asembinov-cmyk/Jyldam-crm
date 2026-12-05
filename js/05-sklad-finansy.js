@@ -784,7 +784,7 @@ function renderFinance(){
           <button class="btn sm primary" id="fenSave">Сохранить</button>
           <button class="btn sm ghost" id="fenCancel">Отмена</button>
         </div></td>
-      </tr<tr class="fin-new-payroll" style="display:none"><td colspan="${finColumnsInOrder().length+1}"><div id="fen_payroll"></div></td></tr>`:''}
+      </tr><tr class="fin-new-payroll" style="display:none"><td colspan="${finColumnsInOrder().length+1}"><div id="fen_payroll"></div></td></tr>`:''}
       ${pageRows.length?pageRows.map(e=>`<tr data-finrow="${e.id}" ${can('finance','edit')?'style="cursor:pointer"':''}>
         ${finColumnsInOrder().map(c=>c.cell(e)).join('')}${finAddingNew?'<td data-label="" class="cell-actions"></td>':''}
       </tr>`).join(''):`<tr><td colspan="11"><div class="empty">${!pgReady?'<div class="big">Загружаем проводки…</div>':(finPageData.error?`<div class="big">Не удалось загрузить</div>${esc(finPageData.error)}`:`<div class="big">Нет проводок</div>${finHasFilter?'Измените фильтры.':'Нажмите «Новая проводка».'}`)}</div></td></tr>`}
