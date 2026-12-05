@@ -460,7 +460,7 @@ def run(dry=False):
 # =====================================================================
 ORD_FIELDS = ["staff_id", "send_status", "status_kz", "status_cur", "stcur_date", "kz_curier"]
 ORD_STATE = os.path.join(DIR, "state-orders.json")
-ORD_MAX_SEND = 1000    # за проход: каждая правка заказа уходит во все открытые вкладки CRM, большими пачками не шлём
+ORD_MAX_SEND = 5000    # за проход (как у заказов CPA); каждая правка заказа уходит во все открытые вкладки CRM
 
 
 def run_orders(cfg, dry=False):
