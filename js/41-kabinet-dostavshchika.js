@@ -47,6 +47,24 @@ const DCAB_OTHER_DAYS=false;
    (то же правило, что у суммы в courier_cab). Повторное нажатие возвращает весь список. */
 function dcabPayRows(all,kind){return (all||[]).filter(o=>{if(!o.today)return false;const s=dcabSt(o.status_id);return !!(s&&s.pay_kind===kind);});}
 const DCAB_PAY_VIEW={'pay:cash':'Наличные','pay:kaspi':'Kaspi Pay'};
+/* «ЗАКАЗЫ НА ЗАВТРА» (06.12.2026) — кнопка в синей плашке с числом заказов, нажатие показывает их.
+   На завтра = незакрытые заказы с датой доставки на завтра ПЛЮС сегодняшние и просроченные заказы в
+   статусе с отметкой «Завтра снова курьеру» (ПЕРЕНОС): ночью, в 04:05, робот courier_carry_over
+   вернёт их курьеру на новый день со статусом «УТОЧНИТЬ». */
+function dcabTomorrowYmd(){
+  if(!dcab||!dcab.today)return '';
+  const d=new Date(dcab.today+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1);
+  return d.toISOString().slice(0,10);
+}
+function dcabTomorrowRows(all){
+  const tm=dcabTomorrowYmd();if(!tm)return [];
+  return (all||[]).filter(o=>{
+    if(o.closed)return false;
+    if(o.day===tm)return true;
+    const s=dcabSt(o.status_id);
+    return !!(s&&s.next_day&&(!o.day||o.day<=dcab.today));
+  });
+}
 function dcabIsToday(o){return !!(dcab&&o&&((o.day&&o.day===dcab.today)||(o.closed&&o.today)));}
 function dcabDayRows(all,day){const t=(day||dcabF.day)!=='other';return (all||[]).filter(o=>dcabIsToday(o)===t);}
 
@@ -258,7 +276,7 @@ function dcabRows(){
   const all=dcabSorted((dcab&&dcab.orders)||[]);
   const st=id=>(S.extraStatuses||[]).find(s=>s.id===id);
   const q=dcabF.q.trim().toLowerCase();
-  let rows=(q&&DCAB_OTHER_DAYS)?all:dcabDayRows(all);   // при включённых «Других днях» поиск идёт по всем заказам
+  let rows=dcabF.view==='tomorrow'?dcabTomorrowRows(all):(q&&DCAB_OTHER_DAYS)?all:dcabDayRows(all);   // «на завтра» — свой набор; при включённых «Других днях» поиск идёт по всем заказам
   if(dcabF.view==='open')rows=rows.filter(o=>!o.closed);
   else if(DCAB_PAY_VIEW[dcabF.view])rows=dcabPayRows(rows,dcabF.view.slice(4));
   else if(dcabF.view==='buyout')rows=rows.filter(o=>{const s=st(o.status_id);return !!(s&&s.buyout);});
@@ -433,7 +451,8 @@ function dcabDraw(force){
       </div>
       <div class="dc2-hfoot">${ready
         ?`<button type="button" class="${dcabF.view==='pay:cash'?'on':''}" data-dcabv="pay:cash" title="Показать заказы, оплаченные наличными сегодня">Наличные <b>${dcabMoney(sum.cash)}</b></button><button type="button" class="${dcabF.view==='pay:kaspi'?'on':''}" data-dcabv="pay:kaspi" title="Показать заказы, оплаченные через Kaspi Pay сегодня">Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></button>`
-        :`<span>Наличные <b>${dcabMoney(sum.cash)}</b></span><span>Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></span>`}</div>
+        :`<span>Наличные <b>${dcabMoney(sum.cash)}</b></span><span>Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></span>`}${ready
+        ?`<button type="button" class="dc2-htm${dcabF.view==='tomorrow'?' on':''}" data-dcabv="tomorrow" title="Заказы с датой доставки на завтра и сегодняшние переносы — они вернутся к вам утром">Заказы на завтра <b>${dcabTomorrowRows(dcab.orders||[]).length}</b></button>`:''}</div>
     </div>`;
   let body='';
   if(dcabErr&&!dcab)body=`<div class="panel"><div class="empty" style="color:var(--rust)">Не удалось загрузить заказы: ${esc(dcabErr)}<br><br><button class="btn" id="dcabRetry">Повторить</button></div></div>`;
@@ -450,7 +469,7 @@ function dcabDraw(force){
     // переключатель виден, только когда есть заказы не на сегодня
     const days=nOther?`<div class="dc2-days">${dayBtn('today','Сегодня',dcabDayRows(every,'today').length)}${dayBtn('other','Другие дни',nOther)}</div>`:'';
     const stTiles=dcabStatusTiles(all);
-    if(!['all','open','pay:cash','pay:kaspi'].includes(dcabF.view)&&!stTiles.some(t=>'st:'+t.id===dcabF.view))dcabF.view='all';
+    if(!['all','open','pay:cash','pay:kaspi','tomorrow'].includes(dcabF.view)&&!stTiles.some(t=>'st:'+t.id===dcabF.view))dcabF.view='all';
     const nBuy=all.filter(o=>{const s=dcabSt(o.status_id);return !!(s&&s.buyout);}).length;
     const nOpen=all.filter(o=>!o.closed).length;
     const chip=(k,t,n)=>`<button type="button" class="dc2-tile${dcabF.view===k?' active':''}" data-dcabv="${k}" title="${t}"><b>${n}</b><span>${t}</span></button>`;
@@ -467,6 +486,7 @@ function dcabDraw(force){
       ${days}
       <div class="dc2-flt">${chip('all','Все',all.length)}${stTiles.map(t=>chip('st:'+t.id,esc(t.label),t.n)).join('')}</div>
       ${dcabF.view==='open'?`<div class="dc2-chips"><button type="button" class="dc2-chip active" data-dcabv="all">Без итогового статуса <i>${nOpen}</i> ✕</button></div>`:''}
+      ${dcabF.view==='tomorrow'?`<div class="dc2-chips"><button type="button" class="dc2-chip active" data-dcabv="all">Заказы на завтра <i>${dcabTomorrowRows(every).length}</i> ✕</button></div>`:''}
       ${DCAB_PAY_VIEW[dcabF.view]?`<div class="dc2-chips"><button type="button" class="dc2-chip active" data-dcabv="all">${DCAB_PAY_VIEW[dcabF.view]}: оплачено сегодня <i>${dcabPayRows(all,dcabF.view.slice(4)).length}</i> ✕</button></div>`:''}
       <label class="dc2-search">${DC.search}<input type="search" id="dcabQ" placeholder="${office?'ID, имя, телефон, адрес':'ID, имя или адрес'}" value="${esc(dcabF.q)}"></label>
       <div class="dcab-list">${dcabListHtml(dcabRows(),all.length)}</div>
