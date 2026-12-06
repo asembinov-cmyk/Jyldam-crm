@@ -713,11 +713,24 @@ function extraStatusAtHtml(kind,row){
   const note=String(row.courier_note||'').trim();
   return `<div class="xst-at" title="Когда поставлен статус курьера">${esc(t)}</div><div class="xst-eta" title="Время, которое курьер указал к статусу">${eta?'⏰ '+esc(eta):''}</div>${note?`<div class="xst-note" title="Комментарий курьера: ${esc(note)}">💬 ${esc(note)}</div>`:''}`;
 }
+/* СТАТУС КУРЬЕРА ИЗ НАБОРА «ОПЛ Общие» ПОСЛЕ ПОСТАНОВКИ МЕНЯЮТ ТОЛЬКО АДМИНИСТРАТОР И «АДМИНИСТРАТОР ЛОГИСТИКИ…»
+   (решение владельца 06.12.2026). Главное правило — в базе (триггер courier_status_lock_guard на orders и
+   inbound_orders); здесь только чтобы не показывать список тому, кому база всё равно откажет. Курьеру такой
+   статус закрыт и раньше. Набор — отметка extra_statuses.opl_common, роль узнаётся по названию. */
+function courierStatusUnlocker(){
+  if(isAdmin())return true;
+  const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
+  return !!r&&/^администратор\s+логистики/i.test(String(r.name||'').trim());
+}
+function courierStatusLockedId(id){const s=extraStatusObj(id);return !!(s&&s.kind==='courier'&&s.opl_common);}
+function courierStatusFrozen(row){return !!row&&courierStatusLockedId(row.courier_status_id)&&!courierStatusUnlocker();}
+const COURIER_ST_LOCK_HINT='Статус поставлен — изменить его может только администратор или администратор логистики';
 function extraStatusCell(kind,row,attr,canEdit){
   const label=EXTRA_STATUS_KINDS[kind],id=row[EXTRA_STATUS_FIELD[kind]]||'';
   const s=extraStatusObj(id)||{};
   const badge=`<span class="status-badge" style="${extraStatusStyle(s)}">${id?esc(s.name||'—'):'— нет —'}</span>`;
   const at=extraStatusAtHtml(kind,row);
+  if(canEdit&&kind==='courier'&&courierStatusFrozen(row))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" title="${COURIER_ST_LOCK_HINT}">${badge}</div>${at}</td>`;
   if(!canEdit)return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div>${at}</td>`;
   return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" ${attr}="${row.id}" data-xkind="${kind}" title="${label}: изменить">${extraStatusOptions(kind,id)}</select></div>${at}</td>`;
 }

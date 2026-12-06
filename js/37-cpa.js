@@ -412,8 +412,8 @@ function inbCardModal(id){
       ${INB_ORDER_STATUS_ON?`<div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
         ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`
         :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>`:''}
-      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${ro
-        ?`<b>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
+      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${(ro||(k==='courier'&&courierStatusFrozen(o)))
+        ?`<b${(!ro&&k==='courier')?` title="${COURIER_ST_LOCK_HINT}"`:''}>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
         :`<select id="ic_x${k}">${extraStatusOptions(k,extraStatusEff(k,o)||'')}</select>`}</div>`).join('')}
       ${stRow('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—')}
       ${['send_status','status_kz'].map(f=>{
@@ -1824,6 +1824,8 @@ function inbXCell(kind,o){
   const st=extraStatusObj(id)||{};
   const badge=`<span class="status-badge" style="${extraStatusStyle(st)}">${id?esc(st.name||'—'):'— нет —'}</span>`;
   const at=typeof extraStatusAtHtml==='function'?extraStatusAtHtml(kind,o):'';   // когда поставлен статус курьера
+  // статус из набора «ОПЛ Общие» меняют только администратор и администратор логистики (правило в базе)
+  if(kind==='courier'&&inbCanEdit()&&courierStatusFrozen(o))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" title="${COURIER_ST_LOCK_HINT}">${badge}</div>${at}</td>`;
   if(!inbCanEdit())return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div>${at}</td>`;
   return `<td data-label="${label}" class="td-xstatus"><div class="status-cell inb-lz" data-lz="x:${kind}" title="${label}: изменить">${badge}</div>${at}</td>`;
 }
@@ -2136,11 +2138,15 @@ async function inbBulkStatusApply(ids){
   // и вернуть прежний можно тем же действием.
   let done=0,fail='';
   const changed=new Map();
+  /* Статус курьера из набора «ОПЛ Общие» меняют только администратор и администратор логистики: остальным
+     такие заказы из запроса исключаются, иначе база отказала бы всей пачке из-за одного заказа. */
+  const lockIds=(what==='courier'&&!courierStatusUnlocker())?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
   outer:
   for(const job of jobs){
     for(let i=0;i<ids.length;i+=200){
       let q=sb.from('inbound_orders').update(job.patch).in('id',ids.slice(i,i+200));
       if(job.type)q=inbDeliveryQ(q,job.type);
+      if(lockIds.length)q=q.or('courier_status_id.is.null,courier_status_id.not.in.('+lockIds.join(',')+')');
       const {data,error}=await q.select('id,sent_to_city_at');
       if(error){fail=dbErrText(error);break outer;}
       (data||[]).forEach(r=>changed.set(r.id,{...job.patch,sent_to_city_at:r.sent_to_city_at}));
@@ -2168,7 +2174,7 @@ async function inbBulkStatusApply(ids){
   drawInboundOrders();
   const skipped=ids.length-done;
   if(fail){showInfo('Статус изменён не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
-  toast(done?`${label} «${name}»: ${done}`+(skipped>0?` · не изменено ${skipped} (заказ удалён или нет прав)`:''):'Ни один заказ не изменён — нет прав или заказы удалены',skipped>0?6000:undefined);
+  toast(done?`${label} «${name}»: ${done}`+(skipped>0?` · не изменено ${skipped} (${lockIds.length?'статус «ОПЛ…» меняет только администратор или администратор логистики; ':''}заказ удалён или нет прав)`:''):'Ни один заказ не изменён — нет прав или заказы удалены',skipped>0?6000:undefined);
   return true;
 }
 

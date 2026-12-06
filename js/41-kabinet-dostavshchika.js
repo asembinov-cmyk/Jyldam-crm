@@ -413,7 +413,7 @@ function dcabCard(o){
     <div class="dc2-acts">${dcabCallBtns(o)}<button type="button" class="dc2-btn" data-gis="${esc(place)}" ${place?'':'disabled'}>${DC.map} Маршрут</button></div>
     ${dcabNoteLine(o)}
     <div class="dc2-strow">${dcabStBtn(o)}${dcabNoteBtn(o)}</div>
-    ${o.can_edit?'':'<div class="dc2-lock">Статус поставлен — изменить его может только офис</div>'}
+    ${o.can_edit?'':'<div class="dc2-lock">Статус поставлен — изменить его может только администратор или администратор логистики</div>'}
   </div>`;
 }
 function dcabListHtml(rows,total){
@@ -595,7 +595,7 @@ function dcabOrderHtml(o){
   const items=Array.isArray(o.items)&&o.items.length?o.items:null;
   const wa=office&&phoneStored(o.phone)?`<a class="dc2-btn" href="https://wa.me/7${phoneStored(o.phone)}" target="_blank" rel="noopener">${DC.wa} WhatsApp</a>`:'';
   const foot=fin?'<div class="dc2-locknote">Вы закончили работу на сегодня. Чтобы менять статусы, нажмите «Продолжить работу» в списке.</div>'
-    :!o.can_edit?'<div class="dc2-locknote">Заказ отмечен доставленным — изменить статус может только офис.</div>'
+    :!o.can_edit?'<div class="dc2-locknote">Заказ отмечен доставленным — изменить статус может только администратор или администратор логистики.</div>'
     :`<button type="button" class="dc2-btn" data-dcabpick="${o.id}" data-mode="other">Другой статус ${DC.down}</button>
       <button type="button" class="dc2-go" data-dcabpick="${o.id}" data-mode="buyout">${DC.check} Выкуп</button>`;
   return `<div class="dc2-ovp" role="dialog" aria-label="Заказ ${esc(o.code||'')}">
@@ -853,7 +853,7 @@ function dcabSheetOpen(id,mode){
   const o=dcabOrderOf(id);if(!o)return;
   const office=dcabIsOffice();
   if(dcabFinished()&&!office){toast(DCAB_ERR.finished,5000);return;}
-  if(!o.can_edit&&!office){toast(DCAB_ERR.done,5000);return;}
+  if(!o.can_edit){toast(office?DCAB_ERR.done_office:DCAB_ERR.done,5000);return;}
   dcabSheet={id,mode:mode||'all',q:''};
   let el=$('dcabSheet');if(el)el.remove();
   el=document.createElement('div');el.id='dcabSheet';el.className='dc2-sh';document.body.appendChild(el);
@@ -952,10 +952,10 @@ async function dcabNoteSave(id,text){
   if(why){if(o){o.note=prev;dcabDraw(true);}toast(why,6000);}
   else toast(val?'Комментарий сохранён':'Комментарий удалён');
 }
-const DCAB_ERR={done:'Заказ уже отмечен доставленным — изменить статус может только офис',finished:'Вы закончили работу на сегодня — нажмите «Продолжить работу», чтобы менять статусы',not_yours:'Этот заказ назначен не вам',locked:'Заказ закрыт в прошлые дни — изменить его статус может только офис',
+const DCAB_ERR={done:'Заказ уже отмечен доставленным — изменить статус может только администратор или администратор логистики',done_office:'Статус «ОПЛ…» уже поставлен — изменить его может только администратор или администратор логистики',finished:'Вы закончили работу на сегодня — нажмите «Продолжить работу», чтобы менять статусы',not_yours:'Этот заказ назначен не вам',locked:'Заказ закрыт в прошлые дни — изменить его статус может только офис',
   bad_status:'Такого статуса курьера нет — обновите страницу',not_found:'Заказ не найден',not_yours:'Этот заказ назначен другому курьеру',auth:'Вход потерян — обновите страницу и войдите заново'};
 // статус, после которого курьер заказ сам больше не меняет: выкуп или «зелёный» (то же правило в базе)
-function dcabLockingStatus(id){const s=dcabSt(id);return !!(s&&(s.buyout||s.tone==='green'));}
+function dcabLockingStatus(id){const s=dcabSt(id);return !!(s&&(s.buyout||s.tone==='green'||s.opl_common));}
 /* СТАТУС МЕНЯЕТСЯ НА ЭКРАНЕ СРАЗУ, сервер — следом. Карточка получает новый статус в памяти и
    перерисовывается в ту же секунду (с короткой подсветкой), запись в базу идёт после; не
    записалось — прежний статус возвращается, и причина названа. Итоги наверху (касса, выкуп,
@@ -969,7 +969,7 @@ async function dcabApplyStatus(id,v,ctm){
   ctm=v&&/^\d\d:\d\d$/.test(String(ctm||''))?ctm:null;
   if(o&&(o.status_id||null)===(v||null)&&(o.ctime||null)===ctm){dcabSheetClose();return;}
   if(v&&!dcabIsOffice()&&dcabLockingStatus(v)){
-    if(!confirm(`Поставить статус «${extraStatusName(v)}»?\n\nПосле этого изменить статус этого заказа сможет только офис.`))return;
+    if(!confirm(`Поставить статус «${extraStatusName(v)}»?\n\nПосле этого изменить статус этого заказа сможет только администратор или администратор логистики.`))return;
   }
   dcabStBusy=true;dcabStBusyAt=Date.now();dcabSheetClose();
   const prev=o?{status_id:o.status_id,closed:o.closed,tone:o.tone,can_edit:o.can_edit,rate:o.rate,today:o.today,ctime:o.ctime}:null;
@@ -977,7 +977,8 @@ async function dcabApplyStatus(id,v,ctm){
     const st=dcabSt(v);
     o.status_id=v||null;o.ctime=ctm;o.closed=!!(st&&st.closed);o.tone=st?(st.tone||null):null;o.today=!!v;
     o.rate=v&&dcab&&dcab.rates&&dcab.rates[v]!=null?+dcab.rates[v]:null;
-    if(!dcabIsOffice())o.can_edit=!(st&&(st.buyout||st.tone==='green'));
+    if(!dcabIsOffice())o.can_edit=!(st&&(st.buyout||st.tone==='green'||st.opl_common));
+    else o.can_edit=!(st&&st.opl_common)||courierStatusUnlocker();
     dcabFlash={id,until:Date.now()+2600};
     dcabDraw(true);
   }
