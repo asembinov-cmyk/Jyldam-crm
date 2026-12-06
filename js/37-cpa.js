@@ -1267,6 +1267,24 @@ function inbCourierStPop(btn){
     apply:async ids=>{inbFilter.courierStatus=ids.join(',');await inboundApplyFilterChange();drawInboundOrders();}});
 }
 
+/* ---------- «Статус проверки» и «Статус контроля»: выборка по нажатию на заголовок колонки (06.12.2026) ----------
+   То же окно с галочками, что у «Статуса курьера». Пустое поле у заказа — это «В работе» (extraStatusDefaultId),
+   поэтому строка «В работе» находит и заказы, где статус не ставили; если такого статуса в справочнике нет —
+   в списке есть «без статуса». Выбор лежит в inbFilter.xcheck / xcontrol, отбор считает база. */
+function inbXStatusPop(th,kind){
+  const title=EXTRA_STATUS_KINDS[kind]||'Статус';
+  const def=extraStatusDefaultId(kind);
+  const list=extraStatusList(kind).map(s=>({id:s.id,name:s.name||'—'}));
+  if(!def)list.push({id:'-none',name:'без статуса',html:'<i>— без статуса —</i>'});
+  inbPickPop(th,{list,picked:inbXPicked(kind),placeholder:'Поиск: '+title.toLowerCase()+'…',
+    hint:'Отметьте один или несколько статусов — покажутся заказы с любым из них'+(def?'. «'+(extraStatusName(def)||'В работе')+'» — это и заказы, где статус ещё не ставили':''),
+    apply:async ids=>{
+      inbFilter['x'+kind]=ids.slice();
+      delete inbColFilters[kind+'_status'];   // прежний поиск по тексту в этой колонке больше не действует
+      await inboundApplyFilterChange();drawInboundOrders();
+    }});
+}
+
 /* ---------- «НЕВЫКУП КУРЬЕРА» И «РЕЕСТР НЕВЫКУПЛЕННЫХ ЗАКАЗОВ» (05.12.2026) ----------
    Просьба владельца: набор статусов курьера «невыкуп» (НД, ОД, ОД оплатить, ОТКАЗ, ОТКАЗ проплатить,
    ОПЛ располовинен, ОПЛ дальний располовинен, ВЫЕЗД ДВАЖДЫ РАСПОЛ, ПЕРЕНОС, ПЕРЕНОС ОПЛАТИТЬ) — одной
