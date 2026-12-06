@@ -2080,6 +2080,9 @@ function inbAssignCourierModal(){
    такого названия нет, заказ пропускается и число пропущенных называется в итоге. */
 function inbBulkStatusOptions(what){
   if(what==='order')return orderStatusOptions('',{spa:true,kind:'',empty:'— выберите статус —'})+'<option value="-none">— снять статус —</option>';
+  // статусы KET (06.12.2026): «Статус посылки» и «Статус отправки» — стереть их нельзя, только сменить
+  if(what==='ksend'||what==='kkz'){const d=ketDict(what==='ksend'?'send_status':'status_kz');
+    return '<option value="">— выберите статус —</option>'+Object.keys(d).sort((a,b)=>(+a)-(+b)).map(c=>`<option value="${esc(c)}">${esc(d[c])}</option>`).join('');}
   return extraStatusOptions(what,'','— выберите статус —')+'<option value="-none">— снять статус —</option>';
 }
 function inbBulkStatusModal(){
@@ -2089,12 +2092,14 @@ function inbBulkStatusModal(){
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
     <div class="field"><label>Какой статус меняем</label><select id="inbBsWhat">
       ${INB_ORDER_STATUS_ON?'<option value="order">Статус заказа СРА к/с</option>':''}
-      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<option value="${k}">${EXTRA_STATUS_KINDS[k]}</option>`).join('')}</select></div>
+      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<option value="${k}">${EXTRA_STATUS_KINDS[k]}</option>`).join('')}
+      <option value="kkz">Статус посылки</option><option value="ksend">Статус отправки</option></select></div>
     <div class="field"><label>Новый статус</label><select id="inbBsVal">${inbBulkStatusOptions(INB_ORDER_STATUS_ON?'order':Object.keys(EXTRA_STATUS_KINDS)[0])}</select>
       <div class="hint" id="inbBsHint" style="margin:6px 0 0"></div></div>`,
     ()=>inbBulkStatusApply(ids),{mid:true});
   const what=ov.querySelector('#inbBsWhat'),valSel=ov.querySelector('#inbBsVal'),hint=ov.querySelector('#inbBsHint');
   const paint=()=>{
+    if(what.value==='ksend'||what.value==='kkz'){hint.textContent='Статус встанет всем отмеченным заказам и уйдёт в KET в течение минуты.';return;}
     if(what.value!=='order'){hint.textContent='';return;}
     const st=(S.orderStatuses||[]).find(x=>x.id===valSel.value);
     if(!st){hint.textContent='';return;}
@@ -2128,12 +2133,16 @@ async function inbBulkStatusApply(ids){
       jobs=forC.id===forM.id?[{patch:{order_status_id:st.id},type:''}]
         :[{patch:{order_status_id:forC.id},type:'courier'},{patch:{order_status_id:forM.id},type:'mail'}];
     }
+  }else if(what==='ksend'||what==='kkz'){
+    if(clear)return false;
+    jobs=[{patch:{[what==='ksend'?'send_status':'status_kz']:v},type:''}];
+    name=what==='ksend'?ketSendLabel(v):ketKzLabel(v);
   }else{
     const field=EXTRA_STATUS_FIELD[what];
     jobs=[{patch:{[field]:clear?null:extraStatusNorm(what,v)},type:''}];
     name=clear?'снят':extraStatusName(v);
   }
-  const label=what==='order'?'Статус заказа':EXTRA_STATUS_KINDS[what];
+  const label=what==='order'?'Статус заказа':what==='ksend'?'Статус отправки':what==='kkz'?'Статус посылки':EXTRA_STATUS_KINDS[what];
   // БЕЗ ВОПРОСА «ОК / Отменить» (просьба владельца 02.12.2026): статус уже выбран в окне,
   // и вернуть прежний можно тем же действием.
   let done=0,fail='';
@@ -2162,9 +2171,11 @@ async function inbBulkStatusApply(ids){
   if(done&&!S.inbound_full_loaded&&!inbBulkOn()){
     const actO=what==='order'?inbOrderStatusIds():[];
     const cs=what==='courier'?inbCourierStPicked():[];
-    if(actO.length||cs.length)S.inbound_orders=(S.inbound_orders||[]).filter(o=>{
+    const ks=what==='ksend'?inbKetPicked('status'):what==='kkz'?inbKetPicked('statusKz'):[];
+    if(actO.length||cs.length||ks.length)S.inbound_orders=(S.inbound_orders||[]).filter(o=>{
       if(!changed.has(o.id))return true;
       if(actO.length)return actO.includes(o.order_status_id);
+      if(ks.length)return ks.map(String).includes(String(what==='ksend'?o.send_status:o.status_kz));
       return cs.includes(o.courier_status_id||'-none');
     });
     _inboundPageCache.clear();
