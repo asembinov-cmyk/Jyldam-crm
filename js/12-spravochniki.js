@@ -1078,6 +1078,7 @@ function extraStatusModal(id){
       <option value="green" ${s.tone==='green'?'selected':''}>Зелёная — уходит в конец списка</option>
       <option value="red" ${s.tone==='red'?'selected':''}>Красная</option></select></div>`:''}
     ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'ask_time'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_asktime" ${s.ask_time?'checked':''}> Спрашивать время <span class="pom-paidhint">(курьер, выбирая этот статус, указывает время — к которому ждёт клиент или когда перезвонить; оно видно в списке заказов под статусом курьера)</span></label>`:''}
+    ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'opl_common'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_oplc" ${s.opl_common?'checked':''}> ОПЛ Общие <span class="pom-paidhint">(статус входит в набор «ОПЛ Общие»: кнопка в фильтре статуса курьера в Fullfilment отмечает все такие статусы разом)</span></label>`:''}
     ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'nobuy'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_nobuy" ${s.nobuy?'checked':''}> Невыкуп курьера <span class="pom-paidhint">(статус входит в набор «Невыкуп курьера»: кнопка в фильтре статуса курьера и «Реестр невыкупленных заказов» в «Действии»)</span></label>`:''}
     ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'cab_hidden'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_cabhide" ${s.cab_hidden?'checked':''}> Не показывать в кабинете доставщика <span class="pom-paidhint">(заказ с этим статусом у курьера в «Моих доставках» не виден; в общем списке заказов он остаётся)</span></label>`:''}
     <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_closed" ${s.closed?'checked':''}> Заказ закрыт <span class="pom-paidhint">(с этим статусом заказ на следующий день уходит из списка курьера; с остальными остаётся у него в работе)</span></label>
@@ -1094,6 +1095,7 @@ function extraStatusModal(id){
       if($('xs_cabhide'))row.cab_hidden=!!$('xs_cabhide').checked;
       if($('xs_asktime'))row.ask_time=!!$('xs_asktime').checked;
       if($('xs_nobuy'))row.nobuy=!!$('xs_nobuy').checked;
+      if($('xs_oplc'))row.opl_common=!!$('xs_oplc').checked;
       if(id){const u=await dbUpdate('extra_statuses',id,row);if(!u)return false;Object.assign(S.extraStatuses.find(x=>x.id===id),u);}
       else{const u=await dbInsert('extra_statuses',row);if(!u)return false;(S.extraStatuses=S.extraStatuses||[]).push(u);}
       toast('Сохранено');renderSettings();return true;});

@@ -1253,17 +1253,16 @@ function inbPartnerPop(btn){
 function inbCourierStLabel(){
   const ids=inbCourierStPicked();
   if(!ids.length)return 'Статус курьера: все';
-  const nb=inbNobuyIds();
-  if(nb.length&&ids.length===nb.length&&nb.every(id=>ids.includes(id)))return 'Статус курьера: Невыкуп курьера ('+nb.length+')';
+  const same=inbCourierStPresets().find(g=>ids.length===g.ids.length&&g.ids.every(id=>ids.includes(id)));
+  if(same)return 'Статус курьера: '+same.label+' ('+same.ids.length+')';
   const names=ids.map(id=>id==='-none'?'без статуса':((extraStatusObj(id)||{}).name||'')).filter(Boolean);
   return names.length===1?'Статус курьера: '+names[0]:'Статус курьера: '+ids.length+(names.length?' — '+names.join(', '):'');
 }
 function inbCourierStPop(btn){
   const list=extraStatusList('courier').map(s=>({id:s.id,name:s.name||'—'}));
   list.push({id:'-none',name:'без статуса курьера',html:'<i>— без статуса курьера —</i>'});
-  const nb=inbNobuyIds();
   inbPickPop(btn,{list,picked:inbCourierStPicked(),placeholder:'Поиск по статусам курьера…',
-    presets:nb.length?[{label:'Невыкуп курьера',ids:nb,title:'Отметить все статусы с отметкой «Невыкуп курьера» (она ставится в карточке статуса в «Настройках»)'}]:[],
+    presets:inbCourierStPresets(),
     hint:'Отметьте один или несколько статусов — покажутся заказы с любым из них',
     apply:async ids=>{inbFilter.courierStatus=ids.join(',');await inboundApplyFilterChange();drawInboundOrders();}});
 }
@@ -1278,6 +1277,17 @@ function inbCourierStPop(btn){
    реестре нет вовсе (и у администратора); товар обязателен — не прочитался состав, реестр не
    формируется. */
 function inbNobuyIds(){return extraStatusList('courier').filter(s=>s.nobuy).map(s=>s.id);}
+/* «ОПЛ ОБЩИЕ» (06.12.2026) — второй набор статусов курьера одной кнопкой в фильтре: все оплаченные
+   (ОПЛ…, ВЫЕЗД ДВАЖДЫ…) по списку владельца. Набор — отметка extra_statuses.opl_common («ОПЛ Общие»
+   в карточке статуса курьера), а не список в коде. */
+function inbOplCommonIds(){return extraStatusList('courier').filter(s=>s.opl_common).map(s=>s.id);}
+// наборы для окна фильтра и подписи на кнопке
+function inbCourierStPresets(){
+  const out=[];
+  const op=inbOplCommonIds();if(op.length)out.push({label:'ОПЛ Общие',ids:op,title:'Отметить все статусы с отметкой «ОПЛ Общие» (она ставится в карточке статуса в «Настройках»)'});
+  const nb=inbNobuyIds();if(nb.length)out.push({label:'Невыкуп курьера',ids:nb,title:'Отметить все статусы с отметкой «Невыкуп курьера» (она ставится в карточке статуса в «Настройках»)'});
+  return out;
+}
 const INB_NOBUY_MAX=20000;
 async function inbNobuyRows(){
   const ids=inbNobuyIds(),set=new Set(ids);
