@@ -37,6 +37,78 @@ async function aiPhotoPart(blob,shrink){
   }
   return {media_type:blob.type||'image/jpeg',data:await aiBlobB64(blob)};
 }
+/* ШТРИХ-КОД С ФОТО (Барахолка, 06.12.2026). Трек-номер на наклейке посылки напечатан под штрих-кодом, и сам
+   штрих-код — тот же номер. Читаем его прямо в браузере: это точно (у кода есть контрольная сумма) и не зависит от
+   того, разберёт ли ИИ мелкие цифры. Где есть BarcodeDetector (Chrome, Android) — берём его; где нет (Safari,
+   iPhone, Firefox) — ZXing с CDN, как в сканере «Сортировки». ИИ остаётся запасным путём. */
+const AI_BC_TRACK_RE=/^[A-Z]{2}\d{9}KZ$/;
+function aiBcKey(v){return String(v||'').replace(/\s+/g,'').toUpperCase();}
+function aiBcCanvas(bmp,scale,rot,crop){
+  // crop — доля высоты [от, до]; rot — 0 или 90 градусов
+  const sx=0,sy=Math.round(bmp.height*(crop?crop[0]:0)),sw=bmp.width,sh=Math.round(bmp.height*((crop?crop[1]:1)-(crop?crop[0]:0)));
+  const w=Math.max(1,Math.round(sw*scale)),h=Math.max(1,Math.round(sh*scale));
+  const c=document.createElement('canvas');
+  if(rot){c.width=h;c.height=w;}else{c.width=w;c.height=h;}
+  const x=c.getContext('2d',{willReadFrequently:true});
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  if(rot){x.translate(h,0);x.rotate(Math.PI/2);}
+  x.drawImage(bmp,sx,sy,sw,sh,0,0,w,h);
+  return c;
+}
+let _aiBcDet;   // undefined — ещё не спрашивали, null — встроенного чтения нет
+async function aiBcDetector(){
+  if(_aiBcDet!==undefined)return _aiBcDet;
+  _aiBcDet=null;
+  try{
+    if('BarcodeDetector' in window){
+      const have=await window.BarcodeDetector.getSupportedFormats();
+      const formats=['code_128','code_39','itf'].filter(f=>have.includes(f));
+      if(formats.includes('code_128'))_aiBcDet=new window.BarcodeDetector({formats});
+    }
+  }catch(e){_aiBcDet=null;}
+  return _aiBcDet;
+}
+async function aiBcZxing(){
+  if(!window.ZXing){
+    try{await loadScriptOnce('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js');}catch(e){return null;}
+  }
+  return window.ZXing||null;
+}
+// Все штрих-коды с одного фото (строки). force='zxing' — мимо встроенного чтения (для проверки).
+async function aiBarcodesFromBlob(blob,force){
+  const out=[];const add=v=>{v=aiBcKey(v);if(v&&!out.includes(v))out.push(v);};
+  let bmp;try{bmp=await createImageBitmap(blob);}catch(e){return out;}
+  try{
+    const det=force==='zxing'?null:await aiBcDetector();
+    if(det){
+      for(const rot of [0,1]){
+        try{(await det.detect(aiBcCanvas(bmp,1,rot))).forEach(f=>add(f.rawValue));}catch(e){}
+        if(out.some(v=>AI_BC_TRACK_RE.test(v)))return out;
+      }
+    }
+    if(out.some(v=>AI_BC_TRACK_RE.test(v)))return out;
+    const Z=await aiBcZxing();if(!Z)return out;
+    const hints=new Map();
+    hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.ITF]);
+    hints.set(Z.DecodeHintType.TRY_HARDER,true);
+    const reader=new Z.MultiFormatReader();
+    const big=Math.max(bmp.width,bmp.height);
+    // масштабы: как есть, вдвое мельче (шум телефона мешает) и до ~2000 px (мелкий код на большом фото)
+    const scales=[1];if(big>1400)scales.push(1000/big);if(big<1600)scales.push(Math.min(2,2000/big));
+    const crops=[null,[0,.5],[.25,.75],[.5,1]];
+    for(const crop of crops)for(const sc of scales)for(const rot of [0,1]){
+      try{
+        const c=aiBcCanvas(bmp,sc,rot,crop);
+        const src=new Z.HTMLCanvasElementLuminanceSource(c);
+        for(const Bin of [Z.HybridBinarizer,Z.GlobalHistogramBinarizer]){
+          try{const res=reader.decode(new Z.BinaryBitmap(new Bin(src)),hints);if(res&&res.getText)add(res.getText());}catch(e){}
+        }
+      }catch(e){}
+      if(out.some(v=>AI_BC_TRACK_RE.test(v)))return out;
+    }
+    return out;
+  }finally{if(bmp.close)bmp.close();}
+}
 async function aiRecognizeFromPhoto(o){
   const note=$('oAiNote');const btn=$('oAiRecognize');
   const setNote=(t,cls)=>{if(note){note.textContent=t;note.className='ai-recog-note '+(cls||'');}};
@@ -47,12 +119,12 @@ async function aiRecognizeFromPhoto(o){
   try{
     // фото лежат в закрытом хранилище: на каждое берём временную ссылку под текущего сотрудника,
     // грузим картинку и переводим в base64
-    const imgs=[];
+    const imgs=[],blobs=[];
     for(const p of list){
       try{
         const url=await signedPhotoUrl(p);if(!url)continue;
         const blob=await (await fetch(url)).blob();
-        imgs.push(await aiPhotoPart(blob,list.length>1));
+        imgs.push(await aiPhotoPart(blob,list.length>1));blobs.push(blob);
       }catch(e){/* одно фото не прочиталось — остальные всё равно уйдут */}
     }
     if(!imgs.length){setNote('Не удалось получить фото','err');if(btn)btn.disabled=false;return;}
@@ -60,15 +132,34 @@ async function aiRecognizeFromPhoto(o){
     // БАРАХОЛКА: с фото читается ещё и ТРЕК-НОМЕР (просьба владельца 05.12.2026) — подпись под штрих-кодом наклейки
     // Казпочты. В заказах заборов трек выдаём мы сами, там его с фото не берём.
     const bar=(typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(o))||(typeof ordersMode!=='undefined'&&ordersMode==='baraholka');
-    const trackAsk=bar?' Ещё верни поле "track" — трек-номер (ШПИ) Казпочты: он напечатан цифрами под штрих-кодом наклейки, вид строго такой — 2 латинские буквы, 9 цифр и KZ на конце (например QS013822592KZ). Перепиши его знак в знак. Если наклейки с трек-номером на фото нет или хотя бы один знак читается неуверенно — пустая строка.':'';
-    const system='Ты распознаёшь рукописные и печатные бланки посылок логистической компании (Казахстан). На фото есть поле ПОЛУЧАТЕЛЬ с ФИО, адресом и телефоном. Верни СТРОГО JSON без пояснений и markdown, формат: {"client":"ФИО получателя","address":"адрес получателя","phone":"телефон только цифры"}. Телефон верни как есть на бланке, только цифры без пробелов и скобок (например 87026679187 или 7026679187). Если поле не читается — пустая строка. Не выдумывай — если не уверен, пустая строка.'+trackAsk+many;
+    // Штрих-код читаем сами, пока ИИ разбирает почерк: обе работы идут одновременно.
+    const bcJob=bar?(async()=>{
+      const all=[];
+      for(const b of blobs){try{(await aiBarcodesFromBlob(b)).forEach(v=>{if(!all.includes(v))all.push(v);});}catch(e){}}
+      return all;
+    })():Promise.resolve([]);
+    const trackAsk=bar?' Ещё верни поле "track" — трек-номер посылки: он напечатан крупно под штрих-кодом на наклейке посылки (наклейка наша или Казпочты), вид такой — 2 латинские буквы, 9 цифр и KZ на конце (например QS013822592KZ). Перепиши его знак в знак, как напечатано. Пустую строку в "track" возвращай, только если номера такого вида на фото нет вовсе.':'';
+    const system='Ты распознаёшь рукописные и печатные бланки посылок логистической компании (Казахстан). На фото есть поле ПОЛУЧАТЕЛЬ с ФИО, адресом и телефоном. Верни СТРОГО JSON без пояснений и markdown, формат: {"client":"ФИО получателя","address":"адрес получателя","phone":"телефон только цифры"'+(bar?',"track":"трек-номер"':'')+'}. Телефон верни как есть на бланке, только цифры без пробелов и скобок (например 87026679187 или 7026679187). Если поле не читается — пустая строка. Не выдумывай — если не уверен, пустая строка.'+trackAsk+many;
     const prompt=bar?'Извлеки данные ПОЛУЧАТЕЛЯ (ФИО, адрес, телефон) и трек-номер с этого фото. Верни только JSON с полями client, address, phone, track.'
       :'Извлеки данные ПОЛУЧАТЕЛЯ (ФИО, адрес, телефон) с этого бланка. Верни только JSON.';
     // image — первое фото: прежняя версия ai-proxy про images не знает и прочитает хотя бы его
     const r=await callAI({system,prompt,image:imgs[0],images:imgs,model:'claude-sonnet-5',max_tokens:bar?500:400});
-    if(r.error){setNote('Ошибка: '+r.error,'err');if(btn)btn.disabled=false;return;}
-    let txt=(r.text||'').trim().replace(/^```json/i,'').replace(/```$/,'').trim();
-    let data;try{data=JSON.parse(txt);}catch(e){setNote('Не удалось разобрать ответ ИИ. Попробуйте ещё раз.','err');if(btn)btn.disabled=false;return;}
+    const bcAll=await bcJob;
+    // Треков на фото может оказаться два (сняли две посылки или фото попало не в тот заказ) — тогда не выбираем сами.
+    const bcTracks=bcAll.filter(v=>AI_BC_TRACK_RE.test(v)&&(typeof barTrackProblem!=='function'||!barTrackProblem(v)));
+    const bcTrack=bcTracks.length===1?bcTracks[0]:'';
+    // ИИ не ответил или ответил не JSON — у Барахолки это не конец: трек со штрих-кода всё равно ставим
+    let data=null,aiErr='';
+    if(r.error)aiErr='Ошибка: '+r.error;
+    else{
+      let txt=(r.text||'').trim().replace(/^```json/i,'').replace(/```$/,'').trim();
+      const a=txt.indexOf('{'),z=txt.lastIndexOf('}');if(a>0&&z>a)txt=txt.slice(a,z+1);
+      try{data=JSON.parse(txt);}catch(e){aiErr='Не удалось разобрать ответ ИИ. Попробуйте ещё раз.';}
+    }
+    if(!data){
+      if(!bcTrack){setNote(aiErr,'err');if(btn)btn.disabled=false;return;}
+      data={};
+    }
     // заполняем поля (не затираем уже заполненное без надобности — но предлагаем распознанное)
     let filled=[];
     if(data.client&&$('o_client')){$('o_client').value=String(data.client).toUpperCase();filled.push('ФИО');}
@@ -97,20 +188,26 @@ async function aiRecognizeFromPhoto(o){
     if(imgs.length>1&&!(r.images>=imgs.length))warn.push('прочитано только первое фото — сервер распознавания прежней версии');
     else if(imgs.length<list.length)warn.push('часть фото получить не удалось — прочитано '+imgs.length+' из '+list.length);
     if(ph.length>AI_PHOTO_MAX)warn.push('у заказа '+ph.length+' фото, прочитаны первые '+AI_PHOTO_MAX);
+    if(aiErr)warn.push('ФИО, адрес и телефон ИИ не прочитал ('+aiErr.replace(/^Ошибка:\s*/,'').replace(/\.$/,'')+') — впишите вручную или нажмите ещё раз');
     if(bar&&$('o_track')&&!$('o_track').disabled){
-      const key=v=>String(v||'').replace(/\s+/g,'').toUpperCase();
-      let tr=key(data.track);
+      const key=aiBcKey;
+      let ai=key(data.track);
       // в цифровой части буква «O» — это ноль: так её иногда читает распознавание
-      if(tr.length===13)tr=tr.slice(0,2)+tr.slice(2,11).replace(/O/g,'0')+tr.slice(11);
+      if(ai.length===13)ai=ai.slice(0,2)+ai.slice(2,11).replace(/O/g,'0')+ai.slice(11);
+      // Штрих-код главнее подписи: у него есть контрольная сумма, а в подписи ИИ может ошибиться в цифре.
+      const tr=bcTrack||ai,fromBc=!!bcTrack;
       const cur=key($('o_track').value);
-      if(!tr){if(!cur)warn.push('трек-номер на фото не прочитан — впишите вручную');}
+      if(bcTracks.length>1){
+        if(!cur||!bcTracks.includes(cur))warn.push('на фото заказа '+bcTracks.length+' разных трек-номера: '+bcTracks.join(', ')+' — трек не вставлен, впишите нужный и проверьте, те ли фото у заказа');
+      }else if(!tr){if(!cur)warn.push('трек-номер на фото не прочитан (ни со штрих-кода, ни по подписи) — впишите вручную; на фото наклейка со штрих-кодом должна быть целиком и без бликов');}
       else{
-        const prob=typeof barTrackProblem==='function'?barTrackProblem(tr):(/^[A-Z]{2}\d{9}KZ$/.test(tr)?'':'номер не похож на трек Казпочты');
+        const prob=typeof barTrackProblem==='function'?barTrackProblem(tr):(AI_BC_TRACK_RE.test(tr)?'':'номер не похож на трек Казпочты');
         if(prob)warn.push('трек на фото прочитан как «'+tr+'», но '+prob.split(' — ')[0]+' — не вставлен, впишите вручную');
         else if(!cur){
           $('o_track').value=tr;$('o_track').dispatchEvent(new Event('input',{bubbles:true}));
-          filled.push('трек-номер '+tr+' (сверьте с наклейкой)');
-        }else if(cur!==tr)warn.push('на фото трек '+tr+', а в заказе стоит '+cur+' — проверьте, какой верный');
+          filled.push('трек-номер '+tr+(fromBc?' (со штрих-кода)':' (по подписи под штрих-кодом — сверьте с наклейкой)'));
+          if(fromBc&&ai&&ai!==tr&&AI_BC_TRACK_RE.test(ai))warn.push('ИИ прочитал подпись как '+ai+' — взят номер со штрих-кода');
+        }else if(cur!==tr)warn.push('на фото трек '+tr+(fromBc?' (со штрих-кода)':'')+', а в заказе стоит '+cur+' — проверьте, какой верный');
       }
     }
     const tail=warn.length?' '+warn.map(w=>w.charAt(0).toUpperCase()+w.slice(1)+'.').join(' '):'';
