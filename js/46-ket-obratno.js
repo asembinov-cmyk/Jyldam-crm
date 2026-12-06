@@ -8,6 +8,8 @@
 
    Что уходит: правка СОТРУДНИКА в «CPA трафике» — статус отправки, статус посылки, статусы курьера,
    проверки и контроля, курьер, дата доставки, комментарий, трек-номер, сумма и сумма итого.
+   С 06.12.2026 — и из «Заказов» (Jyldam), отправленных в KET под нашими аккаунтами: статус курьера,
+   курьер и дата доставки (триггер orders_ket_push; в очереди у таких строк orders_id, в журнале src='jyldam').
    Очередь — ket_push_queue (db/137), её заполняет триггер базы, а не браузер.
 
    Режим (ket_sync_config.push_mode): off — ничего; test — скрипт только сверяет и пишет, что БЫ записал;
@@ -55,7 +57,7 @@ function ketPushDraw(){
   };
   $('dirContent').innerHTML=`<div class="panel"><div class="panel-head"><h2>Обмен с KET</h2><button type="button" class="btn sm ghost" id="kpReload">Обновить</button></div>
     <div style="margin:12px 20px 4px;font-size:13px;color:var(--muted);line-height:1.5">KET присылает нам заказы, работаем мы у себя. Всё, что сотрудник меняет в «CPA трафике», записывается обратно в базу KET — оттуда KET отдаёт статусы партнёрам.
-      Уходят: статус отправки, статус посылки, статусы курьера, проверки и контроля, курьер, дата доставки, комментарий, трек-номер, сумма и сумма итого.</div>
+      Уходят: статус отправки, статус посылки, статусы курьера, проверки и контроля, курьер, дата доставки, комментарий, трек-номер, сумма и сумма итого. Из «Заказов» (Jyldam), отправленных в KET, уходят статус курьера, курьер и дата доставки.</div>
     <div style="margin:14px 20px 6px;font-weight:600">Режим</div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 20px 6px">
       ${KET_PUSH_MODES.map(m=>`<button type="button" class="btn${mode===m[0]?' primary':' ghost'}" data-kpmode="${m[0]}" title="${esc(m[2])}">${m[1]}</button>`).join('')}
@@ -71,7 +73,7 @@ function ketPushDraw(){
     </div>
     <div style="margin:0 20px 8px;font-weight:600">Последние изменения</div>
     <div class="table-scroll"><table class="dir-ket"><thead><tr><th style="width:120px">Когда</th><th style="width:110px">Заказ</th><th style="width:150px">Что</th><th>Значение</th><th style="width:170px">Кто</th><th>Итог</th></tr></thead>
-    <tbody>${rows.length?rows.map(x=>`<tr><td>${esc(fmtDateTime(x.created_at))}</td><td>${esc(x.code||x.external_id||'')}</td><td>${esc(x.field||'')}</td><td>${esc(x.shown||'')}</td><td>${esc(x.by_name||'')}</td><td>${resCell(x)}</td></tr>`).join('')
+    <tbody>${rows.length?rows.map(x=>`<tr><td>${esc(fmtDateTime(x.created_at))}</td><td>${esc(x.code||x.external_id||'')}${x.src==='jyldam'?' <span style="color:var(--muted);font-size:11px">Jyldam</span>':''}</td><td>${esc(x.field||'')}</td><td>${esc(x.shown||'')}</td><td>${esc(x.by_name||'')}</td><td>${resCell(x)}</td></tr>`).join('')
       :`<tr><td colspan="6"><div class="hint" style="padding:14px">${mode==='off'?'Передача выключена — журнал пуст.':'Изменений пока не было. Поменяйте статус у заказа в «CPA трафике» — строка появится здесь.'}</div></td></tr>`}</tbody></table></div>
     <div class="hint" style="margin:12px 20px 16px;font-size:12.5px">Статус уходит в KET, только если такой статус у KET есть: новых значений в чужой базе мы не заводим — такая строка получит итог «в KET нет статуса». Курьер уходит по «Номеру курьера в KET» из карточки сотрудника.
       Правки синхронизации, приёма заказов и ночной сброс статусов проверки и контроля в KET не передаются. Что ушло по конкретному заказу, видно в его «Истории».</div>

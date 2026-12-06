@@ -228,8 +228,8 @@ async function orderCourierNoSet(sel,o){
    доставщик возит курьерскую доставку, почтовый заказ в его кабинете был бы ошибкой. */
 /* МАССОВАЯ СМЕНА ДАТЫ ДОСТАВКИ (просьба владельца 05.12.2026): «Действие» → «Изменить дату доставки» — отмеченным
    заказам, по умолчанию только курьерским (у почтовых даты доставки нет). Одним запросом на двести заказов.
-   Заказ, отправленный в KET: дата там НЕ меняется (обратной передачи для «Заказов» нет), и при следующем изменении
-   заказа в KET вернётся дата KET — окно об этом говорит. */
+   Заказ, отправленный в KET: новая дата уходит и туда — обратной передачей (триггер базы orders_ket_push,
+   06.12.2026), как у Fullfilment; окно называет, сколько таких заказов. */
 function ordersDeliveryDateModal(){
   const rows=ketSelRows();
   if(!rows.length){toast('Сначала отметьте заказы галочками');return;}
@@ -242,7 +242,7 @@ function ordersDeliveryDateModal(){
     <div style="display:flex;gap:8px;margin:-4px 0 10px"><button type="button" class="btn sm ghost" data-oddset="${esc(td)}">Сегодня</button><button type="button" class="btn sm ghost" data-oddset="${esc(tm)}">Завтра</button><button type="button" class="btn sm ghost" data-oddset="${esc(localDaysAgo(-2))}">Послезавтра</button></div>
     <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px">
       <input type="checkbox" id="ordDelCourOnly" checked> только курьерским заказам</label>
-    ${inKet?`<div class="hint" style="color:var(--rust)">Отмеченных заказов, которые сейчас в работе в KET: <b>${inKet}</b>. В KET дата не изменится, и при следующем изменении заказа там вернётся дата KET — такие заказы переносите в KET.</div>`:''}`,
+    ${inKet?`<div class="hint">Отмеченных заказов, которые сейчас в работе в KET: <b>${inKet}</b>. Новая дата уйдёт и в KET — в течение пары минут.</div>`:''}`,
     async()=>{
       const d=String($('ordDelDate').value||'').trim();
       if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){toast('Выберите дату');return false;}
