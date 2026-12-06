@@ -1029,7 +1029,7 @@ async function pickupOrdersModal(pickupId){
         if(!emptyOrders.length){toast('У всех заказов уже есть хотя бы одно фото');bulkInp.value='';return;}
         const n=Math.min(files.length,emptyOrders.length);
         const pairs=[];for(let i=0;i<n;i++)pairs.push({order:emptyOrders[i],file:files[i]});
-        let done=0;
+        let done=0,bulkTracks=0;
         const failed=[];
         const setProgress=()=>{if(bulkLabel)bulkLabel.childNodes[0].textContent=`⏳ Загружено ${done}/${n}…`;};
         if(bulkLabel){bulkLabel.style.pointerEvents='none';bulkLabel.childNodes[0].textContent=`⏳ Загружено 0/${n}…`;}
@@ -1039,7 +1039,10 @@ async function pickupOrdersModal(pickupId){
           const arr=pickupPhotos(order).concat([r]);
           const u=await dbUpdate('orders',order.id,{photos:arr});
           if(!u)return false;
-          Object.assign(order,u);return true;
+          Object.assign(order,u);
+          // Барахолка: трек сразу со штрих-кода этого фото (js/09)
+          if(typeof barTrackFromUpload==='function'&&await barTrackFromUpload(order,[file]))bulkTracks++;
+          return true;
         };
         // На телефоне грузим по два, а не по пять. Safari распаковывает каждое фото в
         // память целиком, и на пятёрке снимков с камеры он после первых десятков просто
@@ -1070,6 +1073,7 @@ async function pickupOrdersModal(pickupId){
         if(bulkLabel){bulkLabel.style.pointerEvents='';bulkLabel.childNodes[0].textContent='📷 Загрузить фото пачкой';}
         const leftover=files.length-n;
         toast(`Загружено фото: ${n-failed.length}`
+          +(bulkTracks?` · трек-номеров прочитано со штрих-кода: ${bulkTracks}`:'')
           +(failed.length?` · не вышло ${failed.length} — попробуйте их ещё раз`:'')
           +(leftover?` · ещё ${leftover} не распределено (пустых заказов не хватило) — добавьте вручную`:''),
           failed.length?6000:3000);
@@ -1100,16 +1104,17 @@ async function pickupOrdersModal(pickupId){
         const made=await addOrdersToPickup(pickupId,files.length);
         if(!made.length){if(label)label.textContent=origLabel;toast('Не удалось создать заказы');return;}
         // фото цепляем по порядку: первый снимок — первому созданному заказу
-        let okPh=0;
+        let okPh=0,madeTracks=0;
         for(let i=0;i<made.length;i++){
           if(label)label.textContent=`Фото ${i+1}/${made.length}…`;
           const r=await uploadPhoto('order/'+made[i].id,files[i]);
           if(!r)continue;
           const u=await dbUpdate('orders',made[i].id,{photos:[r]});
-          if(u){Object.assign(made[i],u);const j=S.orders.findIndex(x=>x.id===made[i].id);if(j>=0)Object.assign(S.orders[j],u);okPh++;}
+          if(u){Object.assign(made[i],u);const j=S.orders.findIndex(x=>x.id===made[i].id);if(j>=0)Object.assign(S.orders[j],u);okPh++;
+            if(typeof barTrackFromUpload==='function'&&await barTrackFromUpload(made[i],[files[i]]))madeTracks++;}
         }
         if(label)label.textContent=origLabel;
-        toast(okPh===made.length?`Создано заказов с фото: ${okPh}`:`Заказов ${made.length}, фото прикреплено ${okPh}`);
+        toast((okPh===made.length?`Создано заказов с фото: ${okPh}`:`Заказов ${made.length}, фото прикреплено ${okPh}`)+(madeTracks?` · трек-номеров со штрих-кода: ${madeTracks}`:''),madeTracks?4500:undefined);
         const body=wrap.querySelector('.modal-body');if(body){body.innerHTML=renderBody();bind();}
         drawPickups();
       };

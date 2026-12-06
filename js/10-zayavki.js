@@ -1033,15 +1033,20 @@ function bindPhotoBlock(root,rec,redraw,table){
       if(!confirm(`Заказ #${rec.code||''} создан из чата — фото ему не нужно.\n\nПолучатель по заказу: ${who}.\n\nДобавляйте фото, только если на ЭТОЙ посылке именно этот получатель. Иначе снимок попадёт в чужой заказ.\n\nДобавить фото?`)){inp.value='';return;}
     }
     toast(`Загрузка фото (${files.length})…`);
-    const arr=pickupPhotos(rec).slice();let ok=0,fail=0;
-    for(const f of files){const r=await uploadPhoto(prefix,f);if(r){arr.push(r);ok++;}else{fail++;}}
+    const arr=pickupPhotos(rec).slice();let ok=0,fail=0;const sent=[];
+    for(const f of files){const r=await uploadPhoto(prefix,f);if(r){arr.push(r);ok++;sent.push(f);}else{fail++;}}
     inp.value='';
     if(!ok){toast(fail?'Не удалось загрузить фото':'Файлы не выбраны');return;}
     const u=await dbUpdate(table,rec.id,{photos:arr});
     if(u){Object.assign(rec,u);toast(fail?`Загружено ${ok}, ошибок ${fail}`:`Добавлено фото: ${ok}`);if(redraw)redraw();
       // Фото у ЗАКАЗА — это и есть «появилась работа» для «Заполнения» (fillNeedsWork
       // требует фото). Паузу между уведомлениями держит сервер, здесь просто сообщаем факт.
-      if(table==='orders'&&ok&&typeof pushFillQueue==='function')pushFillQueue(ok);}
+      if(table==='orders'&&ok&&typeof pushFillQueue==='function')pushFillQueue(ok);
+      // Барахолка: трек сразу со штрих-кода загруженного фото (js/09)
+      if(table==='orders'&&ok&&typeof barTrackFromUpload==='function'){
+        const tr=await barTrackFromUpload(rec,sent);
+        if(tr){toast('Трек-номер '+tr+' прочитан со штрих-кода и вписан в заказ',4000);if(redraw)redraw();}
+      }}
   });
   root.querySelectorAll('[data-pdelphoto]').forEach(btn=>btn.onclick=async e=>{
     e.stopPropagation();const idx=+btn.dataset.idx;const arr=pickupPhotos(rec).slice();const item=arr[idx];if(!item)return;

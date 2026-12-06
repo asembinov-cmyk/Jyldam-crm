@@ -1577,10 +1577,13 @@ function pickedPhotoFiles(inp){
     : `${bad} фото не открылись — похоже, лежат в iCloud и не скачались. Откройте их в приложении «Фото» и повторите`,6000);
   return good;
 }
+const _photoBlobByFile=new WeakMap();
 async function uploadPhoto(prefix,file){
   try{
     // сжимаем фото перед загрузкой — ускоряет и загрузку, и показ
     const blob=await compressImage(file);
+    // сжатую копию помним: по ней Барахолка сразу читает штрих-код (barTrackFromUpload, js/09) — второй раз не сжимаем
+    try{if(typeof _photoBlobByFile!=='undefined'&&file&&typeof file==='object')_photoBlobByFile.set(file,blob);}catch(e){}
     const path=`${prefix}/${Date.now()}_${Math.random().toString(36).slice(2,7)}.jpg`;
     const {error}=await sb.storage.from(PHOTO_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:false});
     if(error){

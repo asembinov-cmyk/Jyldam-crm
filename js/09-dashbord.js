@@ -75,7 +75,7 @@ async function aiBcZxing(){
   return window.ZXing||null;
 }
 // Все штрих-коды с одного фото (строки). force='zxing' — мимо встроенного чтения (для проверки).
-async function aiBarcodesFromBlob(blob,force){
+async function aiBarcodesFromBlob(blob,force,quick){
   const out=[];const add=v=>{v=aiBcKey(v);if(v&&!out.includes(v))out.push(v);};
   let bmp;try{bmp=await createImageBitmap(blob);}catch(e){return out;}
   try{
@@ -95,7 +95,8 @@ async function aiBarcodesFromBlob(blob,force){
     const big=Math.max(bmp.width,bmp.height);
     // масштабы: как есть, вдвое мельче (шум телефона мешает) и до ~2000 px (мелкий код на большом фото)
     const scales=[1];if(big>1400)scales.push(1000/big);if(big<1600)scales.push(Math.min(2,2000/big));
-    const crops=[null,[0,.5],[.25,.75],[.5,1]];
+    // quick — при загрузке фото с телефона: без нарезки на полосы, чтобы фото без штрих-кода не задерживало загрузку
+    const crops=quick?[null]:[null,[0,.5],[.25,.75],[.5,1]];
     for(const crop of crops)for(const sc of scales)for(const rot of [0,1]){
       try{
         const c=aiBcCanvas(bmp,sc,rot,crop);
@@ -108,6 +109,42 @@ async function aiBarcodesFromBlob(blob,force){
     }
     return out;
   }finally{if(bmp.close)bmp.close();}
+}
+/* БАРАХОЛКА: ТРЕК СРАЗУ ПРИ ЗАГРУЗКЕ ФОТО (просьба владельца 06.12.2026: «когда заказы Барахолки фоткают и грузят,
+   система пусть сразу читает штрих-код и вставляет»). Зовётся после удачной загрузки фото к ЗАКАЗУ из трёх мест:
+   поле фото в списке заказов заявки (js/10), «Загрузить фото пачкой» и «Создать заказы с фото» (js/11).
+   Правила те же, что у кнопки «Распознать»: только заказ Барахолки, только ПУСТОЙ трек, только когда на фото ровно
+   один номер вида «2 буквы, 9 цифр, KZ». Пишем с условием «трек всё ещё пуст» — чужую правку не затираем.
+   Возвращает вставленный трек или ''. Ошибки чтения молчат: загрузке фото они мешать не должны. */
+async function barTrackFromUpload(order,files){
+  try{
+    if(!order||!order.id||typeof isBaraholkaOrder!=='function'||!isBaraholkaOrder(order))return '';
+    if(String(order.track||'').trim())return '';
+    const found=[];
+    for(const f of (files||[])){
+      if(!f)continue;
+      let blob=null;try{blob=_photoBlobByFile.get(f)||null;}catch(e){}
+      if(!blob)blob=f;
+      (await aiBarcodesFromBlob(blob,null,true)).forEach(v=>{
+        if(AI_BC_TRACK_RE.test(v)&&!(typeof barTrackProblem==='function'&&barTrackProblem(v))&&!found.includes(v))found.push(v);});
+    }
+    if(found.length!==1){
+      if(found.length>1)toast('На фото заказа #'+(order.code||'')+' два разных трек-номера — трек не вставлен, впишите нужный',6000);
+      return '';
+    }
+    const tr=found[0];
+    const {data,error}=await sb.from('orders').update({track:tr}).eq('id',order.id).or('track.is.null,track.eq.').select('id,track');
+    if(error){
+      // чаще всего это запрет дубля: такой трек уже стоит у другого заказа — значит, фото этой посылки уже загружали
+      toast('Трек '+tr+' с фото не вставлен: '+(typeof dbErrText==='function'?dbErrText(error):String(error.message||error)),7000);
+      return '';
+    }
+    if(!data||!data.length)return '';   // трек успели вписать, пока фото читалось
+    order.track=tr;
+    const so=(S.orders||[]).find(x=>x.id===order.id);if(so&&so!==order)so.track=tr;
+    try{if(typeof logAction==='function')logAction('update','orders',{entity_id:order.id,entity_label:'Заказ '+(order.code||'')+': трек '+tr+' со штрих-кода на фото'});}catch(e){}
+    return tr;
+  }catch(e){console.warn('barTrackFromUpload',e);return '';}
 }
 async function aiRecognizeFromPhoto(o){
   const note=$('oAiNote');const btn=$('oAiRecognize');
