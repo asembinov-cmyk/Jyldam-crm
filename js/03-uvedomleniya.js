@@ -956,6 +956,8 @@ function drawHistory(){
 /* ---------- РОУТЕР ---------- */
 let _lastTab='';
 function render(){
+  // «Заказы на завтра» у доставщика — не вкладка, а отбор в кабинете (ссылка ?tab=mytomorrow из меню, js/02)
+  if(S.tab==='mytomorrow'&&typeof navTabPick==='function')S.tab=navTabPick('mytomorrow');
   if(typeof sfSyncTab==='function')sfSyncTab();   // кнопка телефона — только в «Телефонии» (js/24)
   if(typeof removeOrdersPager==='function')removeOrdersPager(); // снять плавающую панель пагинации
   if(typeof removePickupsPager==='function')removePickupsPager();

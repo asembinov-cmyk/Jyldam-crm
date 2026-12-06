@@ -1682,7 +1682,18 @@ function navClickStays(e){
 }
 // «Барахолка» открывается из «Заказов», поэтому пункт «Заказы» остаётся выбранным
 // и когда на экране список барахолки.
+/* «ЗАКАЗЫ НА ЗАВТРА» — отдельный пункт меню доставщика (просьба владельца 06.12.2026: искал их в меню).
+   Своей вкладки у него нет: это тот же кабинет («Мои доставки») с отбором «на завтра» (dcabF.view, js/41).
+   navTabPick превращает нажатие пункта во вкладку и отбор; подсветка пунктов — в navItemActive. */
+function navTomorrowView(){return typeof dcabF!=='undefined'&&dcabF&&dcabF.view==='tomorrow';}
+function navTabPick(k){
+  if(k==='mytomorrow'){if(typeof dcabF!=='undefined'&&dcabF)dcabF.view='tomorrow';return 'mydelivery';}
+  if(k==='mydelivery'&&navTomorrowView())dcabF.view='all';
+  return k;
+}
 function navItemActive(k){
+  if(k==='mytomorrow')return S.tab==='mydelivery'&&navTomorrowView();
+  if(k==='mydelivery')return S.tab==='mydelivery'&&!(isCourierBase()&&navTomorrowView());
   return S.tab===k||(k==='orders'&&(S.tab==='baraholka'||S.tab==='ket_orders'||S.tab==='orders_all'));
 }
 function buildNav(opts){
@@ -1759,6 +1770,7 @@ function buildNav(opts){
     const deliverer=isOrderDeliverer();
     if(deliverer){
       items.push({k:'mydelivery',label:'Мои доставки',icon:'courier'});
+      items.push({k:'mytomorrow',label:'Заказы на завтра',icon:'today'});
       items.push({k:'myreport',label:'Отчёт',icon:'stats'});
     }
     if(can('pickups','view'))items.push({k:'pickups',label:'Мои заборы',icon:'pickups'});
@@ -1842,7 +1854,7 @@ function buildNav(opts){
   $('navTabs').querySelectorAll('a[data-tab]').forEach(a=>a.onclick=e=>{
     if(!navClickStays(e))return;
     e.preventDefault();
-    S.tab=a.dataset.tab;saveNav();writeTabUrl(S.tab);buildNav();closeSidebar();
+    S.tab=navTabPick(a.dataset.tab);saveNav();writeTabUrl(S.tab);buildNav();closeSidebar();
     render(); // мгновенно рисуем из уже загруженных данных
     const myTab=S.tab;
     refreshForTab(myTab).then(()=>{if(S.tab===myTab)render();}).catch(()=>{}); // свежие данные в фоне
@@ -1864,7 +1876,7 @@ function buildBottomNav(){
   let items=[];
   if(isCourierBase()){
     const deliverer=isOrderDeliverer();
-    if(deliverer){items.push({k:'mydelivery',label:'Доставки',icon:'courier'});items.push({k:'myreport',label:'Отчёт',icon:'stats'});}
+    if(deliverer){items.push({k:'mydelivery',label:'Доставки',icon:'courier'});items.push({k:'mytomorrow',label:'На завтра',icon:'today'});items.push({k:'myreport',label:'Отчёт',icon:'stats'});}
     if(can('pickups','view'))items.push({k:'pickups',label:'Заборы',icon:'pickups'});
     if(!deliverer){
       if(can('orders','view'))items.push({k:'orders',label:'Заказы',icon:'orders'});
@@ -1885,7 +1897,7 @@ function buildBottomNav(){
   html+=`<button data-bnmore="1"><span class="bn-more">☰</span><span>Ещё</span></button>`;
   el.innerHTML=html;
   el.querySelectorAll('[data-bn]').forEach(b=>b.onclick=async()=>{
-    S.tab=b.dataset.bn;saveNav();buildNav();closeSidebar();
+    S.tab=navTabPick(b.dataset.bn);saveNav();buildNav();closeSidebar();
     render(); // мгновенно из кэша
     const myTab=S.tab;
     refreshForTab(myTab).then(()=>{if(S.tab===myTab)render();}).catch(()=>{}); // свежее в фоне

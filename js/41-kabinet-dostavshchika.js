@@ -495,7 +495,9 @@ function dcabDraw(force){
   const keepY=window.scrollY;
   main.innerHTML=`<div class="dc2">${top}${body}</div>`;
   if(force&&dcabLockY==null)window.scrollTo(0,keepY);
-  main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{const v=b.dataset.dcabv;dcabF.view=(v!=='all'&&dcabF.view===v)?'all':v;dcabDraw(true);});
+  main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{const v=b.dataset.dcabv,was=dcabF.view;dcabF.view=(v!=='all'&&dcabF.view===v)?'all':v;dcabDraw(true);
+    // пункт меню «Заказы на завтра» подсвечен, пока стоит этот отбор
+    if((was==='tomorrow')!==(dcabF.view==='tomorrow')&&typeof buildNav==='function')buildNav();});
   main.querySelectorAll('[data-dcabday]').forEach(b=>b.onclick=()=>{if(dcabF.day===b.dataset.dcabday)return;dcabF.day=b.dataset.dcabday;dcabF.view='all';dcabDraw(true);});
   if($('dcabRetry'))$('dcabRetry').onclick=()=>dcabLoad(true);
   main.querySelectorAll('[data-dcabsub]').forEach(b=>b.onclick=()=>{dcabSub=b.dataset.dcabsub;dcabOvClose();renderCourierCab();});
