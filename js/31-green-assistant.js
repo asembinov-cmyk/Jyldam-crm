@@ -38,7 +38,9 @@ let gaAiBusy='';          // pull | build | save — что сейчас идё�
 let gaAiLastLog=0;
 let gaAiDays=14;
 let gaAiStt;              // undefined — не спрашивали; null — ключа нет; строка — «sk-…abcd»; false — не узнали
-let gaAiDraft={instructions:null,learned:null};   // несохранённый текст переживает перерисовку
+let gaAiDraft={instructions:null,learned:null};
+let gaAiMute;             // undefined — не грузили; null — таблицы нет; массив — номера, которым ассистент не отвечает
+let gaAiMuteDraft={phone:'',note:''};   // набранное в полях переживает перерисовку   // несохранённый текст переживает перерисовку
 
 const gaAiCanEdit=()=>isAdmin()||can('greenapi','edit');
 const gaAiCall=(action,extra)=>callEdge('green-assistant',Object.assign({action},extra||{}));
@@ -153,6 +155,80 @@ function gaAiTestHtml(){
     <div class="table-scroll"><table class="resp-table"><thead><tr><th>Номер</th><th>Кем считать</th><th>Заметка</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     ${add}
   </div>`;
+}
+
+/* НОМЕРА, КОТОРЫМ АССИСТЕНТ НЕ ОТВЕЧАЕТ (06.12.2026, просьба владельца: «кому-то не нравится»).
+   Таблица green_ai_mute — последние 10 цифр номера. Проверяет её БАЗА, а не функция green-assistant:
+   захват сообщений (green_ai_claim) чат такого номера не выдаёт вовсе, поэтому ассистент ему не
+   отвечает ни в «Работает», ни в «Тесте», заявки и заказы из его сообщений не заводит и вопросов
+   «посылку не передали» не задаёт. Сообщения такого номера остаются людям — диалог стоит в «Ждут ответа».
+   Блока нет, пока таблицы нет в базе. */
+async function gaAiMuteLoad(){
+  try{
+    const {data,error}=await sb.from('green_ai_mute').select('phone10,note,created_at,created_by_name').order('created_at',{ascending:false}).limit(1000);
+    if(error)throw error;
+    gaAiMute=data||[];
+  }catch(e){gaAiMute=null;}
+}
+function gaAiMuteHtml(){
+  if(gaAiMute===undefined||gaAiMute===null)return '';
+  const edit=gaAiCanEdit();
+  const pName=ph=>{
+    const p=(S.partners||[]).find(x=>(typeof partnerPhones10==='function'?partnerPhones10(x):[phoneStored(x.phone||'')]).includes(ph));
+    return p?p.name:'';
+  };
+  const rows=gaAiMute.length?gaAiMute.map(m=>{
+      const pn=pName(m.phone10);
+      return `<tr>
+      <td data-label="Номер">${esc(phoneDisplay(m.phone10))}</td>
+      <td data-label="Чей номер">${esc(m.note||'')}${pn?`${m.note?' · ':''}<span class="hint">партнёр: ${esc(pn)}</span>`:''}</td>
+      <td data-label="Добавил">${esc(m.created_by_name||'')}${m.created_at?` <span class="hint">${esc(fmtDateTime(m.created_at))}</span>`:''}</td>
+      <td>${edit?`<button class="btn sm ghost" data-gaaimutedel="${esc(m.phone10)}">Убрать</button>`:''}</td>
+    </tr>`;}).join('')
+    :'<tr><td colspan="4" class="hint">Список пуст — ассистент отвечает всем, кому положено по режиму.</td></tr>';
+  const add=edit?`<div class="ga-ai-add">
+      <input id="gaAiMutePhone" inputmode="tel" autocomplete="off" placeholder="+7 707 123 45 67" value="${esc(gaAiMuteDraft.phone)}">
+      <input id="gaAiMuteNote" autocomplete="off" placeholder="Чей это номер (необязательно)" value="${esc(gaAiMuteDraft.note)}">
+      <button class="btn primary" id="gaAiMuteAdd">Не отвечать этому номеру</button>
+    </div>`:'';
+  return `<div class="ga-ai-sec">
+    <div class="ga-ai-h">Номера, которым ассистент не отвечает${gaAiMute.length?` · ${gaAiMute.length}`:''}</div>
+    <div class="hint" style="margin-bottom:8px">Таким номерам ассистент не пишет вовсе: не отвечает, не заводит заявки и заказы из их сообщений и сам вопросов не задаёт. Их сообщения остаются менеджерам — диалог стоит во вкладке «Диалоги» → «Ждут ответа».</div>
+    <div class="table-scroll"><table class="resp-table"><thead><tr><th>Номер</th><th>Чей номер</th><th>Добавил</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${add}
+  </div>`;
+}
+async function gaAiMuteAdd(){
+  if(!gaAiCanEdit()){toast('Менять список можно по праву «WhatsApp Ассистент приёма заявок → редактирование»');return;}
+  const raw=String(($('gaAiMutePhone')||{}).value||'');
+  const dg=raw.replace(/\D/g,'');
+  const phone=phoneStored(raw);
+  if(phone.length!==10||dg.length<10||dg.length>11){toast('Номер не похож на телефон: нужно 10 цифр после +7');return;}
+  if((gaAiMute||[]).some(m=>m.phone10===phone)){toast('Этот номер уже в списке');return;}
+  const note=String(($('gaAiMuteNote')||{}).value||'').trim().slice(0,120);
+  const btn=$('gaAiMuteAdd');if(btn)btn.disabled=true;
+  const {data,error}=await sb.from('green_ai_mute').insert({phone10:phone,note:note||null,created_by_name:(S.me&&(S.me.full_name||S.me.name))||null}).select('phone10,note,created_at,created_by_name');
+  if(error||!data||!data.length){
+    if(btn)btn.disabled=false;
+    toast('Не добавилось: '+(error?dbErrText(error):'база не приняла — проверьте право «редактирование»'));return;
+  }
+  gaAiMute=[data[0]].concat(gaAiMute||[]);
+  gaAiMuteDraft={phone:'',note:''};
+  if(typeof gaPause==='object'&&gaPause)Object.keys(gaPause).forEach(k=>{if(gaDigits(k).slice(-10)===phone)delete gaPause[k];});
+  try{logAction('create','green_ai_mute',{entity_label:'Ассистент WhatsApp не отвечает номеру '+phoneDisplay(phone)+(note?' · '+note:'')});}catch(e){}
+  toast('Ассистент больше не отвечает номеру '+phoneDisplay(phone));
+  gaAiRedraw();
+}
+async function gaAiMuteDel(phone){
+  if(!gaAiCanEdit())return;
+  if(!confirm('Убрать номер '+phoneDisplay(phone)+' из списка?\n\nАссистент снова начнёт отвечать этому номеру — в том числе на его сообщения за последние два часа, оставшиеся без ответа.'))return;
+  const {data,error}=await sb.from('green_ai_mute').delete().eq('phone10',phone).select('phone10');
+  if(error||!data||!data.length){toast('Не убралось: '+(error?dbErrText(error):'база не приняла — проверьте право «редактирование»'));return;}
+  gaAiMute=(gaAiMute||[]).filter(m=>m.phone10!==phone);
+  if(typeof gaPause==='object'&&gaPause)Object.keys(gaPause).forEach(k=>{if(gaDigits(k).slice(-10)===phone)delete gaPause[k];});
+  try{logAction('delete','green_ai_mute',{entity_label:'Ассистент WhatsApp снова отвечает номеру '+phoneDisplay(phone)});}catch(e){}
+  toast('Номер убран — ассистент снова отвечает');
+  gaAiRedraw();
 }
 
 /* ПРИЁМ ЗАКАЗОВ СООБЩЕНИЕМ (26.11.2026, db/75). Выключатель ОТДЕЛЬНЫЙ от режима самого
@@ -313,7 +389,7 @@ function gaAiHtml(){
   if(!gaAi)return '<div class="ga-ai"><div class="hint">Загружаем настройки ассистента…</div></div>';
   return `<div class="ga-ai">
     <div class="hint" style="margin-bottom:6px">Ассистент принимает в WhatsApp заявки на забор и заводит их в CRM. Всё остальное — вопросы о доставке, деньги, жалобы — он передаёт менеджеру: такой диалог появляется во вкладке «Диалоги» в «Ждут ответа».${gaAiCanEdit()?'':' Менять настройки можно по праву «редактирование».'}</div>
-    ${gaAiModeHtml()}${gaAiTestHtml()}${gaAiOrdersHtml()}${gaAiRulesHtml()}${gaAiLearnHtml()}${gaAiOptsHtml()}${gaAiSttHtml()}
+    ${gaAiModeHtml()}${gaAiMuteHtml()}${gaAiTestHtml()}${gaAiOrdersHtml()}${gaAiRulesHtml()}${gaAiLearnHtml()}${gaAiOptsHtml()}${gaAiSttHtml()}
     <div class="ga-ai-sec">
       <div class="ga-ai-h">Журнал ассистента <button class="btn sm ghost" id="gaAiLogReload" style="margin-left:10px">Обновить</button></div>
       <div id="gaAiLogBox">${gaAiLogHtml()}</div>
@@ -408,6 +484,11 @@ function gaAiBind(){
     else ordReal.checked=!ordReal.checked;
   };
   const add=$('gaAiAdd');if(add)add.onclick=gaAiAddNumber;
+  const mAdd=$('gaAiMuteAdd');if(mAdd)mAdd.onclick=gaAiMuteAdd;
+  const mPh=$('gaAiMutePhone'),mNt=$('gaAiMuteNote');
+  if(mPh){mPh.oninput=()=>{gaAiMuteDraft.phone=mPh.value;};mPh.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();gaAiMuteAdd();}};}
+  if(mNt){mNt.oninput=()=>{gaAiMuteDraft.note=mNt.value;};mNt.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();gaAiMuteAdd();}};}
+  box.querySelectorAll('[data-gaaimutedel]').forEach(b=>b.onclick=()=>gaAiMuteDel(b.dataset.gaaimutedel));
   const real=$('gaAiReal');
   if(real)real.onchange=async()=>{
     if(real.checked&&!confirm('Создавать в тесте настоящие заявки?\n\nОни появятся в «Заявках на забор» у диспетчеров, как обычные. После проверки их нужно будет удалить руками.')){real.checked=false;return;}
@@ -475,5 +556,6 @@ function gaAiRender(){
   if(!gaAiInfo||gaAiInfo.failed)jobs.push(gaAiInfoLoad());
   if(!gaState)jobs.push(gaStateLoad());
   if(gaAiStt===undefined||gaAiStt===false)jobs.push(gaAiSttLoad());
+  jobs.push(gaAiMuteLoad());
   if(jobs.length)Promise.all(jobs).then(()=>{if(gaSub==='assistant'&&!gaAiBusy)gaAiRedraw();}).catch(()=>{});
 }

@@ -131,7 +131,13 @@ async function gaPauseLoad(chatId){
     }
     const {data,error}=await sb.from('green_ai_chats').select('paused,resumed_at').eq('chat_id',chatId).maybeSingle();
     if(error)throw error;
-    gaPause[chatId]=data||{paused:false,resumed_at:null};
+    const st=data||{paused:false,resumed_at:null};
+    /* Номер в списке «ассистент не отвечает» (green_ai_mute, вкладка «ИИ ассистент»)? Таблицы может не быть. */
+    try{
+      const ph=gaDigits(chatId).slice(-10);
+      if(ph.length===10){const m=await sb.from('green_ai_mute').select('phone10').eq('phone10',ph).limit(1);st.muted=!m.error&&!!(m.data&&m.data.length);}
+    }catch(e){}
+    gaPause[chatId]=st;
   }catch(e){gaPause[chatId]=null;}
   if(gaChatId===chatId&&S.tab==='greenapi'&&gaSub==='dialogs')gaRedraw();
 }
@@ -139,6 +145,7 @@ async function gaPauseLoad(chatId){
 function gaPauseState(){
   const st=gaPause[gaChatId];
   if(!st||!gaPauseCfg||gaPauseCfg.mode==='off'||gaIsGroup(gaChatId))return null;
+  if(st.muted)return {paused:true,muted:true,text:'этому номеру ассистент не отвечает — номер в списке на вкладке «ИИ ассистент»'};
   if(st.paused)return {paused:true,text:'ассистент на паузе'};
   const hm=gaPauseCfg.human_min==null?15:Math.max(0,+gaPauseCfg.human_min||0);
   if(hm>0){
@@ -517,7 +524,7 @@ function gaChatHtml(){
     <button class="btn sm ghost wam-back" id="gaBack">← к списку</button>
     ${waModAvatar(group?(name||'гр'):(norm||gaDigits(gaChatId)))}
     <div class="wam-ctitle">${esc(title)}<span>${sub}</span></div>
-    ${aiSt&&canSend?`<button class="btn sm ${aiSt.paused?'primary':'ghost'} ga-ai-btn" id="gaPauseBtn" title="${aiSt.paused?'Ассистент снова начнёт отвечать в этом чате':'Ассистент перестанет отвечать в этом чате, пока не снимете паузу'}">${aiSt.paused?'▶ Снять с паузы':'⏸ Пауза'}</button>`:''}
+    ${aiSt&&canSend&&!aiSt.muted?`<button class="btn sm ${aiSt.paused?'primary':'ghost'} ga-ai-btn" id="gaPauseBtn" title="${aiSt.paused?'Ассистент снова начнёт отвечать в этом чате':'Ассистент перестанет отвечать в этом чате, пока не снимете паузу'}">${aiSt.paused?'▶ Снять с паузы':'⏸ Пауза'}</button>`:''}
     ${canSend?'<button class="btn sm ghost" id="gaHist" title="Загрузить переписку этого чата из журнала Green API">⟲ История</button>':''}
   </div>${aiSt?`<div class="ga-ai-state${aiSt.paused?' paused':''}">🤖 ${esc(aiSt.text)}</div>`:''}`;
   let foot;
