@@ -722,8 +722,15 @@ function courierStatusUnlocker(){
   const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
   return !!r&&/^администратор\s+логистики/i.test(String(r.name||'').trim());
 }
+// В Fullfilment статус курьера «ОПЛ…» меняет ещё и роль «Статус Проверки» (просьба владельца 06.12.2026);
+// в базе — courier_status_can_unlock_cpa(). Дата доставки доставленного заказа ей по-прежнему закрыта.
+function courierStatusUnlockerCpa(){
+  if(courierStatusUnlocker())return true;
+  const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
+  return !!r&&/^статус\s+проверки/i.test(String(r.name||'').trim());
+}
 function courierStatusLockedId(id){const s=extraStatusObj(id);return !!(s&&s.kind==='courier'&&s.opl_common);}
-function courierStatusFrozen(row){return !!row&&courierStatusLockedId(row.courier_status_id)&&!courierStatusUnlocker();}
+function courierStatusFrozen(row,cpa){return !!row&&courierStatusLockedId(row.courier_status_id)&&!(cpa?courierStatusUnlockerCpa():courierStatusUnlocker());}
 const COURIER_ST_LOCK_HINT='Статус поставлен — изменить его может только администратор или администратор логистики';
 function extraStatusCell(kind,row,attr,canEdit){
   const label=EXTRA_STATUS_KINDS[kind],id=row[EXTRA_STATUS_FIELD[kind]]||'';

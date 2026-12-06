@@ -412,7 +412,7 @@ function inbCardModal(id){
       ${INB_ORDER_STATUS_ON?`<div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
         ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`
         :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>`:''}
-      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${(ro||(k==='courier'&&courierStatusFrozen(o)))
+      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${(ro||(k==='courier'&&courierStatusFrozen(o,true)))
         ?`<b${(!ro&&k==='courier')?` title="${COURIER_ST_LOCK_HINT}"`:''}>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
         :`<select id="ic_x${k}">${extraStatusOptions(k,extraStatusEff(k,o)||'')}</select>`}</div>`).join('')}
       ${stRow('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—')}
@@ -1825,7 +1825,7 @@ function inbXCell(kind,o){
   const badge=`<span class="status-badge" style="${extraStatusStyle(st)}">${id?esc(st.name||'—'):'— нет —'}</span>`;
   const at=typeof extraStatusAtHtml==='function'?extraStatusAtHtml(kind,o):'';   // когда поставлен статус курьера
   // статус из набора «ОПЛ Общие» меняют только администратор и администратор логистики (правило в базе)
-  if(kind==='courier'&&inbCanEdit()&&courierStatusFrozen(o))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" title="${COURIER_ST_LOCK_HINT}">${badge}</div>${at}</td>`;
+  if(kind==='courier'&&inbCanEdit()&&courierStatusFrozen(o,true))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" title="${COURIER_ST_LOCK_HINT}">${badge}</div>${at}</td>`;
   if(!inbCanEdit())return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div>${at}</td>`;
   return `<td data-label="${label}" class="td-xstatus"><div class="status-cell inb-lz" data-lz="x:${kind}" title="${label}: изменить">${badge}</div>${at}</td>`;
 }
@@ -2149,7 +2149,7 @@ async function inbBulkStatusApply(ids){
   const changed=new Map();
   /* Статус курьера из набора «ОПЛ Общие» меняют только администратор и администратор логистики: остальным
      такие заказы из запроса исключаются, иначе база отказала бы всей пачке из-за одного заказа. */
-  const lockIds=(what==='courier'&&!courierStatusUnlocker())?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
+  const lockIds=(what==='courier'&&!courierStatusUnlockerCpa())?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
   outer:
   for(const job of jobs){
     for(let i=0;i<ids.length;i+=200){
