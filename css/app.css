@@ -4147,3 +4147,17 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .fe-pr-err{color:#c0392b;font-size:13px;margin-top:6px}
 /* итог колонки в справочниках (dirGrid, c.total) */
 .dir-total td{background:#F3F5FB;border-top:2px solid var(--line,#E2E6F0);font-weight:600}
+
+/* КАБИНЕТ ДОСТАВЩИКА НА УЗКОМ ЭКРАНЕ И ПРИ КРУПНОМ ШРИФТЕ ТЕЛЕФОНА (06.12.2026). У курьера на Android с увеличенным
+   шрифтом номер заказа наезжал на сумму, а значки «Позвонить» и «Маршрут» вылезали из кнопок: строки были
+   рассчитаны на 375 px и обычный шрифт. Теперь, когда не помещается, сумма уходит на свою строку, а кнопки —
+   друг под друга; пока помещается, вид прежний. */
+.dc2-ctop{flex-wrap:wrap;row-gap:2px}
+.dc2-code{flex:0 1 auto;white-space:nowrap}
+.dc2-acts{flex-wrap:wrap}
+.dc2-acts .dc2-btn{min-width:max-content}
+.dc2-btn svg{flex:0 0 auto}
+/* синяя плашка: числа не обрезаются — что не поместилось в ряд, уходит на следующую строку */
+.dc2-hrow{display:flex;flex-wrap:wrap;gap:8px 18px}
+.dc2-hrow>div{flex:1 1 auto;min-width:max-content}
+.dc2-hfoot button{flex:1 1 auto;min-width:max-content}
