@@ -851,6 +851,8 @@ function staffModal(id){
         <option value="order" ${k==='order'?'selected':''}>Курьер доставщик</option>`;
         })()}</select>
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
+      ${(isAdmin()&&Object.prototype.hasOwnProperty.call(u,'ket_logist_ids')&&/логистик/i.test(String((S.roles.find(r=>r.id===u.role_id)||{}).name||'')))?`<div class="field"><label>Номер в KET (админ / оператор логистики)</label><input id="u_ketlog" placeholder="например 101 · несколько через запятую" value="${esc(u.ket_logist_ids||'')}">
+        <span class="hint">Номер этого сотрудника в панели KET. По нему синхронизация подставляет его в «Админ логистики» и «Оператор логистики» заказов Fullfilment, которые ему присвоили в KET.</span></div>`:''}
       <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${cOk?'':'disabled'}>
         <span class="hint" id="u_cno_hint"></span>
         ${cOk&&Object.prototype.hasOwnProperty.call(u,'ket_courier_ids')?`<label style="margin-top:10px">Номер курьера в KET</label><input id="u_ketcno" placeholder="например 1212 · несколько через запятую" value="${esc(u.ket_courier_ids||'')}">
@@ -931,6 +933,13 @@ function staffModal(id){
         if(j){const hb=(S.profiles||[]).find(p=>p.id!==id&&String(p.ket_courier_ids||'').split(/[\s,;]+/).some(x=>v.includes(x)));
           if(hb){toast('Номер KET уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
         if(j!==(u.ket_courier_ids||null)){row.ket_courier_ids=j;ketBackfill=!!j;}}
+      let ketLogBackfill=false;
+      if(isAdmin()&&$('u_ketlog')){const v=val('u_ketlog').split(/[\s,;]+/).filter(Boolean);
+        if(v.some(x=>!/^\d{1,9}$/.test(x))){toast('Номер в KET — числа через запятую');return false;}
+        const j=v.join(', ')||null;
+        if(j){const hb=(S.profiles||[]).find(p=>p.id!==id&&String(p.ket_logist_ids||'').split(/[\s,;]+/).some(x=>v.includes(x)));
+          if(hb){toast('Этот номер KET уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
+        if(j!==(u.ket_logist_ids||null)){row.ket_logist_ids=j;ketLogBackfill=!!j;}}
       if(isAdmin()&&$('u_vp')&&staffViewPrefsReady())row.view_prefs=staffViewPrefsRead();
       /* ДОЛЖНОСТЬ УБРАЛИ ИЛИ ПЕРЕИМЕНОВАЛИ, а по ней записана ЗП (вписывается в «Прибыли»).
          Основную переименовали (новой у сотрудника раньше не было) — записи ЗП идут за ней.
@@ -961,6 +970,9 @@ function staffModal(id){
       // номер KET вписали — уже присланные заказы этого курьера без номера получают наш номер
       if(ketBackfill){try{const {data:nb,error:eb}=await sb.rpc('ket_courier_backfill',{p_profile:id});
         if(eb)throw eb;if(nb)toast('Номер курьера проставлен в '+nb+' заказ(ах) CPA');}catch(e){console.warn('ket_courier_backfill',e);}}
+      // номер логиста KET вписали — заказы, где KET присвоил этот номер, получают его имя (если поле у нас пустое)
+      if(ketLogBackfill){try{const {data:nl,error:el}=await sb.rpc('ket_logist_backfill',{p_profile:id});
+        if(el)throw el;if(nl)toast('Сотрудник проставлен в '+nl+' заказ(ах) Fullfilment');}catch(e){console.warn('ket_logist_backfill',e);}}
       let zpNote='';
       if(zpRename){const {error:re}=await sb.from('staff_salary_months').update({position:zpRename[1]}).eq('profile_id',id).eq('position',zpRename[0]);
         if(re)toast('Карточка сохранена, но записи ЗП не переименовались: '+dbErrText(re));
