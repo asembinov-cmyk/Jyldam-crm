@@ -3115,8 +3115,39 @@ function inbWorkDayStartMs(){
   if(now<start)start-=86400000;
   return start;
 }
+/* ПРОЗВОН ЗА СЕГОДНЯ (просьба владельца 07.12.2026: «в истории звонка выведи кол-во прозвона админа за сегодня»).
+   Считаем ИСХОДЯЩИЕ звонки клиенту заказа за сегодняшний день (по Астане) из того же списка, что показан в окне:
+   сколько сделал админ логистики заказа, сколько всего и кто сколько. Дозвон — разговор состоялся. */
+function inbCallTodayStats(o,calls){
+  const key=v=>String(v||'').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();
+  const today=localToday(),adm=key(o&&o.logist_admin);
+  const st={total:0,ok:0,admin:0,adminOk:0,by:[]};const m=new Map();
+  (calls||[]).forEach(c=>{
+    if(c.direction==='in'||!c.started_at||localDay(c.started_at)!==today)return;
+    const got=c.status==='answered'||Number(c.talk_sec)>0;
+    const nm=String(c.operator_name||'').trim()||'— не записан —';
+    st.total++;if(got)st.ok++;
+    if(adm&&key(nm)===adm){st.admin++;if(got)st.adminOk++;}
+    const x=m.get(key(nm))||{name:nm,n:0,ok:0};x.n++;if(got)x.ok++;m.set(key(nm),x);
+  });
+  st.by=[...m.values()].sort((a,b)=>b.n-a.n);
+  return st;
+}
+function inbCallTodaySide(o,st){
+  if(!st)return '—';
+  const a=o&&o.logist_admin?`<b>${st.admin}</b>${st.admin?` <span class="muted" style="font-weight:400">(дозвон ${st.adminOk})</span>`:''}`:'<span class="muted" style="font-weight:400">админ не назначен</span>';
+  return `${a}<div class="muted" style="font-weight:400;font-size:12px">всего звонков клиенту сегодня: ${st.total}</div>`;
+}
 function inbCallHistHtml(o,calls,events){
   const rows=[];
+  if(calls!==null){
+    const st=inbCallTodayStats(o,calls);
+    rows.push('<h4 class="inbc-h">Прозвон за сегодня</h4>');
+    rows.push(st.total
+      ?ohistRow('📊','Звонков клиенту',`<b>${st.total}</b> · дозвон ${st.ok}`,st.by.map(x=>`${esc(x.name)} — <b>${x.n}</b>`).join(' · '))
+      :ohistRow('📊','Звонков клиенту','0','сегодня этому клиенту не звонили'));
+    if(o.logist_admin)rows.push(ohistRow('👤','Админ логистики',`<b>${st.admin}</b>${st.admin?` · дозвон ${st.adminOk}`:''}`,esc(o.logist_admin)));
+  }
   rows.push(`<h4 class="inbc-h">Звонки клиенту${calls&&calls.length?' · '+calls.length:''}</h4>`);
   rows.push(calls===null?ohistRow('📞','Звонки','—','журнал звонков недоступен')
     :(calls.length?orderCallsRows({_calls:calls,_callsAsked:true}):ohistRow('📞','Звонки','—','этому клиенту через станцию не звонили')));
@@ -3159,6 +3190,7 @@ async function inbCallHistModal(o){
       ${sideRow('Цена',esc(price))}
       ${sideRow('Город',esc(o.city||'—'))}
       ${sideRow('Админ логистики',o.logist_admin?esc(o.logist_admin):'<span class="muted">не назначен</span>')}
+      ${sideRow('Прозвон админа сегодня','<span id="inbCHAdm">…</span>')}
       ${sideRow('Курьер',inbCallCourierHtml(o.courier_no))}
     </aside></div>`,{mid:true});
   const box=$('inbCH');
@@ -3170,6 +3202,7 @@ async function inbCallHistModal(o){
   }catch(e){}
   if(!box||!box.isConnected)return;      // окно успели закрыть
   box.innerHTML=inbCallHistHtml(o,calls,events);
+  const adm=$('inbCHAdm');if(adm)adm.innerHTML=calls===null?'—':inbCallTodaySide(o,inbCallTodayStats(o,calls));
 }
 
 /* РАЗБИВКА ПО ПАРТНЁРАМ над фильтрами (просьба владельца 04.12.2026).
