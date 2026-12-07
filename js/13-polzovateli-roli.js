@@ -79,7 +79,7 @@ const STAFF_AVA={admin:'#b06a28',pickup:'#2f7d54',courier:'#2546c9',staff:'#5b57
 /* Сколько у курьера заказов «на доставке сегодня»: статус отправки KET «Отправлен», статус посылки
    «На доставку», дата доставки сегодня — Fullfilment и Jyldam вместе (функция базы courier_today_counts).
    Перечитывается не чаще раза в минуту; по готовности таблица перерисовывается. */
-const STAFF_PAYPER={daily:'ежедневно',half:'по полмесяца',month:'раз в месяц'};
+const STAFF_PAYPER={daily:'Ежедневно',half:'По полмесяца',month:'Раз в месяц'};
 let staffToday={map:null,at:0,busy:false};
 async function staffTodayLoad(){
   if(staffToday.busy)return;staffToday.busy=true;
@@ -96,7 +96,7 @@ function staffTodayChip(u){
   const n=parseInt(String(u.courier_no).replace(/^0+/,''),10);
   if(!staffToday.map)return'';
   const r=staffToday.map[n]||{cpa:0,jy:0},t=r.cpa+r.jy;
-  return `<span class="st-today${t?'':' zero'}" title="На доставке сегодня (Отправлен · На доставку · дата доставки сегодня): Fullfilment ${r.cpa} · Jyldam ${r.jy}">🚚 ${t}</span>`;
+  return `<span class="st-today${t?'':' zero'}" title="Сегодня на доставке (Отправлен · На доставку · дата доставки сегодня): Fullfilment ${r.cpa} · Jyldam ${r.jy}">🚚 ${t}</span>`;
 }
 function renderStaff(){
   if(Date.now()-staffToday.at>60000)staffTodayLoad();
@@ -173,8 +173,8 @@ function renderStaff(){
         ${can('users','create')?`<button class="btn primary sm" id="addStaff">＋ Добавить сотрудника</button>`:''}
       </div>
       <p class="staff-hint">«Добавить сотрудника» создаёт аккаунт с логином и паролем — сотрудник сразу сможет войти. Двойное нажатие по строке открывает карточку.</p>
-      <div class="table-scroll" id="staffTable"><table class="resp-table staff-tbl${deptOn?' has-dept':''}"><thead>
-        <tr><th class="dir-num">№</th><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th>${deptOn?'<th>Отдел</th>':''}<th>Должность</th><th>Роль</th><th></th></tr>
+      <div class="table-scroll" id="staffTable"><table class="resp-table staff-tbl st-v2${deptOn?' has-dept':''}"><thead>
+        <tr><th class="dir-num">№</th><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th>${deptOn?'<th>Отдел</th>':''}<th>Должность</th><th>Период ЗП</th><th title="Отправлен · На доставку · дата доставки сегодня (Fullfilment + Jyldam)">Доставка сегодня</th><th>Роль</th><th></th></tr>
       </thead>
       <tbody>${rows.length?rows.map((u,i)=>{
         // пароль меняет администратор; обладатель «Сотрудники → редактирование» — только курьерам;
@@ -188,12 +188,14 @@ function renderStaff(){
         <td class="dir-num" data-label="№">${rows.length-i}</td>
         <td data-label="Сотрудник"><div class="st-who">
           <span class="ft-ava" style="background:${bad||none?STAFF_AVA.bad:STAFF_AVA[grp]}">${esc(fillInitials(nm))}</span>
-          <b>${esc(nm)}</b>${u.courier_no?`<span class="st-cno" title="Номер курьера ${esc(u.courier_no)}, внутренний ${staffIntNo(u.courier_no)}">№ ${esc(u.courier_no)}</span>`:''}${staffTodayChip(u)}${isOnline(u.id)?'<i class="ft-dot" title="Сейчас в системе"></i>':''}
+          <b>${esc(nm)}</b>${u.courier_no?`<span class="st-cno" title="Номер курьера ${esc(u.courier_no)}, внутренний ${staffIntNo(u.courier_no)}">№ ${esc(u.courier_no)}</span>`:''}${isOnline(u.id)?'<i class="ft-dot" title="Сейчас в системе"></i>':''}
         </div></td>
         <td data-label="Логин">${u.phone?phoneLink(u.phone):(loginOf(u)?esc(loginOf(u)):'—')}</td>
         <td data-label="Город">${u.city_id?`<span class="st-city">${esc(cityName(u.city_id))}</span>`:'<span class="st-dim">—</span>'}</td>
         ${deptOn?`<td data-label="Отдел">${deptsOfProfile(u.id).filter(Boolean).length?esc(deptsOfProfile(u.id).filter(Boolean).map(deptName).join(', ')):'<span class="st-dim">—</span>'}</td>`:''}
-        <td data-label="Должность">${u.position?esc(u.position):'<span class="st-dim">—</span>'}${STAFF_PAYPER[u.pay_period]?`<div class="st-payper" title="Расчётный период ЗП">ЗП: ${STAFF_PAYPER[u.pay_period]}</div>`:''}</td>
+        <td data-label="Должность">${u.position?esc(u.position):'<span class="st-dim">—</span>'}</td>
+        <td data-label="Период ЗП">${STAFF_PAYPER[u.pay_period]?esc(STAFF_PAYPER[u.pay_period]):'<span class="st-dim">—</span>'}</td>
+        <td data-label="Доставка сегодня">${u.courier_no?(staffTodayChip(u)||'<span class="st-dim">…</span>'):'<span class="st-dim">—</span>'}</td>
         <td data-label="Роль">${none
           ? '<span class="st-role bad" title="Роль не выбрана — сотрудник не увидит ни одного раздела">⚠ не задана</span>'
           : `<span class="st-role ${bad?'bad':grp}" ${bad?'title="Роль названа именем сотрудника — похоже, её завели под одного человека по ошибке"':''}>${bad?'⚠ ':''}${esc(roleOf(u))}</span>`}${u.works_baraholka?' <span class="st-role pickup" title="Заявки на забор, заказы и партнёры Барахолки">Jyldam Almaty Baraholka</span>':''}</td>
@@ -204,7 +206,7 @@ function renderStaff(){
             ${canPass?`<button data-upass="${u.id}">Сменить пароль</button>`:''}
             ${(isAdmin()&&u.id!==(S.me&&S.me.id))?`<button data-uas="${u.id}">👁 Войти как сотрудник</button>`:''}
             ${canDel?`<button class="danger" data-udel="${u.id}">Удалить сотрудника</button>`:''}
-          </div></div></td></tr>`;}).join(''):`<tr><td colspan="${deptOn?8:7}" style="text-align:center;color:var(--muted);padding:26px">Ничего не найдено</td></tr>`}</tbody></table></div>
+          </div></div></td></tr>`;}).join(''):`<tr><td colspan="${deptOn?10:9}" style="text-align:center;color:var(--muted);padding:26px">Ничего не найдено</td></tr>`}</tbody></table></div>
     </div>`;
 
   $('usersContent').querySelectorAll('[data-uedit]').forEach(b=>b.onclick=()=>{closeStaffMenus();staffModal(b.dataset.uedit);});
