@@ -1580,6 +1580,9 @@ function drawInboundOrders(){
   const colCount=inbColumnsInOrder().length+1+(selOn?1:0);
   // итоги «Сумма» и «Сумма итого» под таблицей — по странице и по всему отбору (inbTotalsHtml, js/37)
   const _sum=typeof inbTotalsHtml==='function'?inbTotalsHtml(rows,allRows,lazy,totalCount,selOn):{foot:'',bar:'',need:false};
+  // касса выкупа: отобраны оплаченные статусы курьера — суммы стоят в синей плашке, строк итогов под таблицей нет
+  const _ks=!bulkOn&&typeof inbKassaOn==='function'&&inbKassaOn();
+  if(_ks){_sum.foot='';_sum.bar='';}
   $('main').innerHTML=`
     ${moduleHead({title:'Fullfilment',
       lead:typeof ordersViewSwitch==='function'?ordersViewSwitch(false):'',
@@ -1588,7 +1591,7 @@ function drawInboundOrders(){
       // Главное число — сегодняшние заказы: раздел смотрят по ходу дня. «Всего в системе»
       // убрано по просьбе владельца 02.12.2026.
       hero:{k:bulkOn?'Найдено по списку':inbHeroLabel(),v:(totalCount||0).toLocaleString('ru-RU')},
-      stats:[{v:(courierCount||0).toLocaleString('ru-RU'),k:'курьерских'},
+      stats:_ks?inbKassaStats(_sum):[{v:(courierCount||0).toLocaleString('ru-RU'),k:'курьерских'},
         {v:(mailCount||0).toLocaleString('ru-RU'),k:'почтовых'}]})}
     ${typeof inbSubTabsHtml==='function'?inbSubTabsHtml():''}
     <div class="panel inb2">

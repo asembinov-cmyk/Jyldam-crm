@@ -4264,3 +4264,10 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 }
 
 .cd-live .cd-lvgap{height:10px}
+
+/* Fullfilment: касса выкупа в синей плашке (07.12.2026) — на телефоне четыре суммы по две в ряд */
+@media(max-width:760px){
+  .mhero-stats:has([data-inbsum^="ks-"]){flex-wrap:wrap;row-gap:12px}
+  .mhero-stats:has([data-inbsum^="ks-"]) .mhs{flex:1 1 45%;text-align:left;padding:0;border-left:0}
+  .mhero-stats:has([data-inbsum^="ks-"]) .mhs b{font-size:19px}
+}

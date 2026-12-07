@@ -1741,6 +1741,8 @@ function buildNav(opts){
     else if(canMod('baraholka'))main.push({k:'baraholka',label:'Заказы',icon:'orders'});
     else if(canMod('ket_orders'))main.push({k:'ket_orders',label:'Заказы',icon:'orders'});
     // «Заполнение» — сразу под «Заказами» (просьба владельца 07.12.2026; раньше стояло в группе «История»)
+    // «Звонки» (бывшая «Телефония») — в «Основном», сразу под «Заказами» (просьба владельца 07.12.2026)
+    if(canMod('telephony'))main.push({k:'telephony',label:'Звонки',icon:'phone'});
     if(canMod('filling'))main.push({k:'filling',label:'Заполнение',icon:'fill'});
     if(canMod('partners'))main.push({k:'partners',label:'Партнёры',icon:'partners'});
     // «Отдел продаж» — только аккаунту +77070000001 (salesHead, js/39); вернул в меню по просьбе владельца 04.12.2026
@@ -1772,8 +1774,6 @@ function buildNav(opts){
     if(canMod('users'))team.push({k:'users',label:'Сотрудники',icon:'users'});
     // старший отдела: список своих сотрудников и смена пароля (js/43) — права «Сотрудники» у него может не быть
     if(typeof deptIsHead==='function'&&deptIsHead())team.push({k:'mydept',label:'Мой отдел',icon:'users'});
-    // «Звонки» (бывшая «Телефония») — своей группой меню, а не в «Команде и настройках» (просьба владельца 07.12.2026)
-    if(canMod('telephony'))groups.push({title:'Звонки',items:[{k:'telephony',label:'Звонки',icon:'phone'}]});
     // «Настройки» — только по праву «Справочники». Полдня 07.12.2026 пункт был виден и по праву на звонки
     // (ради «Операторов»), владелец это отменил: администратор логистики настроек видеть не должен.
     if(canMod('settings'))team.push({k:'settings',label:'Настройки',icon:'settings'});

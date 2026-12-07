@@ -163,10 +163,11 @@ def sig(row):
 # Писать можно только после `ket-sync.py grant` (право UPDATE на нужные колонки).
 # =====================================================================
 PUSH_COLS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "kz_curier",
-             "date_delivery", "deliv_desc", "kz_code", "price", "total_price"]
+             "date_delivery", "deliv_desc", "kz_code", "price", "total_price", "return_date"]
 # статусы: записываем ТОЛЬКО значения, которые в KET уже есть (в их написании), новых не выдумываем
 PUSH_DICT = ["send_status", "status_kz", "status_cur", "status_check", "control_status"]
-PUSH_EXTRA = ["return_date", "delivery_date", "stcur_date"]   # даты, которые панель KET ставит сама при смене статуса
+# return_date — дата оплаты: с 07.12.2026 её передаёт и сама CRM («Дата оплаты», проставленная сотрудником)
+PUSH_EXTRA = ["delivery_date", "stcur_date"]   # даты, которые панель KET ставит сама при смене статуса
 PUSH_LIMIT = 300
 DICT = os.path.join(DIR, "dict.json")
 # написание KET для статусов, которые могли не встретиться за последние полгода (api/doc.txt и панель)
@@ -312,6 +313,17 @@ def push_plan(field, value, cur, dic):
         if a10 == b10:
             return "same", [], "в KET уже %s" % (a10 or "без даты")
         return "set", ["`date_delivery` = '%s'" % value], "%s → %s" % (a10 or "без даты", b10 or "без даты")
+    if field == "return_date":
+        # «Дата оплаты», проставленная в CRM: в KET — полдень этого дня (время суток у нас не хранится)
+        v = value.strip()
+        ok = len(v) == 10 and v[4] == "-" and v[7] == "-" and v.replace("-", "").isdigit() and \
+            "2020-01-01" <= v <= time.strftime("%Y-%m-%d", time.localtime(time.time() + 86400))
+        if not ok:
+            return "skip", [], "дата оплаты в неверном виде"
+        a10 = now[:10] if now[:10] not in ("", "0000-00-00") else ""
+        if a10 == v:
+            return "same", [], "в KET уже дата оплаты %s" % v
+        return "set", ["`return_date` = '%s 12:00:00'" % v], "дата оплаты %s → %s" % (a10 or "нет", v)
     if field == "deliv_desc":
         if now == value.strip():
             return "same", [], "в KET уже такой комментарий"
@@ -362,6 +374,9 @@ def push(cfg, force_test=False, echo=False):
                 todo.append((r, text))
         if not todo:
             continue
+        # дата оплаты пришла из CRM вместе со статусом «Оплачен» — оставляем её, а не «сейчас»
+        if any(x.startswith("`return_date` = '") for x in sets):
+            sets = [x for x in sets if x != "`return_date` = NOW()"]
         if test or not writable:
             why = "проверка, запись выключена: " if test else "ждёт: у скрипта нет права записи в базу KET — "
             for r, text in todo:
