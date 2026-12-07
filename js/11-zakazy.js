@@ -3384,10 +3384,13 @@ function ordersKassaPaint(rows){
   const who=whoL.length>3?whoL.slice(0,3).join(', ')+' и ещё '+(whoL.length-3):whoL.join(', ');
   // «на доставке сегодня N · выкуп X %» — когда выбран фильтр статуса курьера: те же фильтры без него (07.12.2026)
   let baseLine='';
-  if(!dayView&&ofPicked('cstatus').length){
-    const keep=of.cstatus;let base=[];
-    try{of.cstatus='';base=filteredOrders();}finally{of.cstatus=keep;}
-    baseLine=`<div class="inbtop-sub inbtop-base">${esc(oaBaseText(paidN,base.length,typeof ordersOnDeliveryToday==='function'&&ordersOnDeliveryToday()))}</div>`;
+  const onTd=typeof ordersOnDeliveryToday==='function'&&ordersOnDeliveryToday();
+  const cstOn=(typeof ordersCstPicked==='function'?ordersCstPicked():ofPicked('cstatus')).length>0;
+  // без фильтра статуса курьера, но с «На доставке сегодня» — база это сам список (вопрос владельца 07.12.2026)
+  if(!dayView&&(cstOn||onTd)){
+    let base=rows||[];
+    if(cstOn){const keep=of.cstatus;try{of.cstatus='';base=filteredOrders();}finally{of.cstatus=keep;}}
+    baseLine=`<div class="inbtop-sub inbtop-base">${esc(oaBaseText(paidN,base.length,onTd))}</div>`;
   }
   // первым блоком — сколько заказов оплачено (как синяя карточка в Fullfilment), просьба владельца 07.12.2026
   const dkOf=o=>{const d=(S.delivery||[]).find(x=>x.id===o.delivery_id);const n=d?String(d.name||''):'';return /почт/i.test(n)?'m':/курьер/i.test(n)?'c':'';};
