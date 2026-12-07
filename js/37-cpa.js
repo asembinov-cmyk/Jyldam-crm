@@ -2928,7 +2928,7 @@ function inbPartBarInner(){
 function inbPartBarCan(){
   if(isAdmin())return true;
   const r=S.me&&S.me.role_id&&(S.roles||[]).find(x=>x.id===S.me.role_id);
-  return !!(r&&/^руководитель отдела к\/с/i.test(String(r.name||'').trim()));
+  return !!(r&&/^руководитель отдела (к\/с|ful+fil+ment)/i.test(String(r.name||'').trim()));
 }
 function inbPartBarHtml(){
   if(!inbPartBarCan())return '';

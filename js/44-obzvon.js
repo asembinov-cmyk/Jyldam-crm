@@ -12,7 +12,7 @@ let cdOpen=false,cdScen=null,cdStats={},cdBusy=false,cdErr='';
 function cdCan(){
   if(typeof isAdmin==='function'&&isAdmin())return true;
   const r=S.me&&S.me.role_id&&(S.roles||[]).find(x=>x.id===S.me.role_id);
-  return !!(r&&/^руководитель отдела к\/с/i.test(String(r.name||'').trim()));
+  return !!(r&&/^руководитель отдела (к\/с|ful+fil+ment)/i.test(String(r.name||'').trim()));
 }
 const CD_DELIV_DAY={'':'любая',today:'сегодня',tomorrow:'завтра',today_tomorrow:'сегодня и завтра',overdue:'просрочена',none:'не указана'};
 const CD_STATE={pending:'ждёт звонка',calling:'звоним',answered:'дозвонились',done:'готово',no_answer:'не ответил',busy:'занято',failed:'ошибка',skipped:'пропущен'};
