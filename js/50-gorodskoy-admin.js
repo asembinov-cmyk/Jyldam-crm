@@ -126,6 +126,11 @@ function gcabRows(){
     const a=k==='name'?String(x.name||''):k==='pct'?(x.closed?x.buyout/x.closed:-1):(+x[k]||0);
     const b=k==='name'?String(y.name||''):k==='pct'?(y.closed?y.buyout/y.closed:-1):(+y[k]||0);
     return (typeof a==='string'?a.localeCompare(b,'ru'):a-b)*gcabF.dir;});
+  else{
+    /* по умолчанию — по объёму заказов, больше сверху: в «Сегодня» — заказы на сегодня, иначе — закрытые за период */
+    const vol=r=>gcabF.mode!=='month'&&gcabTodayOnly()?(+r.today_total||0):(+r.closed||0);
+    rows.sort((x,y)=>(vol(y)-vol(x))||((+y.today_total||0)-(+x.today_total||0))||((+y.closed||0)-(+x.closed||0))||String(x.name||'').localeCompare(String(y.name||''),'ru'));
+  }
   return rows;
 }
 const gcSum=(rows,k)=>rows.reduce((a,r)=>a+(+r[k]||0),0);
