@@ -108,11 +108,12 @@ function telOpCan(act){return isAdmin()||can('telephony',act);}
 // у кого его нет, берём id и имя отдельным запросом (читать profiles может любой сотрудник).
 let telStaff=null;
 function telStaffList(){return (S.profiles&&S.profiles.length)?S.profiles:(telStaff||[]);}
+function telUserPos(id){const p=telStaffList().find(x=>x.id===id);return p&&p.position?p.position:'';}
 function telUserName(id){const p=telStaffList().find(x=>x.id===id);return p?(p.full_name||p.email||'—'):'—';}
 async function telStaffLoad(){
   if((S.profiles&&S.profiles.length)||telStaff)return;
   try{
-    const {data,error}=await sb.from('profiles').select('id,full_name,email').order('full_name',{ascending:true}).limit(2000);
+    const {data,error}=await sb.from('profiles').select('id,full_name,email,position').order('full_name',{ascending:true}).limit(2000);
     if(!error)telStaff=data||[];
   }catch(e){}
 }
@@ -453,7 +454,7 @@ function telOpsFiltered(){
     if(telOpSt==='on'&&st==='offline')return false;
     if(telOpSt==='off'&&st!=='offline')return false;
     if(!q)return true;
-    return (telUserName(o.user_id)+' '+o.extension).toLowerCase().replace(/ё/g,'е').includes(q);
+    return (telUserName(o.user_id)+' '+telUserPos(o.user_id)+' '+o.extension).toLowerCase().replace(/ё/g,'е').includes(q);
   });
 }
 function telOpsListHtml(){
@@ -463,7 +464,7 @@ function telOpsListHtml(){
   const sum=`<div class="hint" style="margin:0 20px 10px">На линии сейчас: <b style="color:${on?'#16a34a':'#6b7280'}">${on}</b> из ${(telOps||[]).length}. Это сообщает сама станция: «на линии» — у сотрудника в разделе «Звонки» нажато «Выйти на линию» (кнопка телефона справа внизу). Вход в CRM сам по себе на линию не выводит.</div>`;
   if(!list.length)return sum+'<div class="hint" style="margin:0 20px 16px">По этому отбору операторов нет.</div>';
   return sum+`<div class="table-scroll"><table class="resp-table"><thead><tr>
-      <th>Внутр. номер</th><th>Сотрудник</th><th>Очереди</th><th>Звонки в браузере</th><th>Сейчас</th><th></th>
+      <th>Внутр. номер</th><th>Сотрудник</th><th>Должность</th><th>Очереди</th><th>Звонки в браузере</th><th>Сейчас</th><th></th>
     </tr></thead><tbody>${list.map(o=>{
       const eff=telOpEff(o),st=TEL_OP_RU[eff]||[eff,'#6b7280'];
       const t=o.status_changed_at?fmtLogTime(o.status_changed_at):null;
@@ -473,6 +474,7 @@ function telOpsListHtml(){
       return `<tr>
         <td data-label="Внутр. номер"><b>${esc(o.extension)}</b></td>
         <td data-label="Сотрудник">${esc(telUserName(o.user_id))}</td>
+        <td data-label="Должность">${telUserPos(o.user_id)?esc(telUserPos(o.user_id)):'<span class="hint">—</span>'}</td>
         <td data-label="Очереди">${esc((o.queues||[]).join(', ')||'—')}</td>
         <td data-label="Звонки в браузере">${o.webrtc_enabled?'да':'нет'}</td>
         <td data-label="Сейчас"><span style="color:${st[1]};font-weight:${eff==='offline'?400:600}">${eff==='offline'?'':'● '}${esc(st[0])}</span>${since}</td>
