@@ -83,7 +83,8 @@ const STAFF_PAYPER={daily:'Ежедневно',week:'Еженедельно',hal
 let staffToday={map:null,at:0,busy:false};
 async function staffTodayLoad(){
   if(staffToday.busy)return;staffToday.busy=true;
-  try{const{data,error}=await sb.rpc('courier_today_counts');
+  try{const[{data,error},pk]=await Promise.all([sb.rpc('courier_today_counts'),sb.rpc('courier_pickups_today')]);
+    if(!pk.error){const pm={};(pk.data||[]).forEach(r=>{pm[r.profile_id]={n:r.cnt||0,done:r.collected||0};});staffToday.pick=pm;}
     if(!error){const m={};(data||[]).forEach(r=>{m[r.courier_no]={cpa:r.cpa||0,jy:r.jy||0};});staffToday.map=m;staffToday.at=Date.now();
       if(S.tab==='users'&&$('staffTable')&&!document.querySelector('#usersContent .st-more.open')){
         const act=document.activeElement,wasQ=act&&act.id==='stq',pos=wasQ?act.selectionStart:0;
@@ -91,7 +92,14 @@ async function staffTodayLoad(){
         if(wasQ){const e2=$('stq');if(e2){e2.focus();try{e2.setSelectionRange(pos,pos);}catch(e){}}}}}
   }catch(e){}finally{staffToday.busy=false;}
 }
+// заборщик: тип курьера «заборщик», а при пустом типе — курьерская роль с «заборщ» в названии
+function staffIsPicker(u){const r=S.roles.find(x=>x.id===u.role_id)||{};
+  if(r.base_type!=='courier'&&u.role!=='courier')return false;
+  return u.courier_kind?u.courier_kind==='pickup':courierKindByRole(r)==='pickup';}
 function staffTodayChip(u){
+  if(staffIsPicker(u)){if(!staffToday.pick)return'';
+    const r=staffToday.pick[u.id]||{n:0,done:0};
+    return `<span class="st-today${r.n?'':' zero'}" title="Заявок на забор на сегодня: ${r.n} · из них «забрал»: ${r.done}">📦 ${r.n}${r.n?` <small>(${r.done} забр.)</small>`:''}</span>`;}
   if(!u.courier_no)return'';
   const n=parseInt(String(u.courier_no).replace(/^0+/,''),10);
   if(!staffToday.map)return'';
@@ -174,7 +182,7 @@ function renderStaff(){
       </div>
       <p class="staff-hint">«Добавить сотрудника» создаёт аккаунт с логином и паролем — сотрудник сразу сможет войти. Двойное нажатие по строке открывает карточку.</p>
       <div class="table-scroll" id="staffTable"><table class="resp-table staff-tbl st-v2${deptOn?' has-dept':''}"><thead>
-        <tr><th class="dir-num">№</th><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th>${deptOn?'<th>Отдел</th>':''}<th>Должность</th><th>Период ЗП</th><th title="Отправлен · На доставку · дата доставки сегодня (Fullfilment + Jyldam)">Доставка сегодня</th><th>Роль</th><th></th></tr>
+        <tr><th class="dir-num">№</th><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th>${deptOn?'<th>Отдел</th>':''}<th>Должность</th><th>Период ЗП</th><th title="Доставщик — заказы на доставке сегодня (Отправлен · На доставку · дата доставки сегодня, Fullfilment + Jyldam). Заборщик — заявки на забор на сегодня">Сегодня</th><th>Роль</th><th></th></tr>
       </thead>
       <tbody>${rows.length?rows.map((u,i)=>{
         // пароль меняет администратор; обладатель «Сотрудники → редактирование» — только курьерам;
@@ -195,7 +203,7 @@ function renderStaff(){
         ${deptOn?`<td data-label="Отдел">${deptsOfProfile(u.id).filter(Boolean).length?esc(deptsOfProfile(u.id).filter(Boolean).map(deptName).join(', ')):'<span class="st-dim">—</span>'}</td>`:''}
         <td data-label="Должность">${u.position?esc(u.position):'<span class="st-dim">—</span>'}</td>
         <td data-label="Период ЗП">${STAFF_PAYPER[u.pay_period]?esc(STAFF_PAYPER[u.pay_period]):'<span class="st-dim">—</span>'}</td>
-        <td data-label="Доставка сегодня">${u.courier_no?(staffTodayChip(u)||'<span class="st-dim">…</span>'):'<span class="st-dim">—</span>'}</td>
+        <td data-label="Сегодня">${(u.courier_no||staffIsPicker(u))?(staffTodayChip(u)||'<span class="st-dim">…</span>'):'<span class="st-dim">—</span>'}</td>
         <td data-label="Роль">${none
           ? '<span class="st-role bad" title="Роль не выбрана — сотрудник не увидит ни одного раздела">⚠ не задана</span>'
           : `<span class="st-role ${bad?'bad':grp}" ${bad?'title="Роль названа именем сотрудника — похоже, её завели под одного человека по ошибке"':''}>${bad?'⚠ ':''}${esc(roleOf(u))}</span>`}${u.works_baraholka?' <span class="st-role pickup" title="Заявки на забор, заказы и партнёры Барахолки">Jyldam Almaty Baraholka</span>':''}</td>
@@ -898,6 +906,8 @@ function staffModal(id){
         <span class="hint" id="u_cno_hint"></span>
         ${cOk&&Object.prototype.hasOwnProperty.call(u,'ket_courier_ids')?`<label style="margin-top:10px">Номер курьера в KET</label><input id="u_ketcno" placeholder="например 1212 · несколько через запятую" value="${esc(u.ket_courier_ids||'')}">
         <span class="hint">Номер этого курьера в панели KET. По нему синхронизация ставит наш номер курьера в заказы «Fullfilment», которые KET присвоил ему.</span>`:''}
+        ${Object.prototype.hasOwnProperty.call(u,'courier_tariff')?`<label style="margin-top:10px">Тариф курьера, ₸</label><input id="u_ctariff" inputmode="decimal" placeholder="например 1000" value="${u.courier_tariff!=null?esc(u.courier_tariff):''}" ${cOk?'':'disabled'}>
+        <span class="hint">Сколько курьер получает за заказ. Пока только хранится и в расчёты не входит.</span>`:''}
         ${cOk&&Object.prototype.hasOwnProperty.call(u,'app_calls')?`<label class="pom-paid" style="margin-top:10px"><input type="checkbox" id="u_appcalls" ${u.app_calls?'checked':''}> Звонки через приложение <span class="pom-paidhint">(курьер звонит клиенту из приложения через интернет, а не со своей сим-карты; без галочки — как раньше, через номер компании)</span></label>`:''}</div>
       <div class="field full"><label class="pom-paid"><input type="checkbox" id="u_bar" ${u.works_baraholka?'checked':''}> Работает по заявкам на забор, заказам и партнёрам Барахолки</label>
         <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
@@ -966,6 +976,9 @@ function staffModal(id){
           const key=el.dataset.udeptpctmain==='1'?val('u_pos').trim():el.dataset.udeptpct;
           if(el.dataset.udeptpctmain==='1'||(row.extra_positions||u.extra_positions||[]).includes(key))pmap[key]=el.value;});
         if(JSON.stringify(pmap)!==JSON.stringify(u.pct_dept_by_position||{}))row.pct_dept_by_position=pmap;}
+      if(baseType==='courier'&&cOk&&$('u_ctariff')){const t=val('u_ctariff').replace(/\s/g,'').replace(',','.');
+        if(t&&!(/^\d+(\.\d+)?$/.test(t))){toast('Тариф курьера — число');return false;}
+        const tv=t?+t:null;if(tv!==(u.courier_tariff!=null?+u.courier_tariff:null))row.courier_tariff=tv;}
       if(cOk&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
       let ketBackfill=false;
       if(cOk&&$('u_ketcno')){const v=val('u_ketcno').split(/[\s,;]+/).filter(Boolean);
