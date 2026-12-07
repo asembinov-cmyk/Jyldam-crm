@@ -155,14 +155,18 @@ function orderKetStatusText(o,kind){
    «его надо через KET менять — долгий процесс»). Только у заказа, который синхронизация уже видела в KET
    (ket_send_status заполнен): правка уходит туда обратной передачей (триггер orders_ket_push) в течение минуты.
    Список ленивый, как у курьера (ordersCourierBind). */
-function orderKetCanEdit(o){return canOrder('edit')&&isStaff()&&!!o&&String(o.ket_id||'').trim()!==''&&o.ket_send_status!=null&&o.ket_send_status!=='';}
+/* С 07.12.2026 СТАТУСЫ СТАВЯТСЯ И ДО ОТПРАВКИ ЗАКАЗА В KET (жалоба администратора логистики: «пока заказы в KET не
+   загрузятся, не могу поставить „отправлен", доставку, дату»). Проставленное заранее уходит в KET само, в момент
+   когда заказ получает номер KET (триггер базы orders_ket_first_push, db/145). */
+function orderKetCanEdit(o){return canOrder('edit')&&isStaff()&&!!o&&!(typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(o));}
+function orderInKet(o){return !!o&&String(o.ket_id||'').trim()!=='';}
 function orderKetBadge(o,kind){
   const t=orderKetStatusText(o,kind);
   return t?`<span class="status-badge ro" style="background:transparent;border-color:var(--line)">${esc(t)}</span>`:'<span class="status-badge ro" style="background:transparent;border-color:var(--line);color:var(--muted)">— нет —</span>';
 }
 function orderKetStatusCell(o,kind){
   const t=orderKetStatusText(o,kind),label=kind==='send'?'Статус отправки':'Статус посылки';
-  if(orderKetCanEdit(o))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell okst-lz" data-okst="${o.id}" data-okk="${kind}" onclick="event.stopPropagation()" title="${label}: изменить (уйдёт и в KET)">${orderKetBadge(o,kind)}</div></td>`;
+  if(orderKetCanEdit(o))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell okst-lz" data-okst="${o.id}" data-okk="${kind}" onclick="event.stopPropagation()" title="${label}: изменить (${orderInKet(o)?'уйдёт и в KET':'заказ ещё не в KET — статус уйдёт туда вместе с заказом'})">${orderKetBadge(o,kind)}</div></td>`;
   return `<td data-label="${label}" class="td-xstatus${t?'':' st-na'}">${t?orderKetBadge(o,kind):'—'}</td>`;
 }
 function orderKetOptions(kind,cur){
@@ -200,7 +204,7 @@ async function orderKetStatusSet(sel,o,kind){
 function ordersBulkStatusModal(){
   const rows=ketSelRows();
   if(!rows.length){toast('Сначала отметьте заказы галочками');return;}
-  const inKet=rows.filter(o=>String(o.ket_id||'').trim()&&o.ket_send_status!=null&&o.ket_send_status!=='').length;
+  const inKet=rows.filter(o=>orderInKet(o)).length;
   const kinds=[];
   if(orderKetStatusReady())kinds.push(['kz','Статус посылки'],['send','Статус отправки']);
   if(orderCourierStatusReady())kinds.push(['courier','Статус курьера']);
@@ -214,7 +218,7 @@ function ordersBulkStatusModal(){
     ()=>ordersBulkStatusApply(rows),{mid:true});
   const what=ov.querySelector('#ordBsWhat'),val=ov.querySelector('#ordBsVal'),hint=ov.querySelector('#ordBsHint');
   const paint=()=>{hint.textContent=what.value==='courier'?'Статус встанет всем отмеченным заказам и уйдёт в KET. Заказы со статусом «ОПЛ…» меняет только администратор и администратор логистики.'
-    :'Статус встанет заказам, которые уже есть в KET ('+inKet+'), и уйдёт туда в течение минуты. Остальные отмеченные пропускаются.';};
+    :'Статус встанет всем отмеченным заказам. У заказов, которые уже в KET ('+inKet+'), он уйдёт туда в течение минуты; у остальных — вместе с заказом, когда его отправят в KET.';};
   what.onchange=()=>{val.innerHTML=opts(what.value);paint();};paint();
 }
 async function ordersBulkStatusApply(rows){
@@ -229,7 +233,6 @@ async function ordersBulkStatusApply(rows){
   let done=0,fail='';const got=new Map();
   for(let i=0;i<ids.length;i+=200){
     let q=sb.from('orders').update({[field]:v}).in('id',ids.slice(i,i+200));
-    if(isKet)q=q.not('ket_send_status','is',null).not('ket_id','is',null);
     if(lockIds.length)q=q.or('courier_status_id.is.null,courier_status_id.not.in.('+lockIds.join(',')+')');
     let r;
     try{r=await q.select('id,ket_send_status,ket_status_kz,courier_status_id,courier_status_at,courier_time');}
@@ -243,7 +246,70 @@ async function ordersBulkStatusApply(rows){
   drawOrders();
   if(fail){showInfo('Статус изменён не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
   const skipped=ids.length-done;
-  toast(done?`${label} «${name}»: ${done}`+(skipped>0?` · не изменено ${skipped} (${isKet?'заказа ещё нет в KET':'статус «ОПЛ…» меняет только администратор или администратор логистики'}, заказ удалён или нет прав)`:''):'Ни один заказ не изменён — '+(isKet?'отмеченных заказов ещё нет в KET':'нет прав или статус закрыт для изменения'),skipped>0||!done?7000:undefined);
+  toast(done?`${label} «${name}»: ${done}`+(skipped>0?` · не изменено ${skipped} (${isKet?'':'статус «ОПЛ…» меняет только администратор или администратор логистики, '}заказ удалён или нет прав)`:''):'Ни один заказ не изменён — '+(isKet?'отмеченных заказов ещё нет в KET':'нет прав или статус закрыт для изменения'),skipped>0||!done?7000:undefined);
+  return true;
+}
+/* «МАССОВЫЕ ИЗМЕНЕНИЯ» (просьба администратора логистики Jyldam 07.12.2026): отмеченным заказам одним окном ставятся
+   статус отправки, статус посылки, дата доставки, курьер и статус курьера — что выбрано, то и меняется, остальное
+   не трогается. Одним запросом на двести заказов. Заказ не обязан быть в KET: проставленное заранее уйдёт туда
+   вместе с заказом (db/145). Доставленные заказы (статус курьера «ОПЛ…») у сотрудника без права пропускаются —
+   их статус курьера и дату держит база. */
+async function ordersBulkEditModal(){
+  const rows=ketSelRows();
+  if(!rows.length){toast('Сначала отметьте заказы галочками');return;}
+  if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
+  const cour=rows.filter(o=>o.delivery_id&&isCourierDelivery(o.delivery_id)).length;
+  const inKet=rows.filter(o=>orderInKet(o)).length;
+  const td=localToday(),tm=localDaysAgo(-1);
+  const ketOpts=w=>'<option value="">— не менять —</option>'+orderKetOptions(w,'x').replace(/ selected/g,'');
+  const keep='— не менять —';
+  showModal('Массовые изменения',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${rows.length}</b>, из них курьерских: <b>${cour}</b>, уже в KET: <b>${inKet}</b>. Меняется только то, что вы выберете.</p>
+    <div class="grid2">
+      ${orderKetStatusReady()?`<div class="field"><label>Статус отправки</label><select id="obeSend">${ketOpts('send')}</select></div>
+      <div class="field"><label>Статус посылки</label><select id="obeKz">${ketOpts('kz')}</select></div>`:''}
+      <div class="field"><label>Дата доставки</label><input type="date" id="obeDate" value="">
+        <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="btn sm ghost" data-obedate="${esc(td)}">Сегодня</button><button type="button" class="btn sm ghost" data-obedate="${esc(tm)}">Завтра</button><button type="button" class="btn sm ghost" data-obedate="">Не менять</button></div></div>
+      ${(orderCourierNoReady()&&typeof inbCourierSelectOptions==='function')?`<div class="field"><label>Курьер</label><select id="obeCno">${inbCourierSelectOptions('',keep)}</select></div>`:''}
+      ${orderCourierStatusReady()?`<div class="field"><label>Статус курьера</label><select id="obeCst">${extraStatusOptions('courier','',keep)}</select></div>`:''}
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0 10px"><input type="checkbox" id="obeCourOnly" checked> только курьерским заказам</label>
+    <div class="hint">У заказов, которые уже в KET, изменения уйдут туда в течение минуты. У остальных — сами, как только заказ отправят в KET. Статус посылки «На доставку» ставит статус курьера «УТОЧНИТЬ», если статус курьера не выбран здесь.</div>`,
+    ()=>ordersBulkEditApply(rows),{mid:true});
+  document.querySelectorAll('[data-obedate]').forEach(b=>b.onclick=()=>{const i=$('obeDate');if(i)i.value=b.dataset.obedate;});
+}
+async function ordersBulkEditApply(rows){
+  const g=id=>{const e=$(id);return e?String(e.value||'').trim():'';};
+  const patch={},parts=[];
+  if(g('obeSend')){patch.ket_send_status=g('obeSend');parts.push('статус отправки «'+ketSendLabel(g('obeSend'))+'»');}
+  if(g('obeKz')){patch.ket_status_kz=g('obeKz');parts.push('статус посылки «'+ketKzLabel(g('obeKz'))+'»');}
+  const d=g('obeDate');
+  if(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){toast('Дата доставки указана неверно');return false;}patch.deliver_date=d;parts.push('дата доставки '+fmtDate(d));}
+  if(g('obeCno')){patch.courier_no=g('obeCno');parts.push('курьер «'+orderCourierText(g('obeCno'))+'»');}
+  if(g('obeCst')){patch.courier_status_id=g('obeCst');parts.push('статус курьера «'+extraStatusName(g('obeCst'))+'»');}
+  if(!parts.length){toast('Выберите, что изменить');return false;}
+  const courOnly=$('obeCourOnly')&&$('obeCourOnly').checked;
+  // доставленный заказ: статус курьера и дату меняют только администратор и администратор логистики
+  const guard=('deliver_date' in patch)||('courier_status_id' in patch);
+  let pool=rows.filter(o=>!courOnly||(o.delivery_id&&isCourierDelivery(o.delivery_id)));
+  const frozen=guard?pool.filter(o=>courierStatusFrozen(o)).length:0;
+  if(guard)pool=pool.filter(o=>!courierStatusFrozen(o));
+  const ids=pool.map(o=>o.id);
+  if(!ids.length){toast(frozen?'Отмеченные заказы уже доставлены — их меняет только администратор или администратор логистики':(courOnly?'Среди отмеченных нет курьерских заказов':'Нет заказов для изменения'),6000);return false;}
+  let done=0,fail='';const got=new Map();
+  for(let i=0;i<ids.length;i+=200){
+    let r;
+    try{r=await sb.from('orders').update(patch).in('id',ids.slice(i,i+200)).select('id,ket_send_status,ket_status_kz,deliver_date,courier_no,courier_status_id,courier_status_at,courier_time');}
+    catch(e){fail=dbErrText(e);break;}
+    if(r.error){fail=dbErrText(r.error);break;}
+    (r.data||[]).forEach(x=>got.set(x.id,x));
+    done+=(r.data||[]).length;
+  }
+  (S.orders||[]).forEach(o=>{const x=got.get(o.id);if(x)Object.assign(o,x);});
+  if(done)logAction('update','orders',{entity_label:`Массовые изменения: ${parts.join(', ')} — заказов ${done}`,meta:{count:done,patch}});
+  drawOrders();
+  if(fail){showInfo('Изменено не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+  toast(done?`Изменено заказов: ${done} — ${parts.join(', ')}`+(frozen?` · пропущено доставленных: ${frozen}`:'')+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён',7000);
   return true;
 }
 function orderKetFilterOptions(kind){
@@ -1289,6 +1355,7 @@ function renderOrders(mode){
             ${(canOrder('create')&&isStaff())?'<button type="button" class="act-item" id="kazpostAssignSel">📮 Присвоить трек-номер</button>':''}
             ${(canOrder('edit')&&isStaff())?'<button type="button" class="act-item" id="ordersAssignIp">🏷 Присвоить ИП</button>':''}
             ${(canOrder('edit')&&isStaff()&&!bar&&orderCourierNoReady())?'<button type="button" class="act-item" id="ordersAssignCourier">🚚 Назначить курьера</button>':''}
+            ${(canOrder('edit')&&isStaff()&&!bar)?'<button type="button" class="act-item" id="ordersBulkEdit">🧰 Массовые изменения</button>':''}
             ${(canOrder('edit')&&isStaff()&&!bar)?'<button type="button" class="act-item" id="ordersBulkStatus">🔁 Изменить статус</button>':''}
             ${(canOrder('edit')&&isStaff()&&!bar)?'<button type="button" class="act-item" id="ordersDelDate">📅 Изменить дату доставки</button>':''}
             ${(isStaff()&&!bar&&typeof kpRegOpen==='function')?'<button type="button" class="act-item" id="ordersKpReg">📄 Реестр Казпочты по ИП</button>':''}
@@ -1442,6 +1509,7 @@ function renderOrders(mode){
   if($('ordersAssignCourier'))$('ordersAssignCourier').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersAssignCourierModal();};
   if($('ordersDelDate'))$('ordersDelDate').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersDeliveryDateModal();};
   if($('ordersBulkStatus'))$('ordersBulkStatus').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersBulkStatusModal();};
+  if($('ordersBulkEdit'))$('ordersBulkEdit').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersBulkEditModal();};
   if($('ordersKpReg'))$('ordersKpReg').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersKpRegistry();};
   if($('kazpostAssignSel'))$('kazpostAssignSel').onclick=async()=>{
     if(actMenu){actMenu.style.display='none';if(actBtn)actBtn.classList.remove('active');}   // кнопка теперь в меню «Действие»
