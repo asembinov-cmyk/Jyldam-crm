@@ -491,9 +491,8 @@ function renderOrdersAll(){
   const shown=oaF.section?(+cnt[oaF.section]||0):total;
   const pages=Math.max(1,Math.ceil(shown/oaPer));
   const td=localToday();
-  const secBtns=[['','Все разделы',total],...['jy','bar','cpa'].filter(k=>(k==='jy'&&canMod('orders'))||(k==='bar'&&canMod('baraholka'))||(k==='cpa'&&canMod('ket_orders'))).map(k=>[k,OA_SEC[k],+cnt[k]||0])];
   const prevQ=document.activeElement&&document.activeElement.id==='oaQ'?{s:document.activeElement.selectionStart}:null;
-  $('main').innerHTML=`<div class="page-head">${ordersViewSwitch(false)}<div><h1>Все заказы</h1><p>Jyldam, Jyldam Almaty Baraholka и Fullfilment одним списком, со всеми статусами обеих вкладок · двойной щелчок по строке открывает карточку</p></div></div>
+  $('main').innerHTML=`<div class="page-head oa-head">${ordersViewSwitch(false)}</div>
   ${oaStatsHtml(d)}
   ${oaKassaHtml(d,shown)}
   <div class="panel oa-panel">
@@ -527,7 +526,6 @@ function renderOrdersAll(){
       ${(oaF.admins.length||oaPext().length||oaF.chk.length||oaF.ctl.length)?'<div class="hint" style="color:var(--muted);font-size:13px">Админ логистики, внешний ID партнёра, статусы проверки и контроля есть только у заказов Fullfilment — заказы других разделов при этом фильтре не показываются.</div>':''}
       ${oaF.ost.length?'<div class="hint" style="color:var(--muted);font-size:13px">Статус заказа ведётся только у заказов Jyldam — заказы Fullfilment при этом фильтре не показываются.</div>':''}
     </div></div>
-    <div class="oa-secs">${secBtns.map(([k,l,n])=>`<button type="button" class="oa-chip ${oaF.section===k?'on':''}" data-oasec2="${k}">${esc(l)} <i>${d?n.toLocaleString('ru-RU'):'…'}</i></button>`).join('')}</div>
     <div class="oa-pager">
       <span>${d?(shown?`Показаны ${((oaPage-1)*oaPer+1).toLocaleString('ru-RU')}–${Math.min(oaPage*oaPer,shown).toLocaleString('ru-RU')} из ${shown.toLocaleString('ru-RU')}`:'Заказов нет'):'Загружаем…'}</span>
       <span class="oa-selinfo">${oaSel.size?`Отмечено: <b>${oaSel.size.toLocaleString('ru-RU')}</b> <button type="button" class="oa-link" id="oaSelNone">снять</button>`:''}${d&&d.rows&&shown>d.rows.length&&oaSel.size<shown?` <button type="button" class="oa-link" id="oaSelAllF">отметить все ${shown.toLocaleString('ru-RU')} по фильтру</button>`:''}</span>
