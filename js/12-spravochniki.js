@@ -36,6 +36,9 @@ const SET_GROUPS=[
            ['sales','Менеджеры продаж','users'],['processors','Менеджеры-обработчики','users'],
            // кто, когда и откуда заходил в CRM — js/40-vhody.js, только администратору
            ['logins','Входы сотрудников','users']]],
+  // «Операторы» и «Чёрный список» перенесены сюда из раздела «Звонки» (бывшая «Телефония») 07.12.2026;
+  // права у них — по модулю telephony, группу видит тот, кому открыт раздел «Звонки» (setGroups)
+  ['Звонки',[['tel_ops','Операторы','users'],['tel_black','Чёрный список','user']]],
   // Отдельного пункта «Статусы Барахолки» больше нет: с 22.10.2026 в Барахолке видны ВСЕ
   // статусы (просьба владельца), и такой список слово в слово повторял бы общий.
   ['Статусы и типы',[['statuses','Статус забора','check'],['order_statuses_courier','Статус заказа JYLDAM','check'],...(INB_ORDER_STATUS_ON?[['order_statuses_cpa','Статус заказа СРА к/с','check']]:[]),
@@ -58,7 +61,14 @@ const SET_GROUPS=[
   ['Оповещения',[['wa','Рассылка WhatsApp','env'],['robot','Робот-обзвон','user']]],
   ['Разработка',[['apidocs','Документация','code']]],
 ];
-const setAllItems=()=>SET_GROUPS.flatMap(([g,items])=>items.map(it=>[...it,g]));
+const SET_TEL_GROUP='Звонки';
+// что из «Настроек» видно вошедшему: группа «Звонки» — по праву на раздел «Звонки», остальное — по «Справочникам».
+// Сотрудник только с правом на звонки (администратор логистики) видит в «Настройках» одну эту группу.
+function setGroups(){
+  const dir=canMod('settings'),tel=canMod('telephony');
+  return SET_GROUPS.filter(([g])=>g===SET_TEL_GROUP?tel:dir);
+}
+const setAllItems=()=>setGroups().flatMap(([g,items])=>items.map(it=>[...it,g]));
 function setClosedGet(){try{const v=JSON.parse(localStorage.getItem('setClosed')||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
 function renderSettings(){
   dirRight='directories';          // в «Настройках» права как были — по справочникам
@@ -67,8 +77,8 @@ function renderSettings(){
   // пункт «Статус заказа Почта» убран 01.12.2026: почтовые статусы стоят в списках JYLDAM и СРА
   if(S.dir==='order_statuses_post')S.dir='order_statuses_courier';
   const all=setAllItems();
-  if(!all.some(it=>it[0]===S.dir))S.dir='cities'; // в адресе мог остаться справочник, которого уже нет
-  const groups=SET_GROUPS;
+  if(!all.some(it=>it[0]===S.dir))S.dir=all.length?all[0][0]:'cities'; // в адресе мог остаться справочник, которого уже нет или который этому сотруднику не виден
+  const groups=setGroups();
   // РАЗДЕЛЫ СВОРАЧИВАЮТСЯ (просьба владельца 23.11.2026): пунктов стало два с лишним десятка,
   // и список не помещался на экран. Что свёрнуто, помнит браузер. Раздел с ОТКРЫТЫМ сейчас
   // пунктом при отрисовке всегда развёрнут — иначе человек не видел бы, где он находится.
@@ -82,7 +92,7 @@ function renderSettings(){
         ${SET_ICO[ico]||''}<span>${esc(label)}</span></button>`).join('')}</div>
     </div>`;}).join('');
   $('main').innerHTML=`
-    <div class="page-head"><div><h1>Настройки</h1><p>${canEditDir()?'Базовые данные системы':'Просмотр настроек (редактирование — у администратора)'}</p></div></div>
+    <div class="page-head"><div><h1>Настройки</h1><p>${!canMod('settings')?'Настройки звонков':canEditDir()?'Базовые данные системы':'Просмотр настроек (редактирование — у администратора)'}</p></div></div>
     <div class="set-wrap">
       <select class="set-mobile" id="setPick">${groups.map(([title,items])=>
         `<optgroup label="${esc(title)}">${items.map(([k,label])=>
@@ -110,7 +120,8 @@ function renderSettings(){
     maillabel:dirMailLabel,blanks:renderBlanks,apidocs:renderApiDocsSettings,pay:renderPayReminders,kaspi:renderKaspiSettings,robot:renderRobotSettings,courier_pay:()=>renderCourierPay(),logins:()=>renderLoginEvents(),
     // ТОЛЬКО часть 'rest': автоответ рисует модуль «WhatsApp», и показывать его в двух
     // местах нельзя — два стоп-крана у одной машины это способ нажать не тот.
-    wa:()=>renderWaSettings('dirContent','rest')};
+    wa:()=>renderWaSettings('dirContent','rest'),
+    tel_ops:()=>renderTelOpsSettings(),tel_black:()=>renderTelBlackSettings()};
   (map[S.dir]||dirCities)();
 }
 // вкладка «Документация API» в Настройках — две ссылки на документацию по интеграциям,

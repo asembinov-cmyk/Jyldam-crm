@@ -1075,7 +1075,7 @@ async function callFromCard(btn){
     sfOpen=true;
     if(sfSession){sfRender();toast('Сначала завершите текущий разговор');return;}
     // Кнопка телефона вне «Телефонии» скрыта — говорим, где выйти на линию.
-    if(sfState!=='online'){sfRender();toast(S.tab==='telephony'?'Номер подставлен. Нажмите «Выйти на линию», затем «Позвонить»':'Вы не на линии. Откройте раздел «Телефония», нажмите на телефон справа внизу и «Выйти на линию» — номер уже подставлен',8000);return;}
+    if(sfState!=='online'){sfRender();toast(S.tab==='telephony'?'Номер подставлен. Нажмите «Выйти на линию», затем «Позвонить»':'Вы не на линии. Откройте раздел «Звонки», нажмите на телефон справа внизу и «Выйти на линию» — номер уже подставлен',8000);return;}
     sfDial('7'+num,{orderId});
     return 'dial';
   }
@@ -1085,7 +1085,7 @@ async function callFromCard(btn){
     delete btn.dataset.cb;
     return;
   }
-  toast('Звонки из CRM вам не подключены — попросите администратора добавить вас в «Телефония» → «Операторы»',7000);
+  toast('Звонки из CRM вам не подключены — попросите администратора добавить вас в «Настройки» → «Операторы»',7000);
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('[data-call]');

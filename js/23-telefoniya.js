@@ -66,7 +66,7 @@ function telErr(e,what){
   if(/42P01|does not exist|schema cache/i.test(s)&&/tel_/i.test(s))
     return 'Таблиц телефонии в базе нет — выполните db/64';
   if(/42501|row-level security|permission denied/i.test(s))
-    return 'Нет прав на это действие — право выдаётся в «Сотрудники» → «Роли и права», столбец «Телефония»';
+    return 'Нет прав на это действие — право выдаётся в «Сотрудники» → «Роли и права», столбец «Звонки»';
   if(/23505|duplicate key/i.test(s))
     return what==='op' ? 'Такой внутренний номер уже занят или сотрудник уже оператор'
                        : 'Этот номер уже есть в списке';
@@ -355,13 +355,13 @@ async function telWhoModal(){
   const row=p=>{
     const a=isAdm(p),r=roleOf(p);
     return `<label class="excl-row" data-telwho="${esc((nm(p)+' '+((r&&r.name)||'')).toLowerCase())}"><input type="checkbox" value="${esc(p.id)}" ${a||p.tel_all_calls?'checked':''} ${a?'disabled':''}>
-      <span>${esc(nm(p))} <span class="hint" style="margin:0">· ${esc(a?'администратор — видит все всегда':((r&&r.name)||'без роли')+(canTel(p)?'':' · раздел «Телефония» роли не открыт'))}</span></span></label>`;
+      <span>${esc(nm(p))} <span class="hint" style="margin:0">· ${esc(a?'администратор — видит все всегда':((r&&r.name)||'без роли')+(canTel(p)?'':' · раздел «Звонки» роли не открыт'))}</span></span></label>`;
   };
   const ov=showModal('Кто видит все звонки и номера',`
-    <p class="hint" style="margin:0 0 10px">Отмеченные видят в «Телефонии» звонки всех сотрудников и номера клиентов целиком. Остальные — только свои звонки, а вместо номера последние 4 цифры и кнопку «Позвонить». В списке те, кому открыт раздел «Телефония».</p>
+    <p class="hint" style="margin:0 0 10px">Отмеченные видят в разделе «Звонки» звонки всех сотрудников и номера клиентов целиком. Остальные — только свои звонки, а вместо номера последние 4 цифры и кнопку «Позвонить». В списке те, кому открыт раздел «Телефония».</p>
     <div class="field"><input type="search" id="telWhoQ" placeholder="Поиск по имени или роли"></div>
     <div id="telWhoList" style="max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 0">
-      ${list.length?list.map(row).join(''):'<div class="hint" style="padding:12px">Сотрудников с доступом к «Телефонии» нет</div>'}</div>`,
+      ${list.length?list.map(row).join(''):'<div class="hint" style="padding:12px">Сотрудников с доступом к разделу «Звонки» нет</div>'}</div>`,
     async()=>{
       const on=[],off=[];
       list.forEach(p=>{
@@ -376,7 +376,7 @@ async function telWhoModal(){
         if(off.length){const r=await sb.from('profiles').update({tel_all_calls:false}).in('id',off).select('id');if(r.error)throw r.error;if((r.data||[]).length!==off.length)throw new Error('записалось не всем — нет прав');}
       }catch(e){toast('Не сохранено: '+dbErrText(e));return false;}
       (S.profiles||[]).forEach(p=>{if(on.includes(p.id))p.tel_all_calls=true;if(off.includes(p.id))p.tel_all_calls=false;});
-      logAction('update','profiles',{entity_label:'Телефония: кто видит все звонки — включено '+on.length+', выключено '+off.length,meta:{on,off}});
+      logAction('update','profiles',{entity_label:'Звонки: кто видит все звонки — включено '+on.length+', выключено '+off.length,meta:{on,off}});
       toast('Сохранено. Сотрудник увидит изменение после обновления страницы');
       return true;
     },{mid:true});
@@ -460,7 +460,7 @@ function telOpsListHtml(){
   const canEd=telOpCan('edit');
   const list=telOpsFiltered();
   const on=(telOps||[]).filter(o=>telOpEff(o)!=='offline').length;
-  const sum=`<div class="hint" style="margin:0 20px 10px">На линии сейчас: <b style="color:${on?'#16a34a':'#6b7280'}">${on}</b> из ${(telOps||[]).length}. Это сообщает сама станция: «на линии» — у сотрудника в разделе «Телефония» нажато «Выйти на линию» (кнопка телефона справа внизу). Вход в CRM сам по себе на линию не выводит.</div>`;
+  const sum=`<div class="hint" style="margin:0 20px 10px">На линии сейчас: <b style="color:${on?'#16a34a':'#6b7280'}">${on}</b> из ${(telOps||[]).length}. Это сообщает сама станция: «на линии» — у сотрудника в разделе «Звонки» нажато «Выйти на линию» (кнопка телефона справа внизу). Вход в CRM сам по себе на линию не выводит.</div>`;
   if(!list.length)return sum+'<div class="hint" style="margin:0 20px 16px">По этому отбору операторов нет.</div>';
   return sum+`<div class="table-scroll"><table class="resp-table"><thead><tr>
       <th>Внутр. номер</th><th>Сотрудник</th><th>Очереди</th><th>Звонки в браузере</th><th>Сейчас</th><th></th>
@@ -546,7 +546,7 @@ function telOpModal(userId){
       : await sb.from('tel_operators').insert(Object.assign({user_id:uid},row));
     if(res.error){toast(telErr(res.error,'op'),5000);return false;}
     await telOpsLoad();
-    renderTelephony();
+    telSetRerender();
     // Добавили в операторы себя — кнопка телефона должна появиться сразу, без перезагрузки.
     if(uid===(S.me&&S.me.id)&&typeof sfBoot==='function')sfBoot();
   });
@@ -577,7 +577,7 @@ function telOpModal(userId){
     ov.remove();
     if(typeof syncModalOpenClass==='function')syncModalOpenClass();
     await telOpsLoad();
-    renderTelephony();
+    telSetRerender();
   };
 }
 function telOpsBindRows(){
@@ -596,10 +596,10 @@ function telOpsBind(){
   telOpsBindRows();
   // Один таймер на всё время работы: заводится один раз и сам проверяет, открыта ли вкладка «Операторы».
   if(!telOpsTimer)telOpsTimer=setInterval(async()=>{
-    if(S.tab!=='telephony'||telSub!=='operators'||document.hidden||telOps===null||telLoading.ops)return;
+    if(!telSetOn('tel_ops')||document.hidden||telOps===null||telLoading.ops)return;
     if(document.querySelector('.overlay .modal'))return;
     await telOnce('ops',telOpsLoad);
-    if(S.tab==='telephony'&&telSub==='operators')telOpsRedrawList();
+    if(telSetOn('tel_ops'))telOpsRedrawList();
   },20000);
 }
 
@@ -638,7 +638,7 @@ function telBlackBind(){
         reason:String($('telBlReason').value||'').trim()||null,created_by_name:telMe()});
       if(error){toast(telErr(error,'save'),5000);return false;}
       await telBlackLoad();
-      renderTelephony();
+      telSetRerender();
     },{saveLabel:'Добавить'});
   };
   $('main').querySelectorAll('[data-telbl]').forEach(b=>b.onclick=async()=>{
@@ -647,7 +647,7 @@ function telBlackBind(){
     const {error}=await sb.from('tel_blacklist').delete().eq('phone10',b.dataset.telbl);
     if(error){b.disabled=false;toast(telErr(error,'save'),5000);return;}
     telBlack=(telBlack||[]).filter(x=>x.phone10!==b.dataset.telbl);
-    renderTelephony();
+    telSetRerender();
   });
 }
 
@@ -655,9 +655,34 @@ function telBlackBind(){
 
 function telBodyHtml(){
   if(telSub==='callbacks')return telCbsHtml();
-  if(telSub==='operators')return telOpsHtml();
-  if(telSub==='black')return telBlackHtml();
   return telCallsHtml();
+}
+
+/* «ОПЕРАТОРЫ» И «ЧЁРНЫЙ СПИСОК» — В «НАСТРОЙКАХ» (07.12.2026, просьба владельца). В разделе «Звонки»
+   остались журнал и «Перезвонить». Пункты «Настройки» → «Звонки» рисуют те же telOpsHtml / telBlackHtml
+   в #dirContent; права прежние — по модулю telephony (а не «Справочники»): пункт «Настройки» в меню и эта
+   группа видны тем, кому открыт раздел «Звонки», даже без права на справочники (js/02, js/12). */
+function telSetOn(dir){return S.tab==='settings'&&S.dir===dir&&!!$('dirContent');}
+function telSetRerender(){
+  if(telSetOn('tel_ops'))renderTelOpsSettings();
+  else if(telSetOn('tel_black'))renderTelBlackSettings();
+}
+function telSetShell(title,count,body){
+  return `<div class="panel"><div class="panel-head"><h2>${esc(title)}</h2>${count!=null?`<span class="count">${count}</span>`:''}</div><div style="padding-top:16px">${body}</div></div>`;
+}
+function renderTelOpsSettings(){
+  const box=$('dirContent');if(!box)return;
+  if(!canMod('telephony')){box.innerHTML='<div class="panel"><div class="empty">Раздел доступен тем, кому выдано право «Звонки» в «Сотрудники» → «Роли и права».</div></div>';return;}
+  box.innerHTML=telSetShell('Операторы',telOps?telOps.length:null,telOpsHtml());
+  telOpsBind();
+  if(telOps===null&&!telLoading.ops)telOnce('ops',telOpsLoad).then(()=>{if(telSetOn('tel_ops'))renderTelOpsSettings();});
+}
+function renderTelBlackSettings(){
+  const box=$('dirContent');if(!box)return;
+  if(!canMod('telephony')){box.innerHTML='<div class="panel"><div class="empty">Раздел доступен тем, кому выдано право «Звонки» в «Сотрудники» → «Роли и права».</div></div>';return;}
+  box.innerHTML=telSetShell('Чёрный список',telBlack?telBlack.length:null,telBlackHtml());
+  telBlackBind();
+  if(telBlack===null&&!telLoading.black)telOnce('black',telBlackLoad).then(()=>{if(telSetOn('tel_black'))renderTelBlackSettings();});
 }
 
 async function telReload(){
@@ -666,8 +691,6 @@ async function telReload(){
   try{
     const jobs=[telStatsLoad(),telCbsLoad()];
     if(telSub==='calls')jobs.push(telCallsLoad());
-    if(telSub==='operators')jobs.push(telOpsLoad());
-    if(telSub==='black')jobs.push(telBlackLoad());
     await Promise.all(jobs);
   }finally{telBusy=false;}
   if(S.tab==='telephony')renderTelephony();
@@ -675,18 +698,18 @@ async function telReload(){
 
 function renderTelephony(){
   if(!canMod('telephony')){
-    $('main').innerHTML='<div class="empty"><div class="big">Нет доступа к этому разделу</div>Право выдаётся в «Сотрудники» → «Роли и права», столбец «Телефония».</div>';
+    $('main').innerHTML='<div class="empty"><div class="big">Нет доступа к этому разделу</div>Право выдаётся в «Сотрудники» → «Роли и права», столбец «Звонки».</div>';
     return;
   }
-  // «Операторы» видны всем, кому открыт раздел; кнопки в них — по правам модуля (telOpCan).
-  const subs=[['calls','Звонки'],['callbacks','Перезвонить'],['operators','Операторы'],['black','Чёрный список']];
+  // «Операторы» и «Чёрный список» с 07.12.2026 — в «Настройках» → «Звонки» (renderTelOpsSettings, renderTelBlackSettings).
+  const subs=[['calls','Журнал'],['callbacks','Перезвонить']];
   if(!subs.some(x=>x[0]===telSub))telSub='calls';
   const st=telStats;
   // «Ждут перезвона» стоит на самой вкладке, а не пятым числом в плашке: пять чисел на
   // телефоне вылезают за край экрана (замерено на 375 px).
   const cbN=telCbs?telCbs.length:null;
   $('main').innerHTML=moduleHead({
-      title:'Телефония',
+      title:'Звонки',
       actions:'<button class="btn ghost" id="telReload" type="button">🔄 Обновить</button>',
       hero:{k:'Звонков сегодня',v:st?st.all:'—'},
       stats:[
@@ -706,9 +729,7 @@ function renderTelephony(){
     await telReload();
   };
   if(telSub==='calls')telCallsBind();
-  else if(telSub==='callbacks')telCbsBind();
-  else if(telSub==='operators')telOpsBind();
-  else telBlackBind();
+  else telCbsBind();
 
   /* Первая загрузка — лениво и только по заходу в раздел: складу и курьерам журнал звонков
      не нужен вовсе, и в общей загрузке при входе ему делать нечего. */
@@ -719,6 +740,5 @@ function renderTelephony(){
   if(telStats===null&&!telLoading.stats)telOnce('stats',telStatsLoad).then(()=>{if(telStats===null)telStats={all:'—',missed:'—',inc:'—',out:'—',robot:'—'};after();});
   if(telCbs===null&&!telLoading.cbs)telOnce('cbs',telCbsLoad).then(after);
   if(telSub==='calls'&&telCalls===null&&!telLoading.calls)telOnce('calls',telCallsLoad).then(after);
-  if((telSub==='operators'||(telSub==='calls'&&telSeesAll()))&&telOps===null&&!telLoading.ops)telOnce('ops',telOpsLoad).then(after);
-  if(telSub==='black'&&telBlack===null&&!telLoading.black)telOnce('black',telBlackLoad).then(after);
+  if(telSub==='calls'&&telSeesAll()&&telOps===null&&!telLoading.ops)telOnce('ops',telOpsLoad).then(after);
 }

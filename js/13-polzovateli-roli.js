@@ -7,7 +7,7 @@ const MODULES=[
   ['baraholka','Jyldam Almaty Baraholka'],
   ['whatsapp','WhatsApp СЗК'],
   ['greenapi','WhatsApp Ассистент приёма заявок'],
-  ['telephony','Телефония'],
+  ['telephony','Звонки'],
   ['filling','Заполнение'],
   ['ket_orders','Fullfilment'],
   ['courier','Курьерская доставка'],

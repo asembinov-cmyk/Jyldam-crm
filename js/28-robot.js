@@ -70,7 +70,7 @@ async function robotLoad(){
 async function renderRobotSettings(){
   const box=$('dirContent');if(!box)return;
   if(!(isAdmin()||canMod('telephony'))){
-    box.innerHTML='<div class="panel"><div class="empty">Раздел доступен тем, кому выдано право «Телефония».</div></div>';return;
+    box.innerHTML='<div class="panel"><div class="empty">Раздел доступен тем, кому выдано право «Звонки».</div></div>';return;
   }
   box.innerHTML='<div class="panel"><div class="empty">Загружаем…</div></div>';
   await robotLoad();
@@ -357,7 +357,7 @@ async function robotQueueSelection(){
   const ids=ketSelIds();
   if(!ids.length){showInfo('Робот-обзвон','<p>Не отмечено ни одного заказа. Поставьте галочки у заказов, которым робот должен позвонить.</p>');return;}
   const sc=await sb.from('tel_robot_scripts').select('id,name,active,text_ru,text_kz,lang').order('created_at',{ascending:true});
-  if(sc.error){showInfo('Робот-обзвон',`<p>Не удалось прочитать сценарии: ${esc(sc.error.message||'')}</p><p class="hint">Нужно право «Телефония» в «Ролях и правах».</p>`);return;}
+  if(sc.error){showInfo('Робот-обзвон',`<p>Не удалось прочитать сценарии: ${esc(sc.error.message||'')}</p><p class="hint">Нужно право «Звонки» в «Ролях и правах».</p>`);return;}
   const scripts=(sc.data||[]).filter(s=>s.active);
   if(!scripts.length){showInfo('Робот-обзвон','<p>Нет включённых сценариев.</p><p class="hint">Откройте «Настройки → Робот-обзвон», напишите текст и поставьте галочку «Сценарий включён».</p>');return;}
   const orders=ids.map(id=>S.orders.find(o=>o.id===id)).filter(Boolean);

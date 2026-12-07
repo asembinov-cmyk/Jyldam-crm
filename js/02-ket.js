@@ -1772,8 +1772,8 @@ function buildNav(opts){
     // старший отдела: список своих сотрудников и смена пароля (js/43) — права «Сотрудники» у него может не быть
     if(typeof deptIsHead==='function'&&deptIsHead())team.push({k:'mydept',label:'Мой отдел',icon:'users'});
     // Телефония — журнал звонков и операторы; звонки пишет сервер АТС.
-    if(canMod('telephony'))team.push({k:'telephony',label:'Телефония',icon:'phone'});
-    if(canMod('settings'))team.push({k:'settings',label:'Настройки',icon:'settings'});
+    if(canMod('telephony'))team.push({k:'telephony',label:'Звонки',icon:'phone'});
+    if(canMod('settings')||canMod('telephony'))team.push({k:'settings',label:'Настройки',icon:'settings'});
     if(team.length)groups.push({title:'Команда и настройки',items:team});
   }else{
     // Курьер: свои разделы плюс то, что роли выдали ЯВНО.
@@ -1805,7 +1805,7 @@ function buildNav(opts){
     }
     if(can('baraholka','view')&&can('settlements','view'))items.push({k:'settlements',label:'Взаиморасчёты с отправителями Jyldam',icon:'settlements'});
     const COURIER_EXTRA=[
-      ['whatsapp','WhatsApp СЗК','whatsapp'],['greenapi','WhatsApp Ассистент приёма заявок','assistant'],['telephony','Телефония','phone'],
+      ['whatsapp','WhatsApp СЗК','whatsapp'],['greenapi','WhatsApp Ассистент приёма заявок','assistant'],['telephony','Звонки','phone'],
       ['intercity','Отправки межгород','intercity'],['sorting','Сортировка','scan'],
       ['cash','Склад','warehouse'],['filling','Заполнение','fill'],
       ['dashboard','Статистика','stats'],['calc','Калькуляция','calc'],

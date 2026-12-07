@@ -129,7 +129,7 @@ async function cdOpSet(on){
   let d=null,err='';
   try{const r=await sb.rpc('cpa_dial_pause',{p_on:!!on,p_minutes:CD_PAUSE_MIN});if(r.error)err=dbErrText(r.error);else d=r.data;}catch(e){err=dbErrText(e);}
   if(!d){if(btn)btn.disabled=false;toast('Не получилось: '+(err||'нет ответа'),5000);return;}
-  if(d.has_ext===false){toast('Вас нет во вкладке «Телефония» → «Операторы» — звонки обзвона к вам и так не идут',6000);return;}
+  if(d.has_ext===false){toast('Вас нет в «Настройки» → «Операторы» — звонки обзвона к вам и так не идут',6000);return;}
   cdOp.state=Object.assign({},cdOp.state||{},{operator:true,has_ext:true,paused_until:d.paused_until||null});
   cdOpRedraw();
   toast(on?'Пауза включена. В течение 10 секунд звонки обзвона перестанут приходить':'Обзвон снова включён — звонки пойдут в течение 10 секунд',5000);
@@ -403,7 +403,7 @@ async function cdConfigModal(){
       <div class="field full" style="grid-column:1/-1"><label>Роль операторов, которые принимают звонки</label><input id="cdc_role" value="${esc(cf.operator_role||'')}"></div>
     </div>
     <div class="cd-sect"><b>Операторы этой роли</b>
-      ${ops.length?`<table class="cd-table"><tbody>${ops.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.extension?'внутр. номер '+esc(x.extension):'<span style="color:var(--rust)">нет в «Телефония» → «Операторы» — звонок принять не сможет</span>'}</td></tr>`).join('')}</tbody></table>`
+      ${ops.length?`<table class="cd-table"><tbody>${ops.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.extension?'внутр. номер '+esc(x.extension):'<span style="color:var(--rust)">нет в «Настройки» → «Операторы» — звонок принять не сможет</span>'}</td></tr>`).join('')}</tbody></table>`
         :'<div class="cd-mut">Сотрудников с такой ролью нет</div>'}</div>
     <div class="cd-hint">Пример при 4 операторах: заняты двое → свободны двое → набираем 4 номера; ответили двое — оба уходят операторам, остальные вызовы сбрасываются и встают в очередь на повтор.</div>`,
     async()=>{
