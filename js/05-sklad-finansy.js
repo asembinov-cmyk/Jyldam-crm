@@ -834,7 +834,7 @@ function renderFinance(){
     $('main').innerHTML=head+`
     <div class="filters" style="margin-bottom:14px;align-items:center">
       <span style="font-weight:600">Остатки на конец дня:</span>
-      <input type="date" id="finSumDate" value="${esc(finSumDate)}" max="${today}" style="min-width:150px">
+      <input type="date" id="finSumDate" value="${esc(finSumDate||today)}" min="2015-01-01" max="${today}" style="min-width:150px">
       <button type="button" class="btn sm ghost${!finSumDate?' active':''}" id="finSumNow">Сейчас</button>
       <button type="button" class="btn sm ghost${finSumDate===localDaysAgo(1)?' active':''}" id="finSumYday">Вчера</button>
       ${finSumDate&&!sumBal?'<span class="hint">Считаем остатки на '+sumDateRu+'…</span>':''}
@@ -869,8 +869,11 @@ function renderFinance(){
     </div>`;
     $('main').querySelectorAll('[data-fintab]').forEach(b=>b.onclick=()=>{finTab=b.dataset.fintab;renderFinance();});
     if($('finRefresh'))$('finRefresh').onclick=()=>{finSumBal=null;refreshFinanceData();};
-    const setSumDate=d=>{finSumDate=(d&&d<today)?d:'';finSummaryPage=1;renderFinance();};
-    $('finSumDate').onchange=e=>setSumDate(e.target.value);
+    const setSumDate=d=>{d=(d&&d<today)?d:'';if(d===finSumDate)return;finSumDate=d;finSummaryPage=1;renderFinance();};
+    // дата применяется, когда она целиком введена (год от 2015): иначе каждая цифра года перерисовывала страницу и сбрасывала поле
+    const sumIn=$('finSumDate'),sumOk=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')&&v>='2015-01-01';
+    sumIn.onchange=e=>{const v=e.target.value;if(!v){setSumDate('');return;}if(sumOk(v))setSumDate(v>today?today:v);};
+    sumIn.onblur=e=>{const v=e.target.value;if(v&&!sumOk(v))e.target.value=finSumDate||today;};
     $('finSumNow').onclick=()=>setSumDate('');
     $('finSumYday').onclick=()=>setSumDate(localDaysAgo(1));
     if($('finSPgFirst'))$('finSPgFirst').onclick=()=>{finSummaryPage=1;renderFinance();};
