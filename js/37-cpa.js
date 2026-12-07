@@ -1160,28 +1160,36 @@ function inbPickPop(anchor,o){
   pop.className='inb-city-pop';
   const r=anchor.getBoundingClientRect();
   // окно шире обычного, если строки длинные (курьер · номер · город); на узком экране — по ширине экрана
-  const pw=Math.min(o.width||300,window.innerWidth-16);
-  if(o.width){pop.style.width=pw+'px';pop.classList.add('inb-pp-wide');}
+  const groups=o.groups||null;
+  /* ОКНО С ГРУППАМИ (курьеры по городам) — В ДВЕ КОЛОНКИ (жалоба владельца 07.12.2026: «окошко с курьерами не
+     видно»): группы слева столбиком со своей прокруткой, справа поиск и список. Раньше кнопки городов стояли
+     НАД списком в четыре ряда, и на невысоком окне от списка оставалось две строки, а «Готово» уходило за край.
+     На узком экране (уже 720 px) — по-прежнему в столбик. */
+  const two=!!groups&&window.innerWidth>=720;
+  const pw=Math.min((o.width||300)+(two?190:0),window.innerWidth-16);
+  if(o.width||two){pop.style.width=pw+'px';pop.classList.add('inb-pp-wide');}
   pop.style.left=Math.max(8,Math.min(r.left,window.innerWidth-pw-16))+'px';
-  const below=window.innerHeight-r.bottom-12,above=r.top-12;
-  const up=below<300&&above>below;
-  if(up)pop.style.bottom=(window.innerHeight-r.top+4)+'px';else pop.style.top=(r.bottom+4)+'px';
-  pop.style.maxHeight=Math.max(220,(up?r.top:window.innerHeight-r.bottom)-14)+'px'; // окно не уходит за край экрана, лишнее ужимает список (05.12.2026)
-  // список — по высоте содержимого, до края экрана (просьба владельца 05.12.2026: «не укороченным»)
-  const listMax=Math.max(160,(up?above:below)-(o.groups?280:190));
+  /* ВЫСОТА: под кнопкой места хватает — окно под ней; не хватает — окно занимает экран по высоте и
+     встаёт у нижнего края (кнопку может перекрыть). Лишнюю высоту ужимает только список. */
+  const vh=window.innerHeight,want=Math.min(vh-16,two?600:560);
+  const below=vh-r.bottom-12;
+  const top=below>=Math.min(want,460)?r.bottom+4:Math.max(8,vh-8-want);
+  pop.style.top=top+'px';
+  pop.style.maxHeight=(vh-top-8)+'px';
   const list=o.list||[],picked=new Set(o.picked||[]);
-  const groups=o.groups||null;let grp='',srt='';
-  pop.innerHTML=`${groups?`<div class="inb-pp-groups">${groups.map(g=>`<button type="button" class="inb-pp-grp${g.key===''?' on':''}" data-ppg="${esc(g.key)}">${esc(g.label)}${g.count!=null?` <i>${g.count}</i>`:''}</button>`).join('')}</div>`:''}
+  let grp='',srt='';
+  const grpHtml=groups?`<div class="inb-pp-groups${two?' inb-pp-side':''}">${groups.map(g=>`<button type="button" class="inb-pp-grp${g.key===''?' on':''}" data-ppg="${esc(g.key)}"><span>${esc(g.label)}</span>${g.count!=null?` <i>${g.count}</i>`:''}</button>`).join('')}</div>`:'';
+  pop.innerHTML=`${two?`<div class="inb-pp-two">${grpHtml}<div class="inb-pp-main">`:grpHtml}
     ${(o.presets&&o.presets.length)?`<div class="inb-pp-groups inb-pp-presets">${o.presets.map((g,i)=>`<button type="button" class="inb-pp-grp" data-ppp="${i}" title="${esc(g.title||'')}">${esc(g.label)} <i>${g.ids.length}</i></button>`).join('')}</div>`:''}
     <input type="text" class="inb-pp-q" placeholder="${esc(o.placeholder||'Поиск…')}">
     <div class="inb-city-hint">${esc(o.hint||'Отметьте одно или несколько')}</div>
-    ${o.counts?'<div class="inb-city-total inb-pp-total">Считаем заказы…</div><div class="inb-pp-sort">Сортировать: <button type="button" class="inb-pp-grp on" data-pps="">по списку</button><button type="button" class="inb-pp-grp" data-pps="desc">больше заказов ↓</button><button type="button" class="inb-pp-grp" data-pps="asc">меньше заказов ↑</button></div>':''}
+    ${o.counts?'<div class="inb-city-total inb-pp-total">Считаем заказы…</div><div class="inb-pp-sort">Сортировать: <button type="button" class="inb-pp-grp on" data-pps="">по списку</button><button type="button" class="inb-pp-grp" data-pps="desc" title="Сначала курьеры, у кого заказов больше">больше ↓</button><button type="button" class="inb-pp-grp" data-pps="asc" title="Сначала курьеры, у кого заказов меньше">меньше ↑</button></div>':''}
     <div class="inb-city-list"></div>
     <div class="inb-city-foot"><button type="button" class="btn sm primary" data-pp="ok">Применить</button>
-      <button type="button" class="btn sm ghost" data-pp="clear">Сбросить</button></div>`;
+      <button type="button" class="btn sm ghost" data-pp="clear">Сбросить</button></div>${two?'</div></div>':''}`;
   document.body.appendChild(pop);
   const inp=pop.querySelector('.inb-pp-q'),box=pop.querySelector('.inb-city-list');
-  box.style.maxHeight=listMax+'px';
+  box.style.maxHeight='none';     // высоту списка задаёт окно (flex), а не число
   const norm=v=>String(v||'').toLowerCase().replace(/ё/g,'е');
   const draw=()=>{
     const q=norm(inp.value.trim());
