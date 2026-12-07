@@ -1171,7 +1171,8 @@ function whPartnerModal(id){
     ${whPartnerPctReady()?`<div class="field"><label>Тариф · процент с оплаченных заказов, %</label><input id="whp_pct" inputmode="decimal" value="${d.tariff_pct!=null?esc(String(d.tariff_pct)):''}" placeholder="напр. 7"><span class="hint">Процент от суммы оплаченных заказов партнёра. Пока только хранится — в расчёты «Прибыли» не входит.</span></div>`:''}
     ${whPartnerCertReady()?`<div class="field full"><label>Ссылка на сертификат</label><input id="whp_cert" value="${esc(d.cert_url||'')}" inputmode="url" placeholder="https://…"><span class="hint">Печатается QR-кодом «Сертификат тут» на курьерской накладной заказов этого партнёра. Пусто — блока на накладной нет.</span></div>`:''}
     ${whPartnerStaffReady()?`<div class="field full"><label>Номер партнёра у KET</label><input id="whp_staff" value="${esc(d.ket_staff_ids||'')}" inputmode="numeric" placeholder="напр. 99906877"><span class="hint">Номер, под которым партнёр шлёт заказы в «CPA трафик» (staff_id). Если номеров несколько — через запятую. По паре «номер + тех название» заказу подбирается товар: одно и то же название у разных партнёров — разные товары. Пусто — товары партнёра подбираются только по названию.</span></div>`:''}
-    ${id&&isAdmin()?`<div class="field full"><label>Приём заказов по API (прямая интеграция)</label><div id="whp_api_box" class="hint">Загружаем…</div></div>`:''}
+    ${id&&isAdmin()?`<div class="field full"><label>Приём заказов по API (прямая интеграция)</label><div id="whp_api_box" class="hint">Загружаем…</div></div>
+    <div class="field full"><label>Кабинет партнёра (его вход: только свои заказы и свои товары)</label><div id="whp_cab_box" class="hint">Загружаем…</div></div>`:''}
   </div>`;
   showModal(id?'Изменить партнёра CPA трафика':'Новый партнёр CPA трафика',body,async()=>{
     const name=val('whp_name').trim();if(!name){toast('Введите название');return false;}
@@ -1208,7 +1209,75 @@ function whPartnerModal(id){
     if(!saved){toast('Не удалось сохранить');return false;}
     toast(id?'Изменено':'Добавлено');whPartnersRerender();return true;
   });
-  if(id&&isAdmin())whPartnerApiLoad(id);
+  if(id&&isAdmin()){whPartnerApiLoad(id);whPartnerCabLoad(id);}
+}
+
+/* ==================== КАБИНЕТ ПАРТНЁРА (Fullfilment, db/159, 08.12.2026) ====================
+   ПАРТНЁРУ НЕЛЬЗЯ ЗАВОДИТЬ АККАУНТ В «СОТРУДНИКАХ»: любой такой вход читает и может менять заказы и товары
+   ВСЕХ партнёров (правила таблиц inbound_orders и products открыты вошедшим). У партнёра свой вход —
+   страница partner.html: логин и пароль проверяет функция fp-cabinet, она же отдаёт только его заказы и товары,
+   только на просмотр. Здесь администратор задаёт логин и пароль; пароль в базе лежит хешем, посмотреть его нельзя. */
+async function whPartnerCabLoad(id){
+  const box=$('whp_cab_box');if(!box)return;
+  let d=null,err='';
+  try{const r=await sb.rpc('fp_user_info',{p_partner:id});if(r.error)throw r.error;d=r.data;}
+  catch(e){err=(typeof dbErrText==='function'?dbErrText(e):'')||String((e&&e.message)||e);}
+  if(!$('whp_cab_box'))return;
+  if(err){box.innerHTML='Не удалось прочитать: '+esc(err);return;}
+  const dt=v=>v?esc(fmtDateTime(v)):'—';
+  const url=location.origin+'/partner.html';
+  let head;
+  if(!d)head='Входа нет — партнёр в кабинет зайти не может.';
+  else if(d.active)head=`<b style="color:#1F7A3A">Вход включён</b> · логин «${esc(d.login||'')}» · последний вход: ${dt(d.last_login_at)}${d.locked?' · <b style="color:var(--rust)">временно заблокирован за неверные пароли</b>':''}`;
+  else head=`<b style="color:var(--rust)">Вход отключён</b> · логин «${esc(d.login||'')}»`;
+  box.innerHTML=head+`<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px">
+      <input id="whp_cab_login" placeholder="логин (латиница, цифры)" autocapitalize="none" autocomplete="off" spellcheck="false" value="${esc(d&&d.login||'')}">
+      <input id="whp_cab_pass" placeholder="${d?'новый пароль (пусто — прежний)':'пароль, от 8 знаков'}" autocomplete="new-password">
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" class="btn sm" id="whp_cab_save">${d?'Сохранить вход':'Создать вход'}</button>
+      <button type="button" class="btn sm ghost" id="whp_cab_gen">Придумать пароль</button>
+      ${d&&d.active?'<button type="button" class="btn sm ghost" id="whp_cab_off">Отключить вход</button>':''}
+      <a class="btn sm ghost" href="partner.html" target="_blank" rel="noopener" style="text-decoration:none">Открыть кабинет</a>
+    </div>
+    <div style="margin-top:6px">Адрес для партнёра: <b>${esc(url)}</b>. Он видит только свои заказы и остатки своих товаров, менять ничего не может. Пароль не хранится в открытом виде — передайте его партнёру сразу; забыл — задайте новый.</div>`;
+  $('whp_cab_gen').onclick=()=>{
+    // без похожих знаков (0/O, 1/l/I): пароль диктуют и переписывают руками
+    const abc='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const b=new Uint8Array(12);crypto.getRandomValues(b);
+    $('whp_cab_pass').value=Array.from(b).map(x=>abc[x%abc.length]).join('');
+  };
+  $('whp_cab_save').onclick=async()=>{
+    const login=val('whp_cab_login').trim().toLowerCase(),pass=val('whp_cab_pass');
+    if(!/^[a-z0-9._@+-]{3,40}$/.test(login)){toast('Логин — от 3 знаков: латинские буквы, цифры, точка, дефис',5000);return;}
+    if(!d&&pass.length<8){toast('Пароль — не короче 8 знаков');return;}
+    if(pass&&pass.length<8){toast('Пароль — не короче 8 знаков');return;}
+    const btn=$('whp_cab_save');btn.disabled=true;
+    const r=await sb.rpc('fp_user_set',{p_partner:id,p_login:login,p_password:pass||''});
+    btn.disabled=false;
+    if(r.error){toast('Не сохранено: '+((typeof dbErrText==='function'&&dbErrText(r.error))||r.error.message),6000);return;}
+    if(pass)whPartnerCabShow(id,login,pass);else toast('Вход сохранён');
+    whPartnerCabLoad(id);
+  };
+  if($('whp_cab_off'))$('whp_cab_off').onclick=async()=>{
+    if(!confirm('Отключить вход партнёра в кабинет? Его открытые входы закроются сразу.'))return;
+    const r=await sb.rpc('fp_user_off',{p_partner:id});
+    if(r.error){toast('Не удалось: '+((typeof dbErrText==='function'&&dbErrText(r.error))||r.error.message),5000);return;}
+    toast('Вход отключён');whPartnerCabLoad(id);
+  };
+}
+// логин и пароль показываются ОДИН раз, сразу после сохранения — чтобы скопировать и передать партнёру
+function whPartnerCabShow(id,login,pass){
+  const p=(S.warehouse_partners||[]).find(x=>x.id===id)||{};
+  const url=location.origin+'/partner.html';
+  const text='Кабинет партнёра Jyldam Logistics\n'+url+'\nЛогин: '+login+'\nПароль: '+pass;
+  const body=`<div style="line-height:1.55">
+    <p><b>Пароль показан один раз.</b> Передайте партнёру «${esc(p.name||'')}» сейчас: в CRM он не хранится, посмотреть его потом нельзя — только задать новый.</p>
+    <div class="field full"><label>Что отправить партнёру</label><textarea id="whp_cab_text" readonly rows="4" style="font-family:monospace;width:100%">${esc(text)}</textarea></div>
+    <div style="margin-top:8px"><button type="button" class="btn sm" id="whp_cab_copy">Скопировать</button></div>
+  </div>`;
+  showInfo('Вход в кабинет партнёра',body,{wide:true});
+  if($('whp_cab_copy'))$('whp_cab_copy').onclick=()=>{if(typeof copyText==='function')copyText(text);else{$('whp_cab_text').select();document.execCommand('copy');toast('Скопировано');}};
 }
 
 /* ==================== КЛЮЧ API ПАРТНЁРА (Fullfilment, db/158, 08.12.2026) ====================
