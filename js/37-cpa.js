@@ -339,16 +339,27 @@ function inbPhoneOut(v){
   if(typeof isAdmin==='function'&&isAdmin())return typeof phoneDisplay==='function'?phoneDisplay(v):String(v);
   return d.slice(-4);
 }
-function inbPhoneField(id,v,ph,dis){
+/* НОМЕРА НЕТ — ПОЛЕ ОТКРЫТО ВСЕМ, КТО ПРАВИТ ЗАКАЗ (07.12.2026): скрывать нечего, а администратор логистики
+   иначе не мог вписать доп. номер — вместо поля стояло «нет номера · скрыт» без кнопки. Записанный номер
+   по-прежнему скрыт, «Показать» — только администратору. Доп. номер не-администратор может ЗАМЕНИТЬ
+   («✎ Заменить»): прежний ему не показывается; оставил поле пустым — прежний номер остаётся (data-keep). */
+function inbPhoneField(id,v,ph,dis,swap){
   const has=!!String(v||'').trim();
   const adm=typeof isAdmin==='function'&&isAdmin();
+  if(!has)return `<input type="text" inputmode="tel" id="${id}" value="" placeholder="${esc(ph||'')}" ${dis?'disabled':''}>`;
   return `<input type="hidden" id="${id}" value="${esc(v||'')}" data-ph="${esc(ph)}" data-dis="${dis?'1':''}">
-    <div class="inb-phmask" data-phfor="${id}"><span>${has?'•••• •••• ••':'нет номера'} <i>скрыт</i></span>${adm?`<button type="button" class="btn sm ghost" data-phshow="${id}">👁 Показать</button>`:''}</div>`;
+    <div class="inb-phmask" data-phfor="${id}"><span>•••• •••• •• <i>скрыт</i></span>${adm?`<button type="button" class="btn sm ghost" data-phshow="${id}">👁 Показать</button>`:(swap&&!dis?`<button type="button" class="btn sm ghost" data-phswap="${id}">✎ Заменить</button>`:'')}</div>`;
 }
 function inbPhoneBind(){
   document.querySelectorAll('[data-phshow]').forEach(b=>b.onclick=()=>{
     const id=b.dataset.phshow,inp=$(id),mask=document.querySelector('[data-phfor="'+id+'"]');if(!inp)return;
     inp.type='text';inp.setAttribute('inputmode','tel');inp.placeholder=inp.dataset.ph||'';if(inp.dataset.dis)inp.disabled=true;
+    if(mask)mask.remove();inp.focus();
+  });
+  document.querySelectorAll('[data-phswap]').forEach(b=>b.onclick=()=>{
+    const id=b.dataset.phswap,inp=$(id),mask=document.querySelector('[data-phfor="'+id+'"]');if(!inp)return;
+    inp.dataset.keep=inp.value;inp.value='';
+    inp.type='text';inp.setAttribute('inputmode','tel');inp.placeholder='новый номер (пусто — останется прежний)';
     if(mask)mask.remove();inp.focus();
   });
 }
@@ -380,7 +391,7 @@ function inbCardModal(id){
     <div class="grid2">
       <div class="field"><label>Клиент</label><input id="ic_client" value="${esc(o.client||'')}" ${dis}></div>
       <div class="field"><label>Телефон ${typeof callBtn==='function'?callBtn(o.phone,'','ic_phone'):''}</label>${inbPhoneField('ic_phone',o.phone,'',dis)}</div>
-      <div class="field"><label>Доп. номер ${typeof callBtn==='function'?callBtn(o.phone2,'','ic_phone2'):''}</label>${inbPhoneField('ic_phone2',o.phone2,'второй номер клиента',dis)}</div>
+      <div class="field"><label>Доп. номер ${typeof callBtn==='function'?callBtn(o.phone2,'','ic_phone2'):''}</label>${inbPhoneField('ic_phone2',o.phone2,'второй номер клиента',dis,true)}</div>
       <div class="field"><label>Тип доставки</label><select id="ic_dkind" ${dis}>
         <option value="courier" ${inboundDeliveryType(o)==='courier'?'selected':''}>Курьерская</option>
         <option value="mail" ${inboundDeliveryType(o)==='mail'?'selected':''}>Почтовая</option></select></div>
@@ -527,6 +538,8 @@ async function inbCardSave(o){
   if(total!=null&&(!Number.isFinite(total)||total<0)){toast('Сумма итого — число, не меньше нуля');return false;}
   // доп. номер: пусто или полный номер
   let phone2=g('ic_phone2').replace(/\D/g,'');
+  // «Заменить» нажали, а новый номер не вписали — остаётся прежний
+  if(!phone2&&$('ic_phone2')&&$('ic_phone2').dataset.keep)phone2=String($('ic_phone2').dataset.keep).replace(/\D/g,'');
   if(phone2){
     if(phone2.length===10)phone2='7'+phone2;
     if(phone2.length===11&&phone2[0]==='8')phone2='7'+phone2.slice(1);
