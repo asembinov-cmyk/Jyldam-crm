@@ -133,7 +133,15 @@ function inboundSinceISO(){const d=new Date();d.setDate(d.getDate()-INBOUND_DEFA
 // из окна периода — обычные диапазоны dateFrom / dateTo.
 let _inboundTodayOnly=false;
 // «Добавлен: любая дата» — заказы за все даты добавления, постранично с сервера (без полной загрузки истории)
-let _inbAddAny=true;
+let _inbAddAny=false;
+/* ПО УМОЛЧАНИЮ — ЗАКАЗЫ ЗА ПОСЛЕДНИЕ 30 ДНЕЙ (07.12.2026, просьба владельца: «по умолчанию за месяц, а не за всё
+   время»). Дата добавления не выбрана и «Любая дата» не нажата — берём заказы с INB_DEF_DAYS дней назад по сегодня;
+   окно «скользит» вместе с днём. «Любая дата» в окне периода (_inbAddAny) показывает всё время. Правила «за все
+   даты» при фильтре по курьеру, статусам KET, дате доставки и при поиске — прежние. */
+const INB_DEF_DAYS=30;
+function inbAddMonthOn(){return !_inbAddAny&&!_inboundTodayOnly&&!inbFilter.dateFrom&&!inbFilter.dateTo;}
+function inbMonthStartDay(){return localDaysAgo(INB_DEF_DAYS-1);}
+function inbMonthStartISO(){return new Date(inbMonthStartDay()+'T00:00:00').toISOString();}
 /* Подпись кнопки даты в фильтре CPA: «Сегодня», «04.12 — 10.12», «04.12.2026», «любая» (04.12.2026) */
 function inbDrFmt(d){if(!d)return '';const [y,m,dd]=d.split('-');return dd+'.'+m+(y!==localToday().slice(0,4)?'.'+y:'');}
 function inbDrText(f,t){
@@ -145,7 +153,7 @@ function inbDrText(f,t){
 }
 function inbDrValue(k){
   if(k==='add'){const t=inbDrText(inbFilter.dateFrom,inbFilter.dateTo);
-    return {name:'Добавлен',on:!!t||_inboundTodayOnly,text:t||(_inboundTodayOnly?'Вчера и сегодня':'любая'),title:'Дата добавления заказа'};}
+    return {name:'Добавлен',on:!!t||_inboundTodayOnly,text:t||(_inboundTodayOnly?'Вчера и сегодня':_inbAddAny?'любая':INB_DEF_DAYS+' дней'),title:'Дата добавления заказа'};}
   const f=k==='del'?inbFilter.delFrom:inbFilter.payFrom,to=k==='del'?inbFilter.delTo:inbFilter.payTo,t=inbDrText(f,to);
   return {name:k==='del'?'Доставка':'Оплата',on:!!t,text:t||'любая',title:k==='del'?'Дата доставки':'Дата оплаты'};
 }
@@ -157,6 +165,7 @@ function inbHeroLabel(){
   if(b.lt===tm&&b.gte===inboundTodayStartISO())return 'Заказов сегодня';
   if(b.lt===tm&&b.gte===inboundYdayStartISO())return 'Заказов за вчера и сегодня';
   if(!b.gte&&!b.lt&&!inboundHasActiveFilters())return 'Всего заказов';
+  if(inbAddMonthOn()&&b.gte&&!b.lt&&!inboundHasActiveFilters())return 'Заказов за '+INB_DEF_DAYS+' дней';
   return 'Заказов по фильтру';
 }
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
@@ -234,7 +243,9 @@ function inbSel(base){const ids=inbPartnerFilterIds();return (ids&&ids.length)?b
    Без этих фильтров порядок прежний — свежие сверху. В запросе это сортировка по вложенному ресурсу
    (статус курьера по своему внешнему ключу: ссылок на extra_statuses у заказа три). */
 const INB_CST_EMBED='cst:extra_statuses!inbound_orders_courier_status_id_fkey(name)';
-function inbGroupByCst(){return !!(inbCourierStPicked().length||inbCourierNoPicked().length||inbFilter.delFrom||inbFilter.delTo);}
+// с 07.12.2026 (вечер) — ВСЕГДА, без фильтров (решение владельца; первая версия группировала только при отборе
+// по курьеру, статусу курьера или дате доставки). Заказы без статуса курьера (в том числе все почтовые) — в конце.
+function inbGroupByCst(){return true;}
 function inbSelSorted(base){const s=inbSel(base);return inbGroupByCst()?s+','+INB_CST_EMBED:s;}
 function inbOrderQ(q){
   if(inbGroupByCst())q=q.order('cst(name)',{ascending:true,nullsFirst:false});
@@ -463,7 +474,7 @@ function inboundQueryDateBounds(){
   if(inbKetPicked('status').length||inbKetPicked('statusKz').length)return {gte:null,lt:null};
   if(_inbAddAny)return {gte:null,lt:null};
   if(_inboundTodayOnly)return {gte:inboundYdayStartISO(),lt:inboundTomorrowStartISO()};   // по умолчанию — вчера и сегодня
-  if(!_inboundFullHistory)return {gte:inboundSinceISO(),lt:null};
+  if(!_inboundFullHistory)return {gte:inbMonthStartISO(),lt:null};   // по умолчанию — последние 30 дней
   return {gte:null,lt:null};
 }
 let _inboundCounts={total:0,courier:0,mail:0,unmatched:0}; // точные счётчики с сервера (для карточек статистики и пагинации в быстром режиме)
@@ -692,7 +703,7 @@ function inbStateSave(){
     INB_STATE_ARR.forEach(x=>{f[x]=Array.isArray(inbFilter[x])?inbFilter[x].map(String):[];});
     if(f.q.length>200||(typeof inbBulkTermsOf==='function'&&inbBulkTermsOf(f.q)))f.q='';
     const col={};Object.keys(inbColFilters||{}).forEach(c=>{const v=inbColFilters[c];if(typeof v==='string'&&v.trim())col[c]=v;});
-    localStorage.setItem(k,JSON.stringify({at:Date.now(),day:localToday(),f,col,pp:inbPerPage}));
+    localStorage.setItem(k,JSON.stringify({at:Date.now(),day:localToday(),f,col,pp:inbPerPage,any:!!_inbAddAny}));
   }catch(e){}
 }
 function inbStateRestore(){
@@ -709,7 +720,7 @@ function inbStateRestore(){
   if(st.day!==localToday())INB_STATE_DATES.forEach(x=>{inbFilter[x]='';});
   if(typeof inbBulkTermsOf==='function'&&inbBulkTermsOf(inbFilter.q))inbFilter.q='';
   _inboundTodayOnly=false;
-  _inbAddAny=!(inbFilter.dateFrom||inbFilter.dateTo);
+  _inbAddAny=st.any===true&&!(inbFilter.dateFrom||inbFilter.dateTo);   // «Любая дата» — только если её выбрали сами; иначе последние 30 дней
   // отбор в заголовках колонок: только существующие колонки и только то, что считает база
   const cols=new Set(INB_COLUMNS.map(c=>c.key)),all={};
   if(st.col&&typeof st.col==='object')Object.keys(st.col).forEach(c=>{if(cols.has(c)&&typeof st.col[c]==='string'&&st.col[c].trim())all[c]=st.col[c];});
@@ -1713,7 +1724,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     // «Сегодня» и «Все даты» выходят из поиска по списку: он искал по всем датам и своим набором
     if(typeof inbBulkOn==='function'&&inbBulkOn()){inbBulkLeave();inbFilter.q='';}
     const gen=++_inbLoadGen;
-    _inboundTodayOnly=false;_inbAddAny=true;S.inbound_full_loaded=false;_inboundPageCache.clear();   // вид по умолчанию: дата не выбрана
+    _inboundTodayOnly=false;_inbAddAny=false;S.inbound_full_loaded=false;_inboundPageCache.clear();   // вид по умолчанию: последние 30 дней
     inbFilter.dateFrom='';inbFilter.dateTo='';inbPage=1;
     try{const [,pg]=await Promise.all([loadInboundCounts(gen),loadInboundPage(1)]);
       if(gen===_inbLoadGen){S.inbound_orders=pg.orders;S.inbound_items=pg.items;}}
@@ -1813,7 +1824,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     if(k==='del'){inbFilter.delFrom='';inbFilter.delTo='';}else if(k==='pay'){inbFilter.payFrom='';inbFilter.payTo='';}redraw();});
   $('main').querySelectorAll('[data-dr]').forEach(b=>b.onclick=e=>{e.stopPropagation();if(typeof inbDateRangePop!=='function')return;
     const k=b.dataset.dr,F={add:['dateFrom','dateTo'],del:['delFrom','delTo'],pay:['payFrom','payTo']}[k];
-    inbDateRangePop(b,{kind:k,from:inbFilter[F[0]],to:inbFilter[F[1]],todayOnly:k==='add'&&_inboundTodayOnly&&!_inbAddAny&&!inbFilter.dateFrom&&!inbFilter.dateTo,anyOn:k==='add'&&_inbAddAny&&!inbFilter.dateFrom&&!inbFilter.dateTo,
+    inbDateRangePop(b,{kind:k,from:inbFilter[F[0]],to:inbFilter[F[1]],todayOnly:k==='add'&&_inboundTodayOnly&&!_inbAddAny&&!inbFilter.dateFrom&&!inbFilter.dateTo,anyOn:k==='add'&&_inbAddAny&&!inbFilter.dateFrom&&!inbFilter.dateTo,defOn:k==='add'&&inbAddMonthOn(),
       onApply:(from,to,preset)=>{
         inbFilter[F[0]]=from||'';inbFilter[F[1]]=to||'';
         // дата добавления не задана (выбрали «Любая дата» или очистили свой период) — все заказы, постранично
@@ -1837,7 +1848,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     if(typeof inbBulkLeave==='function')inbBulkLeave();
     // всё, что ещё грузится по прежним фильтрам, с этого момента устарело и в память не попадёт
     const gen=++_inbLoadGen;
-    _inboundTodayOnly=false;_inbAddAny=true;_inboundFullHistory=false;S.inbound_full_loaded=false;_inboundPageCache.clear();
+    _inboundTodayOnly=false;_inbAddAny=false;_inboundFullHistory=false;S.inbound_full_loaded=false;_inboundPageCache.clear();
     inbStateSave();                         // сброс тоже запоминается: после обновления страницы фильтров нет
     drawInboundOrders();                    // фильтры на экране снимаются сразу, список — как только придёт
     try{const [,pg]=await Promise.all([loadInboundCounts(gen),loadInboundPage(1)]);

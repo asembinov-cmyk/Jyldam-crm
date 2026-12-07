@@ -1548,16 +1548,16 @@ function inbDateRangePop(anchor,o){
   const pmE=new Date(+td.slice(0,4),+td.slice(5,7)-1,0),pmES=pmE.getFullYear()+'-'+String(pmE.getMonth()+1).padStart(2,'0')+'-'+String(pmE.getDate()).padStart(2,'0');
   // у даты добавления первым стоит период по умолчанию — «Вчера и сегодня» (05.12.2026)
   const P=[];
-  if(o.kind==='add')P.push({k:'def',l:'Вчера и сегодня',f:ago(1),t:td});
+  if(o.kind==='add')P.push({k:'def',l:'Вчера и сегодня',f:ago(1),t:td});   // по умолчанию у «Добавлен» — «Последние 30 дней» (defOn)
   P.push({k:'today',l:'Сегодня',f:td,t:td});
   if(o.kind==='del')P.push({k:'tomorrow',l:'Завтра',f:ago(-1),t:ago(-1)});
   P.push({k:'yday',l:'Вчера',f:ago(1),t:ago(1)},{k:'7',l:'Последние 7 дней',f:ago(6),t:td},{k:'30',l:'Последние 30 дней',f:ago(29),t:td},
     {k:'month',l:'Этот месяц',f:ms,t:td},{k:'pmonth',l:'Прошлый месяц',f:pmS,t:pmES});
   if(o.kind==='del')P.push({k:'next7',l:'Следующие 7 дней',f:td,t:ago(-6)});
   P.push({k:'any',l:'Любая дата',f:'',t:''});
-  const cur=o.todayOnly?'def':o.anyOn?'any':((P.find(p=>p.f===(o.from||'')&&p.t===(o.to||'')&&!(p.k==='any'&&o.kind==='add'))||{}).k||'');
+  const cur=o.todayOnly?'def':o.anyOn?'any':o.defOn?'30':((P.find(p=>p.f===(o.from||'')&&p.t===(o.to||'')&&!(p.k==='any'&&o.kind==='add'))||{}).k||'');
   // в полях «с — по» показываем период, который сейчас на экране: у периода по умолчанию это вчера и сегодня
-  const f0=o.todayOnly?ago(1):(o.from||''),t0=o.todayOnly?td:(o.to||'');
+  const f0=o.todayOnly?ago(1):o.defOn?ago(29):(o.from||''),t0=(o.todayOnly||o.defOn)?td:(o.to||'');
   const pop=document.createElement('div');pop.className='inb-dr-pop';
   pop.innerHTML=`<div class="inb-dr-pre">${P.map(p=>`<button type="button" data-pre="${p.k}" class="${p.k===cur?'on':''}">${esc(p.l)}</button>`).join('')}</div>
     <div class="inb-dr-own"><div class="inb-dr-h">Свой период</div>
