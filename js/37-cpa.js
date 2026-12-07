@@ -1558,9 +1558,9 @@ function inbDateRangePop(anchor,o){
     {k:'month',l:'Этот месяц',f:ms,t:td},{k:'pmonth',l:'Прошлый месяц',f:pmS,t:pmES});
   if(o.kind==='del')P.push({k:'next7',l:'Следующие 7 дней',f:td,t:ago(-6)});
   P.push({k:'any',l:'Любая дата',f:'',t:''});
-  const cur=o.todayOnly?'def':o.anyOn?'any':o.defOn?'30':((P.find(p=>p.f===(o.from||'')&&p.t===(o.to||'')&&!(p.k==='any'&&o.kind==='add'))||{}).k||'');
+  const cur=o.todayOnly?'def':o.anyOn?'any':o.defOn?'month':((P.find(p=>p.f===(o.from||'')&&p.t===(o.to||'')&&!(p.k==='any'&&o.kind==='add'))||{}).k||'');
   // в полях «с — по» показываем период, который сейчас на экране: у периода по умолчанию это вчера и сегодня
-  const f0=o.todayOnly?ago(1):o.defOn?ago(29):(o.from||''),t0=(o.todayOnly||o.defOn)?td:(o.to||'');
+  const f0=o.todayOnly?ago(1):o.defOn?ms:(o.from||''),t0=(o.todayOnly||o.defOn)?td:(o.to||'');
   const pop=document.createElement('div');pop.className='inb-dr-pop';
   pop.innerHTML=`<div class="inb-dr-pre">${P.map(p=>`<button type="button" data-pre="${p.k}" class="${p.k===cur?'on':''}">${esc(p.l)}</button>`).join('')}</div>
     <div class="inb-dr-own"><div class="inb-dr-h">Свой период</div>
@@ -1740,7 +1740,7 @@ function inbDeliveryDateModal(){
    всему отбору. По странице считается сразу. По отбору в быстром режиме (в памяти одна страница) — отдельным чтением
    двух колонок страницами по 1000; больше INB_SUM_MAX заказов не читаем — просим сузить фильтр. Итог помнится минуту. */
 const INB_SUM_MAX=30000,INB_SUM_TTL=60000;
-let _inbSum={key:'',at:0,a:0,t:0,c:0,k:0,n:0,busy:''};
+let _inbSum={key:'',at:0,a:0,t:0,c:0,k:0,p:0,n:0,busy:''};
 /* КАССА ВЫКУПА В СИНЕЙ ПЛАШКЕ (07.12.2026, просьба владельца). Когда в фильтре «Статус курьера» отмечены только
    оплаченные статусы (набор «ОПЛ Общие» или его часть; отметка opl_common либо buyout), вместо «курьерских /
    почтовых» в плашке стоят: касса выкупа («Сумма итого» всех отобранных заказов), наличные, Kaspi Pay и «без кассы»
@@ -1752,7 +1752,12 @@ function inbKassaOn(){
   const m=new Map((S.extraStatuses||[]).map(s=>[s.id,s]));
   return pk.every(id=>{const s=m.get(id);return !!(s&&(s.opl_common||s.buyout));});
 }
-let _inbPkMap=null,_inbPkSrc=null;
+let _inbPkMap=null,_inbPkSrc=null,_inbPaidSet=null,_inbPaidSrc=null;
+// «выкуп»: статус курьера с отметкой «ОПЛ Общие» или «Считать выкупом»
+function inbPaidSt(id){
+  if(_inbPaidSrc!==S.extraStatuses){_inbPaidSrc=S.extraStatuses;_inbPaidSet=new Set((S.extraStatuses||[]).filter(s=>s.opl_common||s.buyout).map(s=>s.id));}
+  return !!id&&_inbPaidSet.has(id);
+}
 function inbPayKindOf(id){
   if(_inbPkSrc!==S.extraStatuses){_inbPkSrc=S.extraStatuses;_inbPkMap=new Map((S.extraStatuses||[]).map(s=>[s.id,s.pay_kind||'']));}
   return id?(_inbPkMap.get(id)||''):'';
@@ -1770,16 +1775,16 @@ function inbKassaStats(sum){
 }
 const inbSumA=o=>+(o.price!=null?o.price:o.total_price)||0, inbSumT=o=>+(o.total_price!=null?o.total_price:o.price)||0;
 const inbSumFmt=n=>Math.round(+n||0).toLocaleString('ru-RU')+' ₸';
-function inbSumOf(rows){let a=0,t=0,c=0,k=0;(rows||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id);a+=inbSumA(o);t+=tt;if(pk==='cash')c+=tt;else if(pk==='kaspi')k+=tt;});return {a,t,c,k,n:(rows||[]).length};}
+function inbSumOf(rows){let a=0,t=0,c=0,k=0,p=0;(rows||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id);a+=inbSumA(o);t+=tt;if(pk==='cash')c+=tt;else if(pk==='kaspi')k+=tt;if(pk||inbPaidSt(o.courier_status_id))p+=tt;});return {a,t,c,k,p,n:(rows||[]).length};}
 function inbSumKey(total){return [typeof _inbLoadGen!=='undefined'?_inbLoadGen:0,total,JSON.stringify(inbFilter),JSON.stringify(inbColFilters||{})].join('|');}
 // строки tfoot и полоса для телефона; all=null — итог по отбору ещё считается (заполнит inbSumsLoad)
 function inbTotalsHtml(rows,allRows,lazy,totalCount,selOn){
   const cols=inbColumnsInOrder(),pg=inbSumOf(rows);
   let all=null,note='';
   if(!lazy)all=inbSumOf(allRows);
-  else if(totalCount<=rows.length)all={a:pg.a,t:pg.t,c:pg.c,k:pg.k,n:pg.n};
+  else if(totalCount<=rows.length)all={a:pg.a,t:pg.t,c:pg.c,k:pg.k,p:pg.p,n:pg.n};
   else if(totalCount>INB_SUM_MAX)note='больше '+INB_SUM_MAX.toLocaleString('ru-RU')+' заказов — сузьте фильтр';
-  else if(_inbSum.key===inbSumKey(totalCount)&&Date.now()-_inbSum.at<INB_SUM_TTL)all={a:_inbSum.a,t:_inbSum.t,c:_inbSum.c||0,k:_inbSum.k||0,n:_inbSum.n};
+  else if(_inbSum.key===inbSumKey(totalCount)&&Date.now()-_inbSum.at<INB_SUM_TTL)all={a:_inbSum.a,t:_inbSum.t,c:_inbSum.c||0,k:_inbSum.k||0,p:_inbSum.p||0,n:_inbSum.n};
   const ia=cols.findIndex(c=>c.key==='amount'),it=cols.findIndex(c=>c.key==='total');
   const first=Math.min(ia<0?1e9:ia,it<0?1e9:it);
   const line=(label,sm,cls,tag,dash)=>{
@@ -1799,9 +1804,52 @@ function inbSumPaint(sm){
   document.querySelectorAll('[data-inbsum="all-a"]').forEach(e=>{e.textContent=inbSumFmt(sm.a);});
   document.querySelectorAll('[data-inbsum="all-t"]').forEach(e=>{e.textContent=inbSumFmt(sm.t);});
   document.querySelectorAll('[data-inbsum="all-n"]').forEach(e=>{e.textContent=sm.n.toLocaleString('ru-RU');});
-  // касса выкупа в синей плашке
-  const ks={'ks-t':sm.t,'ks-c':sm.c||0,'ks-k':sm.k||0,'ks-o':sm.t-(sm.c||0)-(sm.k||0)};
-  Object.keys(ks).forEach(tag=>document.querySelectorAll('[data-inbsum="'+tag+'"]').forEach(e=>{e.textContent=inbSumFmt(ks[tag]);}));
+  // карточки кассы наверху
+  inbTopPaint(sm);
+}
+/* ШАПКА FULLFILMENT — КАРТОЧКИ (07.12.2026, макет владельца «вариант А»). Синяя карточка: сколько заказов по отбору и
+   сколько показано на странице. Четыре белые: касса выкупа, наличные, Kaspi Pay, без кассы — с долей полоской.
+   КАССА ВЫКУПА — «Сумма итого» заказов отбора со статусом курьера «выкуп» (отметка «ОПЛ Общие» или «Считать
+   выкупом»); её доля — от суммы всех заказов отбора. Наличные и Kaspi Pay — по виду кассы статуса (pay_kind),
+   «без кассы» — выкуп без вида кассы (карта партнёра, нал/безнал); их доли — от кассы выкупа. Считается по ВСЕМУ
+   отбору (те же суммы, что «Итого по отбору»), видно всем, кому открыт раздел. */
+function inbTopNum(n){return Math.round(+n||0).toLocaleString('ru-RU');}
+function inbTopParts(sm){
+  const p=+sm.p||0,c=+sm.c||0,k=+sm.k||0,o=Math.max(0,p-c-k),t=+sm.t||0;
+  const pc=(x,of)=>of>0?Math.round(x/of*100):0;
+  return [['ks-t',p,pc(p,t),'от суммы'],['ks-c',c,pc(c,p),'кассы'],['ks-k',k,pc(k,p),'кассы'],['ks-o',o,pc(o,p),'кассы']];
+}
+function inbTopPaint(sm){
+  inbTopParts(sm).forEach(([tag,v,pct,of])=>{
+    document.querySelectorAll('[data-inbsum="'+tag+'"]').forEach(e=>{e.textContent=inbTopNum(v);});
+    document.querySelectorAll('[data-inbbar="'+tag+'"]').forEach(e=>{e.style.width=Math.min(100,pct)+'%';});
+    document.querySelectorAll('[data-inbpct="'+tag+'"]').forEach(e=>{e.textContent=pct+'% '+of;});
+  });
+}
+function inbTopHtml(o){
+  const sum=o.sum||{},all=sum.all,note=sum.note;
+  const parts=all?inbTopParts(all):null;
+  const cards=[['ks-t','Касса выкупа','₸','«Сумма итого» заказов отбора с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»)'],
+    ['ks-c','Наличные','₸','Статусы курьера с кассой «наличные»'],
+    ['ks-k','Kaspi Pay','K','Статусы курьера с кассой «Kaspi Pay»'],
+    ['ks-o','Без кассы','—','Выкуп со статусом, у которого вид кассы не задан: карта партнёра, нал/безнал и другие']];
+  const card=(c,i)=>{
+    const pr=parts?parts[i]:null;
+    return `<div class="inbtop-card ${c[0]}" title="${esc(note?'Больше '+INB_SUM_MAX.toLocaleString('ru-RU')+' заказов — сузьте фильтр':c[3])}">
+      <div class="inbtop-h"><i class="inbtop-ic">${c[2]}</i><span>${c[1]}</span></div>
+      <div class="inbtop-val"><b data-inbsum="${c[0]}">${note?'—':pr?inbTopNum(pr[1]):'…'}</b><em>₸</em></div>
+      <div class="inbtop-bar"><i data-inbbar="${c[0]}" style="width:${pr?Math.min(100,pr[2]):0}%"></i></div>
+      <div class="inbtop-pct" data-inbpct="${c[0]}">${note?'сузьте фильтр':pr?pr[2]+'% '+pr[3]:'считаем…'}</div>
+    </div>`;};
+  return `<div class="inbtop-head">${typeof ordersViewSwitch==='function'?ordersViewSwitch(false):''}<h1>Fullfilment</h1></div>
+    <div class="inbtop">
+      <div class="inbtop-main">
+        <div class="inbtop-k">${esc(o.label||'Заказов')}</div>
+        <div class="inbtop-sub">курьерских ${inbTopNum(o.courier)} · почтовых ${inbTopNum(o.mail)}</div>
+        <div class="inbtop-row"><b>${inbTopNum(o.total)}</b><span>показано ${inbTopNum(o.shown)}</span></div>
+      </div>
+      ${cards.map(card).join('')}
+    </div>`;
 }
 async function inbSumsLoad(totalCount){
   const key=inbSumKey(totalCount);
@@ -1810,14 +1858,14 @@ async function inbSumsLoad(totalCount){
   try{
     const CH=1000,parts=[];
     for(let a=0;a<totalCount;a+=CH)parts.push([a,Math.min(a+CH-1,totalCount-1)]);
-    let sa=0,st=0,sc=0,sk=0,n=0;
+    let sa=0,st=0,sc=0,sk=0,sp=0,n=0;
     for(let i=0;i<parts.length;i+=6){
       const rs=await Promise.all(parts.slice(i,i+6).map(([a,b])=>inboundApplyServerFilters(
         sb.from('inbound_orders').select(inbSel('price,total_price,courier_status_id')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
-      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id);sa+=inbSumA(o);st+=tt;if(pk==='cash')sc+=tt;else if(pk==='kaspi')sk+=tt;n++;});}
+      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id);sa+=inbSumA(o);st+=tt;if(pk==='cash')sc+=tt;else if(pk==='kaspi')sk+=tt;if(pk||inbPaidSt(o.courier_status_id))sp+=tt;n++;});}
       if(key!==inbSumKey(totalCount))return;         // пока считали, фильтр сменили
     }
-    _inbSum={key,at:Date.now(),a:sa,t:st,c:sc,k:sk,n,busy:''};
+    _inbSum={key,at:Date.now(),a:sa,t:st,c:sc,k:sk,p:sp,n,busy:''};
     inbSumPaint(_inbSum);
   }catch(e){console.error('inbSumsLoad',e);
     document.querySelectorAll('[data-inbsum="all-a"],[data-inbsum="all-t"],[data-inbsum^="ks-"]').forEach(el=>{el.textContent='не посчиталось';});}

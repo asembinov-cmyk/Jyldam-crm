@@ -140,7 +140,11 @@ let _inbAddAny=false;
    даты» при фильтре по курьеру, статусам KET, дате доставки и при поиске — прежние. */
 const INB_DEF_DAYS=30;
 function inbAddMonthOn(){return !_inbAddAny&&!_inboundTodayOnly&&!inbFilter.dateFrom&&!inbFilter.dateTo;}
-function inbMonthStartDay(){return localDaysAgo(INB_DEF_DAYS-1);}
+/* С 07.12.2026 (вечер) период по умолчанию — ТЕКУЩИЙ КАЛЕНДАРНЫЙ МЕСЯЦ, с 1-го числа (просьба владельца: «показывай
+   заказы только по месяцам»), а не последние 30 дней. Прошлый месяц — кнопка «Добавлен» → «Прошлый месяц». */
+const INB_MONTHS_RU=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+function inbMonthName(){return INB_MONTHS_RU[(+localToday().slice(5,7)||1)-1];}
+function inbMonthStartDay(){return localToday().slice(0,8)+'01';}
 function inbMonthStartISO(){return new Date(inbMonthStartDay()+'T00:00:00').toISOString();}
 /* Подпись кнопки даты в фильтре CPA: «Сегодня», «04.12 — 10.12», «04.12.2026», «любая» (04.12.2026) */
 function inbDrFmt(d){if(!d)return '';const [y,m,dd]=d.split('-');return dd+'.'+m+(y!==localToday().slice(0,4)?'.'+y:'');}
@@ -153,7 +157,7 @@ function inbDrText(f,t){
 }
 function inbDrValue(k){
   if(k==='add'){const t=inbDrText(inbFilter.dateFrom,inbFilter.dateTo);
-    return {name:'Добавлен',on:!!t||_inboundTodayOnly,text:t||(_inboundTodayOnly?'Вчера и сегодня':_inbAddAny?'любая':INB_DEF_DAYS+' дней'),title:'Дата добавления заказа'};}
+    return {name:'Добавлен',on:!!t||_inboundTodayOnly,text:t||(_inboundTodayOnly?'Вчера и сегодня':_inbAddAny?'любая':inbMonthName()),title:'Дата добавления заказа'};}
   const f=k==='del'?inbFilter.delFrom:inbFilter.payFrom,to=k==='del'?inbFilter.delTo:inbFilter.payTo,t=inbDrText(f,to);
   return {name:k==='del'?'Доставка':'Оплата',on:!!t,text:t||'любая',title:k==='del'?'Дата доставки':'Дата оплаты'};
 }
@@ -165,7 +169,7 @@ function inbHeroLabel(){
   if(b.lt===tm&&b.gte===inboundTodayStartISO())return 'Заказов сегодня';
   if(b.lt===tm&&b.gte===inboundYdayStartISO())return 'Заказов за вчера и сегодня';
   if(!b.gte&&!b.lt&&!inboundHasActiveFilters())return 'Всего заказов';
-  if(inbAddMonthOn()&&b.gte&&!b.lt&&!inboundHasActiveFilters())return 'Заказов за '+INB_DEF_DAYS+' дней';
+  if(inbAddMonthOn()&&b.gte&&!b.lt&&!inboundHasActiveFilters())return 'Заказов за '+inbMonthName();
   return 'Заказов по фильтру';
 }
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
@@ -1600,7 +1604,8 @@ function drawInboundOrders(){
   const _ks=!bulkOn&&typeof inbKassaOn==='function'&&inbKassaOn();
   if(_ks){_sum.foot='';_sum.bar='';}
   $('main').innerHTML=`
-    ${moduleHead({title:'Fullfilment',
+    ${typeof inbTopHtml==='function'?inbTopHtml({label:bulkOn?'Найдено по списку':inbHeroLabel(),total:totalCount||0,shown:rows.length,
+        courier:courierCount||0,mail:mailCount||0,sum:_sum}):moduleHead({title:'Fullfilment',
       lead:typeof ordersViewSwitch==='function'?ordersViewSwitch(false):'',
       // выгрузка в Excel, накладные и бланки с 02.12.2026 — в меню «⚙ Действие» (inbActHtml, js/37-cpa.js)
       actions:'',
