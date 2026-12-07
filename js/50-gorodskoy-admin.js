@@ -97,8 +97,14 @@ function renderCityCab(){
   if(gcabF.cur)gcabDetLoad();
 }
 
+// «Сегодня»: курьер без единого заказа на сегодня в список не идёт (просьба владельца 07.12.2026)
+function gcabTodayOnly(){return gcabF.mode!=='month'&&gcabF.preset==='today';}
+function gcabBase(){
+  const all=(gcab&&gcab.couriers)||[];
+  return gcabTodayOnly()?all.filter(r=>(+r.today_total||0)>0):all;
+}
 function gcabRows(){
-  let rows=((gcab&&gcab.couriers)||[]).slice();
+  let rows=gcabBase().slice();
   if(gcabF.city)rows=rows.filter(r=>gcabF.city==='-'?!r.city_id:r.city_id===gcabF.city);
   const q=gcabF.q.trim().toLowerCase().replace(/ё/g,'е');
   if(q)rows=rows.filter(r=>(String(r.name||'')+' '+r.no+' '+(r.city||'')).toLowerCase().replace(/ё/g,'е').includes(q));
@@ -119,7 +125,7 @@ function gcabBarHtml(){
   const [a,b]=gcabRange();
   const period=month
     ?`<div class="gc-month"><button type="button" class="gc-chip" id="gcPrev" aria-label="Предыдущий месяц">‹</button><b>${GCAB_MONTHS[mm-1]} ${yy}</b><button type="button" class="gc-chip" id="gcNext" aria-label="Следующий месяц" ${ym>=gcMonthNow()?'disabled':''}>›</button></div>`
-    :`<div class="gc-chips">${chip('today','Сегодня')}${chip('yesterday','Вчера')}${chip('week','7 дней')}${chip('month','Этот месяц')}${chip('custom','Свои даты')}</div>
+    :`<div class="gc-chips">${chip('today','Сегодня')}${chip('yesterday','Вчера')}${chip('month','Этот месяц')}${chip('custom','Свои даты')}</div>
       ${gcabF.preset==='custom'?`<div class="gc-dates"><input type="date" id="gcFrom" value="${esc(a)}" max="${localToday()}"><span>—</span><input type="date" id="gcTo" value="${esc(b)}" max="${localToday()}"></div>`:''}`;
   return `<div class="gc-bar">
     <div class="gc-seg"><button type="button" class="${month?'':'on'}" data-gcmode="period">За период</button><button type="button" class="${month?'on':''}" data-gcmode="month">ЗП за месяц</button></div>
@@ -147,19 +153,21 @@ function gcabDraw(){
   const month=gcabF.mode==='month';
   const rows=gcabRows();
   const cities=(gcab&&gcab.cities)||[];
-  const all=(gcab&&gcab.couriers)||[];
+  const all=gcabBase();
+  const hiddenN=((gcab&&gcab.couriers)||[]).length-all.length;
   const noCity=all.filter(r=>!r.city_id).length;
   const tot={buyout:gcSum(rows,'buyout'),nobuy:gcSum(rows,'nobuy'),closed:gcSum(rows,'closed'),kassa:gcSum(rows,'kassa'),cash:gcSum(rows,'cash'),kaspi:gcSum(rows,'kaspi'),
-    salary:gcSum(rows,'salary'),on_today:gcSum(rows,'on_today'),hanging:gcSum(rows,'hanging'),nosplit:gcSum(rows,'nosplit')};
+    salary:gcSum(rows,'salary'),on_today:gcSum(rows,'on_today'),today_total:gcSum(rows,'today_total'),hanging:gcSum(rows,'hanging'),nosplit:gcSum(rows,'nosplit')};
   const sub=gcab&&!gcab.error?(gcab.all?'все города':cities.map(c=>c.name).join(', ')||'города не назначены'):'';
   const head=moduleHead({
     title:'Курьеры города',sub:esc(sub),
-    hero:month?{k:'Зарплата курьеров · '+gcabPeriodText(),v:gcMoney(tot.salary)}:{k:'Касса выкупа · '+gcabPeriodText(),v:gcMoney(tot.kassa)},
+    hero:{k:'Общая касса · '+gcabPeriodText(),v:gcMoney(tot.kassa)},
     stats:[
-      {v:String(tot.buyout),k:'выкуп, заказов'},
+      {v:gcMoney(tot.cash),k:'наличные'},
+      {v:gcMoney(tot.kaspi),k:'Kaspi Pay'},
+      {v:String(tot.buyout),k:'выкуп · '+gcPct(tot.buyout,tot.closed),title:'Выкупленных заказов и доля от закрытых'},
       {v:String(tot.nobuy),k:'невыкуп, заказов'},
-      {v:gcPct(tot.buyout,tot.closed),k:'выкуп от закрытых'},
-      month?{v:gcMoney(tot.kassa),k:'касса выкупа'}:{v:gcMoney(tot.salary),k:'ЗП курьеров'},
+      {v:gcMoney(tot.salary),k:'ЗП курьеров'},
     ]});
   let body='';
   if(gcabErr)body=`<div class="empty" style="color:var(--rust)">Не удалось загрузить: ${esc(gcabErr)}<br><br><button class="btn" id="gcRetry">Повторить</button></div>`;
@@ -180,7 +188,7 @@ function gcabDraw(){
            <td data-label="% выкупа">${gcPct(r.buyout,r.closed)}</td><td data-label="Касса выкупа">${gcMoney(r.kassa)}</td>
            <td data-label="ЗП за месяц"><b>${gcMoney(r.salary)}</b>${r.rates_city?'':'<span class="gc-sub warn">города нет в «Зарплате курьера»</span>'}</td></tr>`
         :`<tr class="gc-row" data-gccur="${r.no}"><td data-label="№">${i+1}</td><td data-label="Курьер">${who}</td>
-           <td data-label="На сегодня">${r.on_today||'<span class="gc-mut">0</span>'}</td>
+           <td data-label="На сегодня">${r.today_total?`<b>${r.today_total}</b>${r.on_today?`<span class="gc-sub">осталось ${r.on_today}</span>`:'<span class="gc-sub">все закрыты</span>'}`:'<span class="gc-mut">0</span>'}</td>
            <td data-label="Висят">${r.hanging?`<span class="gc-b bad">${r.hanging}</span>`:'<span class="gc-mut">0</span>'}</td>
            <td data-label="Выкуп"><b>${r.buyout}</b></td><td data-label="Невыкуп">${r.nobuy||'<span class="gc-mut">0</span>'}</td>
            <td data-label="% выкупа">${gcPct(r.buyout,r.closed)}</td>
@@ -190,16 +198,16 @@ function gcabDraw(){
            <td data-label="ЗП">${gcMoney(r.salary)}</td><td data-label="Смена">${shift}</td></tr>`;};
     const thead=month
       ?`<tr><th>№</th>${th('name','Курьер')}${th('closed','Закрыто')}${th('buyout','Выкуп')}${th('nobuy','Невыкуп')}${th('pct','% выкупа')}${th('kassa','Касса выкупа')}${th('salary','ЗП за месяц')}</tr>`
-      :`<tr><th>№</th>${th('name','Курьер')}${th('on_today','На сегодня','Заказы без итогового статуса с датой доставки сегодня — прямо сейчас')}${th('hanging','Висят','Заказы без итогового статуса с прошедшей датой доставки или без даты — прямо сейчас')}${th('buyout','Выкуп')}${th('nobuy','Невыкуп')}${th('pct','% выкупа','Выкуп от закрытых заказов')}${th('kassa','Касса выкупа')}${th('cash','Наличные')}${th('kaspi','Kaspi Pay')}${th('salary','ЗП')}<th>Смена</th></tr>`;
+      :`<tr><th>№</th>${th('name','Курьер')}${th('today_total','На сегодня','Все заказы курьера на сегодня: с датой доставки сегодня и закрытые сегодня. «Осталось» — без итогового статуса')}${th('hanging','Висят','Заказы без итогового статуса с прошедшей датой доставки или без даты — прямо сейчас')}${th('buyout','Выкуп')}${th('nobuy','Невыкуп')}${th('pct','% выкупа','Выкуп от закрытых заказов')}${th('kassa','Касса выкупа')}${th('cash','Наличные')}${th('kaspi','Kaspi Pay')}${th('salary','ЗП')}<th>Смена</th></tr>`;
     const tfoot=month
       ?`<tr class="ft-total"><td></td><td data-label="Итого">Итого · курьеров ${rows.length}</td><td data-label="Закрыто заказов">${tot.closed}</td><td data-label="Выкуп">${tot.buyout}</td><td data-label="Невыкуп">${tot.nobuy}</td><td data-label="% выкупа">${gcPct(tot.buyout,tot.closed)}</td><td data-label="Касса выкупа">${gcMoney(tot.kassa)}</td><td data-label="ЗП за месяц">${gcMoney(tot.salary)}</td></tr>`
-      :`<tr class="ft-total"><td></td><td data-label="Итого">Итого · курьеров ${rows.length}</td><td data-label="На сегодня">${tot.on_today}</td><td data-label="Висят">${tot.hanging}</td><td data-label="Выкуп">${tot.buyout}</td><td data-label="Невыкуп">${tot.nobuy}</td><td data-label="% выкупа">${gcPct(tot.buyout,tot.closed)}</td><td data-label="Касса выкупа">${gcMoney(tot.kassa)}</td><td data-label="Наличные">${gcMoney(tot.cash)}</td><td data-label="Kaspi Pay">${gcMoney(tot.kaspi)}</td><td data-label="ЗП">${gcMoney(tot.salary)}</td><td></td></tr>`;
+      :`<tr class="ft-total"><td></td><td data-label="Итого">Итого · курьеров ${rows.length}</td><td data-label="На сегодня">${tot.today_total}</td><td data-label="Висят">${tot.hanging}</td><td data-label="Выкуп">${tot.buyout}</td><td data-label="Невыкуп">${tot.nobuy}</td><td data-label="% выкупа">${gcPct(tot.buyout,tot.closed)}</td><td data-label="Касса выкупа">${gcMoney(tot.kassa)}</td><td data-label="Наличные">${gcMoney(tot.cash)}</td><td data-label="Kaspi Pay">${gcMoney(tot.kaspi)}</td><td data-label="ЗП">${gcMoney(tot.salary)}</td><td></td></tr>`;
     body=`${cityChips}
       <div class="gc-find"><input id="gcQ" placeholder="Курьер, номер или город" value="${esc(gcabF.q)}" autocomplete="off"></div>
       ${rows.length?`<div class="table-scroll"><table class="resp-table gc-table"><thead>${thead}</thead><tbody id="gcBody">${rows.map(tr).join('')}</tbody><tfoot>${tfoot}</tfoot></table></div>`
-        :`<div class="empty">${all.length?'По этому отбору курьеров нет.':'В ваших городах нет курьеров с номером курьера. Город курьера ставится в его карточке сотрудника.'}</div>`}
+        :`<div class="empty">${all.length?'По этому отбору курьеров нет.':hiddenN>0?'Сегодня ни у одного курьера нет заказов.':'В ваших городах нет курьеров с номером курьера. Город курьера ставится в его карточке сотрудника.'}</div>`}
       <div class="hint gc-hint">${month?'Зарплата — по ставкам «Зарплаты курьера» за нынешний статус заказа; заказ считается в том дне, когда ему поставили этот статус (рабочий день с 04:00). Нажмите на курьера — разбивка по дням.'
-        :'«На сегодня» и «Висят» — состояние прямо сейчас. Остальное — по заказам, которым статус курьера поставлен в выбранный период (рабочий день с 04:00). Нажмите на курьера — его заказы, невыкуп и касса по партнёрам.'}</div>`;
+        :'«На сегодня» — все заказы курьера на сегодня (с датой доставки сегодня и закрытые сегодня), «Висят» — незакрытые с прошедшей датой. Остальное — по заказам, которым статус курьера поставлен в выбранный период (рабочий день с 04:00). Нажмите на курьера — его заказы, невыкуп и касса по партнёрам.'}${hiddenN>0?` Курьеров без заказов на сегодня не показано: ${hiddenN}.`:''}</div>`;
   }
   const keep=document.activeElement&&document.activeElement.id==='gcQ'?document.activeElement.selectionStart:null;
   const y=window.scrollY;
@@ -234,15 +242,23 @@ function gcabDetDraw(){
   const head=moduleHead({
     title:esc(name),sub:esc(['№ '+gcabF.cur,d?d.city:(row&&row.city)].filter(Boolean).join(' · ')),
     actions:'<button type="button" class="btn ghost" id="gcBack">← К курьерам</button>',
-    hero:{k:'Касса выкупа · '+gcabPeriodText(),v:d?gcMoney(t.kassa):'…'},
+    hero:{k:'Общая касса · '+gcabPeriodText(),v:d?gcMoney(t.kassa):'…'},
     stats:[
-      {v:d?String(t.buyout):'…',k:'выкуп, заказов'},
-      {v:d?String(t.nobuy):'…',k:'невыкуп, заказов'},
       {v:d?gcMoney(t.cash):'…',k:'наличные'},
       {v:d?gcMoney(t.kaspi):'…',k:'Kaspi Pay'},
+      {v:d?String(t.buyout):'…',k:'выкуп, заказов'},
+      {v:d?String(t.nobuy):'…',k:'невыкуп, заказов'},
       {v:d?gcMoney(t.salary):'…',k:'ЗП'},
     ]});
-  const open=(d&&d.open)||[],nobuy=(d&&d.nobuy)||[],partners=(d&&d.partners)||[];
+  const open=(d&&d.open)||[],nobuy=(d&&d.nobuy)||[];
+  // по партнёрам делим только Fullfilment; Jyldam — одной общей строкой (просьба владельца 07.12.2026)
+  const partners=(()=>{
+    const src=(d&&d.partners)||[];
+    const out=src.filter(p=>p.src!=='orders').map(p=>Object.assign({},p));
+    const jy=src.filter(p=>p.src==='orders');
+    if(jy.length)out.push({partner:'Jyldam — все заказы',src:'orders',orders:gcSum(jy,'orders'),buyout:gcSum(jy,'buyout'),nobuy:gcSum(jy,'nobuy'),kassa:gcSum(jy,'kassa')});
+    return out.sort((a,b)=>(b.kassa-a.kassa)||(b.orders-a.orders));
+  })();
   const hang=open.filter(o=>o.kind==='hanging').length;
   const tabs=[['open','На руках',open.length],['nobuy','Невыкуп',nobuy.length],['partners','По партнёрам',partners.length],['days','По дням',days.length]];
   let body='';
@@ -277,7 +293,7 @@ function gcabDetDraw(){
         <td data-label="Заказов">${p.orders}</td><td data-label="Выкуп">${p.buyout}</td><td data-label="Невыкуп">${p.nobuy}</td>
         <td data-label="Касса выкупа"><b>${gcMoney(p.kassa)}</b></td><td data-label="Доля кассы">${pt.kassa?Math.round(p.kassa*100/pt.kassa)+'%':'—'}</td></tr>`).join('')}</tbody>
       <tfoot><tr class="ft-total"><td></td><td data-label="Итого">Итого</td><td></td><td data-label="Заказов">${pt.orders}</td><td data-label="Выкуп">${pt.buyout}</td><td data-label="Невыкуп">${pt.nobuy}</td><td data-label="Касса выкупа">${gcMoney(pt.kassa)}</td><td></td></tr></tfoot></table></div>
-      <div class="hint gc-hint">Заказы, которым статус курьера поставлен за ${esc(gcabPeriodText())}. В Fullfilment — партнёр заказа, в Jyldam — отправитель.</div>`
+      <div class="hint gc-hint">Заказы, которым статус курьера поставлен за ${esc(gcabPeriodText())}. По партнёрам разбит Fullfilment; заказы Jyldam идут одной строкой.</div>`
       :`<div class="empty">За ${esc(gcabPeriodText())} заказов со статусом курьера нет.</div>`;
   }else{
     body=days.length?`<div class="table-scroll"><table class="resp-table gc-table"><thead><tr><th>День</th><th>Закрыто</th><th>Выкуп</th><th>Невыкуп</th><th>Касса выкупа</th><th>Наличные</th><th>Kaspi Pay</th><th>ЗП</th><th>Закончил работу</th></tr></thead><tbody>${
