@@ -323,8 +323,7 @@ const dcabOrderOf=id=>((dcab&&dcab.orders)||[]).find(o=>o.id===id)||null;
    район заказа, а сам адрес часто приходит от отправителя с «шапкой»: «100009, Карагандинская область, город
    Караганда, …» — на карточке выходило три раза одно и то же. dcabAddr срезает с НАЧАЛА адреса индекс,
    «Казахстан», область и город; район и всё остальное остаются. Если после этого ничего не осталось —
-   показываем адрес как есть. В 2ГИС уходит «город заказа, очищенный адрес» (dcabPlaceGis): без города
-   приложение искало бы улицу там, где сейчас открыта карта. */
+   показываем адрес как есть. В 2ГИС уходит тот же очищенный адрес, без города (dcabPlaceGis). */
 function dcabAddr(o){
   const src=String(o&&o.address||'').replace(/[\u200b\u00a0]/g,' ').replace(/\s+/g,' ').trim();
   if(!src)return '';
@@ -348,7 +347,7 @@ function dcabAddr(o){
   return s.length>=3?s:src;
 }
 function dcabPlace(o){return dcabAddr(o);}
-function dcabPlaceGis(o){const a=dcabAddr(o);if(!a)return '';const c=String(o.city||'').trim();return c&&!a.toLowerCase().includes(c.toLowerCase())?c+', '+a:a;}
+function dcabPlaceGis(o){return dcabAddr(o);}   // в 2ГИС — тоже только адрес, без города (решение владельца 07.12.2026)
 function dcabShortName(n){const w=String(n||'').trim().split(/\s+/).filter(Boolean);return w.length>1?w[0]+' '+w[1][0].toUpperCase()+'.':(w[0]||'');}
 function dcabStName(o){const s=dcabSt(o.status_id);return s?(s.name||'—'):(o.status_id?'статус удалён':'Без статуса');}
 // дату доставки пишем, только когда она не сегодняшняя; у большинства заказов её нет вовсе
