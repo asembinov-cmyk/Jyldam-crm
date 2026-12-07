@@ -3112,7 +3112,7 @@ function drawOrders(){
       <td data-label="Тип доставки">${o.delivery_id?esc(deliveryName(o.delivery_id)):'—'}</td>
       ${(ordersMode!=='mail'&&!barGrid)?`<td data-label="Город">${isCourierDelivery(o.delivery_id)?esc(courierCityName(o.courier_city_id)):(o.city_id?esc(cityName(o.city_id)):'—')}</td>`:''}
       <td data-label="Адрес">${esc(o.address)||'—'}</td>
-      ${staff?`<td data-label="Стоимость">${orderFaceSum(o)?esc(orderFaceSum(o).toLocaleString('ru-RU'))+' ₸':'—'}</td><td data-label="Кто платит">${senderPayCell(o)}</td>`:''}
+      ${staff?`<td data-label="Стоимость">${orderSumCellHtml(o)}</td><td data-label="Кто платит">${senderPayCell(o)}</td>`:''}
       <td data-label="Трек-код">${o.track?esc(o.track)+copyBtn(o.track):'—'}${
         (o.ket_last_error&&!(o.ket_id&&String(o.ket_id)!=='0'))
           ? `<small class="cell-time" style="color:var(--rust)" title="${esc(o.ket_last_error)}">KET: ${esc(String(o.ket_last_error).slice(0,60))}</small>`
@@ -3437,7 +3437,8 @@ function drawCourierOrderCards(el,rows){
   const shiftBar=typeof settlementsShiftBar==='function'?settlementsShiftBar():'';
   el.innerHTML=shiftBar+`<div class="cour-cards">${rows.map(o=>{
     const ph=phoneStored(o.phone);
-    const sum=orderFaceSum(o)?orderFaceSum(o).toLocaleString('ru-RU')+' ₸':'—';
+    // у «оплачено отправителем» курьер с получателя не берёт ничего — показываем 0, а не цену доставки
+    const sum=o.paid_by_sender?'0 ₸':(orderSum(o)?orderSum(o).toLocaleString('ru-RU')+' ₸':'—');
     const city=isCourierDelivery(o.delivery_id)?courierCityName(o.courier_city_id):'';
     return `<div class="cour-card" data-card="${o.id}">
       <div class="cc-head" data-toggle="${o.id}">
@@ -3448,7 +3449,7 @@ function drawCourierOrderCards(el,rows){
           ${ph?`<div class="cc-phone">${phoneLink(o.phone)}${typeof cbBtn==='function'?cbBtn('order',o.id):''}</div>`:''}
         </div>
         <div class="cc-right">
-          <div class="cc-sum">${esc(sum)}<small>сумма</small></div>
+          <div class="cc-sum">${esc(sum)}<small>${o.paid_by_sender?'оплачено отправителем':'сумма'}</small></div>
           <span class="cc-chev">▾</span>
         </div>
       </div>
@@ -3601,11 +3602,27 @@ function orderFaceSum(o){
   }
   return orderSum(o);
 }
+/* С 07.12.2026 У ЗАКАЗА «ОПЛАЧЕНО ОТПРАВИТЕЛЕМ» НА ЭКРАНЕ СТОИТ 0 ₸, а цена доставки — подписью рядом
+   (просьба владельца: «в гриде должно быть как у курьера»). До этого грид и поле суммы показывали цену
+   доставки из order_sum_orig — заказ выглядел «с суммой», хотя получатель не платит, а в KET и курьеру
+   уходит ноль. В базе ничего не менялось: order_sum = 0, цена доставки по-прежнему в order_sum_orig
+   (долг партнёра во взаиморасчётах, выручка в Калькуляции, колонка «Стоимость» в выгрузке Excel). */
 function orderFaceSumInput(o){
   if(!o)return '';
-  if(o.paid_by_sender&&o.order_sum_orig!=null&&o.order_sum_orig!=='')return o.order_sum_orig;
+  if(o.paid_by_sender)return '0';
   if(o.order_sum!=null&&o.order_sum!=='')return o.order_sum;
   return '';
+}
+// подпись под нулём: сколько стоит доставка и кто её платит
+function orderPaidNoteText(price){
+  const n=+price;
+  return (n>0?'доставка '+Math.round(n).toLocaleString('ru-RU')+' ₸ — ':'')+'платит отправитель';
+}
+// ячейка «Стоимость» в гриде
+function orderSumCellHtml(o){
+  if(o&&o.paid_by_sender)return '0 ₸<span class="sum-sub">'+esc(orderPaidNoteText(orderRememberedPrice(o)))+'</span>';
+  const n=orderSum(o);
+  return n?esc(n.toLocaleString('ru-RU'))+' ₸':'—';
 }
 function orderRememberedPrice(order){
   if(order.paid_by_sender)return order.order_sum_orig==null||order.order_sum_orig===''?0:+order.order_sum_orig;
@@ -4045,7 +4062,7 @@ function orderModal(id,readonly){
       <div class="field"><label>ФИО клиента${cardBar?' *':''}</label><input id="o_client" value="${esc(d.client)}" ${dis}></div>
       <div class="field"><label class="lbl-call">Телефон клиента <span style="color:var(--rust)">*</span>${typeof callBtn==='function'?callBtn(d.phone,o&&o.id||'','o_phone'):''}</label><input id="o_phone" inputmode="numeric" ${dis}></div>
       <div class="field mail-only" style="${isCourierDelivery(d.delivery_id)?'display:none':''}"><label>Индекс${cardBar?' *':''}</label><input id="o_index" inputmode="numeric" maxlength="6" placeholder="010010" value="${esc(d.index)}" ${dis}><span class="hint">Ровно 6 цифр. По нему Казпочта выдаёт трек и маршрутизирует посылку, он же печатается на бланке.</span><div id="o_index_info" class="idx-info"></div></div>
-      <div class="field"><label>Сумма заказа (₸)</label><input type="number" min="0" id="o_sum" value="${esc(orderFaceSumInput(d))}" ${dis} ${d.paid_by_sender?'disabled':''}><span class="hint">Подставляется из размера пакета или тарифа партнёра по типу доставки. Можно изменить вручную. Если стоит «Оплачено отправителем», здесь виден тариф партнёра: получатель не платит, а эта сумма уходит во взаиморасчёты.</span>${isStaff()?`<label class="o-paidorder"><input type="checkbox" id="o_paidorder" ${d.paid_by_sender?'checked':''} ${dis}> Оплачено отправителем <span style="font-weight:400;color:var(--muted);font-size:12px">(получатель не платит, во взаиморасчётах — тариф партнёра)</span></label>
+      <div class="field"><label>Сумма заказа (₸)</label><input type="number" min="0" id="o_sum" value="${esc(orderFaceSumInput(d))}" ${dis} ${d.paid_by_sender?'disabled':''}><div id="o_sum_note" class="sum-note" style="${d.paid_by_sender?'':'display:none'}">${d.paid_by_sender?esc(orderPaidNoteText(orderRememberedPrice(d))):''}</div><span class="hint">Подставляется из размера пакета или тарифа партнёра по типу доставки. Можно изменить вручную. Если стоит «Оплачено отправителем», здесь 0: получатель не платит, а цена доставки (она подписана под полем) уходит во взаиморасчёты.</span>${isStaff()?`<label class="o-paidorder"><input type="checkbox" id="o_paidorder" ${d.paid_by_sender?'checked':''} ${dis}> Оплачено отправителем <span style="font-weight:400;color:var(--muted);font-size:12px">(получатель не платит, во взаиморасчётах — тариф партнёра)</span></label>
         <div id="o_payvia" style="margin-top:8px;${d.paid_by_sender?'':'display:none'}">
           <label class="o-paidorder"><input type="radio" name="o_payvia" value="partner_self" ${d.sender_pay_via==='partner_self'?'checked':''} ${dis}> Платит партнёр по своим условиям</label>
           <label class="o-paidorder"><input type="radio" name="o_payvia" value="pickup_gold" ${d.sender_pay_via==='pickup_gold'?'checked':''} ${dis}> Курьер получил на свой Kaspi Gold</label>
@@ -4750,6 +4767,13 @@ function orderModal(id,readonly){
       paidChk.dataset.prevsum=d.paid_by_sender
         ?String(d.order_sum_orig!=null&&d.order_sum_orig!==''?d.order_sum_orig:(d.order_sum!=null?d.order_sum:''))
         :(d.order_sum!=null&&d.order_sum!==''?String(d.order_sum):'');
+      // подпись под полем суммы: «доставка N ₸ — платит отправитель» (цена — та, что запомнена в prevsum)
+      const sumNote=()=>{
+        const n=$('o_sum_note');if(!n)return;
+        if(paidChk.checked){n.textContent=orderPaidNoteText(parseFloat(paidChk.dataset.prevsum)||0);n.style.display='';}
+        else{n.textContent='';n.style.display='none';}
+      };
+      paidChk._sumNote=sumNote;
       paidChk.onchange=()=>{
         const se=$('o_sum');if(!se)return;
         if(paidChk.checked){
@@ -4760,11 +4784,13 @@ function orderModal(id,readonly){
             if(price!=null)se.value=price;
             else{const pt=findPartner();if(pt&&pt.direct_pay_amount!=null)se.value=pt.direct_pay_amount;}
           }
-          paidChk.dataset.prevsum=se.value;se.disabled=true;sumTouched=true;
+          // цена доставки запомнена, а в поле — ноль: столько платит получатель
+          paidChk.dataset.prevsum=se.value;se.value='0';se.disabled=true;sumTouched=true;
           const box=$('o_payvia');if(box)box.style.display='';
         }
         else{se.disabled=false;se.value=paidChk.dataset.prevsum||'';sumTouched=(se.value!=='');
           const box=$('o_payvia');if(box)box.style.display='none';}
+        sumNote();
       };
     }
     // показать/скрыть поля, относящиеся только к почтовой/только к курьерской доставке
@@ -4785,6 +4811,7 @@ function orderModal(id,readonly){
       if(paid&&paid.checked){
         paid.dataset.prevsum=String(price);
         if(sumEl){sumEl.value='0';sumEl.disabled=true;sumEl.title='Запомненная цена: '+price+' ₸';}
+        if(paid._sumNote)paid._sumNote();
         return;
       }
       if(sumEl){sumEl.value=price;sumTouched=false;sumEl.title='';}
