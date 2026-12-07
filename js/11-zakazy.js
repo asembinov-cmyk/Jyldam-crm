@@ -3244,7 +3244,7 @@ window.addEventListener('pagehide',()=>{try{ordersStateSave(true);}catch(e){}});
    «Зарплаты курьера» по статусу заказа, город — из карточки курьера, иначе «Город (курьерская)» заказа.
    Сумма заказа — сумма к оплате получателем (orderSum; у «оплачено отправителем» ноль). */
 function ordersKassaOn(){
-  return ordersMode!=='baraholka'&&isStaff()&&ofPicked('cno').some(x=>x!=='-')&&typeof inbPaidSt==='function'&&typeof orderCourierNoReady==='function'&&orderCourierNoReady();
+  return ordersMode!=='baraholka'&&isStaff()&&typeof inbPaidSt==='function'&&typeof orderCourierNoReady==='function'&&orderCourierNoReady();
 }
 function ordersKassaRate(o){
   if(typeof _inbRates==='undefined'||!_inbRates.map||!o.courier_status_id)return 0;
@@ -3255,7 +3255,13 @@ function ordersKassaRate(o){
 }
 function ordersKassaPaint(rows){
   const el=$('ordersKassa');if(!el)return;
-  if(!ordersKassaOn()){if(el.innerHTML)el.innerHTML='';return;}
+  /* КОГДА ПОКАЗЫВАЕМ (жалоба владельца 07.12.2026: «отфильтровался по городу и „На доставке сегодня", а кассы
+     нет»): не только при выбранном курьере, а всегда, когда в списке есть заказы, назначенные курьеру или со
+     статусом курьера. В списке одни новые заказы без курьера — блока нет, показывать там нечего. */
+  const pickedC=ofPicked('cno').filter(x=>x!=='-');
+  const inList=new Set();let anyC=false;
+  (rows||[]).forEach(o=>{const n=String(o.courier_no||'').trim();if(n){inList.add(inbCourierKey(n));anyC=true;}else if(o.courier_status_id)anyC=true;});
+  if(!ordersKassaOn()||(!pickedC.length&&!anyC)){if(el.innerHTML)el.innerHTML='';return;}
   let t=0,c=0,k=0,p=0,z=0;
   (rows||[]).forEach(o=>{
     const tt=+orderSum(o)||0,pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);
@@ -3271,9 +3277,10 @@ function ordersKassaPaint(rows){
     ['ks-k','Kaspi Pay','K',k,pc(k,p),'кассы','Статусы курьера с кассой «Kaspi Pay» и безналичная часть «нал/безнал»'],
     ['ks-o','Без кассы','—',Math.max(0,p-c-k),pc(Math.max(0,p-c-k),p),'кассы','Выкуп со статусом, у которого вид кассы не задан']];
   if(zpCan)cards.push(['ks-z','ЗП курьера','₸',zpReady?z:null,pc(z,p),'от кассы','Сумма ставок из «Зарплаты курьера» по статусам курьера заказов списка (город — из карточки курьера)']);
-  const whoL=ofPicked('cno').filter(x=>x!=='-').map(x=>typeof inbCourierLabel==='function'?inbCourierLabel(x):('№ '+x));
+  // чья касса: выбранные в фильтре курьеры, а без выбора — курьеры, чьи заказы попали в список
+  const whoL=(pickedC.length?pickedC:[...inList]).map(x=>typeof inbCourierLabel==='function'?inbCourierLabel(x):('№ '+x));
   const who=whoL.length>3?whoL.slice(0,3).join(', ')+' и ещё '+(whoL.length-3):whoL.join(', ');
-  el.innerHTML=`<div class="ord-kassa-h">${whoL.length>1?'Курьеры':'Курьер'} <b>${esc(who)}</b> · заказов в списке: ${num((rows||[]).length)} · на сумму ${num(t)} ₸</div>
+  el.innerHTML=`<div class="ord-kassa-h">${whoL.length?(whoL.length>1?'Курьеры':'Курьер')+' <b>'+esc(who)+'</b> · ':'Касса по списку · '}заказов в списке: ${num((rows||[]).length)} · на сумму ${num(t)} ₸</div>
     <div class="inbtop ord-kassa${zpCan?' has-zp':''}">${cards.map(x=>`<div class="inbtop-card ${x[0]}" title="${esc(x[6])}">
       <div class="inbtop-h"><i class="inbtop-ic">${x[2]}</i><span>${x[1]}</span></div>
       <div class="inbtop-val"><b>${x[3]==null?'…':num(x[3])}</b><em>₸</em></div>
