@@ -1433,18 +1433,23 @@ function renderOrders(mode){
   const barCreators=bar?Array.from(new Set(barScope.map(o=>(o.created_by_name||'').trim()).filter(Boolean)))
     .sort((a,b)=>a.localeCompare(b,'ru')):[];
   const barNoCreator=bar&&barScope.some(o=>!(o.created_by_name||'').trim());
+  // В JYLDAM «Выгрузить Excel», «Загрузить из Excel» и «Отправить в KET» живут в меню «Действие», а не в шапке
+  // (просьба владельца 07.12.2026). В Барахолке и у курьера («Мои заказы») кнопки остались в шапке.
+  const actMove=!bar&&isStaff();
   $('main').innerHTML=`
     ${moduleHead({title:head,sub:subText,lead:ordersViewLead,
-      actions:`${canMod('orders')||bar?'<button class="btn btn-excel" id="exportXlsx">⬇ Выгрузить Excel</button>':''}${(bar&&canMod('baraholka'))?'<button class="btn primary" id="importXlsx" title="Создать заказы из реестра Казпочты">⬆ Загрузить из Excel</button>':''}${(!bar&&!ordersMode&&isStaff()&&canOrder('create'))?'<button class="btn ghost" id="importXlsxPick" title="Создать заказы из файла: ФИО, адрес, телефон, индекс, тип доставки, оплачено отправителем">⬆ Загрузить из Excel</button>':''}${(canOrder('create')&&isStaff())?'<button class="btn ghost" id="ketSendSel">↑ Отправить в KET</button>':''}${(isStaff()&&ordersMode==='mail')?'<button class="btn ghost" id="printMailLabels">🖨 Печать бланков</button>':''}${(canOrder('create',bar)&&bar)?'<button class="btn primary" id="barNewOrder" title="Отсканировать ШПИ и завести заказ">＋ Создать заказ</button>':''}${(can('orders','create')&&!bar)?'<button class="btn primary" id="newOrder">＋ Создать заказ</button>':''}`,
+      actions:`${(canMod('orders')||bar)&&!actMove?'<button class="btn btn-excel" id="exportXlsx">⬇ Выгрузить Excel</button>':''}${(bar&&canMod('baraholka'))?'<button class="btn primary" id="importXlsx" title="Создать заказы из реестра Казпочты">⬆ Загрузить из Excel</button>':''}${(canOrder('create')&&isStaff()&&!actMove)?'<button class="btn ghost" id="ketSendSel">↑ Отправить в KET</button>':''}${(isStaff()&&ordersMode==='mail')?'<button class="btn ghost" id="printMailLabels">🖨 Печать бланков</button>':''}${(canOrder('create',bar)&&bar)?'<button class="btn primary" id="barNewOrder" title="Отсканировать ШПИ и завести заказ">＋ Создать заказ</button>':''}${(can('orders','create')&&!bar)?'<button class="btn primary" id="newOrder">＋ Создать заказ</button>':''}`,
       /* «СУММА ДОСТАВКИ» В JYLDAM — ТОЛЬКО АДМИНИСТРАТОРУ (решение владельца 07.12.2026: «убери для всех, кто сидит в
          модуле Jyldam, кроме роли администратор»). Остальным в плашке главное число — сколько заказов. В Барахолке
          плашка прежняя — про неё не просили. */
-      hero:(bar||isAdmin())?{k:'Сумма доставки',v:totalCost.toLocaleString('ru-RU'),unit:'₸'}:{k:'Заказов',v:list.length.toLocaleString('ru-RU')},
-      stats:[
-        (bar||isAdmin())?{v:`${list.length}<small> / ${ordersWithPhone(list)}</small>`,k:'всего · сохранено'}:{v:ordersWithPhone(list),k:'сохранено'},
+      /* СИНЕЙ ПЛАШКИ В JYLDAM НЕТ ВОВСЕ (решение владельца 07.12.2026, вечер: «уберём эту синюю полностью»):
+         деньги дня показывают карточки кассы под шапкой (ordersKassaPaint). В Барахолке плашка прежняя. */
+      hero:bar?{k:'Сумма доставки',v:totalCost.toLocaleString('ru-RU'),unit:'₸'}:null,
+      stats:bar?[
+        {v:`${list.length}<small> / ${ordersWithPhone(list)}</small>`,k:'всего · сохранено'},
         oneType?null:{v:list.filter(o=>isCourierDelivery(o.delivery_id)).length,k:'курьерских'},
         oneType?null:{v:list.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id)).length,k:'почтовых'},
-      ]})}
+      ]:[]})}
     <div id="ordersKassa"></div>
     <div class="panel">
       <div class="panel-head"><h2>Список заказов</h2><span class="count" id="ordersCount">${list.length}</span></div>
@@ -1455,6 +1460,9 @@ function renderOrders(mode){
         ${isStaff()?'<button type="button" class="filters-btn" id="ordersExclPartners" title="Снять галочки с заказов выбранных партнёров">⊘ Исключить партнёров</button>':''}
         ${(isStaff()||canOrder('delete'))?`<span class="act-wrap"><button type="button" class="filters-btn" id="ordersActBtn" title="Что сделать с отмеченными заказами">⚙︎ Действие ▾</button>
           <span class="act-menu" id="ordersActMenu" style="display:none">
+            ${(actMove&&canMod('orders'))?'<button type="button" class="act-item" id="exportXlsx" title="Отмеченные заказы, а без отметок — весь список по фильтрам">⬇ Выгрузить Excel</button>':''}
+            ${(actMove&&!ordersMode&&canOrder('create'))?'<button type="button" class="act-item" id="importXlsxPick" title="Создать заказы из файла: ФИО, адрес, телефон, индекс, тип доставки, оплачено отправителем">⬆ Загрузить из Excel</button>':''}
+            ${(actMove&&canOrder('create'))?'<button type="button" class="act-item" id="ketSendSel" title="Отмеченные заказы, а без отметок — по фильтру «Город забора»">↑ Отправить в KET</button>':''}
             ${isStaff()&&typeof WA_BUTTONS!=='undefined'?WA_BUTTONS
               .filter(b=>ordersWaBtnOk(b[0]))
               .map(b=>`<button type="button" class="act-item" data-wabtn="${esc(b[0])}">${esc(b[1])}</button>`).join(''):''}
@@ -1545,6 +1553,8 @@ function renderOrders(mode){
     // Закрывается щелчком мимо, прокруткой и сменой размера окна: фиксированное меню иначе
     // осталось бы висеть на прежнем месте экрана, когда список уехал.
     document.addEventListener('click',ev=>{if(!actMenu.contains(ev.target)&&ev.target!==actBtn)close();});
+    // любой пункт меню его закрывает (выгрузка, загрузка и отправка в KET переехали сюда из шапки)
+    actMenu.addEventListener('click',ev=>{if(ev.target.closest('.act-item'))close();});
     window.addEventListener('scroll',close,{passive:true});
     window.addEventListener('resize',close);
   }
@@ -1735,6 +1745,7 @@ function renderOrders(mode){
     }
     if(!list.length){toast('Нет заказов для отправки');return;}
     const b=$('ketSendSel');b.disabled=true;const origLabel=b.textContent;
+    if(b.classList.contains('act-item'))toast('Сверяем, какие заказы уже отправлены в KET…');   // кнопка в закрытом меню — надписи на ней не видно
     // Сверяемся с базой, ПОТОМ спрашиваем: «уже отправлен» — это и есть то число,
     // по которому человек решает, слать ли повторно, а в памяти вкладки оно устаревает.
     b.textContent='Сверяем…';
@@ -3281,15 +3292,35 @@ function ordersKassaRate(o){
   const city=inbCourierCityId(cu&&cu.city)||o.courier_city_id||'';
   return city?(_inbRates.map.get(o.courier_status_id+'|'+city)||0):0;
 }
+/* БЕЗ ФИЛЬТРОВ — КАРТИНА ДНЯ (жалоба владельца 07.12.2026: «нажимаю „Сбросить" — касса ничего не показывает,
+   нет общей картины за сегодня»). После сброса в списке заказы, ДОБАВЛЕННЫЕ сегодня, — их ещё не доставляли,
+   и касса по списку всегда ноль. Поэтому, когда фильтров нет (стоит только «Добавлен: сегодня»), карточки
+   считаются не по списку, а по заказам раздела, которым статус курьера поставлен СЕГОДНЯ (рабочий день с 04:00,
+   как в кабинете доставщика) — когда бы заказ ни добавили. Стоит любой фильтр — касса по списку, как раньше.
+   Считается по заказам в памяти вкладки (окно истории — 14 дней). */
+function ordersKassaDayView(){
+  if(activeOrdersFilterCount())return false;
+  const t=localToday();
+  return of.createFrom===t&&of.createTo===t;
+}
+function ordersKassaDayRows(){
+  const st=typeof inbWorkDayStartMs==='function'?inbWorkDayStartMs():new Date(localToday()+'T00:00:00').getTime();
+  return ordersScopedList().filter(o=>{
+    if(!o.courier_status_id||!o.courier_status_at)return false;
+    const t=new Date(o.courier_status_at).getTime();return !isNaN(t)&&t>=st;
+  });
+}
 function ordersKassaPaint(rows){
   const el=$('ordersKassa');if(!el)return;
+  const dayView=ordersKassaOn()&&ordersKassaDayView();
+  if(dayView)rows=ordersKassaDayRows();
   /* КОГДА ПОКАЗЫВАЕМ (жалоба владельца 07.12.2026: «отфильтровался по городу и „На доставке сегодня", а кассы
      нет»): не только при выбранном курьере, а всегда, когда в списке есть заказы, назначенные курьеру или со
      статусом курьера. В списке одни новые заказы без курьера — блока нет, показывать там нечего. */
   const pickedC=ofPicked('cno').filter(x=>x!=='-');
   const inList=new Set();let anyC=false;
   (rows||[]).forEach(o=>{const n=String(o.courier_no||'').trim();if(n){inList.add(inbCourierKey(n));anyC=true;}else if(o.courier_status_id)anyC=true;});
-  if(!ordersKassaOn()||(!pickedC.length&&!anyC)){if(el.innerHTML)el.innerHTML='';return;}
+  if(!ordersKassaOn()||(!dayView&&!pickedC.length&&!anyC)){if(el.innerHTML)el.innerHTML='';return;}
   let t=0,c=0,k=0,p=0,z=0;
   (rows||[]).forEach(o=>{
     const tt=+orderSum(o)||0,pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);
@@ -3298,9 +3329,10 @@ function ordersKassaPaint(rows){
   });
   const zpCan=typeof _inbRates!=='undefined'&&!_inbRates.denied,zpReady=zpCan&&inbRatesReady();
   // ставки ещё не загружены — догружаем и перерисовываем карточки один раз
-  if(zpCan&&!zpReady)inbRatesLoad().then(ok=>{if($('ordersKassa')&&(ok||_inbRates.denied))ordersKassaPaint(filteredOrders());});   // сбой сети — не повторяем по кругу
+  if(zpCan&&!zpReady)inbRatesLoad().then(ok=>{if($('ordersKassa')&&(ok||_inbRates.denied))ordersKassaPaint(filteredOrders());});
+  const paidN=(rows||[]).filter(o=>inbPayKindOf(o.courier_status_id)||inbPaidSt(o.courier_status_id)).length;   // сбой сети — не повторяем по кругу
   const pc=(a,b)=>b>0?Math.round(a/b*100):0,num=n=>Math.round(+n||0).toLocaleString('ru-RU');
-  const cards=[['ks-t','Касса выкупа','₸',p,pc(p,t),'от суммы','Сумма заказов списка с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»)'],
+  const cards=[['ks-t',dayView?'Касса выкупа за сегодня':'Касса выкупа','₸',p,pc(p,t),'от суммы','Сумма заказов с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»)'],
     ['ks-c','Наличные','₸',c,pc(c,p),'кассы','Статусы курьера с кассой «наличные» и наличная часть «нал/безнал»'],
     ['ks-k','Kaspi Pay','K',k,pc(k,p),'кассы','Статусы курьера с кассой «Kaspi Pay» и безналичная часть «нал/безнал»'],
     ['ks-o','Без кассы','—',Math.max(0,p-c-k),pc(Math.max(0,p-c-k),p),'кассы','Выкуп со статусом, у которого вид кассы не задан: «нал/безнал», где курьер не вписал, сколько наличными']]
@@ -3309,7 +3341,9 @@ function ordersKassaPaint(rows){
   // чья касса: выбранные в фильтре курьеры, а без выбора — курьеры, чьи заказы попали в список
   const whoL=(pickedC.length?pickedC:[...inList]).map(x=>typeof inbCourierLabel==='function'?inbCourierLabel(x):('№ '+x));
   const who=whoL.length>3?whoL.slice(0,3).join(', ')+' и ещё '+(whoL.length-3):whoL.join(', ');
-  el.innerHTML=`<div class="ord-kassa-h">${whoL.length?(whoL.length>1?'Курьеры':'Курьер')+' <b>'+esc(who)+'</b> · ':'Касса по списку · '}заказов в списке: ${num((rows||[]).length)} · на сумму ${num(t)} ₸</div>
+  el.innerHTML=`<div class="ord-kassa-h">${dayView
+      ?`<b>Сегодня</b> · по статусам курьера, поставленным с 04:00 · курьеров: ${num(inList.size)} · заказов со статусом: ${num((rows||[]).length)}, из них оплачено: ${num(paidN)} · на сумму ${num(t)} ₸`
+      :`${whoL.length?(whoL.length>1?'Курьеры':'Курьер')+' <b>'+esc(who)+'</b> · ':'Касса по списку · '}заказов в списке: ${num((rows||[]).length)} · на сумму ${num(t)} ₸`}</div>
     <div class="inbtop ord-kassa ord-nv${zpCan?' has-zp':''}" style="--n:${cards.length}">${cards.map(x=>`<div class="inbtop-card ${x[0]}" title="${esc(x[6])}">
       <div class="inbtop-h"><i class="inbtop-ic">${x[2]}</i><span>${x[1]}</span></div>
       <div class="inbtop-val"><b>${x[3]==null?'…':num(x[3])}</b><em>₸</em></div>
