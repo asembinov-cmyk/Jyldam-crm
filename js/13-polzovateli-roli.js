@@ -928,6 +928,9 @@ function staffModal(id){
         <span class="hint">Определяет, в каком справочнике курьеров появится этот аккаунт для привязки.</span></div>
       ${(isAdmin()&&Object.prototype.hasOwnProperty.call(u,'ket_logist_ids')&&/логистик/i.test(String((S.roles.find(r=>r.id===u.role_id)||{}).name||'')))?`<div class="field"><label>Номер в KET (админ / оператор логистики)</label><input id="u_ketlog" placeholder="например 101 · несколько через запятую" value="${esc(u.ket_logist_ids||'')}">
         <span class="hint">Номер этого сотрудника в панели KET. По нему синхронизация подставляет его в «Админ логистики» и «Оператор логистики» заказов Fullfilment, которые ему присвоили в KET.</span></div>`:''}
+      ${(isAdmin()&&Object.prototype.hasOwnProperty.call(u,'admin_city_ids'))?`<div class="field full" id="u_acity_field" style="display:none"><label>Города городского администратора</label>
+        <div class="st-acity" id="u_acity">${S.cities.map(c=>`<label><input type="checkbox" value="${c.id}" ${(u.admin_city_ids||[]).includes(c.id)?'checked':''}> ${esc(c.name)}</label>`).join('')}</div>
+        <span class="hint">Сотрудник с ролью «Городской администратор…» видит в разделе «Курьеры города» курьеров отмеченных городов (город курьера — из его карточки). Ничего не отмечено — раздел пуст.</span></div>`:''}
       <div class="field" id="u_cno_field" style="display:none"><label>Номер курьера</label><input id="u_cno" inputmode="numeric" maxlength="6" value="${u.courier_no?esc(u.courier_no):''}" ${cOk?'':'disabled'}>
         <span class="hint" id="u_cno_hint"></span>
         ${cOk&&Object.prototype.hasOwnProperty.call(u,'ket_courier_ids')?`<label style="margin-top:10px">Номер курьера в KET</label><input id="u_ketcno" placeholder="например 1212 · несколько через запятую" value="${esc(u.ket_courier_ids||'')}">
@@ -1020,6 +1023,9 @@ function staffModal(id){
         if(j){const hb=(S.profiles||[]).find(p=>p.id!==id&&String(p.ket_logist_ids||'').split(/[\s,;]+/).some(x=>v.includes(x)));
           if(hb){toast('Этот номер KET уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
         if(j!==(u.ket_logist_ids||null)){row.ket_logist_ids=j;ketLogBackfill=!!j;}}
+      if(isAdmin()&&$('u_acity')){const ids=[...$('u_acity').querySelectorAll('input:checked')].map(x=>x.value);
+        const was=(u.admin_city_ids||[]).slice().sort().join(','),now=ids.slice().sort().join(',');
+        if(was!==now)row.admin_city_ids=ids.length?ids:null;}
       if(isAdmin()&&$('u_vp')&&staffViewPrefsReady())row.view_prefs=staffViewPrefsRead();
       /* ДОЛЖНОСТЬ УБРАЛИ ИЛИ ПЕРЕИМЕНОВАЛИ, а по ней записана ЗП (вписывается в «Прибыли»).
          Основную переименовали (новой у сотрудника раньше не было) — записи ЗП идут за ней.
@@ -1143,6 +1149,7 @@ function staffModal(id){
   const ur=$('u_role');const toggleUKind=()=>{const bt=(S.roles.find(r=>r.id===ur.value)||{}).base_type;
     $('u_kind_field').style.display=bt==='courier'?'':'none';
     if($('u_cno_field'))$('u_cno_field').style.display=bt==='courier'?'':'none';
+    if($('u_acity_field'))$('u_acity_field').style.display=/^городской\s+администратор/i.test(String((S.roles.find(r=>r.id===ur.value)||{}).name||'').trim())?'':'none';
     paintUCno();};
   if($('u_cno'))$('u_cno').oninput=paintUCno;
   if($('u_kind'))$('u_kind').onchange=toggleUKind;

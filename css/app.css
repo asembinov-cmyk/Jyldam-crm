@@ -4417,3 +4417,61 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inbpb-cells em{font-size:10px}
 @media(max-width:760px){.inbpb-row{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(2,minmax(0,1fr));overflow-x:visible}}
 
+/* ===== Курьеры города (js/50) — экран городского администратора, 07.12.2026 ===== */
+.gc-panel{padding:14px 16px 16px}
+.gc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
+.gc-seg{display:inline-flex;padding:3px;background:#EEF1F8;border-radius:12px}
+.gc-seg button{min-height:36px;padding:0 14px;border:0;border-radius:9px;background:transparent;font:inherit;font-size:13.5px;font-weight:600;color:#5b6480;cursor:pointer}
+.gc-seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,29,58,.14)}
+.gc-chips{display:flex;flex-wrap:wrap;gap:6px}
+.gc-chip{min-height:36px;padding:0 12px;border:1px solid #DDE3F0;border-radius:10px;background:#fff;font:inherit;font-size:13px;font-weight:600;color:#2a3350;cursor:pointer}
+.gc-chip:hover{border-color:#2B46C4}
+.gc-chip.on{background:#2B46C4;border-color:#2B46C4;color:#fff}
+.gc-chip i{font-style:normal;font-weight:700;opacity:.7;margin-left:3px}
+.gc-chip:disabled{opacity:.4;cursor:default}
+.gc-refresh{margin-left:auto}
+.gc-month{display:flex;align-items:center;gap:8px}
+.gc-month b{min-width:130px;text-align:center;font-size:14px}
+.gc-dates{display:flex;align-items:center;gap:6px}
+.gc-dates input{height:36px;padding:0 8px;border:1px solid #DDE3F0;border-radius:10px;font:inherit;font-size:13px;background:#fff}
+.gc-cities{margin-bottom:10px}
+.gc-find{margin-bottom:10px}
+.gc-find input{width:100%;max-width:360px;height:38px;padding:0 12px;border:1px solid #DDE3F0;border-radius:10px;font:inherit;font-size:13.5px;background:#fff}
+.gc-table td,.gc-table th{white-space:nowrap;vertical-align:top}
+.gc-table.gc-wide td{white-space:normal;min-width:90px}
+.gc-table.gc-wide td:first-child{white-space:nowrap}
+.gc-th{cursor:pointer;user-select:none}
+.gc-th:hover,.gc-th.on{color:#2B46C4}
+.gc-row{cursor:pointer}
+.gc-row:hover td{background:#F5F7FE}
+.gc-sub{display:block;font-size:11.5px;font-weight:500;color:#7C869E;white-space:normal}
+.gc-sub.warn{color:#C2410C}
+.gc-mut{color:#B3BACB}
+.gc-b{display:inline-block;padding:2px 8px;border-radius:999px;background:#EEF1F8;color:#5b6480;font-size:11.5px;font-weight:700;white-space:nowrap}
+.gc-b.ok{background:#E3F5E9;color:#1F7A44}
+.gc-b.bad{background:#FCE6E3;color:#C0392B}
+.gc-st{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.gc-st i{flex:none;width:8px;height:8px;border-radius:50%}
+.gc-hang td{background:#FFF6F5}
+.gc-today td{background:#F3F6FF;font-weight:600}
+.gc-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 12px;border-bottom:1px solid #E6EAF5}
+.gc-tabs button{min-height:40px;padding:0 14px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:transparent;font:inherit;font-size:13.5px;font-weight:600;color:#5b6480;cursor:pointer}
+.gc-tabs button.on{color:#2B46C4;border-bottom-color:#2B46C4}
+.gc-tabs i{font-style:normal;font-size:11.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:#EEF1F8;margin-left:4px}
+.gc-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+.gc-hint{padding:10px 2px 0}
+.st-acity{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px;max-height:190px;overflow:auto;padding:10px 12px;border:1px solid var(--line,#DDE3F0);border-radius:10px;background:#fff}
+.st-acity label{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:500;margin:0;cursor:pointer}
+.st-acity input{width:16px;height:16px;min-width:0;flex:none;margin:0}
+@media(max-width:760px){
+  .gc-panel{padding:12px}
+  .gc-seg{width:100%}.gc-seg button{flex:1;min-height:44px}
+  .gc-chip{min-height:44px}.gc-refresh{margin-left:0}
+  .gc-find input{max-width:none;height:44px;font-size:16px}
+  .gc-dates input{height:44px;font-size:16px}
+  .gc-table td,.gc-table.gc-wide td{white-space:normal;min-width:0}
+  .gc-tabs button{min-height:44px;padding:0 10px}
+  .gc-head .mhero-stats{flex-wrap:wrap;row-gap:12px;justify-content:flex-start}
+  .gc-head .mhs{flex:1 1 45%;text-align:left;padding:0;border-left:0}
+  .gc-head .mhs b{font-size:19px}
+}
