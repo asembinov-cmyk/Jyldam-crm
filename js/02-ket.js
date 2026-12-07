@@ -1462,7 +1462,25 @@ function can(mod,act){
   // модулях могли не показываться даже у самого администратора)
   if(!S.myPerms)return false;
   const m=S.myPerms[mod];
-  return !!(m&&m[act]);
+  if(m&&m[act])return true;
+  // доставщик, который работает и заборщиком: права на заборы — как у роли заборщика
+  if(mod==='pickups'&&courierAlsoPickup())return courierPickupPerm(act);
+  return false;
+}
+/* КУРЬЕР — И ДОСТАВЩИК, И ЗАБОРЩИК (просьба владельца 07.12.2026). Роль у сотрудника одна, и у
+   доставщика права на заборы нет: пункт «Мои заборы» ему не показывался, хотя заявки назначались
+   на его карточку заборщика. Теперь курьер, к аккаунту которого привязана карточка из справочника
+   «Курьеры» (заборщики, `couriers.account_id`), получает на заборы те же права, что роль заборщика, —
+   и «Мои заборы» встают в меню рядом с «Моими доставками». Отдельной настройки нет: привязали
+   карточку заборщика к аккаунту доставщика — он работает в обоих кабинетах. */
+function courierAlsoPickup(){
+  if(!S.me||!isCourierBase())return false;
+  return (S.couriers||[]).some(c=>c.account_id===S.me.id);
+}
+function courierPickupPerm(act){
+  const r=(S.roles||[]).find(x=>x.base_type==='courier'&&/заборщ/i.test(x.name||'')&&x.perms&&x.perms.pickups);
+  const p=r?r.perms.pickups:{view:true,create:true};
+  return !!(p&&p[act]);
 }
 /* ПРАВА НА ЗАКАЗЫ С УЧЁТОМ РАЗДЕЛА. В «Барахолке» они берутся из ЕЁ модуля, а не из
    «Заказов заборов»: это отдельная ветка бизнеса (раздел 5f), и право на заказы заборов

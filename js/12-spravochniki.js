@@ -854,11 +854,14 @@ function courierAccountField(fieldId,current,kind){
   const unset=all.filter(p=>!p.courier_kind);
   // если привязан профиль другого типа — всё равно включим его, чтобы выбор не потерялся
   const cur=current?all.find(p=>p.id===current):null;
-  let list=[...match,...unset];
+  // Заборщиком может работать и доставщик: привязали его аккаунт к карточке заборщика — у него в меню
+  // появляются «Мои заборы» рядом с «Моими доставками» (courierAlsoPickup в js/02).
+  const dual=kind==='pickup'?all.filter(p=>p.courier_kind==='order'):[];
+  let list=[...match,...unset,...dual];
   if(cur&&!list.find(p=>p.id===cur.id))list.unshift(cur);
-  const kindLabel=p=>p.courier_kind==='pickup'?'заборщик':p.courier_kind==='order'?'по заказам':(p.position||'тип не задан');
+  const kindLabel=p=>p.courier_kind==='pickup'?'заборщик':p.courier_kind==='order'?(kind==='pickup'?'доставщик — будет работать и заборщиком':'по заказам'):(p.position||'тип не задан');
   const optLabel=p=>esc((p.full_name||p.email||'аккаунт')+' · '+kindLabel(p));
-  const noteEmpty=kind==='pickup'?'Нет нужного? Создайте пользователя с ролью «Курьер» и типом «Курьер заборщик» во вкладке «Пользователи».'
+  const noteEmpty=kind==='pickup'?'Нет нужного? Создайте пользователя с ролью «Курьер» и типом «Курьер заборщик» во вкладке «Пользователи». Доставщика тоже можно привязать: у него в меню появятся и «Мои доставки», и «Мои заборы».'
                                   :'Нет нужного? Создайте пользователя с ролью «Курьер» и типом «Курьер доставщик» во вкладке «Пользователи».';
   return `<div class="field"><label>Привязанный аккаунт (логин курьера)</label>
     <select id="${fieldId}"><option value="">— не привязан —</option>${list.map(p=>`<option value="${p.id}" ${current===p.id?'selected':''}>${optLabel(p)}</option>`).join('')}</select>
