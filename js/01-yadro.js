@@ -1741,7 +1741,13 @@ async function callEdge(name,payload){
       // ВХОД ЗАКРЫТ НА СЕРВЕРЕ: под этим аккаунтом вышли на другом устройстве (до 07.12.2026 «Выйти» закрывал
       // вход на всех устройствах сразу) или сменили пароль. Таблицы ещё открываются до часа, а действия,
       // которые проверяют вход на сервере (смена пароля, логина, удаление сотрудника), уже отказывают.
-      if(/session_not_found|Session from session_id claim/i.test(String(srv)+' '+String(r.raw||'')))
+      // Функция могла ответить своим текстом («Вход не принят…»), по которому причину не узнать, —
+      // спрашиваем сервер входа сами (прямым запросом: клиент на такой отказ стёр бы сессию молча).
+      let dead=/session_not_found|Session from session_id claim/i.test(String(srv)+' '+String(r.raw||''));
+      if(!dead){try{const {data:cur}=await sb.auth.getSession();const tk=cur&&cur.session?cur.session.access_token:'';
+        if(tk){const ur=await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:{apikey:SUPABASE_ANON,Authorization:'Bearer '+tk}});if(ur.status===401||ur.status===403)dead=true;}
+        else dead=true;}catch(e){}}
+      if(dead)
         return {success:false,error:'Ваш вход в CRM закрыт на сервере: под этим аккаунтом вышли на другом устройстве или сменили пароль. Нажмите «Выйти», войдите заново — и повторите действие.'};
       return {success:false,error:`Доступ не принят (401): ${srv}. Если после обновления страницы `
         +`и повторного входа то же самое — дело не в сессии, покажите это сообщение разработчику`};
