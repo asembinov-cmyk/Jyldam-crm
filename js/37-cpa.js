@@ -118,7 +118,7 @@ function inbActHtml(){
         <button type="button" class="act-item" id="inbPrintWaybills">🖨 Накладные (курьер)</button>
         <button type="button" class="act-item" id="inbPrintLabels">🖨 Печать бланков (почта)</button>
         <span class="act-note">Выгрузка и печать — по отмеченным заказам, а без отметок — по всему списку.</span>
-        ${sel?'<button type="button" class="act-item" id="inbActCopyExt" title="Внешние ID партнёра всех отмеченных заказов — в буфер, каждый с новой строки">📋 Скопировать внешние ID партнёра</button>':''}
+        ${sel?'<button type="button" class="act-item" id="inbActCopyExt" title="Внутренние ID всех отмеченных заказов — в буфер, каждый с новой строки">📋 Скопировать внутренние ID</button>':''}
         ${wa.map(b=>`<button type="button" class="act-item" data-inbwa="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
@@ -143,19 +143,17 @@ async function inbClipWrite(t){
     const ok=document.execCommand('copy');ta.remove();return !!ok;}catch(e){return false;}
 }
 async function inbCopyPartnerExt(){
+  // с 07.12.2026 копируется ВНУТРЕННИЙ ID заказа (code), а не внешний ID партнёра — просьба владельца
   if(!inbSelected.size){toast('Отметьте заказы галочками');return;}
   let rows;
   try{rows=await inbSelectedRows();}catch(e){toast('Не удалось прочитать отмеченные заказы: '+dbErrText(e),6000);return;}
-  const ids=[];
-  rows.forEach(o=>{const v=String(o.partner_ext_id==null?'':o.partner_ext_id).trim();if(v)ids.push(v);});
-  const none=rows.filter(o=>!String(o.partner_ext_id==null?'':o.partner_ext_id).trim()).length;
-  if(!ids.length){toast('У отмеченных заказов нет внешнего ID партнёра');return;}
+  const ids=rows.map(o=>String(o.code==null?'':o.code).trim()).filter(Boolean);
+  if(!ids.length){toast('У отмеченных заказов нет внутреннего ID');return;}
   const text=ids.join('\n');
-  const tail=none?` · без внешнего ID партнёра: ${none}`:'';
-  if(await inbClipWrite(text)){toast(`Скопировано внешних ID партнёра: ${ids.length}${tail}`,5000);return;}
-  showModal('Внешние ID партнёра',`<div class="hint" style="margin-bottom:8px">Отмечено заказов: ${rows.length} · внешних ID: ${ids.length}${esc(tail)}. Браузер не дал скопировать сам — нажмите «Скопировать».</div>
+  if(await inbClipWrite(text)){toast(`Скопировано внутренних ID: ${ids.length}`,5000);return;}
+  showModal('Внутренние ID заказов',`<div class="hint" style="margin-bottom:8px">Отмечено заказов: ${rows.length}. Браузер не дал скопировать сам — нажмите «Скопировать».</div>
     <textarea id="inbExtCopyTa" readonly style="width:100%;height:260px;font:13px/1.4 ui-monospace,Menlo,monospace">${esc(text)}</textarea>`,
-    async()=>{const ok=await inbClipWrite(text);toast(ok?`Скопировано внешних ID партнёра: ${ids.length}`:'Не удалось скопировать — выделите текст и скопируйте вручную',5000);return ok;},
+    async()=>{const ok=await inbClipWrite(text);toast(ok?`Скопировано внутренних ID: ${ids.length}`:'Не удалось скопировать — выделите текст и скопируйте вручную',5000);return ok;},
     {saveLabel:'Скопировать',mid:true});
 }
 // число отмеченных на кнопке: галочки меняются без перерисовки страницы
