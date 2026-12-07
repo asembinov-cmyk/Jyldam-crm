@@ -4262,3 +4262,5 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
   #staffTable table.st-v2.has-dept td:nth-child(9) .st-role{white-space:normal;margin:1px 0}
   #staffTable table.st-v2 .st-today{margin-left:0;font-size:12.5px;padding:2px 9px}
 }
+
+.cd-live .cd-lvgap{height:10px}
