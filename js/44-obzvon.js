@@ -477,3 +477,59 @@ document.addEventListener('change',e=>{if(e.target&&(e.target.id==='cd_af'||e.ta
 /* «Выбрать все» / «Снять все» в блоках сценария обзвона */
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cdall]');if(!b)return;e.preventDefault();
   const on=b.dataset.v==='1';document.querySelectorAll(`[data-cdname="${b.dataset.cdall}"] input[type=checkbox]`).forEach(i=>{if(i.checked!==on){i.checked=on;i.dispatchEvent(new Event('change',{bubbles:true}));}});});
+
+/* ===== Полоса «Операторы обзвона — кто на линии» (07.12.2026) =====
+   Просьба владельца: руководителю сразу видеть, кто из операторов обзвона на линии, кто разговаривает,
+   кто на паузе и кто выпал с линии (и когда). Видна тем, кому открыт обзвон (cdCan). Данные — функция
+   базы cpa_dial_ops_live(): состояние станции из tel_operators (его пишет служба jyldam-presence раз
+   в 10 секунд) и разговоры за сегодня по журналу звонков. Обновляется раз в 20 секунд, пока открыт CPA. */
+const CD_LIVE_STALE_MS=150000;
+let cdLive={rows:null,at:0,busy:false,timer:null};
+function cdLiveState(r){
+  if(!r.extension)return {k:'none',t:'не заведён в «Операторы»'};
+  const seen=r.seen_at?new Date(r.seen_at).getTime():0;
+  const hm=ms=>new Date(ms).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  if(!seen||nowMs()-seen>CD_LIVE_STALE_MS||r.status==='offline'){
+    if(!seen)return {k:'off',t:'на линию не выходил'};
+    const d=new Date(seen),today=localDay(d.toISOString())===localToday();
+    return {k:'off',t:'не на линии · был '+(today?'в ':'')+(today?hm(seen):d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})+' '+hm(seen))};
+  }
+  const pu=r.paused_until?new Date(r.paused_until).getTime():0;
+  if(r.status==='talking')return {k:'talk',t:'разговаривает'};
+  if(pu>nowMs())return {k:'pause',t:'пауза до '+hm(pu)};
+  return {k:'on',t:'на линии, ждёт звонка'};
+}
+function cdLiveInner(){
+  const rows=cdLive.rows;
+  if(!rows)return '<span class="cd-sub">Загружаем операторов…</span>';
+  if(!rows.length)return '<span class="cd-sub">В роли операторов обзвона нет сотрудников (⚙ Настройки набора).</span>';
+  const st=rows.map(cdLiveState),on=st.filter(s=>s.k==='on'||s.k==='talk').length;
+  const chips=rows.map((r,i)=>{
+    const s=st[i],min=Math.round((r.talk_today||0)/60);
+    return `<div class="cd-lv ${s.k}" title="${esc(r.name)}${r.extension?' · внутр. '+esc(r.extension):''}">
+      <span class="cd-lvdot"></span><div><b>${esc(r.name)}</b><span>${esc(s.t)}</span>
+      <small>сегодня: разговоров ${r.calls_today||0} · ${min} мин</small></div></div>`;
+  }).join('');
+  return `<div class="cd-lvhead"><b>Операторы обзвона</b><span class="cd-lvcnt ${on<rows.length?'bad':''}">принимают звонки ${on} из ${rows.length}</span>
+    <span class="cd-sub">обновляется каждые 20 с</span></div><div class="cd-lvlist">${chips}</div>`;
+}
+function cdLiveBarHtml(){
+  if(!cdCan())return '';
+  if(!cdLive.busy&&Date.now()-cdLive.at>15000)cdLiveLoad();
+  cdLiveTick();
+  return `<div class="cd-live" id="cdLive">${cdLiveInner()}</div>`;
+}
+async function cdLiveLoad(){
+  cdLive.busy=true;
+  try{const r=await sb.rpc('cpa_dial_ops_live');if(!r.error)cdLive.rows=r.data||[];}catch(e){}
+  cdLive.busy=false;cdLive.at=Date.now();
+  const b=$('cdLive');if(b)b.innerHTML=cdLiveInner();
+}
+function cdLiveTick(){
+  if(cdLive.timer)return;
+  cdLive.timer=setInterval(()=>{
+    if(S.tab!=='ket_orders'||!$('cdLive')){clearInterval(cdLive.timer);cdLive.timer=null;return;}
+    if(document.hidden||cdLive.busy)return;
+    if(Date.now()-cdLive.at>=20000)cdLiveLoad();
+  },5000);
+}

@@ -1573,6 +1573,7 @@ function drawInboundOrders(){
           ячеек, три равные группы дат, ряд быстрых кнопок. Только вёрстка — id полей и обработчики
           прежние. Стили — .inb2 / .inbf в конце css/app.css. */''}
       ${typeof cdPanelHtml==='function'?cdPanelHtml():''}
+      ${typeof cdLiveBarHtml==='function'?cdLiveBarHtml():''}
       ${typeof cdOpBarHtml==='function'?cdOpBarHtml():''}
       ${typeof inbPartBarHtml==='function'?inbPartBarHtml():''}
       <div class="inbf">

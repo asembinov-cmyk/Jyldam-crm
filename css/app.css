@@ -4213,3 +4213,21 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .staff-head .st-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;cursor:pointer;color:var(--ink,#14112B)}
 .staff-head .st-chk input{width:16px;height:16px;min-width:0;padding:0;margin:0;flex:none}
 .staff-head .st-chk b{font-weight:600;color:var(--muted)}
+/* Полоса «Операторы обзвона — кто на линии» (07.12.2026, js/44) */
+.cd-live{margin:0 0 6px;padding:10px 14px;border:1px solid #DDE1F0;border-radius:14px;background:#fff;font-size:13px}
+.cd-lvhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.cd-lvhead .cd-sub{color:var(--muted);font-size:12px}
+.cd-lvcnt{padding:2px 10px;border-radius:999px;background:#DFF3E3;color:#166534;font-weight:700}
+.cd-lvcnt.bad{background:#FDE8E8;color:#B42318}
+.cd-lvlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.cd-lv{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;border:1px solid #E6E9F3;background:#F8F9FC;min-width:0}
+.cd-lv div{min-width:0;display:flex;flex-direction:column}
+.cd-lv b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cd-lv span{font-size:12px}
+.cd-lv small{color:var(--muted);font-size:11px}
+.cd-lvdot{width:10px;height:10px;border-radius:50%;flex:none;margin-top:4px;background:#9CA3AF}
+.cd-lv.on .cd-lvdot{background:#16a34a}.cd-lv.on span{color:#166534}
+.cd-lv.talk .cd-lvdot{background:#2563eb}.cd-lv.talk span{color:#1d4ed8}
+.cd-lv.pause .cd-lvdot{background:#d97706}.cd-lv.pause span{color:#b45309}
+.cd-lv.off{background:#FEF2F2;border-color:#F8D4D4}.cd-lv.off .cd-lvdot{background:#dc2626}.cd-lv.off span{color:#B42318}
+.cd-lv.none span{color:var(--muted)}
