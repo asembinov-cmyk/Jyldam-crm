@@ -64,7 +64,7 @@ async function inbSelectAllPages(total){
     const ids=[];
     for(let i=0;i<parts.length;i+=6){
       const rs=await Promise.all(parts.slice(i,i+6).map(([a,b])=>inboundApplyServerFilters(
-        sb.from('inbound_orders').select(inbSel('id')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
+        inbOrderQ(sb.from('inbound_orders').select(inbSelSorted('id'))).range(a,b))));
       for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>ids.push(o.id));}
     }
     if(gen!==_inbLoadGen){toast('Фильтр изменился — отметьте заново');return false;}   // пока читали, отбор сменили
@@ -1988,6 +1988,13 @@ let _inbCourierDir=[],_inbCourierDirAt=0,_inbCourierDirBusy=false;
 // номер без ведущих нулей: «001» → «1»
 function inbCourierKey(no){const n=String(no||'').trim();return /^\d{1,7}$/.test(n)?String(parseInt(n,10)):n;}
 // что показывать вместо номера: имя курьера, а неизвестный номер — «№ N»
+// «Курьер» в окне звонка и в «Истории звонков»: номер курьера и имя («№ 12 · Имя»); не назначен — так и пишем
+function inbCallCourierHtml(no){
+  const n=String(no||'').trim();
+  if(!n)return '<span class="muted">не назначен</span>';
+  const nm=inbCourierName(n);
+  return esc('№ '+(/^\d{1,7}$/.test(n)?String(parseInt(n,10)):n)+(nm?' · '+nm:''));
+}
 function inbCourierLabel(no){const n=String(no||'').trim();if(!n)return '';return inbCourierName(n)||('№ '+n);}
 // список курьеров для выбора: значение — номер, подпись — имя. Номер заказа, которого нет в «Сотрудниках», остаётся пунктом
 function inbCourierSelectOptions(cur,emptyText){
@@ -2440,6 +2447,7 @@ function inbCallCard(ref){
   const g=goods();
   const ov=showInfo('Звонок клиенту'+(idv?' · заказ '+idv:''),`<div class="inb-cc">
       ${row('ФИО',esc(o.client||'—'))}
+      ${row('Курьер',inbCallCourierHtml(o.courier_no))}
       ${row('Адрес',esc([o.city,o.address].filter(Boolean).join(', ')||'—'))}
       ${row('Товар заказа',`<div id="inbCcGoods">${g||'<span class="muted">загружаем…</span>'}</div>`)}
       ${row('Сумма',esc(money(o.price)))}
@@ -2765,6 +2773,8 @@ async function inbCallHistModal(o){
       ${sideRow('Адрес',esc(o.address||'—'))}
       ${sideRow('Цена',esc(price))}
       ${sideRow('Город',esc(o.city||'—'))}
+      ${sideRow('Админ логистики',o.logist_admin?esc(o.logist_admin):'<span class="muted">не назначен</span>')}
+      ${sideRow('Курьер',inbCallCourierHtml(o.courier_no))}
     </aside></div>`,{mid:true});
   const box=$('inbCH');
   let calls=null,events=null;

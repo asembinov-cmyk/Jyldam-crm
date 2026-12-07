@@ -227,6 +227,26 @@ function inbPartnerFilterIds(){
 }
 const INB_PARTNER_EMBED='inbound_order_items!inner(id,products!inner(partner_id))';
 function inbSel(base){const ids=inbPartnerFilterIds();return (ids&&ids.length)?base+','+INB_PARTNER_EMBED:base;}
+/* ЗАКАЗЫ ИДУТ ГРУППАМИ ПО СТАТУСУ КУРЬЕРА (07.12.2026, просьба владельца: «чтобы не в разброс»). Когда список
+   отобран по курьеру, по статусу курьера или по дате доставки, строки сортируются по НАЗВАНИЮ статуса курьера,
+   внутри статуса — свежие сверху; заказы без статуса — в конце. По алфавиту семьи статусов встают рядом сами:
+   «ВЫЕЗД…/ВЫЕХАЛ», «НД», «ОД…», «ОЖИДАЕТ», «ОПЛ…» (дальние и располовиненные внутри), «ОТКАЗ…», «ПЕРЕНОС…».
+   Без этих фильтров порядок прежний — свежие сверху. В запросе это сортировка по вложенному ресурсу
+   (статус курьера по своему внешнему ключу: ссылок на extra_statuses у заказа три). */
+const INB_CST_EMBED='cst:extra_statuses!inbound_orders_courier_status_id_fkey(name)';
+function inbGroupByCst(){return !!(inbCourierStPicked().length||inbCourierNoPicked().length||inbFilter.delFrom||inbFilter.delTo);}
+function inbSelSorted(base){const s=inbSel(base);return inbGroupByCst()?s+','+INB_CST_EMBED:s;}
+function inbOrderQ(q){
+  if(inbGroupByCst())q=q.order('cst(name)',{ascending:true,nullsFirst:false});
+  return q.order('created_at',{ascending:false}).order('id',{ascending:false});
+}
+// то же в памяти (вся история загружена или поиск списком)
+function inbCstName(o){const s=o&&o.courier_status_id&&typeof extraStatusList==='function'?extraStatusList('courier').find(x=>x.id===o.courier_status_id):null;return s?String(s.name||''):'';}
+function inbCstCmp(a,b){
+  const x=inbCstName(a),y=inbCstName(b);
+  if(x!==y){if(!x)return 1;if(!y)return -1;return x.localeCompare(y,'ru');}
+  return (b.created_at||'').localeCompare(a.created_at||'');
+}
 // Номер «поколения» загрузки. Каждая смена фильтра, «Сброс», «Сегодня» и «Все даты» его увеличивают;
 // ответ, пришедший от более раннего запроса, в память не кладётся. Без этого долгая загрузка,
 // начатая до сброса, доезжала после него и показывала не то, что выбрано на экране.
@@ -480,11 +500,11 @@ async function loadInboundPage(page){
     const CH=1000,parts=[];
     for(let a=from;a<=to;a+=CH)parts.push([a,Math.min(a+CH-1,to)]);
     const res=await Promise.all(parts.map(([a,b])=>inboundApplyServerFilters(   // даты, статусы, поиск — считает база
-      sb.from('inbound_orders').select(inbSel('*')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
+      inbOrderQ(sb.from('inbound_orders').select(inbSelSorted('*'))).range(a,b))));
     let orders=[];
     for(const r of res){if(r.error)throw r.error;orders=orders.concat(r.data||[]);}
-    // вложенные позиции нужны были только для отбора по партнёру — в строке заказа им не место
-    orders.forEach(o=>{delete o.inbound_order_items;});
+    // вложенные позиции нужны были только для отбора по партнёру, статус курьера — для порядка: в строке заказа им не место
+    orders.forEach(o=>{delete o.inbound_order_items;delete o.cst;});
     const ids=orders.map(o=>o.id);
     // состав — пачками по 200 заказов: длинный список id не помещается в адрес запроса
     let items=[];
@@ -844,7 +864,7 @@ function filteredInbound(){
       if(!terms.some(t=>hay.includes(t)))return false;
     }
     return true;
-  }).sort((a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
+  }).sort(inbGroupByCst()?inbCstCmp:(a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
 }
 // таблица кодов справочника для документации (переиспользует те же константы, что и сам код —
 // значит расхождений между документацией и реальными справочниками быть не может)

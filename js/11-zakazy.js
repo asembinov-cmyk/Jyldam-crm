@@ -4924,6 +4924,7 @@ function ordersCallCard(ref){
   const sum=orderSum(o);
   const ov=showInfo('Звонок клиенту'+(o.code?' · заказ '+o.code:''),`<div class="inb-cc">
       ${row('ФИО',esc(o.client||'—'))}
+      ${typeof inbCallCourierHtml==='function'?row('Курьер',inbCallCourierHtml(o.courier_no)):''}
       ${row('Адрес',esc(addr||'—'))}
       ${row('Отправитель',esc(o.sender||'—'))}
       ${goods?row('Товар заказа',`<div class="ord-cc-goods">${goods}</div>`):''}
