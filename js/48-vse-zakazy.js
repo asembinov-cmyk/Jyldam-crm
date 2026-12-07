@@ -149,6 +149,7 @@ function oaStatsHtml(d){
       <div class="inbtop-k">Все заказы${oaF.section?' · по фильтру раздела':''}</div>
       <div class="inbtop-sub">курьерских ${num(tot.c)} · почтовых ${num(tot.m)}${tot.n?' · без типа '+num(tot.n):''}</div>
       <div class="inbtop-row"><b>${num(tot.all)}</b></div>
+      ${secs.length>1?`<div class="inbtop-sub">${secs.map(k=>esc(OA_SEC[k])+' '+num(of(k).all)).join(' · ')}</div>`:''}
       ${oaF.cst.length?`<div class="inbtop-sub inbtop-base">${esc(oaBaseText(tot.all,d?oaBaseGet(d):null,oaOnToday()))}</div>`:''}
     </div>${secs.map(card).join('')}</div>`;
 }
