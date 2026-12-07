@@ -2077,3 +2077,22 @@ document.addEventListener('visibilitychange',()=>{
   const away=_appHiddenAt?Date.now()-_appHiddenAt:0;
   if(Date.now()-_appVerAt>60000)checkAppVersion(away);
 });
+
+/* Перенос (08.12.2026, db/157): робот переносит заказ «ПЕРЕНОС» на сегодня, а прежний день доставки
+   кладёт в carry_days. Отбор по дате доставки берёт и эти дни — иначе в «доставке за вчера»
+   перенесённые заказы пропадали и процент выкупа завышался. */
+function carryDayList(from,to){
+  if(!from||!to||from>to)return [];
+  const out=[];const d=new Date(from+'T00:00:00');
+  for(let i=0;i<92;i++){const v=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    if(v>to)break;out.push(v);d.setDate(d.getDate()+1);}
+  return out;
+}
+function carryDayHit(o,from,to){
+  const a=o&&o.carry_days;if(!a||!a.length||(!from&&!to))return false;
+  return a.some(x=>{x=String(x).slice(0,10);return (!from||x>=from)&&(!to||x<=to);});
+}
+function carryNoteHtml(o){
+  const a=o&&o.carry_days;if(!a||!a.length)return '';
+  return `<div class="gc-sub" style="font-size:11px;color:var(--muted)" title="Робот перенёс заказ со статусом «ПЕРЕНОС»">перенос с ${a.map(x=>esc(fmtDate(String(x).slice(0,10)).slice(0,5))).join(', ')}</div>`;
+}

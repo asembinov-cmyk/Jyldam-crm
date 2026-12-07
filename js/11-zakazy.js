@@ -2221,8 +2221,9 @@ function filteredOrders(){
     if(of.pickTo&&(!pd||pd>of.pickTo))return false;
     // диапазон даты доставки
     const dd=(o.deliver_date||'').slice(0,10);
-    if(of.delFrom&&(!dd||dd<of.delFrom))return false;
-    if(of.delTo&&(!dd||dd>of.delTo))return false;
+    if(!carryDayHit(o,of.delFrom,of.delTo)){
+      if(of.delFrom&&(!dd||dd<of.delFrom))return false;
+      if(of.delTo&&(!dd||dd>of.delTo))return false;}
     // диапазон даты оплаты (в Барахолке кнопки нет — и отбора нет)
     if(ordersMode!=='baraholka'&&(of.payFrom||of.payTo)){const py=String(o.pay_date||'').slice(0,10);
       if(of.payFrom&&(!py||py<of.payFrom))return false;
@@ -3481,7 +3482,7 @@ function drawOrders(){
         const same=t.slice(0,10)===fmtDate(o.pickup_date);
         return `<small class="cell-time">создан ${esc(same?t.slice(-5):t)}</small>`;
       })():''}</td>
-      ${barGrid?'':`<td data-label="Дата доставки">${o.deliver_date?esc(fmtDate(o.deliver_date)):'—'}</td>`}
+      ${barGrid?'':`<td data-label="Дата доставки">${o.deliver_date?esc(fmtDate(o.deliver_date)):'—'}${carryNoteHtml(o)}</td>`}
       <td data-label="Отправитель">${esc(o.sender)||'—'}</td>${barGrid?'':`<td data-label="Состав" class="${orderGoodsText(o)?'has-goods':''}">${orderGoodsText(o)?`<span class="order-goods">${esc(orderGoodsText(o))}</span>`:'—'}</td>`}${pickupCourierCol?`<td data-label="Курьер заборщик">${esc(orderPickupCourierName(o)||'—')}</td>`:''}<td data-label="ФИО клиента">${esc(o.client)||'—'}</td>
       <td data-label="Телефон">${o.phone?phoneLink(o.phone)+ordersCallBtn(o):'—'}</td>
       <td data-label="Вес">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</td>

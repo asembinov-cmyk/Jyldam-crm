@@ -11,7 +11,7 @@
    правили руками, в inbound_orders.edited_fields, а functions/receive-order эти поля при
    обновлении не трогает. Меняете список полей здесь — поменяйте KEEP_EDITED в функции. */
 const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery','comment'];
-const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,ket_delivery,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no,partner_ext_id,post_status,post_status_at';
+const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,ket_delivery,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no,partner_ext_id,post_status,post_status_at,carry_days';
 function inbCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbCanDelete(){return isAdmin()||can('ket_orders','delete');}
 // галочки нужны и тому, кто рассылает или присваивает ИП, а не только тому, кто удаляет

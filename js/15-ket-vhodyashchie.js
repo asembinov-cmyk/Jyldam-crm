@@ -379,9 +379,12 @@ function inboundApplyServerFilters(q){
   if(inbFilter.payFrom)q=q.gte('pay_date',inbFilter.payFrom);
   if(inbFilter.payTo)q=q.lte('pay_date',inbFilter.payTo);
   // дата доставки лежит строкой «ГГГГ-ММ-ДД ЧЧ:ММ:СС» — границы сравниваются как строки
-  if(inbFilter.delFrom)q=q.gte('date_delivery',inbFilter.delFrom);
-  if(inbFilter.delTo){const d=new Date(inbFilter.delTo+'T00:00:00');d.setDate(d.getDate()+1);
-    q=q.lt('date_delivery',d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'));}
+  // заказы, которые робот перенёс с этого дня на следующий (carry_days, db/157), тоже входят в отбор
+  {const lt=inbFilter.delTo?(()=>{const d=new Date(inbFilter.delTo+'T00:00:00');d.setDate(d.getDate()+1);
+      return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');})():'';
+    const days=carryDayList(inbFilter.delFrom,inbFilter.delTo);
+    if(days.length)q=q.or('and('+[inbFilter.delFrom?'date_delivery.gte.'+inbFilter.delFrom:'',lt?'date_delivery.lt.'+lt:''].filter(Boolean).join(',')+'),carry_days.ov."{'+days.join(',')+'}"');
+    else{if(inbFilter.delFrom)q=q.gte('date_delivery',inbFilter.delFrom);if(lt)q=q.lt('date_delivery',lt);}}
   // фильтр по колонке «Дата доставки»: набранное «03.12.2026» переводим в вид базы
   {const dv=inbEsc(typeof inbDateLike==='function'?inbDateLike(inbColFilters.date_delivery||''):'');if(dv)q=q.ilike('date_delivery','%'+dv+'%');}
   {const st=inbOrderStatusIds();
@@ -944,8 +947,9 @@ function filteredInbound(){
     if(inbFilter.payTo&&(!o.pay_date||String(o.pay_date).slice(0,10)>inbFilter.payTo))return false;
     if(inbFilter.delFrom||inbFilter.delTo){
       const dd=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):'';
-      if(inbFilter.delFrom&&(!dd||dd<inbFilter.delFrom))return false;
-      if(inbFilter.delTo&&(!dd||dd>inbFilter.delTo))return false;
+      if(!carryDayHit(o,inbFilter.delFrom,inbFilter.delTo)){
+        if(inbFilter.delFrom&&(!dd||dd<inbFilter.delFrom))return false;
+        if(inbFilter.delTo&&(!dd||dd>inbFilter.delTo))return false;}
     }
     // фильтры по отдельным колонкам (клик на заголовок столбца)
     for(const key in inbColFilters){
@@ -1382,7 +1386,7 @@ const INB_COLUMNS=[
   {key:'created_at',label:'Дата добавления',text:o=>fmtDate(o.created_at),
     cell:o=>`<td data-label="Дата добавления">${esc(fmtDate(o.created_at))}${o.created_at?`<small class="cell-time">${esc((fmtLogTime(o.created_at)||{}).time||'')}</small>`:''}</td>`},
   {key:'date_delivery',label:'Дата доставки',text:o=>{const d=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):'';return d?fmtDate(d):'';},
-    cell:o=>{const d=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):'';return `<td data-label="Дата доставки">${d?esc(fmtDate(d)):'—'}</td>`;}},
+    cell:o=>{const d=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):'';return `<td data-label="Дата доставки">${d?esc(fmtDate(d)):'—'}${carryNoteHtml(o)}</td>`;}},
   {key:'pay_date',label:'Дата оплаты',text:o=>o.pay_date?fmtDate(o.pay_date):'',
     cell:o=>`<td data-label="Дата оплаты">${o.pay_date?esc(fmtDate(o.pay_date)):'—'}</td>`},
   {key:'client',label:'Клиент',text:o=>o.client||'',cell:o=>`<td data-label="Клиент">${esc(o.client||'—')}</td>`},
