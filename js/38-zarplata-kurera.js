@@ -76,6 +76,7 @@ function cpayDraw(){
   box.innerHTML=`<div class="panel">
     <div class="panel-head"><h2>Зарплата курьера</h2><span class="count">${cities.length}</span>
       ${canEdit&&sts.length?`<span style="margin-left:auto;display:flex;gap:8px"><button class="btn ghost sm" id="cpayReset" style="display:none">Отменить правки</button><button class="btn primary sm" id="cpaySave" disabled>Сохранить</button></span>`:''}</div>
+    <div class="hint" style="padding:10px 16px 0"><b>Статусы из набора «ОПЛ Общие» в зарплату идут всегда:</b> если у такого статуса в городе ставка пустая или 0, курьеру считается ставка статуса «ОПЛ» этого города. Вписанная ставка больше нуля главнее.</div>
     <div class="hint" style="padding:10px 16px 0">Сколько платим курьеру за проставленный статус, в тенге. Строки — «Курьерские города», столбцы — справочник «Статус курьера»: новый статус сам появится здесь столбцом. Пустая ячейка — ставка не задана, ноль — за этот статус не платим.</div>
     ${sts.length?'':`<div class="cpay-note">Статусы курьера ещё не заведены, поэтому столбцов со ставками пока нет. Добавьте их в «Настройках» → «Статус курьера» — и вернитесь сюда.
       <button class="btn sm" id="cpayGoSt" style="margin-left:8px">Открыть «Статус курьера»</button></div>`}
