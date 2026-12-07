@@ -2347,6 +2347,26 @@ function inbCallPick(o){
     if(typeof callFromCard==='function')Promise.resolve(callFromCard(fb)).then(r=>{if(r==='dial')inbCallCard(o);}).catch(()=>{});
   });
 }
+/* Следующий клиент по списку: заказ из строки НИЖЕ на экране (порядок — как в таблице сейчас), у которого
+   записан номер. Строки текущего заказа на странице уже нет (список перерисовался по фильтру) — следующего нет. */
+function inbCallNextOf(o){
+  const ids=[...document.querySelectorAll('#inboundTable [data-inbrow]')].map(tr=>tr.dataset.inbrow);
+  const i=ids.indexOf(o.id);
+  if(i<0)return null;
+  for(let j=i+1;j<ids.length;j++){
+    const x=(S.inbound_orders||[]).find(r=>r.id===ids[j]);
+    if(x&&(inbPhone10(x.phone)||inbPhone10(x.phone2)))return x;
+  }
+  return null;
+}
+// строка заказа, по которому сейчас звоним, подсвечена в таблице и подведена в видимую часть
+function inbCallRowMark(id){
+  document.querySelectorAll('#inboundTable tr.inb-calling').forEach(tr=>tr.classList.remove('inb-calling'));
+  const tr=[...document.querySelectorAll('#inboundTable [data-inbrow]')].find(t=>t.dataset.inbrow===id);
+  if(!tr)return;
+  tr.classList.add('inb-calling');
+  try{tr.scrollIntoView({block:'nearest'});}catch(e){}
+}
 /* ОКОШКО ЗАКАЗА ПРИ ЗВОНКЕ ИЗ ГРИДА (просьба владельца 07.12.2026): нажали «Позвонить» в строке —
    вместе с набором открывается короткая карточка: ФИО, адрес, товар заказа, сумма и итог, чтобы
    говорить с клиентом, не открывая заказ. Открывается, только когда звонок действительно пошёл
@@ -2376,10 +2396,39 @@ function inbCallCard(ref){
       ${row('Товар заказа',`<div id="inbCcGoods">${g||'<span class="muted">загружаем…</span>'}</div>`)}
       ${row('Сумма',esc(money(o.price)))}
       ${row('Итог',esc(money(total)),'inb-cc-total'+(diff?' diff':''))}
-      <div class="inb-cc-foot"><button type="button" class="btn" id="inbCcOpen">Открыть заказ</button></div>
+      <div class="inb-cc-foot"><button type="button" class="btn" id="inbCcOpen">Открыть заказ</button>
+        <button type="button" class="btn primary" id="inbCcNext"></button></div>
     </div>`,{mid:true});
+  const closeMe=()=>{if(ov&&ov.remove)ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();};
   const ob=$('inbCcOpen');
-  if(ob)ob.onclick=()=>{if(ov&&ov.remove)ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();inbCardModal(o);};
+  if(ob)ob.onclick=()=>{closeMe();inbCardModal(o);};
+  inbCallRowMark(o.id);
+  /* «СЛЕДУЮЩИЙ КЛИЕНТ» (просьба владельца 07.12.2026): звонок идёт клиенту из следующей строки списка —
+     той, что ниже на экране, с номером телефона. Идущий звонок перед этим завершается; если разговор ещё
+     идёт — сначала вопрос. Окошко сменяется на следующий заказ, только когда звонок действительно пошёл. */
+  const nb=$('inbCcNext');
+  if(nb){
+    const nx=inbCallNextOf(o);
+    nb.innerHTML=nx?`Следующий клиент → <span class="inb-cc-nx">${esc(nx.client||('заказ '+(nx.code||nx.external_id||'')))}</span>`:'Следующего клиента на странице нет';
+    nb.disabled=!nx;
+    nb.onclick=async()=>{
+      const next=inbCallNextOf(o);      // список мог перерисоваться, пока шёл разговор
+      if(!next){toast('Ниже на странице клиентов с номером нет — перейдите на следующую страницу');nb.disabled=true;return;}
+      const live=typeof sfSession!=='undefined'&&sfSession;
+      if(live&&typeof sfCall!=='undefined'&&sfCall==='talk'&&!confirm('Разговор ещё идёт. Завершить его и позвонить следующему клиенту?'))return;
+      nb.disabled=true;
+      if(live&&typeof sfHangup==='function'){
+        sfHangup();
+        for(let i=0;i<30&&typeof sfSession!=='undefined'&&sfSession;i++)await new Promise(r=>setTimeout(r,100));   // ждём, пока линия освободится
+      }
+      const num=inbPhone10(next.phone)||inbPhone10(next.phone2);
+      const fb=document.createElement('button');fb.dataset.call=num;fb.dataset.callorder='';
+      let r='';
+      try{r=await callFromCard(fb);}catch(e){r='';}
+      if(r==='dial'){closeMe();inbCallCard(next);}
+      else if(nb.isConnected)nb.disabled=false;
+    };
+  }
   if(!g&&typeof inbEnsureItems==='function'){
     inbEnsureItems([o]).then(()=>{const box=$('inbCcGoods');if(box&&box.isConnected)box.innerHTML=goods()||'<span class="muted">состав не указан</span>';})
       .catch(()=>{const box=$('inbCcGoods');if(box&&box.isConnected)box.innerHTML='<span class="muted">состав не загрузился</span>';});
