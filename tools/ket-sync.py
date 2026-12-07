@@ -498,7 +498,13 @@ def run(dry=False):
 # статус посылки, статус курьера и номер курьера и уходят обратно в CRM, в раздел «Заказы».
 # Своё состояние (state-orders.json), чтобы не путаться с заказами «CPA трафика».
 # =====================================================================
-ORD_FIELDS = ["staff_id", "send_status", "status_kz", "status_cur", "stcur_date", "kz_curier", "date_delivery"]
+ORD_FIELDS = ["staff_id", "send_status", "status_kz", "status_cur", "stcur_date", "kz_curier", "date_delivery",
+              "kz_code", "status_mail_reset", "status_mail_reset_date"]
+# ТРЕК И «СТАТУС ПОЧТЫ» (07.12.2026): kz_code -> наш «Трек-код» (только когда у нас трека нет), status_mail_reset
+# и его дата -> orders.post_status, post_status_at. В отпечаток строки трек и статус почты входят, только когда
+# не пусты, дата — не входит: иначе после обновления скрипта «изменились» бы все заказы.
+ORD_LATE = ("kz_code", "status_mail_reset")
+ORD_NOSIG = ("status_mail_reset_date",)
 # date_delivery — дата доставки (её переносят в KET) -> наша «Дата доставки» (orders.deliver_date, 05.12.2026).
 # В отпечаток строки входит только у заказов в работе: иначе после обновления скрипта «изменились» бы все заказы.
 ORD_ACTIVE = ("Отправлен", "На отправку")
@@ -516,7 +522,10 @@ def run_orders(cfg, dry=False):
     # только заказы, которые в KET числятся за нашими аккаунтами
     rows = dict((i, r) for i, r in rows.items() if not staff or r.get("staff_id") in staff)
     def sg(r):
-        s = "|".join(r.get(k, "") for k in ORD_FIELDS if k != "date_delivery")
+        s = "|".join(r.get(k, "") for k in ORD_FIELDS if k != "date_delivery" and k not in ORD_LATE and k not in ORD_NOSIG)
+        for k in ORD_LATE:
+            if r.get(k):
+                s += "|" + k + "=" + r[k]
         if r.get("date_delivery") and r.get("send_status") in ORD_ACTIVE:
             s += "|dd=" + r["date_delivery"][:10]
         return s
