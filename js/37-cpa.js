@@ -404,9 +404,9 @@ function inbCardModal(id){
       <div class="field"><label>Район города</label><select id="ic_district" ${dis}>${inbDistrictOptions(o.district_id,o.city)}</select></div>
       <div class="field"><label>Курьер</label><select id="ic_cno" ${dis}>${inbCourierSelectOptions(o.courier_no)}</select></div>
       <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
-      <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis}></div>
-      <div class="field"><label>Сумма итого, ₸</label><input id="ic_total" inputmode="decimal" value="${total!=null?esc(String(+total)):''}" ${dis}>
-        <span class="hint">Сколько платит клиент — с учётом скидки. Пусто — как «Сумма».</span></div>
+      <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis||(inbSumCanEdit()?'':'disabled')}></div>
+      <div class="field"><label>Сумма итого, ₸</label><input id="ic_total" inputmode="decimal" value="${total!=null?esc(String(+total)):''}" ${dis||(inbSumCanEdit()?'':'disabled')}>
+        <span class="hint">${inbSumCanEdit()?'Сколько платит клиент — с учётом скидки. Пусто — как «Сумма».':'Сумму меняют администратор, «Статус Проверки» и руководитель отдела Fulfillment.'}</span></div>
       <div class="field"><label>Дата доставки</label><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
       <div class="field"><label>Трек-номер</label><input id="ic_track" value="${esc(o.kz_code||'')}" ${dis}>
         ${!ro&&!String(o.kz_code||'').trim()?'<button type="button" class="btn sm" id="ic_trackbtn" style="margin-top:6px;align-self:flex-start">📮 Присвоить трек-номер</button>':''}
@@ -2078,6 +2078,16 @@ function inbCourierStApply(o,row,tr){
 }
 /* «Сумму итого» сменила БАЗА (07.12.2026: статус курьера «карта партнёр» ставит ей 0, снятие статуса возвращает
    прежнюю): кладём значение в строку, перерисовываем ячейку и просим пересчитать карточки шапки. */
+/* КТО МЕНЯЕТ СУММУ ЗАКАЗА FULLFILMENT (решение владельца 07.12.2026): администратор, роль «Статус Проверки…» и
+   руководитель отдела Fulfillment. Остальным поля «Сумма» и «Сумма итого» в карточке закрыты. Главное правило —
+   в базе (триггер inbound_orders_amount_guard, inb_sum_can_edit): отказ получит и прямой запрос. Сумму по-прежнему
+   меняют сами правило «карта партнёр → 0», синхронизация с KET и приём заказов — у них нет вошедшего сотрудника. */
+function inbSumCanEdit(){
+  if(isAdmin())return true;
+  const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
+  const n=String((r&&r.name)||'').trim();
+  return /^статус\s+проверки/i.test(n)||/^руководитель\s+отдела\s+(к\/с|ful+fil+ment)/i.test(n);
+}
 function inbTotalApply(o,tot,tr){
   const was=o.total_price==null?null:+o.total_price,now=tot==null?null:+tot;
   if(was===now)return;
