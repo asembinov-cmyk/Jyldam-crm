@@ -319,7 +319,36 @@ const DC={
 const dcabSt=id=>(S.extraStatuses||[]).find(s=>s.id===id)||null;
 const dcabColor=s=>(s&&/^#[0-9a-f]{3,8}$/i.test(String(s.color||'')))?s.color:'#8a94a6';
 const dcabOrderOf=id=>((dcab&&dcab.orders)||[]).find(o=>o.id===id)||null;
-function dcabPlace(o){return [o.city,o.district,o.address].filter(x=>x&&String(x).trim()).join(', ');}
+/* АДРЕС В КАРТОЧКЕ — ТОЛЬКО АДРЕС ЗАКАЗА (07.12.2026, просьба владельца). Раньше впереди дописывались город и
+   район заказа, а сам адрес часто приходит от отправителя с «шапкой»: «100009, Карагандинская область, город
+   Караганда, …» — на карточке выходило три раза одно и то же. dcabAddr срезает с НАЧАЛА адреса индекс,
+   «Казахстан», область и город; район и всё остальное остаются. Если после этого ничего не осталось —
+   показываем адрес как есть. В 2ГИС уходит «город заказа, очищенный адрес» (dcabPlaceGis): без города
+   приложение искало бы улицу там, где сейчас открыта карта. */
+function dcabAddr(o){
+  const src=String(o&&o.address||'').replace(/[\u200b\u00a0]/g,' ').replace(/\s+/g,' ').trim();
+  if(!src)return '';
+  const city=String(o.city||'').trim();
+  const rx=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const L='а-яёәғқңөұүһі';
+  const rules=[
+    /^\d{6}(?!\d)[\s,;]*/,
+    /^(республика\s+)?казахстан[\s,;]+/i,
+    new RegExp('^['+L+'\\-]+(\\s+['+L+'\\-]+)?\\s+(область|обл\\.?)[\\s,;]+','i'),
+    new RegExp('^(город|г\\.?)\\s+[^,;]{2,30}[,;]\\s*','i'),
+  ];
+  if(city)rules.push(new RegExp('^((город|г\\.?)\\s*)?'+rx(city)+'(?!['+L+'a-z])[\\s,;]+','i'));
+  let s=src;
+  for(let n=0;n<10;n++){
+    const was=s;
+    rules.forEach(r=>{s=s.replace(r,'');});
+    if(s===was)break;
+  }
+  s=s.trim();
+  return s.length>=3?s:src;
+}
+function dcabPlace(o){return dcabAddr(o);}
+function dcabPlaceGis(o){const a=dcabAddr(o);if(!a)return '';const c=String(o.city||'').trim();return c&&!a.toLowerCase().includes(c.toLowerCase())?c+', '+a:a;}
 function dcabShortName(n){const w=String(n||'').trim().split(/\s+/).filter(Boolean);return w.length>1?w[0]+' '+w[1][0].toUpperCase()+'.':(w[0]||'');}
 function dcabStName(o){const s=dcabSt(o.status_id);return s?(s.name||'—'):(o.status_id?'статус удалён':'Без статуса');}
 // дату доставки пишем, только когда она не сегодняшняя; у большинства заказов её нет вовсе
@@ -410,7 +439,7 @@ function dcabCard(o){
     <div class="dc2-addr${place?'':' none'}">${DC.pin}<span>${esc(place||'адрес не указан')}</span></div>
     ${o.goods?`<div class="dc2-goods"><b>Состав:</b> ${esc(o.goods)}</div>`:''}
     ${when||o.comment?`<div class="dc2-meta">${when?`<span>🗓 доставка ${esc(when)}</span>`:''}${o.comment?`<span>💬 ${esc(o.comment)}</span>`:''}</div>`:''}
-    <div class="dc2-acts">${dcabCallBtns(o)}<button type="button" class="dc2-btn" data-gis="${esc(place)}" ${place?'':'disabled'}>${DC.map} Маршрут</button></div>
+    <div class="dc2-acts">${dcabCallBtns(o)}<button type="button" class="dc2-btn" data-gis="${esc(dcabPlaceGis(o))}" ${place?'':'disabled'}>${DC.map} Маршрут</button></div>
     ${dcabNoteLine(o)}
     <div class="dc2-strow">${dcabStBtn(o)}${dcabNoteBtn(o)}</div>
     ${o.can_edit?'':'<div class="dc2-lock">Статус поставлен — изменить его может только администратор или администратор логистики</div>'}
@@ -451,8 +480,7 @@ function dcabDraw(force){
       </div>
       <div class="dc2-hfoot">${ready
         ?`<button type="button" class="${dcabF.view==='pay:cash'?'on':''}" data-dcabv="pay:cash" title="Показать заказы, оплаченные наличными сегодня">Наличные <b>${dcabMoney(sum.cash)}</b></button><button type="button" class="${dcabF.view==='pay:kaspi'?'on':''}" data-dcabv="pay:kaspi" title="Показать заказы, оплаченные через Kaspi Pay сегодня">Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></button>`
-        :`<span>Наличные <b>${dcabMoney(sum.cash)}</b></span><span>Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></span>`}${ready
-        ?`<button type="button" class="dc2-htm${dcabF.view==='tomorrow'?' on':''}" data-dcabv="tomorrow" title="Заказы с датой доставки на завтра и сегодняшние переносы — они вернутся к вам утром">Заказы на завтра <b>${dcabTomorrowRows(dcab.orders||[]).length}</b></button>`:''}</div>
+        :`<span>Наличные <b>${dcabMoney(sum.cash)}</b></span><span>Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></span>`}</div>
     </div>`;
   let body='';
   if(dcabErr&&!dcab)body=`<div class="panel"><div class="empty" style="color:var(--rust)">Не удалось загрузить заказы: ${esc(dcabErr)}<br><br><button class="btn" id="dcabRetry">Повторить</button></div></div>`;
@@ -610,7 +638,7 @@ function dcabOrderHtml(o){
       <div class="dc2-box"><div class="dc2-lbl">Адрес</div>
         <div class="dc2-addr full${place?'':' none'}">${DC.pin}<span>${esc(place||'адрес не указан')}</span></div>
         ${when?`<div class="dc2-meta"><span>🗓 доставка ${esc(when)}</span></div>`:''}
-        <button type="button" class="dc2-btn wide" data-gis="${esc(place)}" ${place?'':'disabled'}>${DC.map} Построить маршрут</button></div>
+        <button type="button" class="dc2-btn wide" data-gis="${esc(dcabPlaceGis(o))}" ${place?'':'disabled'}>${DC.map} Построить маршрут</button></div>
       ${o.comment?`<div class="dc2-box"><div class="dc2-lbl">Комментарий</div><div style="font-size:15px;overflow-wrap:anywhere">${esc(o.comment)}</div></div>`:''}
       <div class="dc2-box"><div class="dc2-lbl">Комментарий курьера</div>
         ${o.note?`<div style="font-size:15px;overflow-wrap:anywhere">${esc(o.note)}</div>`:''}
