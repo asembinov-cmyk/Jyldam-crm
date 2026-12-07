@@ -268,9 +268,9 @@ async function ordersBulkEditModal(){
     <div class="grid2">
       ${orderKetStatusReady()?`<div class="field"><label>Статус отправки</label><select id="obeSend">${ketOpts('send')}</select></div>
       <div class="field"><label>Статус посылки</label><select id="obeKz">${ketOpts('kz')}</select></div>`:''}
-      <div class="field"><label>Дата доставки</label><input type="date" id="obeDate" value="">
+      <div class="field"><label>Назначить дату доставки</label><input type="date" id="obeDate" value="">
         <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="btn sm ghost" data-obedate="${esc(td)}">Сегодня</button><button type="button" class="btn sm ghost" data-obedate="${esc(tm)}">Завтра</button><button type="button" class="btn sm ghost" data-obedate="">Не менять</button></div></div>
-      ${(orderCourierNoReady()&&typeof inbCourierSelectOptions==='function')?`<div class="field"><label>Курьер</label><select id="obeCno">${inbCourierSelectOptions('',keep)}</select></div>`:''}
+      ${(orderCourierNoReady()&&typeof inbCourierSelectOptions==='function')?`<div class="field"><label>Назначить курьера</label><select id="obeCno">${inbCourierSelectOptions('',keep)}</select></div>`:''}
       ${orderCourierStatusReady()?`<div class="field"><label>Статус курьера</label><select id="obeCst">${extraStatusOptions('courier','',keep)}</select></div>`:''}
     </div>
     <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0 10px"><input type="checkbox" id="obeCourOnly" checked> только курьерским заказам</label>

@@ -123,6 +123,7 @@ function inbActHtml(){
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
         ${typeof kpRegOpen==='function'?'<button type="button" class="act-item" id="inbActKpReg">📄 Реестр Казпочты по ИП</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActAdmin">👤 Назначить админа логистики</button>':''}
+        ${inbCanEdit()?'<button type="button" class="act-item" id="inbActBulkEdit">🧰 Массовые изменения</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActStatus">🔁 Изменить статус</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActCourier">🚚 Назначить номер курьера</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActDelDate">📅 Изменить дату доставки</button>':''}
@@ -162,6 +163,7 @@ function inbBindActions(){
   if($('inbActKpReg'))$('inbActKpReg').onclick=()=>{inbActClose();inbKpRegistry();};
   if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
   if($('inbActStatus'))$('inbActStatus').onclick=()=>{inbActClose();inbBulkStatusModal();};
+  if($('inbActBulkEdit'))$('inbActBulkEdit').onclick=()=>{inbActClose();inbBulkEditModal();};
   if($('inbActCourier'))$('inbActCourier').onclick=()=>{inbActClose();inbAssignCourierModal();};
   if($('inbActDelDate'))$('inbActDelDate').onclick=()=>{inbActClose();inbDeliveryDateModal();};
   if($('inbActNobuy'))$('inbActNobuy').onclick=()=>{inbActClose();inbNobuyRegistry();};
@@ -2270,6 +2272,81 @@ function inbBulkStatusOptions(what){
   if(what==='ksend'||what==='kkz'){const d=ketDict(what==='ksend'?'send_status':'status_kz');
     return '<option value="">— выберите статус —</option>'+Object.keys(d).sort((a,b)=>(+a)-(+b)).map(c=>`<option value="${esc(c)}">${esc(d[c])}</option>`).join('');}
   return extraStatusOptions(what,'','— выберите статус —')+'<option value="-none">— снять статус —</option>';
+}
+/* «МАССОВЫЕ ИЗМЕНЕНИЯ» В FULLFILMENT (просьба владельца 07.12.2026, список администратора логистики): отмеченным
+   заказам одним окном — статус отправки, статус посылки, курьер и дата доставки. Меняется только выбранное.
+   Статусы и курьер пишутся одним запросом на двести заказов; дата — функцией базы inb_bulk_delivery_date (она же
+   отмечает дату «исправлено у нас» и сохраняет время суток). Всё уходит в KET обратной передачей. Правила прежние:
+   оператор логистики не трогает статус посылки и дату заказов, закреплённых за другим оператором; дату
+   доставленного заказа («ОПЛ…») меняют только администратор и администратор логистики — такие заказы пропускаются. */
+async function inbBulkEditModal(){
+  const ids=[...inbSelected];
+  if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
+  if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
+  const keep='— не менять —';
+  const kopts=f=>{const d=typeof ketDict==='function'?ketDict(f):{};
+    return `<option value="">${keep}</option>`+Object.keys(d).sort((a,b)=>(+a)-(+b)).map(c=>`<option value="${esc(c)}">${esc(d[c])}</option>`).join('');};
+  const td=localToday(),tm=localDaysAgo(-1);
+  showModal('Массовые изменения',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>. Меняется только то, что вы выберете.</p>
+    <div class="grid2">
+      <div class="field"><label>Статус отправки</label><select id="ibeSend">${kopts('send_status')}</select></div>
+      <div class="field"><label>Статус посылки</label><select id="ibeKz">${kopts('status_kz')}</select></div>
+      <div class="field"><label>Назначить курьера</label><select id="ibeCno">${inbCourierSelectOptions('',keep)}</select></div>
+      <div class="field"><label>Назначить дату доставки</label><input type="date" id="ibeDate" value="">
+        <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="btn sm ghost" data-ibedate="${esc(td)}">Сегодня</button><button type="button" class="btn sm ghost" data-ibedate="${esc(tm)}">Завтра</button><button type="button" class="btn sm ghost" data-ibedate="">Не менять</button></div></div>
+    </div>
+    <div class="hint">Изменения уйдут и в KET — в течение минуты. Статус посылки «На доставку» и перенос даты ставят статус курьера «УТОЧНИТЬ» (кроме оплаченных заказов).</div>`,
+    ()=>inbBulkEditApply(ids),{mid:true});
+  document.querySelectorAll('[data-ibedate]').forEach(b=>b.onclick=()=>{const i=$('ibeDate');if(i)i.value=b.dataset.ibedate;});
+}
+async function inbBulkEditApply(ids){
+  const g=id=>{const e=$(id);return e?String(e.value||'').trim():'';};
+  const patch={},parts=[];
+  if(g('ibeSend')){patch.send_status=g('ibeSend');parts.push('статус отправки «'+ketSendLabel(g('ibeSend'))+'»');}
+  if(g('ibeKz')){patch.status_kz=g('ibeKz');parts.push('статус посылки «'+ketKzLabel(g('ibeKz'))+'»');}
+  if(g('ibeCno')){patch.courier_no=g('ibeCno');parts.push('курьер «'+(typeof inbCourierLabel==='function'?inbCourierLabel(g('ibeCno')):g('ibeCno'))+'»');}
+  const d=g('ibeDate');
+  if(d&&!/^\d{4}-\d{2}-\d{2}$/.test(d)){toast('Дата доставки указана неверно');return false;}
+  if(d)parts.push('дата доставки '+fmtDate(d));
+  if(!parts.length){toast('Выберите, что изменить');return false;}
+  const myOp=(typeof inbIsLogist==='function'&&inbIsLogist())?String((S.me&&(S.me.full_name||S.me.email))||'').trim():'';
+  let done=0,dated=0,fail='';const changed=new Map();
+  if(Object.keys(patch).length){
+    for(let i=0;i<ids.length;i+=200){
+      let q=sb.from('inbound_orders').update(patch).in('id',ids.slice(i,i+200));
+      // оператор логистики: статус посылки чужих (закреплённых за другим оператором) заказов не трогаем
+      if(patch.status_kz&&myOp)q=q.or('logistics_operator.is.null,logistics_operator.eq."",logistics_operator.eq."'+myOp.replace(/"/g,'')+'"');
+      let r;
+      try{r=await q.select('id,send_status,status_kz,courier_no,order_status_id,sent_to_city_at,logistics_operator,courier_status_id,courier_status_at,courier_time,control_status_id');}
+      catch(e){fail=dbErrText(e);break;}
+      if(r.error){fail=dbErrText(r.error);break;}
+      (r.data||[]).forEach(x=>changed.set(x.id,x));
+      done+=(r.data||[]).length;
+    }
+  }
+  if(d&&!fail){
+    for(let i=0;i<ids.length;i+=500){
+      let r;try{r=await sb.rpc('inb_bulk_delivery_date',{p_ids:ids.slice(i,i+500),p_date:d});}catch(e){fail=dbErrText(e);break;}
+      if(r.error){fail=dbErrText(r.error);break;}
+      dated+=(+r.data||0);
+    }
+  }
+  (S.inbound_orders||[]).forEach(o=>{const x=changed.get(o.id);if(x)Object.assign(o,x);});
+  const total=Math.max(done,dated);
+  if(total)logAction('update','inbound_orders',{entity_label:`CPA: массовые изменения — ${parts.join(', ')} — заказов ${total}`,meta:{count:total,patch,date_delivery:d||null}});
+  if(total){inbSelected.clear();inbSelectAll=false;}
+  if(typeof _inboundPageCache!=='undefined'&&_inboundPageCache.clear)_inboundPageCache.clear();
+  // страница отобрана по прежним статусам и дате — перечитываем, чтобы список совпал с фильтрами
+  if(total&&typeof inboundApplyFilterChange==='function'&&!S.inbound_full_loaded){try{await inboundApplyFilterChange();}catch(e){}}
+  else if(d&&dated){const set=new Set(ids);(S.inbound_orders||[]).forEach(o=>{if(set.has(o.id)&&!(typeof courierStatusFrozen==='function'&&courierStatusFrozen(o,true)&&!courierStatusUnlocker())){const tt=String(o.date_delivery||'').slice(11,19);o.date_delivery=d+' '+(/^\d\d:\d\d:\d\d$/.test(tt)?tt:'00:00:00');}});}
+  drawInboundOrders();
+  if(fail){showInfo('Изменено не всем',`<div class="hint">Статусы и курьер изменены у <b>${done}</b>, дата — у <b>${dated}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
+  const bits=[];
+  if(Object.keys(patch).length)bits.push('статусы и курьер — заказов: '+done+(done<ids.length?' (не изменено '+(ids.length-done)+(patch.status_kz&&myOp?': заказ закреплён за другим оператором, удалён или нет прав':': заказ удалён или нет прав')+')':''));
+  if(d)bits.push('дата доставки '+fmtDate(d)+' — заказов: '+dated+(dated<ids.length?' (у остальных она уже стояла, заказ доставлен'+(myOp?' или закреплён за другим оператором':'')+')':''));
+  toast(total?'Изменено: '+bits.join(' · '):'Ни один заказ не изменён',8000);
+  return true;
 }
 function inbBulkStatusModal(){
   const ids=[...inbSelected];
