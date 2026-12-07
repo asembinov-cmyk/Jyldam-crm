@@ -514,6 +514,9 @@ function mergeBarWorkPerms(){
     baraholka:{view:true,create:true,edit:true,delete:true},
     partners:{view:true,create:true,edit:true,delete:false},
   };
+  // «Заполнение»: сотрудник Барахолки заполняет в нём заказы СВОЕЙ ветки (fillBranches в js/16). Курьеру с
+  // галочкой раздел не открываем — он фотографирует, а заполняют менеджеры.
+  if(!isCourierBase())extra.filling={view:true,create:true,edit:true,delete:false};
   Object.keys(extra).forEach(k=>{
     const a=S.myPerms[k]||{}, b=extra[k];
     S.myPerms[k]={view:!!(a.view||b.view),create:!!(a.create||b.create),edit:!!(a.edit||b.edit),delete:!!(a.delete||b.delete)};

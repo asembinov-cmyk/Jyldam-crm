@@ -62,6 +62,42 @@ const fillMeName = () => (S.me && (S.me.full_name || S.me.email)) || '';
 // А его собственный claimed_at, записанный вперёд, для остальных не истекает никогда.
 const fillCutoff = () => new Date(nowMs() - FILL_CLAIM_MIN * 60000).toISOString();
 
+/* ДВЕ ОЧЕРЕДИ: JYLDAM И БАРАХОЛКА (просьба владельца 07.12.2026: «сотрудники Барахолки должны заполнять свои
+   заказы через этот модуль… чисто по заказам барахолки они свои, а заказы жылдам заполняют свои»).
+   У Барахолки появились заявки на забор: курьер фотографирует посылки, и её заказы так же ждут заполнения.
+   Раздел один, а очередей две, и они НЕ ПЕРЕСЕКАЮТСЯ — ни в выдаче, ни в счётчиках, ни в таблице команды:
+
+   | Кто | Какая очередь |
+   |---|---|
+   | сотрудник Барахолки — галочка «Работает по … Барахолки» в карточке (worksBaraholka), либо роль с
+   |   правом на Барахолку и без права на «Заказы» | только Барахолка |
+   | остальные сотрудники | только Jyldam |
+   | администратор | обе, переключатель в шапке раздела (выбор помнит браузер) |
+
+   Правило стоит В ОДНОМ месте — fillOurs(o): через него идут очередь (fillNeedsWork), статистика (fillDoneIn),
+   поиск «кто заполнял» и свежие кандидаты из базы. Захват заказа проверяет ветку и на стороне базы. */
+let fillBranchPick = (() => { try{ return localStorage.getItem('fillBranch') || 'main'; }catch(e){ return 'main'; } })();
+function fillBarStaff(){
+  if(typeof worksBaraholka === 'function' && worksBaraholka()) return true;
+  return typeof roleGrants === 'function' && roleGrants('baraholka') && !roleGrants('orders');
+}
+function fillBranches(){ return isAdmin() ? ['main', 'bar'] : (fillBarStaff() ? ['bar'] : ['main']); }
+function fillBranch(){ const b = fillBranches(); return b.includes(fillBranchPick) ? fillBranchPick : b[0]; }
+const fillBar = () => fillBranch() === 'bar';
+const fillOurs = o => isBaraholkaOrder(o) === fillBar();
+function fillSetBranch(v){
+  if(!fillBranches().includes(v) || v === fillBranch()) return;
+  fillBranchPick = v;
+  try{ localStorage.setItem('fillBranch', v); }catch(e){}
+  fillFindRes = null; fillFindQ = '';
+  renderFilling();
+}
+// условие «заказ этой ветки» для запроса к базе (вместе с условием свободного захвата — одним выражением)
+function fillFreeCond(){
+  const free = `or(claimed_at.is.null,claimed_at.lt.${fillCutoff()})`;
+  return fillBar() ? `and(${free},calc_group.eq.baraholka)` : `and(${free},or(calc_group.is.null,calc_group.neq.baraholka))`;
+}
+
 // Заказ ждёт заполнения: фото бланка есть, данных клиента нет.
 //
 // Проверяем именно ПУСТОЕ ФИО, а не orderIsProcessed() из «Сортировки». То правило
@@ -69,10 +105,10 @@ const fillCutoff = () => new Date(nowMs() - FILL_CLAIM_MIN * 60000).toISOString(
 // типа: системе он «не обработан», а менеджеру выдавался уже забитым. Таких много
 // среди старых заказов.
 function fillNeedsWork(o){
-  // Барахолка в очередь не попадает и не должна: заказы приходят готовым реестром, ФИО
-  // и адрес в них уже есть. Проверка явная, хотя импорт и так ставит filled_at: от этого
-  // условия зависит чужая ветка бизнеса, и держаться на побочном эффекте ей нельзя.
-  if(isBaraholkaOrder(o)) return false;
+  // Только заказы СВОЕЙ ветки (fillOurs): сотруднику Jyldam заказы Барахолки не выдаются, и наоборот.
+  // У Барахолки в очередь попадают заказы из её заявок на забор (фото есть, данных нет); реестровые и
+  // заведённые со сканера приходят уже заполненными (filled_at) и сюда не попадают.
+  if(!fillOurs(o)) return false;
   if(o.filled_at) return false;
   if(String(o.client || '').trim()) return false;
   const photos = o.photos;
@@ -200,7 +236,7 @@ async function fillTryClaim(list){
       .update({ claimed_by: (S.me && S.me.id) || null, claimed_by_name: fillMeName(), claimed_at: now })
       .eq('id', o.id)
       .is('filled_at', null)
-      .or(`claimed_at.is.null,claimed_at.lt.${fillCutoff()}`);
+      .or(fillFreeCond());          // свободен И заказ своей ветки — решает база
     if(fillHoldReady()) q = q.not('claim_hold', 'is', true);
     const { data, error } = await q.select();
     if(error){ console.error('fill claim', error); toast('Ошибка: ' + error.message); return null; }
@@ -229,7 +265,7 @@ async function fillFreshCandidates(){
     .is('filled_at', null)
     .gte('pickup_date', fillQueueFrom())
     .lte('pickup_date', localToday())
-    .or(`claimed_at.is.null,claimed_at.lt.${fillCutoff()}`);
+    .or(fillFreeCond());
   // Город — сразу в запрос: двести свежайших строк могут оказаться все чужого города,
   // и выборка вернулась бы пустой при полном складе. Условие тут СТРОГОЕ, по полю заказа:
   // заказ с пустым городом, но партнёром из этого города, сюда не попадёт — он и так
@@ -373,7 +409,7 @@ const FILL_IMPORT_NAME = /из\s*(excel|чата)/i;
 const fillByPerson = o => !FILL_IMPORT_NAME.test(o.filled_by_name || '');
 function fillDoneIn(from, to){
   return (S.orders || []).filter(o => {
-    if(!o.filled_at || !fillByPerson(o)) return false;
+    if(!o.filled_at || !fillByPerson(o) || !fillOurs(o)) return false;
     const d = localDateOf(o.filled_at);
     return d >= from && d <= to;
   });
@@ -822,7 +858,8 @@ function renderFilling(){
 
   $('main').innerHTML=`
     <div class="fill-head">
-      <div><h1>Заполнение</h1><p>Заказы выдаются по одному — двое не сядут за один и тот же</p></div>
+      <div><h1>Заполнение${fillBar()?' · Барахолка':''}</h1><p>${fillBar()?'Заказы Jyldam Almaty Baraholka из заявок на забор — выдаются по одному':'Заказы выдаются по одному — двое не сядут за один и тот же'}</p>
+        ${fillBranches().length>1?`<div class="fill-branch">${[['main','Jyldam'],['bar','Барахолка']].map(([k,l])=>`<button type="button" data-fillbranch="${k}" class="${fillBranch()===k?'active':''}">${l}</button>`).join('')}</div>`:''}</div>
       <div class="fill-head-act">
         <div class="fh-queue"><span>В очереди</span><b>${free.length}</b></div>
         <div class="fh-find">
@@ -979,7 +1016,7 @@ function renderFilling(){
         <span class="ft-legend-note">«За день» — сколько времени реально ушло на заказы, простои не считаются</span>
       </div>
     </div>`:''}
-    <div class="panel fill-chat"><div id="fillChatBox">${fillChatHtml()}</div></div>
+    ${fillBar()?'':`<div class="panel fill-chat"><div id="fillChatBox">${fillChatHtml()}</div></div>`}
     <div class="fill-take">
       <button class="btn" id="fillNextBottom" ${free.length||mine.length?'':'disabled'}>Взять следующий</button>
       <span>${free.length
@@ -990,7 +1027,8 @@ function renderFilling(){
     </div>`;
 
   fillCdTick();   // обратный отсчёт в «У меня в работе» — и сам погаснет, когда нечего считать
-  fillChatLoad(); // заказы из чата за выбранный период — своим запросом, рисует только свой блок
+  if(!fillBar())fillChatLoad(); // заказы из чата за выбранный период — своим запросом, рисует только свой блок
+  document.querySelectorAll('[data-fillbranch]').forEach(b=>b.onclick=()=>fillSetBranch(b.dataset.fillbranch));
   ['fillNext','fillNextBottom'].forEach(id=>{const b=$(id);if(b)b.onclick=()=>fillTakeNext();});
   if($('fillFindBtn'))$('fillFindBtn').onclick=()=>fillFind();
   // Замер ИИ живёт в js/25 (подключён ниже) — зовём по имени с проверкой.
@@ -1064,12 +1102,12 @@ async function fillFind(){
   else if(digits.length>=4)conds.push(`phone.ilike.%${digits}%`);
   try{
     const {data,error}=await sb.from('orders')
-      .select('id,code,client,phone,track,pickup_date,created_at,filled_at,filled_by,filled_by_name,claimed_at,claimed_by,claim_hold,delivery_id,sender')
+      .select('id,code,client,phone,track,pickup_date,created_at,filled_at,filled_by,filled_by_name,claimed_at,claimed_by,claim_hold,delivery_id,sender,calc_group')
       .or(conds.join(','))
       .order('created_at',{ascending:false})
-      .limit(20);
+      .limit(60);
     if(error)throw error;
-    fillFindRes=data||[];
+    fillFindRes=(data||[]).filter(fillOurs).slice(0,20);   // поиск — только по заказам своей ветки
     await fillFindFromLog(fillFindRes);
   }catch(e){
     console.error('fillFind',e);

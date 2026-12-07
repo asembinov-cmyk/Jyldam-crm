@@ -4205,3 +4205,7 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 /* «Войти как сотрудник» — полоса наверху (js/49) */
 .imp-bar{position:relative;z-index:70;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:7px 12px;background:#b91c1c;color:#fff;font-size:13px}
 .imp-bar button{background:#fff;color:#b91c1c;border:0;border-radius:8px;padding:6px 12px;font-weight:600;cursor:pointer;font-size:13px}
+/* «Заполнение»: переключатель очереди Jyldam / Барахолка у администратора (07.12.2026) */
+.fill-branch{display:inline-flex;gap:4px;margin-top:10px;padding:3px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.fill-branch button{border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border-radius:8px;cursor:pointer;color:var(--muted)}
+.fill-branch button.active{background:var(--ink);color:#fff}
