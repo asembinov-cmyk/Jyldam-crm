@@ -1727,7 +1727,7 @@ function inbDeliveryDateModal(){
       // в быстром режиме страница отобрана по прежней дате — перечитываем, чтобы список совпал с фильтром
       if(typeof inboundApplyFilterChange==='function'&&!S.inbound_full_loaded){try{await inboundApplyFilterChange();}catch(e){}}
       drawInboundOrders();
-      toast(done?`Дата доставки ${fmtDate(d)} — заказов: ${done}`+(done<ids.length?` · у ${ids.length-done} она уже стояла`:''):'У отмеченных заказов эта дата уже стоит');
+      toast(done?`Дата доставки ${fmtDate(d)} — заказов: ${done}`+(done<ids.length?` · у ${ids.length-done} она уже стояла`+(inbIsLogist()?' или заказ закреплён за другим оператором':''):''):'У отмеченных заказов эта дата уже стоит');
       return true;
     },{mid:true});
   document.querySelectorAll('[data-ddset]').forEach(b=>b.onclick=()=>{const i=$('inbDelDate');if(i)i.value=b.dataset.ddset;});
@@ -1963,13 +1963,16 @@ async function inbKetCellChange(sel,o,field){
   sel.disabled=true;
   let row=null,err='';
   // .select — чтобы отличить запись от молчаливого отказа правила доступа и забрать статус заказа, который поставила база
-  try{const r=await sb.from('inbound_orders').update({[field]:next}).eq('id',o.id).select('id,send_status,status_kz,order_status_id,sent_to_city_at');
+  try{const r=await sb.from('inbound_orders').update({[field]:next}).eq('id',o.id).select('id,send_status,status_kz,order_status_id,sent_to_city_at,logistics_operator');
     if(r.error)err=dbErrText(r.error);else row=(r.data||[])[0]||null;}
   catch(e){err=dbErrText(e);}
   sel.disabled=false;
   if(!row){sel.value=old;toast(label+': не сохранено'+(err?' — '+err:' — нет прав или заказ удалён'));return;}
   const oldSt=o.order_status_id||null;
   o[field]=row[field]==null?next:row[field];
+  // «На доставку» + дата доставки закрепляет заказ за оператором логистики (триггер inb_logist_own)
+  if('logistics_operator' in row&&row.logistics_operator!==o.logistics_operator){o.logistics_operator=row.logistics_operator;
+    const oc=sel.closest('tr')&&sel.closest('tr').querySelector('td[data-col="logistics_operator"]');if(oc)oc.textContent=row.logistics_operator||'—';}
   const v=sel.parentElement.querySelector('.inb-cellval');
   if(v){v.textContent=nm(String(o[field]));v.classList.remove('is-empty');}
   const changes=[{field,label,old:nm(old),new:nm(String(o[field]))}];
@@ -2226,15 +2229,19 @@ async function inbBulkStatusApply(ids){
   /* Статус курьера из набора «ОПЛ Общие» меняют только администратор и администратор логистики: остальным
      такие заказы из запроса исключаются, иначе база отказала бы всей пачке из-за одного заказа. */
   const lockIds=(what==='courier'&&!courierStatusUnlockerCpa())?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
+  const myOp=(typeof inbIsLogist==='function'&&inbIsLogist())?String((S.me&&(S.me.full_name||S.me.email))||'').trim():'';
   outer:
   for(const job of jobs){
     for(let i=0;i<ids.length;i+=200){
       let q=sb.from('inbound_orders').update(job.patch).in('id',ids.slice(i,i+200));
       if(job.type)q=inbDeliveryQ(q,job.type);
       if(lockIds.length)q=q.or('courier_status_id.is.null,courier_status_id.not.in.('+lockIds.join(',')+')');
-      const {data,error}=await q.select('id,sent_to_city_at');
+      /* Оператор логистики не трогает статус посылки чужих заказов (закреплённых за другим оператором):
+         иначе база (inb_logist_own) отказала бы всей пачке из-за одного заказа. */
+      if(what==='kkz'&&myOp)q=q.or('logistics_operator.is.null,logistics_operator.eq."",logistics_operator.eq."'+myOp.replace(/"/g,'')+'"');
+      const {data,error}=await q.select('id,sent_to_city_at,logistics_operator');
       if(error){fail=dbErrText(error);break outer;}
-      (data||[]).forEach(r=>changed.set(r.id,{...job.patch,sent_to_city_at:r.sent_to_city_at}));
+      (data||[]).forEach(r=>changed.set(r.id,{...job.patch,sent_to_city_at:r.sent_to_city_at,logistics_operator:r.logistics_operator}));
       done+=(data||[]).length;
     }
   }
@@ -2261,7 +2268,7 @@ async function inbBulkStatusApply(ids){
   drawInboundOrders();
   const skipped=ids.length-done;
   if(fail){showInfo('Статус изменён не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
-  toast(done?`${label} «${name}»: ${done}`+(skipped>0?` · не изменено ${skipped} (${lockIds.length?'статус «ОПЛ…» меняет только администратор или администратор логистики; ':''}заказ удалён или нет прав)`:''):'Ни один заказ не изменён — нет прав или заказы удалены',skipped>0?6000:undefined);
+  toast(done?`${label} «${name}»: ${done}`+(skipped>0?` · не изменено ${skipped} (${lockIds.length?'статус «ОПЛ…» меняет только администратор или администратор логистики; ':''}${what==='kkz'&&myOp?'заказ закреплён за другим оператором логистики; ':''}заказ удалён или нет прав)`:''):'Ни один заказ не изменён — нет прав или заказы удалены',skipped>0?6000:undefined);
   return true;
 }
 
