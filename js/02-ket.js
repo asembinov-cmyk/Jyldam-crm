@@ -877,6 +877,9 @@ async function enterApp(){
   // «Мои заказы»: тот раздел у доставщиков пуст, а адрес ?tab=orders и запомненная вкладка
   // остаются от прежнего пользователя этого браузера. Другой раздел из адреса не трогаем.
   if(isCourierBase()&&isOrderDeliverer()&&(!urlTab||urlTab==='orders'))S.tab='mydelivery';
+  // городской администратор при входе попадает в «Курьеры города» (если в адресе не назван другой раздел):
+  // запомненная вкладка остаётся от прежнего пользователя этого браузера
+  if(!urlTab&&typeof gcabCan==='function'&&gcabCan())S.tab='citycab';
   try{ buildNav(); }catch(e){ console.error('buildNav',e); }
   try{ writeTabUrl(S.tab); }catch(e){}
   try{ render(); }catch(e){
@@ -1735,6 +1738,10 @@ function buildNav(opts){
     // Сетка меню — как в таблице владельца 04.12.2026. Ключи вкладок и права те же,
     // меняется только место пункта.
     const main=[];
+    // «Курьеры города» (js/50) — ТОЛЬКО городскому администратору и первым пунктом. Пока у роли не было других
+    // разделов, пункт был не нужен; роли выдали «Склад» — и без пункта вернуться на этот экран стало нечем
+    // (07.12.2026: владелец вошёл под сотрудником и попал в «Склад»). Остальным пункт не показывается.
+    if(typeof gcabCan==='function'&&gcabCan())main.push({k:'citycab',label:'Курьеры города',icon:'courier'});
     if(canMod('dashboard'))main.push({k:'dashboard',label:'Статистика',icon:'stats'});
     if(canMod('pickups'))main.push({k:'pickups',label:'Заявки на забор',icon:'pickups'});
     if(canMod('orders'))main.push({k:'orders',label:'Заказы',icon:'orders'});
@@ -1914,6 +1921,10 @@ function buildBottomNav(){
       else if(can('baraholka','view'))items.push({k:'baraholka',label:'Заказы',icon:'orders'});
       else if(can('ket_orders','view'))items.push({k:'ket_orders',label:'Заказы',icon:'orders'});
     }
+  }else if(typeof gcabCan==='function'&&gcabCan()){
+    // городской администратор: его экран и то, что роли выдано
+    items.push({k:'citycab',label:'Курьеры',icon:'courier'});
+    if(canMod('cash'))items.push({k:'cash',label:'Склад',icon:'warehouse'});
   }else{
     items.push({k:'dashboard',label:'Статистика',icon:'stats'});
     if(can('pickups','view'))items.push({k:'pickups',label:'Заборы',icon:'pickups'});
