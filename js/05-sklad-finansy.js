@@ -1567,6 +1567,12 @@ function renderCash(){ // ключ модуля остался 'cash', но эт
   if(typeof removeWhProductsPager==='function')removeWhProductsPager();
   // Склад выбирается в шапке; все остатки и документы — по нему (js/35-sklad-uchet.js).
   wmsInitWarehouse();
+  // сотрудник, которому склад открыт только по своему городу, а склада этого города нет
+  if(typeof wmsScoped==='function'&&wmsScoped()&&!wmsWhList().length){
+    $('main').innerHTML=`<div class="empty"><div class="big">Склад вашего города не найден</div>
+      <p>Вам доступен только склад вашего города. Попросите администратора проверить город в вашей карточке сотрудника и список складов.</p></div>`;
+    return;
+  }
   const activeTab=whTabKeyFor(whSub);
   const canCreate=isAdmin()||can('cash','create');
   const dash=wmsDash();                  // числа для вкладок и шапки: из памяти, с сервера не чаще раза в полминуты
@@ -1732,7 +1738,11 @@ function whProdFits(p,f){
   return true;
 }
 function renderWhProducts(){
-  const allProds=S.products||[];
+  // сотрудник со складом «только своего города» видит товары, которые есть на его складе (в любом состоянии:
+  // доступно, резерв, в доставке, брак…) — список отдаёт база уже по его складу (wms_stock_all)
+  const scoped=typeof wmsScoped==='function'&&wmsScoped();
+  const onMyWh=p=>!!(wmsStockMap&&wmsStockFor===wmsWh&&wmsStockMap.has(p.id));
+  const allProds=scoped?(S.products||[]).filter(onMyWh):(S.products||[]);
   const base=allProds.filter(p=>!whPartner||p.partner_id===whPartner);
   const q=(whSearch||'').toLowerCase();
   const all=base.filter(p=>{

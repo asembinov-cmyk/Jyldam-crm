@@ -524,7 +524,13 @@ function renderIntercity(){
       <p>Отправки создаются со склада города из вашей карточки сотрудника. Попросите администратора проверить «Города городского администратора» и список складов.</p></div>`;
     return;
   }
-  const all=[...(S.shipments||[])].filter(s=>!myWh||myWh.includes(s.warehouse_id))
+  /* КАЖДЫЙ ВИДИТ ТОЛЬКО СВОИ ОТПРАВКИ (решение владельца 08.12.2026); администратор — все. «Своя» — где сотрудник
+     записан отправителем (shipments.sender_id, ставится при создании). Это отбор ЭКРАНА: в памяти (S.shipments)
+     лежат все отправки, и убирать их оттуда нельзя — по ним считается «уже уехал» и сумма долей заказа
+     (orderShippedFrom, orderFreightTotal): с неполным списком заказ предложили бы в коробку второй раз, а доля
+     первого плеча стёрлась бы. */
+  const meId=(S.me&&S.me.id)||'',seeAll=isAdmin();
+  const all=[...(S.shipments||[])].filter(s=>(!myWh||myWh.includes(s.warehouse_id))&&(seeAll||(!!meId&&s.sender_id===meId)))
     .sort((a,b)=>(b.ship_date||b.created_at||'').localeCompare(a.ship_date||a.created_at||''));
   // применяем фильтры
   const rows=all.filter(s=>{
@@ -582,7 +588,8 @@ function renderIntercity(){
   if(icPage>icPages)icPage=icPages;
   const icFrom=(icPage-1)*IC_PER_PAGE;
   const pageRows=rows.slice(icFrom,icFrom+IC_PER_PAGE);
-  const cityCostBar=cityCostRows.length?`<div class="panel" style="margin-bottom:14px">
+  // общий расход по городам — только администратору (решение владельца 08.12.2026)
+  const cityCostBar=(seeAll&&cityCostRows.length)?`<div class="panel" style="margin-bottom:14px">
     <div class="panel-head"><h2>Потрачено по городам за ${esc(nowMonthLabel)}</h2><span class="count">${fmtMoney(cityCostRows.reduce((s,r)=>s+r[1],0))}</span></div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;padding:4px 16px 14px">
       ${cityCostRows.map(([name,sum])=>`<div class="wh-cat" style="font-size:13px;padding:6px 12px">${esc(name)}: <b>${fmtMoney(sum)}</b></div>`).join('')}
@@ -597,13 +604,13 @@ function renderIntercity(){
       <select id="icfWh"><option value="">Склад: все</option>${usedWh.map(id=>`<option value="${id}" ${icFilter.wh===id?'selected':''}>${esc(warehouseName(id))}</option>`).join('')}</select>
       <select id="icfDest"><option value="">Город получения: все</option>${usedDest.map(id=>`<option value="${id}" ${icFilter.dest===id?'selected':''}>${esc(courierCityName(id))}</option>`).join('')}</select>
       <select id="icfTr"><option value="">Транспорт: все</option>${usedTr.map(t=>`<option value="${esc(t)}" ${icFilter.transport===t?'selected':''}>${esc(t)}</option>`).join('')}</select>
-      <select id="icfSender"><option value="">Отправитель: все</option>${usedSenders.map(n=>`<option value="${esc(n)}" ${icFilter.sender===n?'selected':''}>${esc(n)}</option>`).join('')}</select>
+      ${seeAll?`<select id="icfSender"><option value="">Отправитель: все</option>${usedSenders.map(n=>`<option value="${esc(n)}" ${icFilter.sender===n?'selected':''}>${esc(n)}</option>`).join('')}</select>`:''}
       <button class="btn sm" id="icfToday">Сегодня</button>
       <button class="btn ghost sm" id="icfAllDates">Все даты</button>
       ${hasFilter?'<button class="btn ghost sm" id="icfClear">Сбросить</button>':''}
     </div>
     <div class="panel">
-      <div class="panel-head"><h2>Отправки</h2><span class="count">${rows.length}</span></div>
+      <div class="panel-head"><h2>${seeAll?'Отправки':'Мои отправки'}</h2><span class="count">${rows.length}</span></div>
       <div class="table-scroll">
       <table class="resp-table ic-table"><thead><tr>
         <th>Дата</th><th>Склад отправки</th><th>Город получения</th><th>Транспорт</th>
@@ -632,7 +639,7 @@ function renderIntercity(){
         </tr>`;
       }).join(''):`<tr><td colspan="11"><div class="empty"><div class="big">Нет отправок</div>${hasFilter
         ?`Ни одна из ${all.length} отправок не подходит под фильтры. <button class="btn ghost sm" id="icEmptyClear">✕ Сбросить фильтры</button>`
-        :'Нажмите «Создать отправку».'}</div></td></tr>`}
+        :(seeAll?'':'Здесь видны только ваши отправки. ')+'Нажмите «Создать отправку».'}</div></td></tr>`}
       </tbody></table></div>
       ${icPages>1?`<div class="hist-pager">
         <span class="hp-info">Показаны ${icFrom+1}–${Math.min(icFrom+IC_PER_PAGE,rows.length)} из ${rows.length}</span>

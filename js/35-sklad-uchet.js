@@ -70,8 +70,27 @@ async function wmsCall(fn,args){
 }
 
 /* ---------- выбранный склад ---------- */
+/* СКЛАД ТОЛЬКО СВОЕГО ГОРОДА (решение владельца 08.12.2026: «гор. админы и склады должны видеть товары и склад
+   только своего города»). Городскому администратору и складским ролям (в названии роли «склад» или «кладовщ»)
+   доступны только склады городов из их карточки («Города городского администратора» и «Город»); склад
+   сопоставляется с городом по названию. ГЛАВНОЕ ПРАВИЛО — В БАЗЕ: wms_my_warehouses() и wms_warehouse_allowed()
+   (db/163) — остатки, документы и журнал чужого склада функции не отдают вовсе. Здесь то же правило повторено,
+   чтобы не показывать в выборе склады, по которым база ответит пусто. Меняете правило — в обоих местах. */
+function wmsScoped(){
+  if(typeof isAdmin==='function'&&isAdmin())return false;
+  const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id)),n=String((r&&r.name)||'');
+  return /^\s*городской\s+администратор/i.test(n)||/(склад|кладовщ)/i.test(n);
+}
+function wmsScopeIds(){
+  if(!wmsScoped())return null;
+  const nm=v=>String(v||'').trim().toLowerCase();
+  const ids=new Set([...((S.me&&S.me.admin_city_ids)||[]),S.me&&S.me.city_id].filter(Boolean));
+  const names=(S.cities||[]).filter(c=>ids.has(c.id)).map(c=>nm(c.name)).filter(Boolean);
+  return (S.warehouses||[]).filter(w=>{const wn=nm(w.name),wc=nm(w.city);return names.some(n=>wn===n||wn.includes(n)||wc===n);}).map(w=>w.id);
+}
+function wmsWhList(){const sc=wmsScopeIds();return (S.warehouses||[]).filter(w=>w.active!==false&&(!sc||sc.includes(w.id)));}
 function wmsInitWarehouse(){
-  const list=(S.warehouses||[]).filter(w=>w.active!==false);
+  const list=wmsWhList();
   if(!wmsWh){try{wmsWh=localStorage.getItem('wmsWh')||'';}catch(e){}}
   if(!list.some(w=>w.id===wmsWh))wmsWh=list.length?list[0].id:'';
   wmsSyncCity();
@@ -87,7 +106,7 @@ function wmsSyncCity(){
   if(w&&typeof normalizeWhCity==='function')whCity=normalizeWhCity(w.city||w.name)||w.city||w.name||whCity;
 }
 function wmsWhOptions(){
-  const list=(S.warehouses||[]).filter(w=>w.active!==false);
+  const list=wmsWhList();
   if(!list.length)return '<option value="">— складов нет —</option>';
   return list.map(w=>`<option value="${esc(w.id)}" ${w.id===wmsWh?'selected':''}>${esc(w.name)}${w.city&&w.city!==w.name?' · '+esc(w.city):''}</option>`).join('');
 }
