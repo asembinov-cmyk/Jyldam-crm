@@ -647,11 +647,13 @@ async function inbCardSave(o){
   if(edited){patch.edited_fields=[...keep];patch.edited_at=new Date(nowMs()).toISOString();patch.edited_by_name=(S.me&&S.me.full_name)||'';}
   // .select — чтобы отличить запись от молчаливого отказа правила доступа (пустой ответ)
   let res;
-  try{res=await sb.from('inbound_orders').update(patch).eq('id',o.id).select('id,sent_to_city_at');}
+  try{res=await sb.from('inbound_orders').update(patch).eq('id',o.id).select('id,sent_to_city_at,courier_status_id,courier_status_at,courier_time,logistics_operator');}
   catch(e){toast('Не сохранено: '+dbErrText(e));return false;}
   if(res.error||!(res.data||[]).length){toast('Не сохранено: '+(res.error?dbErrText(res.error):'нет прав или заказ удалён'));return false;}
   // время «отправлен в нас. пункт получателя» ставит база при смене статуса — берём её значение
   if(res.data[0].sent_to_city_at!==undefined)patch.sent_to_city_at=res.data[0].sent_to_city_at;
+  // статус курьера и оператора логистики тоже могла поставить база («На доставку» → «УТОЧНИТЬ», закрепление заказа)
+  ['courier_status_id','courier_status_at','courier_time','logistics_operator'].forEach(k=>{if(res.data[0][k]!==undefined)patch[k]=res.data[0][k];});
   Object.assign(o,patch);
   if(itemsDirty){
     const err=await inbItemsSave(o);
@@ -2006,6 +2008,16 @@ function inbKetCell(field,o){
   if(!inbCanEdit())return `<td data-label="${label}">${esc(txt)}</td>`;
   return `<td data-label="${label}"><div class="status-cell inb-lz" data-lz="k:${field}" title="${label}: изменить"><span class="inb-cellval${v===''?' is-empty':''}">${v===''?'— нет —':esc(txt)}</span></div></td>`;
 }
+/* Статус курьера заказа сменила БАЗА (07.12.2026: заказ поставили «На доставку» или перенесли ему дату доставки —
+   все статусы, кроме оплаченных, становятся «УТОЧНИТЬ»): кладём новое значение в строку и перерисовываем её ячейку. */
+function inbCourierStApply(o,row,tr){
+  o.courier_status_id=row.courier_status_id||null;
+  if('courier_status_at' in row)o.courier_status_at=row.courier_status_at;
+  if('courier_time' in row)o.courier_time=row.courier_time;
+  const lz=tr&&tr.querySelector('.inb-lz[data-lz="x:courier"]');
+  const td=lz&&lz.closest('td');
+  if(td)td.outerHTML=inbXCell('courier',o);
+}
 async function inbKetCellChange(sel,o,field){
   const old=o[field]==null?'':String(o[field]),next=sel.value;
   if(next===old||next==='')return;
@@ -2014,7 +2026,7 @@ async function inbKetCellChange(sel,o,field){
   sel.disabled=true;
   let row=null,err='';
   // .select — чтобы отличить запись от молчаливого отказа правила доступа и забрать статус заказа, который поставила база
-  try{const r=await sb.from('inbound_orders').update({[field]:next}).eq('id',o.id).select('id,send_status,status_kz,order_status_id,sent_to_city_at,logistics_operator');
+  try{const r=await sb.from('inbound_orders').update({[field]:next}).eq('id',o.id).select('id,send_status,status_kz,order_status_id,sent_to_city_at,logistics_operator,courier_status_id,courier_status_at,courier_time');
     if(r.error)err=dbErrText(r.error);else row=(r.data||[])[0]||null;}
   catch(e){err=dbErrText(e);}
   sel.disabled=false;
@@ -2028,6 +2040,8 @@ async function inbKetCellChange(sel,o,field){
   if(v){v.textContent=nm(String(o[field]));v.classList.remove('is-empty');}
   const changes=[{field,label,old:nm(old),new:nm(String(o[field]))}];
   const tr=sel.closest('tr');
+  // «На доставку» ставит статус курьера «УТОЧНИТЬ» (правило базы delivery_utochnit_auto) — показываем сразу
+  if('courier_status_id' in row&&(row.courier_status_id||null)!==(o.courier_status_id||null))inbCourierStApply(o,row,tr);
   // база могла сменить наш статус заказа — показываем его в соседней ячейке без перерисовки таблицы
   if((row.order_status_id||null)!==oldSt){
     o.order_status_id=row.order_status_id||null;
@@ -2332,9 +2346,11 @@ async function inbBulkStatusApply(ids){
       /* Оператор логистики не трогает статус посылки чужих заказов (закреплённых за другим оператором):
          иначе база (inb_logist_own) отказала бы всей пачке из-за одного заказа. */
       if(what==='kkz'&&myOp)q=q.or('logistics_operator.is.null,logistics_operator.eq."",logistics_operator.eq."'+myOp.replace(/"/g,'')+'"');
-      const {data,error}=await q.select('id,sent_to_city_at,logistics_operator');
+      const {data,error}=await q.select('id,sent_to_city_at,logistics_operator,courier_status_id,courier_status_at,courier_time');
       if(error){fail=dbErrText(error);break outer;}
-      (data||[]).forEach(r=>changed.set(r.id,{...job.patch,sent_to_city_at:r.sent_to_city_at,logistics_operator:r.logistics_operator}));
+      // статус курьера берём из ответа: «На доставку» ставит «УТОЧНИТЬ» правилом базы
+      (data||[]).forEach(r=>changed.set(r.id,{...job.patch,sent_to_city_at:r.sent_to_city_at,logistics_operator:r.logistics_operator,
+        courier_status_id:r.courier_status_id,courier_status_at:r.courier_status_at,courier_time:r.courier_time}));
       done+=(data||[]).length;
     }
   }
