@@ -644,7 +644,7 @@ $('email').addEventListener('focus',function(){const el=this;if(el.value){const 
 $('logoutBtn').onclick=doLogout;
 // «Обновить» внизу бокового меню (04.12.2026): перезагрузка с тем же разделом —
 // раздел лежит в адресе (?tab=), appReloadFresh параметры адреса сохраняет.
-$('sideRefresh').onclick=()=>{try{if(S.tab)writeTabUrl(S.tab);}catch(e){}const b=$('sideRefresh');if(b){b.disabled=true;b.textContent='⟳ Обновляем…';}appRefreshAsk();if(b&&!document.hidden)setTimeout(()=>{b.disabled=false;b.textContent='⟳ Обновить';},4000);};
+if($('sideRefresh'))$('sideRefresh').onclick=()=>{try{if(S.tab)writeTabUrl(S.tab);}catch(e){}const b=$('sideRefresh');if(b){b.disabled=true;b.textContent='⟳ Обновляем…';}appRefreshAsk();if(b&&!document.hidden)setTimeout(()=>{b.disabled=false;b.textContent='⟳ Обновить';},4000);};
 // сворачивание бокового меню (состояние запоминается)
 function applyNavCollapsed(){
   const on=localStorage.getItem('navCollapsed')==='1';
