@@ -3302,13 +3302,14 @@ function ordersKassaPaint(rows){
   const cards=[['ks-t','Касса выкупа','₸',p,pc(p,t),'от суммы','Сумма заказов списка с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»)'],
     ['ks-c','Наличные','₸',c,pc(c,p),'кассы','Статусы курьера с кассой «наличные» и наличная часть «нал/безнал»'],
     ['ks-k','Kaspi Pay','K',k,pc(k,p),'кассы','Статусы курьера с кассой «Kaspi Pay» и безналичная часть «нал/безнал»'],
-    ['ks-o','Без кассы','—',Math.max(0,p-c-k),pc(Math.max(0,p-c-k),p),'кассы','Выкуп со статусом, у которого вид кассы не задан']];
+    ['ks-o','Без кассы','—',Math.max(0,p-c-k),pc(Math.max(0,p-c-k),p),'кассы','Выкуп со статусом, у которого вид кассы не задан: «нал/безнал», где курьер не вписал, сколько наличными']]
+    .filter(x=>x[0]!=='ks-o'||x[3]>0);      // «Без кассы» — только когда там есть деньги (07.12.2026)
   if(zpCan)cards.push(['ks-z','ЗП курьера','₸',zpReady?z:null,pc(z,p),'от кассы','Сумма ставок из «Зарплаты курьера» по статусам курьера заказов списка (город — из карточки курьера)']);
   // чья касса: выбранные в фильтре курьеры, а без выбора — курьеры, чьи заказы попали в список
   const whoL=(pickedC.length?pickedC:[...inList]).map(x=>typeof inbCourierLabel==='function'?inbCourierLabel(x):('№ '+x));
   const who=whoL.length>3?whoL.slice(0,3).join(', ')+' и ещё '+(whoL.length-3):whoL.join(', ');
   el.innerHTML=`<div class="ord-kassa-h">${whoL.length?(whoL.length>1?'Курьеры':'Курьер')+' <b>'+esc(who)+'</b> · ':'Касса по списку · '}заказов в списке: ${num((rows||[]).length)} · на сумму ${num(t)} ₸</div>
-    <div class="inbtop ord-kassa${zpCan?' has-zp':''}">${cards.map(x=>`<div class="inbtop-card ${x[0]}" title="${esc(x[6])}">
+    <div class="inbtop ord-kassa ord-nv${zpCan?' has-zp':''}" style="--n:${cards.length}">${cards.map(x=>`<div class="inbtop-card ${x[0]}" title="${esc(x[6])}">
       <div class="inbtop-h"><i class="inbtop-ic">${x[2]}</i><span>${x[1]}</span></div>
       <div class="inbtop-val"><b>${x[3]==null?'…':num(x[3])}</b><em>₸</em></div>
       <div class="inbtop-bar"><i style="width:${x[3]==null?0:Math.min(100,x[4])}%"></i></div>

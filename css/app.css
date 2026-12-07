@@ -4356,3 +4356,45 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb-ops-body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:12px}
 .inb-ops-body .cd-live,.inb-ops-body .cd-panel{margin:0}
 @media(max-width:760px){.inb-ops-body{padding:12px}}
+
+/* Шапка Fullfilment и касса Jyldam: число карточек — переменная --n («Без кассы» показывается, только когда не ноль; 07.12.2026) */
+.inbtop.inbtop-nv,.inbtop.inbtop-nv.has-zp{grid-template-columns:minmax(220px,1.05fr) repeat(var(--n,4),minmax(0,1fr))}
+.inbtop-card[hidden]{display:none}
+.inbtop.ord-kassa.ord-nv,.inbtop.ord-kassa.ord-nv.has-zp{grid-template-columns:repeat(var(--n,4),minmax(0,1fr))}
+@media(max-width:1180px){.inbtop.inbtop-nv,.inbtop.inbtop-nv.has-zp{grid-template-columns:repeat(var(--n,4),minmax(0,1fr))}}
+@media(max-width:1280px){.inbtop.ord-kassa.ord-nv.has-zp{grid-template-columns:repeat(min(var(--n,4),3),minmax(0,1fr))}}
+@media(max-width:760px){.inbtop.inbtop-nv,.inbtop.inbtop-nv.has-zp,.inbtop.ord-kassa.ord-nv,.inbtop.ord-kassa.ord-nv.has-zp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Fullfilment → «Партнёры»: карточки по макету владельца (07.12.2026) */
+.inbpb{margin:0 20px 14px;padding:18px 18px 18px;border:1px solid #E3E8F4;border-radius:18px;background:#fff}
+.inbpb-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;margin:0 0 14px;font-size:13px;font-weight:500;color:#7C869E}
+.inbpb-head b{font-family:'Fraunces',serif;font-weight:900;font-size:20px;color:#16203A}
+.inbpb-head a{color:#2747d8;font-weight:600}
+.inbpb-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+.inbpb-card{--tc:#D58A12;--tb:#FDF1DD;display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:0;margin:0;font:inherit;color:#16203A;
+  border:1px solid #E6EAF5;border-radius:18px;background:linear-gradient(180deg,var(--tb) 0,#fff 34%);cursor:pointer;overflow:hidden;min-width:0;
+  box-shadow:0 2px 10px rgba(22,32,58,.05);transition:border-color .15s,box-shadow .15s,transform .15s}
+.inbpb-card.t-g{--tc:#249B55;--tb:#E3F5E9}
+.inbpb-card.t-r{--tc:#D93A2E;--tb:#FCE6E3}
+.inbpb-card:hover{border-color:var(--tc);box-shadow:0 6px 18px rgba(22,32,58,.10)}
+.inbpb-card.on{border-color:#2B46C4;box-shadow:0 0 0 2px #2B46C4 inset,0 6px 18px rgba(43,70,196,.18)}
+.inbpb-card.nop{cursor:default;opacity:.8}
+.inbpb-card>span{display:flex}
+.inbpb-top{align-items:center;gap:10px;padding:14px 16px 0;min-width:0}
+.inbpb-ava{flex:none;width:32px;height:32px;border-radius:50%;border:2px solid var(--tc);color:var(--tc);background:#fff;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:13.5px}
+.inbpb-name{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.inbpb-num{align-items:baseline;gap:7px;padding:10px 16px 0}
+.inbpb-num b{font-family:'Fraunces',serif;font-weight:900;font-size:34px;line-height:1.05}
+.inbpb-num em{font-style:normal;font-size:12.5px;color:#7C869E}
+.inbpb-pay{justify-content:space-between;align-items:baseline;padding:12px 16px 0;font-size:12.5px;color:#7C869E}
+.inbpb-pay em{font-style:normal;font-weight:700;color:var(--tc)}
+.inbpb-bar{height:6px;border-radius:6px;background:#EEF1F8;margin:6px 16px 14px;overflow:hidden}
+.inbpb-bar i{display:block;height:100%;border-radius:6px;background:var(--tc);transition:width .35s ease}
+.inbpb-cells{border-top:1px solid #E6EAF5;margin-top:auto}
+.inbpb-cells>span{flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px 10px;min-width:0}
+.inbpb-cells>span+span{border-left:1px solid #E6EAF5}
+.inbpb-cells b{font-family:'Fraunces',serif;font-weight:900;font-size:15px}
+.inbpb-cells em{font-style:normal;font-size:11.5px;color:#7C869E}
+@media(max-width:760px){.inbpb{margin:0 12px 12px;padding:14px 12px}.inbpb-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .inbpb-num b{font-size:26px}.inbpb-top{padding:12px 12px 0}.inbpb-num,.inbpb-pay{padding-left:12px;padding-right:12px}.inbpb-bar{margin-left:12px;margin-right:12px}}
+@media(prefers-reduced-motion:reduce){.inbpb-card,.inbpb-bar i{transition:none}}

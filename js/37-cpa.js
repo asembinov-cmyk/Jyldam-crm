@@ -1877,7 +1877,10 @@ function inbTopPaint(sm){
     document.querySelectorAll('[data-inbsum="'+tag+'"]').forEach(e=>{e.textContent=inbTopNum(v);});
     document.querySelectorAll('[data-inbbar="'+tag+'"]').forEach(e=>{e.style.width=Math.min(100,pct)+'%';});
     document.querySelectorAll('[data-inbpct="'+tag+'"]').forEach(e=>{e.textContent=pct+'% '+of;});
+    // «Без кассы» показываем, только когда там есть деньги (просьба владельца 07.12.2026)
+    if(tag==='ks-o')document.querySelectorAll('.inbtop-nv .inbtop-card.ks-o').forEach(e=>{e.hidden=!(v>0);});
   });
+  document.querySelectorAll('.inbtop-nv').forEach(w=>{w.style.setProperty('--n',w.querySelectorAll('.inbtop-card:not([hidden])').length);});
 }
 function inbTopHtml(o){
   const sum=o.sum||{},all=sum.all,note=sum.note;
@@ -1892,16 +1895,21 @@ function inbTopHtml(o){
     // ставки ещё не загружены — догружаем и перерисовываем раздел один раз
     if(!inbRatesReady())inbRatesLoad().then(ok=>{if(ok&&S.tab==='ket_orders'&&document.querySelector('.inbtop')){_inbSum.key='';drawInboundOrders();}});
   }
+  /* «БЕЗ КАССЫ» — ТОЛЬКО КОГДА ТАМ ЕСТЬ ДЕНЬГИ (просьба владельца 07.12.2026: «убери вообще, если что-то непонятное —
+     только тогда втыкай»). Карточка остаётся в разметке скрытой и появляется, когда сумма больше нуля
+     (заказ «нал/безнал» без вписанных наличных); число колонок сетки — переменная --n. */
+  const oShow=!note&&!!parts&&parts[3][1]>0;
+  const nCards=cards.length-(oShow?0:1);
   const card=(c,i)=>{
     const pr=parts&&(c[0]!=='ks-z'||inbRatesReady())?parts[i]:null;
-    return `<div class="inbtop-card ${c[0]}" title="${esc(note?'Больше '+INB_SUM_MAX.toLocaleString('ru-RU')+' заказов — сузьте фильтр':c[3])}">
+    return `<div class="inbtop-card ${c[0]}"${c[0]==='ks-o'&&!oShow?' hidden':''} title="${esc(note?'Больше '+INB_SUM_MAX.toLocaleString('ru-RU')+' заказов — сузьте фильтр':c[3])}">
       <div class="inbtop-h"><i class="inbtop-ic">${c[2]}</i><span>${c[1]}</span></div>
       <div class="inbtop-val"><b data-inbsum="${c[0]}">${note?'—':pr?inbTopNum(pr[1]):'…'}</b><em>₸</em></div>
       <div class="inbtop-bar"><i data-inbbar="${c[0]}" style="width:${pr?Math.min(100,pr[2]):0}%"></i></div>
       <div class="inbtop-pct" data-inbpct="${c[0]}">${note?'сузьте фильтр':pr?pr[2]+'% '+pr[3]:'считаем…'}</div>
     </div>`;};
   return `<div class="inbtop-head">${typeof ordersViewSwitch==='function'?ordersViewSwitch(false):''}<h1>Fullfilment</h1></div>
-    <div class="inbtop${zp?' has-zp':''}">
+    <div class="inbtop inbtop-nv${zp?' has-zp':''}" style="--n:${nCards}">
       <div class="inbtop-main">
         <div class="inbtop-k">${esc(o.label||'Заказов')}</div>
         <div class="inbtop-sub">курьерских ${inbTopNum(o.courier)} · почтовых ${inbTopNum(o.mail)}</div>
@@ -3179,18 +3187,28 @@ function inbPartBarPeriod(){
 }
 function inbPartBarInner(){
   const st=inbPartBar;
-  if(st.err)return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())}</div><div class="inbpb-note">Не удалось посчитать: ${esc(st.err)}</div>`;
-  if(!st.rows)return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())}</div><div class="inbpb-note">Считаем…</div>`;
+  if(st.err)return `<div class="inbpb-head"><b>Партнёры</b><span>${esc(inbPartBarPeriod())}</span></div><div class="inbpb-note">Не удалось посчитать: ${esc(st.err)}</div>`;
+  if(!st.rows)return `<div class="inbpb-head"><b>Партнёры</b><span>${esc(inbPartBarPeriod())}</span></div><div class="inbpb-note">Считаем…</div>`;
   const tot=st.rows.reduce((a,r)=>a+Number(r.total||0),0);
   const n=v=>Number(v||0).toLocaleString('ru-RU');
+  /* КАРТОЧКИ ПАРТНЁРОВ ПО МАКЕТУ ВЛАДЕЛЬЦА (07.12.2026): кружок с первой буквой, название, крупное число заказов,
+     «Оплата» с процентом и полоской, внизу три ячейки — курьер, почта, оплачено. Цвет карточки — по доле оплаты:
+     от 70 % зелёный, ниже — оранжевый, ноль — красный. Нажатие по-прежнему ставит и снимает фильтр «Партнёр». */
+  const plural=v=>{const x=Math.abs(v)%100,y=x%10;return x>10&&x<20?'заказов':y===1?'заказ':(y>=2&&y<=4)?'заказа':'заказов';};
   const chips=st.rows.map(r=>{
     const on=r.partner_id&&inbPartnerPicked().includes(r.partner_id);
-    const paid=Number(r.paid||0),pct=Number(r.total)?Math.round(100*paid/Number(r.total)):0;
-    return `<button type="button" class="inbpb-chip${on?' on':''}${r.partner_id?'':' nop'}" ${r.partner_id?`data-inbpb="${esc(r.partner_id)}"`:'disabled title="Партнёр не определён: номер у KET не записан ни у одного партнёра и товар не привязан"'}>
-      <span class="inbpb-name">${esc(r.name||'Партнёр не определён')}</span>
-      <b>${n(r.total)}</b><span class="inbpb-pct" title="Оплачено ${n(paid)} из ${n(r.total)}">${pct}%</span>
-      <span class="inbpb-sub">курьер ${n(r.courier)} · почта ${n(r.mail)} · оплачено ${n(paid)}</span></button>`;}).join('');
-  return `<div class="inbpb-head">Партнёры · ${esc(inbPartBarPeriod())}${st.rows.filtered?' · с учётом фильтров':''} · всего ${n(tot)} · % — доля оплаченных${inbFilter.partner?' · <a href="#" data-inbpb="">снять фильтр партнёра</a>':''}</div>
+    const total=Number(r.total||0),paid=Number(r.paid||0),pct=total?Math.round(100*paid/total):0;
+    const tone=pct>=70?'g':pct>0?'o':'r';
+    const name=r.name||'Партнёр не определён';
+    const ava=(String(name).trim().match(/[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі0-9]/)||['?'])[0].toUpperCase();
+    return `<button type="button" class="inbpb-card t-${tone}${on?' on':''}${r.partner_id?'':' nop'}" ${r.partner_id?`data-inbpb="${esc(r.partner_id)}" title="Показать заказы партнёра (повторное нажатие снимает)"`:'disabled title="Партнёр не определён: номер у KET не записан ни у одного партнёра и товар не привязан"'}>
+      <span class="inbpb-top"><i class="inbpb-ava">${esc(ava)}</i><span class="inbpb-name">${esc(name)}</span></span>
+      <span class="inbpb-num"><b>${n(total)}</b><em>${plural(total)}</em></span>
+      <span class="inbpb-pay"><span>Оплата</span><em>${pct}%</em></span>
+      <span class="inbpb-bar"><i style="width:${Math.min(100,pct)}%"></i></span>
+      <span class="inbpb-cells"><span><b>${n(r.courier)}</b><em>курьер</em></span><span><b>${n(r.mail)}</b><em>почта</em></span><span><b>${n(paid)}</b><em>оплачено</em></span></span>
+    </button>`;}).join('');
+  return `<div class="inbpb-head"><b>Партнёры</b><span>${esc(inbPartBarPeriod())}${st.rows.filtered?' · с учётом фильтров':''} · всего ${n(tot)} · % — доля оплаченных${inbFilter.partner?' · <a href="#" data-inbpb="">снять фильтр партнёра</a>':''}</span></div>
     <div class="inbpb-row">${chips||'<div class="inbpb-note">Заказов за период нет</div>'}</div>`;
 }
 // КТО ВИДИТ РАЗБИВКУ (решение владельца 05.12.2026): администратор и роль «Руководитель отдела К/С…» —
