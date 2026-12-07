@@ -1207,6 +1207,12 @@ function whPartnerModal(id){
     if(id){saved=await dbUpdate('warehouse_partners',id,payload);if(saved){const i=S.warehouse_partners.findIndex(x=>x.id===id);if(i>=0)Object.assign(S.warehouse_partners[i],saved);}}
     else{saved=await dbInsert('warehouse_partners',payload);if(saved){if(!S.warehouse_partners)S.warehouse_partners=[];S.warehouse_partners.unshift(saved);}}
     if(!saved){toast('Не удалось сохранить');return false;}
+    // логин и пароль кабинета, вписанные в карточке, сохраняет и нижняя «Сохранить»: иначе человек жмёт её,
+    // видит «Изменено» и уверен, что вход создан (так и вышло 08.12.2026 — партнёру ушёл пароль, которого не было в базе)
+    if(id&&isAdmin()&&$('whp_cab_login')){
+      const cab=await whPartnerCabSave(id);
+      if(cab===false){whPartnersRerender();return false;}
+    }
     toast(id?'Изменено':'Добавлено');whPartnersRerender();return true;
   });
   if(id&&isAdmin()){whPartnerApiLoad(id);whPartnerCabLoad(id);}
@@ -1217,6 +1223,7 @@ function whPartnerModal(id){
    ВСЕХ партнёров (правила таблиц inbound_orders и products открыты вошедшим). У партнёра свой вход —
    страница partner.html: логин и пароль проверяет функция fp-cabinet, она же отдаёт только его заказы и товары,
    только на просмотр. Здесь администратор задаёт логин и пароль; пароль в базе лежит хешем, посмотреть его нельзя. */
+let whpCabInfo=null;   // что база знает о входе партнёра открытой карточки: {id, d}
 async function whPartnerCabLoad(id){
   const box=$('whp_cab_box');if(!box)return;
   let d=null,err='';
@@ -1224,6 +1231,7 @@ async function whPartnerCabLoad(id){
   catch(e){err=(typeof dbErrText==='function'?dbErrText(e):'')||String((e&&e.message)||e);}
   if(!$('whp_cab_box'))return;
   if(err){box.innerHTML='Не удалось прочитать: '+esc(err);return;}
+  whpCabInfo={id,d};
   const dt=v=>v?esc(fmtDateTime(v)):'—';
   const url=location.origin+'/partner.html';
   let head;
@@ -1247,24 +1255,32 @@ async function whPartnerCabLoad(id){
     const b=new Uint8Array(12);crypto.getRandomValues(b);
     $('whp_cab_pass').value=Array.from(b).map(x=>abc[x%abc.length]).join('');
   };
-  $('whp_cab_save').onclick=async()=>{
-    const login=val('whp_cab_login').trim().toLowerCase(),pass=val('whp_cab_pass');
-    if(!/^[a-z0-9._@+-]{3,40}$/.test(login)){toast('Логин — от 3 знаков: латинские буквы, цифры, точка, дефис',5000);return;}
-    if(!d&&pass.length<8){toast('Пароль — не короче 8 знаков');return;}
-    if(pass&&pass.length<8){toast('Пароль — не короче 8 знаков');return;}
-    const btn=$('whp_cab_save');btn.disabled=true;
-    const r=await sb.rpc('fp_user_set',{p_partner:id,p_login:login,p_password:pass||''});
-    btn.disabled=false;
-    if(r.error){toast('Не сохранено: '+((typeof dbErrText==='function'&&dbErrText(r.error))||r.error.message),6000);return;}
-    if(pass)whPartnerCabShow(id,login,pass);else toast('Вход сохранён');
-    whPartnerCabLoad(id);
-  };
+  $('whp_cab_save').onclick=()=>whPartnerCabSave(id,true);
   if($('whp_cab_off'))$('whp_cab_off').onclick=async()=>{
     if(!confirm('Отключить вход партнёра в кабинет? Его открытые входы закроются сразу.'))return;
     const r=await sb.rpc('fp_user_off',{p_partner:id});
     if(r.error){toast('Не удалось: '+((typeof dbErrText==='function'&&dbErrText(r.error))||r.error.message),5000);return;}
     toast('Вход отключён');whPartnerCabLoad(id);
   };
+}
+// Сохранить вход. Зовут кнопка блока (explicit) и нижняя «Сохранить» карточки.
+// Ответ: 'none' — в полях ничего нового, true — сохранено, false — не сохранено (причина показана).
+async function whPartnerCabSave(id,explicit){
+  if(!$('whp_cab_login'))return 'none';
+  const d=whpCabInfo&&whpCabInfo.id===id?whpCabInfo.d:null;
+  const login=val('whp_cab_login').trim().toLowerCase(),pass=val('whp_cab_pass');
+  if(!explicit&&!pass&&login===String(d&&d.login||''))return 'none';
+  if(!explicit&&!d&&!login&&!pass)return 'none';
+  if(!/^[a-z0-9._@+-]{3,40}$/.test(login)){toast('Кабинет партнёра: логин — от 3 знаков, латинские буквы, цифры, точка, дефис',6000);return false;}
+  if(!d&&!pass){toast('Кабинет партнёра: впишите пароль (от 8 знаков) или нажмите «Придумать пароль»',6000);return false;}
+  if(pass&&pass.length<8){toast('Кабинет партнёра: пароль — не короче 8 знаков',5000);return false;}
+  const btn=$('whp_cab_save');if(btn)btn.disabled=true;
+  const r=await sb.rpc('fp_user_set',{p_partner:id,p_login:login,p_password:pass||''});
+  if(btn)btn.disabled=false;
+  if(r.error){toast('Вход в кабинет не сохранён: '+((typeof dbErrText==='function'&&dbErrText(r.error))||r.error.message),7000);return false;}
+  if(pass)whPartnerCabShow(id,login,pass);else toast('Вход в кабинет сохранён');
+  whPartnerCabLoad(id);
+  return true;
 }
 // логин и пароль показываются ОДИН раз, сразу после сохранения — чтобы скопировать и передать партнёру
 function whPartnerCabShow(id,login,pass){
