@@ -1050,7 +1050,7 @@ function dirExtraStatuses(kind){
         {key:'tone',label:'Цвет',filter:'none',text:s=>s.tone==='green'?'зелёный':s.tone==='red'?'красный':'—'},
         // db/111: клиент перезванивает на номер компании — станция отдаёт звонок курьеру заказа
         ...((S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'call_courier'))?[
-          {key:'route',label:'Звонок',filter:'none',text:s=>s.call_courier?'курьеру':'—'}]:[])]:[]),
+          {key:'route',label:'Звонок',filter:'none',text:s=>s.call_courier?'курьеру':'на линию'}]:[])]:[]),
       {key:'cnt',label:'Заказов',filter:'none',text:s=>String(cnt(s))},
     ]});
 }
@@ -1083,7 +1083,7 @@ function extraStatusModal(id){
     ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'nobuy'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_nobuy" ${s.nobuy?'checked':''}> Невыкуп курьера <span class="pom-paidhint">(статус входит в набор «Невыкуп курьера»: кнопка в фильтре статуса курьера и «Реестр невыкупленных заказов» в «Действии»)</span></label>`:''}
     ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'cab_hidden'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_cabhide" ${s.cab_hidden?'checked':''}> Не показывать в кабинете доставщика <span class="pom-paidhint">(заказ с этим статусом у курьера в «Моих доставках» не виден; в общем списке заказов он остаётся)</span></label>`:''}
     <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_closed" ${s.closed?'checked':''}> Заказ закрыт <span class="pom-paidhint">(с этим статусом заказ на следующий день уходит из списка курьера; с остальными остаётся у него в работе)</span></label>
-    ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'call_courier'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_route" ${s.call_courier?'checked':''}> Звонок клиента — курьеру <span class="pom-paidhint">(клиент перезванивает на номер компании: пока заказ в этом статусе, звонок идёт курьеру заказа на мобильный; не ответил — операторам)</span></label>`:''}`:''}`,
+    ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'call_courier'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_route" ${(s.id?s.call_courier:true)?'checked':''}> Звонок клиента — курьеру <span class="pom-paidhint">(клиент звонит на номер компании: пока его последний заказ в этом статусе, звонок идёт курьеру заказа на мобильный; не ответил — операторам входящей линии. Галочка снята — звонок сразу на входящую линию; так стоит у статусов «ОПЛ…»)</span></label>`:''}`:''}`,
     async()=>{
       const name=val('xs_name').trim();if(!name){toast('Укажите название');return false;}
       if(extraStatusList(kind).some(x=>x.id!==id&&String(x.name||'').trim().toLowerCase()===name.toLowerCase())){toast('Такой статус в этом списке уже есть');return false;}
