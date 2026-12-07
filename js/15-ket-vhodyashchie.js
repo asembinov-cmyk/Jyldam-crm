@@ -1274,8 +1274,10 @@ const INB_COLUMNS=[
       const d2=typeof phoneStored==='function'?phoneStored(String(o.phone2||'')):'';
       const ico=typeof SF_ICON!=='undefined'?SF_ICON:'☎';
       // есть доп. номер — кнопка сначала спрашивает, на какой звонить (inbCallPick в js/37-cpa.js)
-      if(d&&d2)return `<td data-label="Звонок"><button type="button" class="call-btn inb-call inb-call2" data-inbcallpick="${o.id}" title="Позвонить: основной или доп. номер">${ico}<sup>2</sup></button></td>`;
-      return `<td data-label="Звонок" onclick="event.stopPropagation()">${(d||d2)?`<button type="button" class="call-btn inb-call" data-call="${esc(d||d2)}" data-callorder="" data-callinb="${o.id}" title="Позвонить клиенту">${ico}</button>`:'—'}</td>`;}},
+      // кнопка остаётся тёмной у заказов, по которым сегодня уже звонили из грида (inbCalledHas в js/37-cpa.js)
+      const was=typeof inbCalledHas==='function'&&inbCalledHas(o.id)?' called':'';
+      if(d&&d2)return `<td data-label="Звонок"><button type="button" class="call-btn inb-call inb-call2${was}" data-inbcallpick="${o.id}" title="Позвонить: основной или доп. номер${was?' · сегодня уже звонили':''}">${ico}<sup>2</sup></button></td>`;
+      return `<td data-label="Звонок" onclick="event.stopPropagation()">${(d||d2)?`<button type="button" class="call-btn inb-call${was}" data-call="${esc(d||d2)}" data-callorder="" data-callinb="${o.id}" title="Позвонить клиенту${was?' · сегодня уже звонили':''}">${ico}</button>`:'—'}</td>`;}},
   // колонки «Город» в гриде нет с 04.12.2026 (просьба владельца): город доставки показывает колонка ket_delivery («Город доставки»)
   // Район города — справочник «Районы» (inbound_orders.district_id, db/93), меняется прямо в гриде
   {key:'district',label:'Район города',text:o=>typeof inbDistrictName==='function'?inbDistrictName(o):'',

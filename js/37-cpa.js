@@ -2359,6 +2359,36 @@ function inbCallNextOf(o){
   }
   return null;
 }
+/* КНОПКА «ПОЗВОНИТЬ» ОСТАЁТСЯ ТЁМНОЙ ПОСЛЕ ЗВОНКА (просьба владельца 07.12.2026): видно, кому уже звонили.
+   Отметка ставится, когда звонок действительно пошёл (inbCallCard), и хранится в браузере сотрудника НА ДЕНЬ
+   (localStorage, ключ с id сотрудника и датой) — обновление страницы её не стирает, назавтра список чистый.
+   Это отметка «я нажимал», а не журнал станции: звонки коллег и звонки с другого компьютера она не показывает
+   (их считает колонка «Звонков сегодня»). */
+let _inbCalled=null,_inbCalledKey='';
+function inbCalledSet(){
+  const k=(S.me&&S.me.id)?'inbCalled:'+S.me.id+':'+localToday():'';
+  if(_inbCalled&&_inbCalledKey===k)return _inbCalled;
+  _inbCalledKey=k;_inbCalled=new Set();
+  if(!k)return _inbCalled;
+  try{
+    (JSON.parse(localStorage.getItem(k)||'[]')||[]).forEach(x=>{if(typeof x==='string')_inbCalled.add(x);});
+    // вчерашние отметки этого сотрудника больше не нужны
+    const pre='inbCalled:'+S.me.id+':';
+    for(let i=localStorage.length-1;i>=0;i--){const n=localStorage.key(i);if(n&&n.indexOf(pre)===0&&n!==k)localStorage.removeItem(n);}
+  }catch(e){}
+  return _inbCalled;
+}
+function inbCalledHas(id){return inbCalledSet().has(id);}
+function inbCalledAdd(id){
+  const s=inbCalledSet();
+  if(!id||s.has(id))return;
+  s.add(id);
+  try{if(_inbCalledKey)localStorage.setItem(_inbCalledKey,JSON.stringify([...s].slice(-3000)));}catch(e){}
+  document.querySelectorAll('#inboundTable [data-inbrow]').forEach(tr=>{
+    if(tr.dataset.inbrow!==id)return;
+    const b=tr.querySelector('.call-btn.inb-call');if(b){b.classList.add('called');if(b.title.indexOf('уже звонили')<0)b.title+=' · сегодня уже звонили';}
+  });
+}
 // строка заказа, по которому сейчас звоним, подсвечена в таблице и подведена в видимую часть
 function inbCallRowMark(id){
   document.querySelectorAll('#inboundTable tr.inb-calling').forEach(tr=>tr.classList.remove('inb-calling'));
@@ -2403,6 +2433,7 @@ function inbCallCard(ref){
   const ob=$('inbCcOpen');
   if(ob)ob.onclick=()=>{closeMe();inbCardModal(o);};
   inbCallRowMark(o.id);
+  inbCalledAdd(o.id);          // кнопка «Позвонить» в строке остаётся тёмной
   /* «СЛЕДУЮЩИЙ КЛИЕНТ» (просьба владельца 07.12.2026): звонок идёт клиенту из следующей строки списка —
      той, что ниже на экране, с номером телефона. Идущий звонок перед этим завершается; если разговор ещё
      идёт — сначала вопрос. Окошко сменяется на следующий заказ, только когда звонок действительно пошёл. */
