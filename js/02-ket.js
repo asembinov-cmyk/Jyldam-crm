@@ -1749,8 +1749,6 @@ function buildNav(opts){
     if(typeof salesHead==='function'&&salesHead())main.push({k:'sales',label:'Отдел продаж',icon:'handshake'});
     if(canMod('whatsapp'))main.push({k:'whatsapp',label:'WhatsApp СЗК',icon:'whatsapp'});
     if(canMod('greenapi'))main.push({k:'greenapi',label:'WhatsApp Ассистент приёма заявок',icon:'assistant'});
-    // «Курьеры города» (js/50) — городскому администратору, администратору и руководителю отдела
-    if(typeof gcabCan==='function'&&gcabCan())main.push({k:'citycab',label:'Курьеры города',icon:'courier'});
     if(main.length)groups.push({title:'Основное',items:main});
 
     const money=[];
@@ -1837,6 +1835,10 @@ function buildNav(opts){
   // вкладка и прямая ссылка остаются рабочими.
   if((isAdmin()||canMod('ket_orders'))&&!activeKeys.includes('mydelivery'))activeKeys.push('mydelivery');
   if(typeof salesHead==='function'&&salesHead()&&!activeKeys.includes('sales'))activeKeys.push('sales');
+  // «Курьеры города» (js/50) в боковом меню НЕТ (решение владельца 07.12.2026: «не создавая доп. модуль»).
+  // Городскому администратору это единственный экран — он открывается сразу после входа; администратор и
+  // руководитель отдела открывают его вкладкой внутри Fullfilment.
+  if(typeof gcabCan==='function'&&gcabCan()&&!activeKeys.includes('citycab'))activeKeys.push('citycab');
   if(!activeKeys.length)activeKeys.push('none');
   // подмену текущей вкладки на первую доступную делаем ТОЛЬКО не в фоновом вызове — иначе фоновое
   // обновление (например, от Realtime по заказам КЕТ) может незаметно перекинуть человека с открытой

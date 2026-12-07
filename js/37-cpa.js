@@ -3273,7 +3273,8 @@ function inbSubTabsHtml(){
   return `<div class="subtabs inb-subtabs">
     <button type="button" class="${inbSub==='orders'?'active':''}" onclick="inbSubGo('orders')">Заказы</button>
     <button type="button" class="${inbSub==='cityadm'?'active':''}" onclick="inbSubGo('cityadm')">Города админов логистики</button>
-    ${inbOpsCan()?`<button type="button" class="${inbSub==='ops'?'active':''}" onclick="inbSubGo('ops')">Операторы</button>`:''}</div>`;
+    ${inbOpsCan()?`<button type="button" class="${inbSub==='ops'?'active':''}" onclick="inbSubGo('ops')">Операторы</button>`:''}
+    ${(typeof gcabCan==='function'&&gcabCan())?`<button type="button" class="${inbSub==='gc'?'active':''}" onclick="inbSubGo('gc')">Курьеры города</button>`:''}</div>`;
 }
 /* ВКЛАДКА «ОПЕРАТОРЫ» (просьба владельца 07.12.2026: «операторы обзвона, входящая линия и предиктивный обзвон
    выведи в отдельную вкладку возле „Города админов логистики"»). Раньше оба блока стояли над фильтрами заказов и

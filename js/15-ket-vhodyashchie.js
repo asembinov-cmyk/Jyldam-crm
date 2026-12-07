@@ -1622,6 +1622,7 @@ function openInboundColFilter(th,key){
 function drawInboundOrders(){
   if(typeof inbSub!=='undefined'&&inbSub==='cityadm'&&typeof inbCityAdminsRender==='function'){inbCityAdminsRender();return;}
   // вкладка «Операторы»: кто на линии и предиктивный обзвон (07.12.2026) — только тем, кому открыт обзвон
+  if(typeof inbSub!=='undefined'&&inbSub==='gc'){if(typeof gcabCan==='function'&&gcabCan()){renderCityCab();return;}inbSub='orders';}
   if(typeof inbSub!=='undefined'&&inbSub==='ops'){if(typeof inbOpsCan==='function'&&inbOpsCan()){inbOpsRender();return;}inbSub='orders';}
   inbColsSync();     // свой порядок и ширина колонок сотрудника
   // если попап фильтра по столбцу ещё «числится» открытым (например, перерисовка вызвана не через

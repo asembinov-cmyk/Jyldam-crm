@@ -29,6 +29,18 @@ function gcabCan(){
   if(isAdmin())return true;
   return gcabCityAdmin()||/^руководитель\s+отдела\s+(к\/с|ful+fil+ment)/i.test(gcabRoleName());
 }
+// Где экран открыт: сам по себе (городской администратор — пункта в меню нет, это его единственный экран)
+// или вкладкой «Курьеры города» внутри Fullfilment (администратор и руководитель отдела).
+function gcabInFull(){return S.tab==='ket_orders'&&typeof inbSub!=='undefined'&&inbSub==='gc';}
+function gcabOn(){return S.tab==='citycab'||gcabInFull();}
+function gcabLead(){
+  if(!gcabInFull())return '';
+  return `<div class="page-head">${typeof ordersViewSwitch==='function'?ordersViewSwitch(false):''}<div><h1>Fullfilment</h1></div></div>${typeof inbSubTabsHtml==='function'?inbSubTabsHtml():''}`;
+}
+function gcabLeadBind(){
+  if(!gcabInFull())return;
+  document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
+}
 const gcMoney=n=>Math.round(+n||0).toLocaleString('ru-RU')+' ₸';
 const gcNum=n=>Math.round(+n||0).toLocaleString('ru-RU');
 function gcMonthNow(){return localToday().slice(0,7);}
@@ -68,7 +80,7 @@ async function gcabLoad(force){
     gcab=data||null;gcabAt=Date.now();
   }catch(e){if(gen!==gcabGen)return;gcabErr=dbErrText(e);gcab=null;}
   gcabBusy=false;
-  if(S.tab==='citycab')gcabDraw();
+  if(gcabOn())gcabDraw();
 }
 async function gcabDetLoad(force){
   if(!gcabF.cur)return;
@@ -85,7 +97,7 @@ async function gcabDetLoad(force){
     gcabDet=data||null;gcabDetAt=Date.now();
   }catch(e){if(gen!==gcabDetGen)return;gcabDetErr=dbErrText(e);gcabDet=null;}
   gcabDetBusy=false;
-  if(S.tab==='citycab')gcabDraw();
+  if(gcabOn())gcabDraw();
 }
 
 function renderCityCab(){
@@ -148,7 +160,7 @@ function gcabBarBind(root,redo){
 const gcRedo=()=>{gcabDraw();gcabLoad();if(gcabF.cur)gcabDetLoad();};
 
 function gcabDraw(){
-  const main=$('main');if(!main||S.tab!=='citycab')return;
+  const main=$('main');if(!main||!gcabOn())return;
   if(gcabF.cur){gcabDetDraw();return;}
   const month=gcabF.mode==='month';
   const rows=gcabRows();
@@ -211,7 +223,8 @@ function gcabDraw(){
   }
   const keep=document.activeElement&&document.activeElement.id==='gcQ'?document.activeElement.selectionStart:null;
   const y=window.scrollY;
-  main.innerHTML=`<div class="gc-head">${head}</div><div class="panel gc-panel">${gcabBarHtml()}${body}</div>`;
+  main.innerHTML=`${gcabLead()}<div class="gc-head">${head}</div><div class="panel gc-panel">${gcabBarHtml()}${body}</div>`;
+  gcabLeadBind();
   gcabBarBind(main,gcRedo);
   if($('gcRetry'))$('gcRetry').onclick=()=>gcabLoad(true);
   main.querySelectorAll('[data-gccity]').forEach(b=>b.onclick=()=>{gcabF.city=b.dataset.gccity;gcabDraw();});
@@ -306,8 +319,9 @@ function gcabDetDraw(){
       :`<div class="empty">За ${esc(gcabPeriodText())} заказов со статусом курьера нет.</div>`;
   }
   const y=window.scrollY;
-  main.innerHTML=`<div class="gc-head">${head}</div><div class="panel gc-panel">${gcabBarHtml()}
+  main.innerHTML=`${gcabLead()}<div class="gc-head">${head}</div><div class="panel gc-panel">${gcabBarHtml()}
     <div class="gc-tabs">${tabs.map(x=>`<button type="button" class="${gcabF.tab===x[0]?'on':''}" data-gctab="${x[0]}">${x[1]}${d?` <i>${x[2]}</i>`:''}</button>`).join('')}</div>${body}</div>`;
+  gcabLeadBind();
   gcabBarBind(main,gcRedo);
   $('gcBack').onclick=()=>{gcabF.cur=null;window.scrollTo(0,0);gcabDraw();gcabLoad();};
   if($('gcRetry'))$('gcRetry').onclick=()=>gcabDetLoad(true);
