@@ -167,12 +167,14 @@ function renderStaff(){
           <div class="st-menu">
             ${can('users','edit')?`<button data-uedit="${u.id}">Изменить</button>`:''}
             ${canPass?`<button data-upass="${u.id}">Сменить пароль</button>`:''}
+            ${(isAdmin()&&u.id!==(S.me&&S.me.id))?`<button data-uas="${u.id}">👁 Войти как сотрудник</button>`:''}
             ${canDel?`<button class="danger" data-udel="${u.id}">Удалить сотрудника</button>`:''}
           </div></div></td></tr>`;}).join(''):`<tr><td colspan="${deptOn?8:7}" style="text-align:center;color:var(--muted);padding:26px">Ничего не найдено</td></tr>`}</tbody></table></div>
     </div>`;
 
   $('usersContent').querySelectorAll('[data-uedit]').forEach(b=>b.onclick=()=>{closeStaffMenus();staffModal(b.dataset.uedit);});
   $('usersContent').querySelectorAll('[data-upass]').forEach(b=>b.onclick=()=>{closeStaffMenus();changePassModal(b.dataset.upass);});
+  $('usersContent').querySelectorAll('[data-uas]').forEach(b=>b.onclick=()=>{closeStaffMenus();if(typeof impLoginAs==='function')impLoginAs(b.dataset.uas);});
   $('usersContent').querySelectorAll('[data-udel]').forEach(b=>b.onclick=()=>{closeStaffMenus();delStaff(b.dataset.udel);});
   if($('addStaff'))$('addStaff').onclick=()=>createStaffModal();
   // Двойное нажатие по строке открывает карточку — как в «Сортировке». Одиночное не

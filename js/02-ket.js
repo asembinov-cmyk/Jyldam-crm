@@ -587,7 +587,7 @@ async function doLogin(){
   if(typeof loginNote==='function'){try{await loginNote('login');}catch(e){}}
   await enterApp();
 }
-async function doLogout(){try{if(typeof sfShutdown==='function')sfShutdown();}catch(e){}await logAction('logout','auth',{entity_label:(S.me&&(S.me.full_name||S.me.email))||''});if(_autoRefreshTimer){clearInterval(_autoRefreshTimer);_autoRefreshTimer=null;}await sb.auth.signOut();S.me=null;clearNav();$('email').value='';_emailPrevRaw='';$('password').value='';showLogin();
+async function doLogout(){if(typeof impActive==='function'&&impActive()){await impReturn();return;}try{if(typeof sfShutdown==='function')sfShutdown();}catch(e){}await logAction('logout','auth',{entity_label:(S.me&&(S.me.full_name||S.me.email))||''});if(_autoRefreshTimer){clearInterval(_autoRefreshTimer);_autoRefreshTimer=null;}await sb.auth.signOut();S.me=null;clearNav();$('email').value='';_emailPrevRaw='';$('password').value='';showLogin();
   /* ПОСЛЕ ВЫХОДА СТРАНИЦА ПЕРЕЗАГРУЖАЕТСЯ (25.11.2026). В памяти вкладки остаётся всё от
      прежнего сотрудника: заказы и заявки (S.orders, S.pickups), флаги загрузки, охват истории,
      фильтры, черновики, подписка Realtime — десятки переменных в 32 файлах. Следующий, кто
@@ -848,7 +848,8 @@ async function refreshForTab(tab){
 
 async function enterApp(){
   // «открыл CRM» с уже выполненным входом — база сама пишет это не чаще раза в полчаса
-  if(typeof loginNote==='function')loginNote('open');
+  const _imp=typeof impActive==='function'&&impActive();
+  if(!_imp&&typeof loginNote==='function')loginNote('open');
   $('loginScreen').style.display='none';
   $('appShell').style.display='block';
   $('uName').textContent=S.me.full_name||S.me.email;
@@ -889,7 +890,8 @@ async function enterApp(){
   startPhotoHydration();
   // Кнопка телефона — только у операторов (раздел 15 в CLAUDE.md). Файл js/24 подключён
   // ниже, поэтому зовём по имени с проверкой: к этому моменту он уже загружен.
-  try{ if(typeof sfBoot==='function')sfBoot(); }catch(e){ console.error('sfBoot',e); }
+  try{ if(!_imp&&typeof sfBoot==='function')sfBoot(); }catch(e){ console.error('sfBoot',e); }
+  try{ if(typeof impBanner==='function')impBanner(); }catch(e){}
 }
 
 // ── ФОНОВОЕ АВТООБНОВЛЕНИЕ ДАННЫХ (каждые 30 сек, безопасно) ──
