@@ -417,7 +417,7 @@ async function dcabFinish(finish){
 // статус на карточке: кнопка во всю ширину, открывает лист выбора
 function dcabStBtn(o){
   const lock=!o.can_edit||(dcabFinished()&&!dcabIsOffice());
-  return `<button type="button" class="dc2-st" data-dcabpick="${o.id}" ${lock?'disabled':''} style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i><b>${esc(dcabStName(o))}</b>${o.ctime?`<em>${DC.clock}${esc(o.ctime)}</em>`:''}${lock?'':DC.down}</button>`;
+  return `<button type="button" class="dc2-st" data-dcabpick="${o.id}" ${lock?'disabled':''} style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i><b>${esc(dcabStName(o))}</b>${o.ctime?`<em>${DC.clock}${esc(o.ctime)}</em>`:''}${dcabSplitText(o)?`<em>${esc(dcabSplitText(o))}</em>`:''}${lock?'':DC.down}</button>`;
 }
 /* КОММЕНТАРИЙ КУРЬЕРА (просьба владельца 05.12.2026) — чтобы карточка не росла: рядом со статусом маленькая кнопка,
    а сам текст — одной строкой с многоточием и только когда он есть. Пишется в лист снизу (dcabNoteOpen). */
@@ -630,7 +630,7 @@ function dcabOrderHtml(o){
   return `<div class="dc2-ovp" role="dialog" aria-label="Заказ ${esc(o.code||'')}">
     <div class="dc2-ovh"><button type="button" class="dc2-back" data-dcov="back" aria-label="Назад">${DC.back}</button><b>Заказ #${esc(o.code||'')}</b>${typeof copyBtn==='function'?copyBtn(o.code):''}</div>
     <div class="dc2-ovb">
-      <div class="dc2-orow"><span class="dc2-pill" style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i>${esc(dcabStName(o))}${o.ctime?' · '+esc(o.ctime):''}</span>
+      <div class="dc2-orow"><span class="dc2-pill" style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i>${esc(dcabStName(o))}${o.ctime?' · '+esc(o.ctime):''}${dcabSplitText(o)?' · '+esc(dcabSplitText(o)):''}</span>
         <span class="dc2-big">${dcabMoney(o.amount)}<small>ЗП ${dcabMoney(o.rate||0)}</small></span></div>
       <div class="dc2-box"><div class="dc2-lbl">Клиент</div><div class="dc2-oname">${esc(o.client||'Без имени')}</div>
         <div class="dc2-acts">${dcabCallBtns(o,true)}${wa}</div></div>
@@ -908,8 +908,16 @@ function dcabSheetOpen(id,mode){
     if(tb&&dcabSheet&&dcabSheet.st){const i=el.querySelector('#dcabTm'),v=tb.dataset.dctm==='ok'?String(i&&i.value||'').slice(0,5):'';
       if(tb.dataset.dctm==='ok'&&!/^\d\d:\d\d$/.test(v)){toast('Выберите время');return;}
       dcabApplyStatus(id,dcabSheet.st,v||null);return;}
+    const cb=t.closest('[data-dccash]');
+    if(cb&&dcabSheet&&dcabSheet.st){
+      const i=el.querySelector('#dcabCash'),oo=dcabOrderOf(id),raw=String(i&&i.value||'').replace(/[^0-9.,]/g,'').replace(',','.');
+      const c=Math.round(parseFloat(raw));
+      if(raw===''||isNaN(c)||c<0){toast('Впишите, сколько клиент отдал наличными');return;}
+      if(oo&&c>(+oo.amount||0)){toast('Наличными не может быть больше суммы заказа');return;}
+      dcabApplyStatus(id,dcabSheet.st,null,c);return;}
     const b=t.closest('[data-dcabset]');
     if(b){const v=b.dataset.dcabset||null,st=v&&dcabSt(v);
+      if(st&&st.ask_split){dcabCashStep(el,id,v);return;}    // «ОПЛ нал/безнал» — сначала спросим, сколько наличными
       if(st&&st.ask_time){dcabTimeStep(el,id,v);return;}     // «ОЖИДАЕТ», «ПЕРЕЗВОНИТЬ» — сначала спросим время
       dcabApplyStatus(id,v);}
   });
@@ -941,6 +949,41 @@ function dcabTimeStep(el,id,v){
   </div>`;
   const i=el.querySelector('#dcabTm');
   if(i)i.oninput=()=>el.querySelectorAll('[data-dctmq]').forEach(x=>x.classList.toggle('on',x.dataset.dctmq===i.value));
+}
+/* НАЛИЧНЫЕ И KASPI PAY В ОДНОМ ЗАКАЗЕ (07.12.2026, вопрос владельца: «когда курьер ставит нал/безнал — он пишет,
+   сколько нал и сколько безнал?»). Не писал: вся сумма такого заказа шла в «Без кассы». У статуса с отметкой
+   «Спрашивать, сколько наличными» (extra_statuses.ask_split — «ОПЛ нал/безнал PAY») лист после выбора спрашивает
+   наличную часть; остальное считается Kaspi Pay. Без суммы такой статус не ставится. */
+function dcabCashStep(el,id,v){
+  const o=dcabOrderOf(id);if(!o||!dcabSheet)return;
+  dcabSheet.st=v;
+  const st=dcabSt(v)||{},amt=+o.amount||0;
+  const cur=o.status_id===v&&o.cash!=null?String(Math.round(+o.cash)):'';
+  el.innerHTML=`<div class="dc2-shp" role="dialog" aria-label="Наличные и Kaspi Pay">
+    <div class="dc2-shh"><div class="dc2-grab"></div>
+      <h3>«${esc(st.name||'статус')}» — сколько наличными?</h3>
+      <p>${esc([o.client,'заказ #'+(o.code||'')].filter(Boolean).join(' · '))} · сумма ${esc(dcabMoney(amt))}</p></div>
+    <div class="dc2-tm">
+      <label class="dc2-tmi"><span>Наличными, ₸</span><input type="text" inputmode="numeric" id="dcabCash" value="${esc(cur)}" placeholder="0" autocomplete="off"></label>
+      <div class="dc2-cashrest" id="dcabCashRest"></div>
+    </div>
+    <div class="dc2-shf"><button type="button" class="go" data-dccash="ok">Сохранить</button><button type="button" data-dcsh="close">Отмена</button></div>
+  </div>`;
+  const i=el.querySelector('#dcabCash'),r=el.querySelector('#dcabCashRest');
+  const paint=()=>{
+    const raw=String(i.value||'').replace(/[^0-9.,]/g,'').replace(',','.'),c=Math.round(parseFloat(raw));
+    if(raw===''||isNaN(c)){r.textContent='Остальное запишется как Kaspi Pay';r.classList.remove('bad');return;}
+    if(c>amt){r.textContent='Больше суммы заказа ('+dcabMoney(amt)+')';r.classList.add('bad');return;}
+    r.classList.remove('bad');r.textContent='Kaspi Pay: '+dcabMoney(amt-c);
+  };
+  i.oninput=paint;paint();
+  setTimeout(()=>{try{i.focus();}catch(e){}},60);
+}
+// «нал 10 000 · Kaspi 22 000» — подпись у заказа со смешанной оплатой
+function dcabSplitText(o){
+  if(!o||o.cash==null||!o.split)return '';
+  const c=Math.max(0,Math.min(+o.cash||0,+o.amount||0));
+  return 'нал '+dcabMoney(c)+' · Kaspi '+dcabMoney((+o.amount||0)-c);
 }
 /* лист комментария курьера: поле и «Сохранить»; пустой текст стирает комментарий */
 function dcabNoteOpen(id){
@@ -992,19 +1035,20 @@ function dcabLockingStatus(id){const s=dcabSt(id);return !!(s&&(s.buyout||s.tone
 const DCAB_ST_MAX_MS=12000;
 let dcabStBusy=false,dcabStBusyAt=0;
 let dcabFlash={id:'',until:0};
-async function dcabApplyStatus(id,v,ctm){
+async function dcabApplyStatus(id,v,ctm,cash){
   if(dcabStBusy&&Date.now()-dcabStBusyAt<DCAB_ST_MAX_MS+2000)return;
   const o=dcabOrderOf(id);
   ctm=v&&/^\d\d:\d\d$/.test(String(ctm||''))?ctm:null;
-  if(o&&(o.status_id||null)===(v||null)&&(o.ctime||null)===ctm){dcabSheetClose();return;}
+  cash=(v&&cash!=null&&!isNaN(+cash)&&+cash>=0)?Math.round(+cash):null;
+  if(o&&(o.status_id||null)===(v||null)&&(o.ctime||null)===ctm&&(o.cash==null?null:Math.round(+o.cash))===cash){dcabSheetClose();return;}
   if(v&&!dcabIsOffice()&&dcabLockingStatus(v)){
     if(!confirm(`Поставить статус «${extraStatusName(v)}»?\n\nПосле этого изменить статус этого заказа сможет только администратор или администратор логистики.`))return;
   }
   dcabStBusy=true;dcabStBusyAt=Date.now();dcabSheetClose();
-  const prev=o?{status_id:o.status_id,closed:o.closed,tone:o.tone,can_edit:o.can_edit,rate:o.rate,today:o.today,ctime:o.ctime}:null;
+  const prev=o?{status_id:o.status_id,closed:o.closed,tone:o.tone,can_edit:o.can_edit,rate:o.rate,today:o.today,ctime:o.ctime,cash:o.cash,split:o.split}:null;
   if(o){
     const st=dcabSt(v);
-    o.status_id=v||null;o.ctime=ctm;o.closed=!!(st&&st.closed);o.tone=st?(st.tone||null):null;o.today=!!v;
+    o.status_id=v||null;o.ctime=ctm;o.cash=cash;o.split=!!(st&&st.ask_split);o.closed=!!(st&&st.closed);o.tone=st?(st.tone||null):null;o.today=!!v;
     o.rate=v&&dcab&&dcab.rates&&dcab.rates[v]!=null?+dcab.rates[v]:null;
     if(!dcabIsOffice())o.can_edit=!(st&&(st.buyout||st.tone==='green'||st.opl_common));
     else o.can_edit=!(st&&st.opl_common)||(o.src==='orders'?courierStatusUnlocker():courierStatusUnlockerCpa());
@@ -1015,7 +1059,7 @@ async function dcabApplyStatus(id,v,ctm){
   const ctl=typeof AbortController==='function'?new AbortController():null;
   const tm=setTimeout(()=>{try{if(ctl)ctl.abort();}catch(e){}},DCAB_ST_MAX_MS);
   try{
-    let q=sb.rpc('courier_cab_set_status',{p_id:id,p_status:v,p_time:ctm});
+    let q=sb.rpc('courier_cab_set_status',cash!=null?{p_id:id,p_status:v,p_time:ctm,p_cash:cash}:{p_id:id,p_status:v,p_time:ctm});
     if(ctl&&q&&typeof q.abortSignal==='function')q=q.abortSignal(ctl.signal);
     const {data,error}=await q;
     if(error)why=dbErrText(error);

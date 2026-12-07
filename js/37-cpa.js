@@ -1779,7 +1779,19 @@ function inbKassaStats(sum){
 }
 const inbSumA=o=>+(o.price!=null?o.price:o.total_price)||0, inbSumT=o=>+(o.total_price!=null?o.total_price:o.price)||0;
 const inbSumFmt=n=>Math.round(+n||0).toLocaleString('ru-RU')+' ₸';
-function inbSumOf(rows){let a=0,t=0,c=0,k=0,p=0;(rows||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id);a+=inbSumA(o);t+=tt;if(pk==='cash')c+=tt;else if(pk==='kaspi')k+=tt;if(pk||inbPaidSt(o.courier_status_id))p+=tt;});return {a,t,c,k,p,n:(rows||[]).length};}
+/* наличная и Kaspi-часть заказа: по виду кассы статуса курьера, а у статуса «нал/безнал» (ask_split) — по сумме,
+   которую вписал курьер (courier_cash): она идёт в наличные, остаток — в Kaspi Pay. Не вписал — «без кассы». */
+function inbCashKaspi(o,tt){
+  const pk=inbPayKindOf(o.courier_status_id);
+  if(pk==='cash')return [tt,0];
+  if(pk==='kaspi')return [0,tt];
+  if(o.courier_cash!=null&&o.courier_cash!==''){
+    const st=(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
+    if(st&&st.ask_split){const c=Math.max(0,Math.min(+o.courier_cash||0,tt));return [c,tt-c];}
+  }
+  return [0,0];
+}
+function inbSumOf(rows){let a=0,t=0,c=0,k=0,p=0;(rows||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);a+=inbSumA(o);t+=tt;c+=ck[0];k+=ck[1];if(pk||inbPaidSt(o.courier_status_id))p+=tt;});return {a,t,c,k,p,n:(rows||[]).length};}
 function inbSumKey(total){return [typeof _inbLoadGen!=='undefined'?_inbLoadGen:0,total,JSON.stringify(inbFilter),JSON.stringify(inbColFilters||{})].join('|');}
 // строки tfoot и полоса для телефона; all=null — итог по отбору ещё считается (заполнит inbSumsLoad)
 function inbTotalsHtml(rows,allRows,lazy,totalCount,selOn){
@@ -1865,8 +1877,8 @@ async function inbSumsLoad(totalCount){
     let sa=0,st=0,sc=0,sk=0,sp=0,n=0;
     for(let i=0;i<parts.length;i+=6){
       const rs=await Promise.all(parts.slice(i,i+6).map(([a,b])=>inboundApplyServerFilters(
-        sb.from('inbound_orders').select(inbSel('price,total_price,courier_status_id')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
-      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id);sa+=inbSumA(o);st+=tt;if(pk==='cash')sc+=tt;else if(pk==='kaspi')sk+=tt;if(pk||inbPaidSt(o.courier_status_id))sp+=tt;n++;});}
+        sb.from('inbound_orders').select(inbSel('price,total_price,courier_status_id,courier_cash')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
+      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);sa+=inbSumA(o);st+=tt;sc+=ck[0];sk+=ck[1];if(pk||inbPaidSt(o.courier_status_id))sp+=tt;n++;});}
       if(key!==inbSumKey(totalCount))return;         // пока считали, фильтр сменили
     }
     _inbSum={key,at:Date.now(),a:sa,t:st,c:sc,k:sk,p:sp,n,busy:''};

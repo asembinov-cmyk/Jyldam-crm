@@ -4322,3 +4322,8 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb-sort:hover{background:#CBD3EC;color:#22308A}
 .inb-sort.on{background:#3B5BDB;color:#fff}
 @media(max-width:760px){.inb-sort{display:none}}
+
+/* кабинет доставщика: «нал/безнал» — сколько наличными (07.12.2026) */
+.dc2-cashrest{font-size:15px;font-weight:700;color:#1F7A45;padding:2px 2px 0}
+.dc2-cashrest.bad{color:#C0392B}
+.dc2-st{flex-wrap:wrap}

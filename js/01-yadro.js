@@ -711,7 +711,17 @@ function extraStatusAtHtml(kind,row){
   // время, выбранное курьером к статусу («ОЖИДАЕТ», «ПЕРЕЗВОНИТЬ»), и его комментарий к заказу — из кабинета доставщика
   const eta=row.courier_status_id&&row.courier_time?String(row.courier_time):'';
   const note=String(row.courier_note||'').trim();
-  return `<div class="xst-at" title="Когда поставлен статус курьера">${esc(t)}</div><div class="xst-eta" title="Время, которое курьер указал к статусу">${eta?'⏰ '+esc(eta):''}</div>${note?`<div class="xst-note" title="Комментарий курьера: ${esc(note)}">💬 ${esc(note)}</div>`:''}`;
+  // «нал/безнал»: сколько курьер взял наличными и сколько осталось на Kaspi Pay (07.12.2026, courier_cash)
+  let split='';
+  if(row.courier_status_id&&row.courier_cash!=null&&row.courier_cash!==''){
+    const stx=extraStatusObj(row.courier_status_id);
+    if(stx&&stx.ask_split){
+      const tot=('total_price' in row||'price' in row)?(+(row.total_price!=null?row.total_price:row.price)||0):(typeof orderSum==='function'?(+orderSum(row)||0):0);
+      const c=Math.max(0,Math.min(+row.courier_cash||0,tot));
+      split=`<div class="xst-eta" title="Сколько курьер взял наличными и сколько оплачено через Kaspi Pay">💵 ${esc(Math.round(c).toLocaleString('ru-RU'))} · Kaspi ${esc(Math.round(tot-c).toLocaleString('ru-RU'))}</div>`;
+    }
+  }
+  return `<div class="xst-at" title="Когда поставлен статус курьера">${esc(t)}</div><div class="xst-eta" title="Время, которое курьер указал к статусу">${eta?'⏰ '+esc(eta):''}</div>${split}${note?`<div class="xst-note" title="Комментарий курьера: ${esc(note)}">💬 ${esc(note)}</div>`:''}`;
 }
 /* СТАТУС КУРЬЕРА ИЗ НАБОРА «ОПЛ Общие» ПОСЛЕ ПОСТАНОВКИ МЕНЯЮТ ТОЛЬКО АДМИНИСТРАТОР И «АДМИНИСТРАТОР ЛОГИСТИКИ…»
    (решение владельца 06.12.2026). Главное правило — в базе (триггер courier_status_lock_guard на orders и
