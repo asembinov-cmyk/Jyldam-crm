@@ -1092,8 +1092,12 @@ document.addEventListener('click',e=>{
   if(!b)return;
   e.preventDefault();e.stopPropagation();
   // звонок из грида Fullfilment: вместе с набором открываем окошко заказа (inbCallCard в js/37-cpa.js)
-  const inb=b.dataset.callinb||'';
-  Promise.resolve(callFromCard(b)).then(r=>{if(r==='dial'&&inb&&typeof inbCallCard==='function')inbCallCard(inb);}).catch(()=>{});
+  const inb=b.dataset.callinb||'',ord=b.dataset.callord||'';      // ord — кнопка в гриде «Заказов» (ordersCallCard в js/11-zakazy.js)
+  Promise.resolve(callFromCard(b)).then(r=>{
+    if(r!=='dial')return;
+    if(inb&&typeof inbCallCard==='function')inbCallCard(inb);
+    else if(ord&&typeof ordersCallCard==='function')ordersCallCard(ord);
+  }).catch(()=>{});
 },true);
 
 /* ЗАПИСЬ РАЗГОВОРА. Файл лежит на сервере станции; мост отдаёт его только сотруднику,

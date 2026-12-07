@@ -4194,3 +4194,10 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 
 /* кнопка «Позвонить» в гриде Fullfilment остаётся тёмной у заказов, по которым сегодня уже звонили (07.12.2026) */
 .call-btn.inb-call.called,.inb2 #inboundTable .call-btn.inb-call.called{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* «Заказы»: кнопка звонка рядом с номером, строка, по которой звонят, состав в окошке звонка (07.12.2026) */
+.call-btn.ord-call{padding:4px 7px;min-height:0;margin-left:6px;vertical-align:middle;border-color:var(--ink);color:var(--ink)}
+.call-btn.ord-call:hover{background:var(--ink);color:#fff}
+#orderTable tbody tr.ord-calling td{background:#FFF4D6!important;box-shadow:inset 0 2px 0 #E0A100,inset 0 -2px 0 #E0A100}
+.ord-cc-goods .og-line{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
+.ord-cc-goods .og-total{display:flex;justify-content:space-between;gap:12px;padding-top:4px;margin-top:4px;border-top:1px dashed var(--line);font-weight:400;color:var(--muted);font-size:13px}

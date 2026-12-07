@@ -3107,7 +3107,7 @@ function drawOrders(){
       })():''}</td>
       ${barGrid?'':`<td data-label="Дата доставки">${o.deliver_date?esc(fmtDate(o.deliver_date)):'—'}</td>`}
       <td data-label="Отправитель">${esc(o.sender)||'—'}</td>${barGrid?'':`<td data-label="Состав" class="${orderGoodsText(o)?'has-goods':''}">${orderGoodsText(o)?`<span class="order-goods">${esc(orderGoodsText(o))}</span>`:'—'}</td>`}${pickupCourierCol?`<td data-label="Курьер заборщик">${esc(orderPickupCourierName(o)||'—')}</td>`:''}<td data-label="ФИО клиента">${esc(o.client)||'—'}</td>
-      <td data-label="Телефон">${o.phone?phoneLink(o.phone):'—'}</td>
+      <td data-label="Телефон">${o.phone?phoneLink(o.phone)+ordersCallBtn(o):'—'}</td>
       <td data-label="Вес">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</td>
       <td data-label="Тип доставки">${o.delivery_id?esc(deliveryName(o.delivery_id)):'—'}</td>
       ${(ordersMode!=='mail'&&!barGrid)?`<td data-label="Город">${isCourierDelivery(o.delivery_id)?esc(courierCityName(o.courier_city_id)):(o.city_id?esc(cityName(o.city_id)):'—')}</td>`:''}
@@ -4881,6 +4881,85 @@ function orderGoodsLines(o){
    и одна штука читалась как «количество не указано». В блоках, где состав стоит отдельной
    плашкой (карточка курьера, список заказов заявки, окно «Сортировки»), позиции идут
    строками с количеством справа и итогом — orderGoodsHtml. */
+/* ЗВОНОК ИЗ ГРИДА «ЗАКАЗОВ» — КАК В FULLFILMENT (просьба владельца 07.12.2026: «сделай так же в заказах Jyldam»).
+   Рядом с номером в колонке «Телефон» — кнопка звонка телефоном CRM (у сотрудника, которому звонки подключены).
+   · звонок пошёл — открывается окошко заказа: ФИО, адрес, отправитель, состав, сумма (ordersCallCard);
+   · в окошке «Следующий клиент» — звонок клиенту из строки ниже в списке, как он сейчас на экране;
+   · кнопка остаётся тёмной у заказов, по которым сегодня уже звонили (общая отметка с Fullfilment —
+     inbCalledHas / inbCalledAdd в js/37, хранится в браузере сотрудника на день).
+   Звонок привязывается к заказу (data-callorder) и попадает в его «Историю». Курьеру кнопка в таблице не
+   рисуется — у него свои карточки. */
+function ordersCallBtn(o){
+  if(!isStaff()||typeof callAvailable!=='function'||!callAvailable())return '';
+  const d=typeof phoneStored==='function'?phoneStored(String(o.phone||'')):'';
+  if(!d)return '';
+  const was=typeof inbCalledHas==='function'&&inbCalledHas(o.id)?' called':'';
+  return ` <button type="button" class="call-btn inb-call ord-call${was}" data-call="${esc(d)}" data-callorder="${o.id}" data-callord="${o.id}" title="Позвонить клиенту${was?' · сегодня уже звонили':''}">${typeof SF_ICON!=='undefined'?SF_ICON:'☎'}</button>`;
+}
+// следующий клиент: заказ из строки ниже на экране, у которого записан номер
+function ordersCallNextOf(o){
+  const ids=[...document.querySelectorAll('#orderTable [data-orow]')].map(tr=>tr.dataset.orow);
+  const i=ids.indexOf(o.id);
+  if(i<0)return null;
+  for(let j=i+1;j<ids.length;j++){
+    const x=(S.orders||[]).find(r=>r.id===ids[j]);
+    if(x&&phoneStored(String(x.phone||'')))return x;
+  }
+  return null;
+}
+function ordersCallRowMark(id){
+  document.querySelectorAll('#orderTable tr.ord-calling').forEach(tr=>tr.classList.remove('ord-calling'));
+  const tr=[...document.querySelectorAll('#orderTable [data-orow]')].find(t=>t.dataset.orow===id);
+  if(!tr)return;
+  tr.classList.add('ord-calling');
+  try{tr.scrollIntoView({block:'nearest'});}catch(e){}
+}
+function ordersCallCard(ref){
+  const o=(ref&&typeof ref==='object')?ref:(S.orders||[]).find(x=>x.id===ref);
+  if(!o)return;
+  const row=(k,v,cls)=>`<div class="inb-chs-row${cls?' '+cls:''}"><span>${k}</span><b>${v}</b></div>`;
+  const city=isCourierDelivery(o.delivery_id)?courierCityName(o.courier_city_id):(o.city_id?cityName(o.city_id):'');
+  const addr=[city,o.address].filter(Boolean).join(', ');
+  const goods=orderGoodsHtml(o);
+  const sum=orderSum(o);
+  const ov=showInfo('Звонок клиенту'+(o.code?' · заказ '+o.code:''),`<div class="inb-cc">
+      ${row('ФИО',esc(o.client||'—'))}
+      ${row('Адрес',esc(addr||'—'))}
+      ${row('Отправитель',esc(o.sender||'—'))}
+      ${goods?row('Товар заказа',`<div class="ord-cc-goods">${goods}</div>`):''}
+      ${row('Тип доставки',esc(o.delivery_id?deliveryName(o.delivery_id):'—'))}
+      ${row('Сумма',esc(Math.round(sum||0).toLocaleString('ru-RU')+' ₸')+(o.paid_by_sender?' <span class="muted" style="font-size:12px;font-weight:400">· оплачено отправителем</span>':''),'inb-cc-total')}
+      <div class="inb-cc-foot"><button type="button" class="btn" id="ordCcOpen">Открыть заказ</button>
+        <button type="button" class="btn primary" id="inbCcNext"></button></div>
+    </div>`,{mid:true});
+  const closeMe=()=>{if(ov&&ov.remove)ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();};
+  const ob=$('ordCcOpen');
+  if(ob)ob.onclick=()=>{closeMe();orderModal(o.id);};
+  ordersCallRowMark(o.id);
+  if(typeof inbCalledAdd==='function')inbCalledAdd(o.id);
+  const nb=$('inbCcNext');
+  if(nb){
+    const nx=ordersCallNextOf(o);
+    nb.innerHTML=nx?`Следующий клиент → <span class="inb-cc-nx">${esc(nx.client||('заказ '+(nx.code||'')))}</span>`:'Следующего клиента на странице нет';
+    nb.disabled=!nx;
+    nb.onclick=async()=>{
+      const next=ordersCallNextOf(o);
+      if(!next){toast('Ниже на странице клиентов с номером нет — перейдите на следующую страницу');nb.disabled=true;return;}
+      const live=typeof sfSession!=='undefined'&&sfSession;
+      if(live&&typeof sfCall!=='undefined'&&sfCall==='talk'&&!confirm('Разговор ещё идёт. Завершить его и позвонить следующему клиенту?'))return;
+      nb.disabled=true;
+      if(live&&typeof sfHangup==='function'){
+        sfHangup();
+        for(let i=0;i<30&&typeof sfSession!=='undefined'&&sfSession;i++)await new Promise(r=>setTimeout(r,100));
+      }
+      const fb=document.createElement('button');fb.dataset.call=phoneStored(String(next.phone||''));fb.dataset.callorder=next.id;
+      let r='';
+      try{r=await callFromCard(fb);}catch(e){r='';}
+      if(r==='dial'){closeMe();ordersCallCard(next);}
+      else if(nb.isConnected)nb.disabled=false;
+    };
+  }
+}
 function orderGoodsText(o){
   return orderGoodsLines(o).map(it=>it.name+' ×'+(parseInt(it.qty,10)||1)).join(', ');
 }

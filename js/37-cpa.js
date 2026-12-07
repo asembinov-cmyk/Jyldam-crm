@@ -2388,6 +2388,11 @@ function inbCalledAdd(id){
     if(tr.dataset.inbrow!==id)return;
     const b=tr.querySelector('.call-btn.inb-call');if(b){b.classList.add('called');if(b.title.indexOf('уже звонили')<0)b.title+=' · сегодня уже звонили';}
   });
+  // та же отметка у кнопки в гриде «Заказов» (ordersCallBtn в js/11-zakazy.js)
+  document.querySelectorAll('#orderTable .ord-call').forEach(b=>{
+    if(b.dataset.callord!==id)return;
+    b.classList.add('called');if(b.title.indexOf('уже звонили')<0)b.title+=' · сегодня уже звонили';
+  });
 }
 // строка заказа, по которому сейчас звоним, подсвечена в таблице и подведена в видимую часть
 function inbCallRowMark(id){
