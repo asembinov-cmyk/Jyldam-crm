@@ -124,7 +124,7 @@ function oaBaseGet(d){
   if(_oaBase.key===key)return _oaBase.n;
   if(_oaBase.busy!==key){_oaBase.busy=key;
     sb.rpc('orders_all_list',{p}).then(({data,error})=>{if(error)throw error;
-      const c=(data&&data.counts)||{};_oaBase={key,n:['jy','bar','cpa'].reduce((a,k)=>a+(+c[k]||0),0),busy:''};
+      const c=(data&&data.counts)||{};_oaBase={key,n:['jy','bar','cpa'].reduce((a,k)=>a+(+c[k]||0),0),c,busy:''};
       if(S.tab==='orders_all')renderOrdersAll();}).catch(e=>{console.error('oaBase',e);_oaBase.busy='';});}
   return null;
 }
@@ -134,6 +134,8 @@ function oaStatsHtml(d){
   const num=n=>d?(+n||0).toLocaleString('ru-RU'):'…';
   const of=k=>{const x=cdk[k]||{};return {all:+cnt[k]||0,c:+x.courier||0,m:+x.mail||0,n:+x.none||0};};
   const tot=secs.reduce((a,k)=>{const x=of(k);a.all+=x.all;a.c+=x.c;a.m+=x.m;a.n+=x.n;return a;},{all:0,c:0,m:0,n:0});
+  const secBase=(k,n)=>{if(!oaF.cst.length||!d)return '';const b=oaBaseGet(d)!=null&&_oaBase.c?(+_oaBase.c[k]||0):null;
+    return `<div class="inbtop-pct" style="font-weight:600;color:#2B46C4">${b==null?'из … · выкуп …':'из '+b.toLocaleString('ru-RU')+' · выкуп '+(b>0?Math.round(n*100/b):0)+'%'}</div>`;};
   const card=(k)=>{const x=of(k),pc=x.all?Math.round(x.c*100/x.all):0;
     if(oaF.section&&oaF.section!==k)return `<div class="inbtop-card ks-${k==='cpa'?'k':k==='bar'?'o':'t'}" data-oasec2="${k}" style="cursor:pointer;opacity:.55" title="Показать ${esc(OA_SEC[k])}">
       <div class="inbtop-h"><i class="inbtop-ic">${esc(OA_SEC[k].charAt(0))}</i><span>${esc(OA_SEC[k])}</span></div>
@@ -143,6 +145,7 @@ function oaStatsHtml(d){
       <div class="inbtop-val"><b>${num(x.all)}</b><em>заказов</em></div>
       <div class="inbtop-bar"><i style="width:${d?pc:0}%;background:#2B46C4"></i></div>
       <div class="inbtop-pct">курьерских ${num(x.c)} · почтовых ${num(x.m)}${x.n?' · без типа '+num(x.n):''}</div>
+      ${secBase(k,x.all)}
     </div>`;};
   return `<div class="inbtop oa-stats" style="grid-template-columns:minmax(220px,1.05fr) repeat(${secs.length},minmax(0,1fr))">
     <div class="inbtop-main" data-oasec2="" style="cursor:pointer" title="Все разделы">
