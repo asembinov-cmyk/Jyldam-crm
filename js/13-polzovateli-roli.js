@@ -62,7 +62,8 @@ function renderUsers(){
 /* ---- СОТРУДНИКИ ---- */
 // q — один поиск вместо пяти отдельных фильтров: ищет сразу по ФИО, логину и должности.
 // online — показать только тех, кто сейчас в системе (включается кликом по плашке).
-let staffFilters={q:'',city:'',role:'',dept:''};   // dept: id отдела, '-' — без отдела
+let staffFilters={q:'',city:'',role:'',dept:'',zpresp:'',noresp:false};   // zpresp: id ответственного по ЗП; noresp — только без ответственного
+   // dept: id отдела, '-' — без отдела
 // Группа роли — по ней и цвет плашки, и цвет кружка с инициалами. Курьеров двое
 // разных: заборщик приезжает к партнёру, доставщик везёт получателю, и в списке на
 // полсотни строк их полезно различать взглядом, а не вчитываясь в текст.
@@ -105,7 +106,16 @@ function renderStaff(){
   // отделы показываем, когда справочник есть и в нём что-то заведено (js/43)
   const deptOn=typeof deptReady==='function'&&deptReady()&&deptAll().length>0;
   if(!deptOn||(f.dept&&f.dept!=='-'&&!deptAll().some(d=>d.id===f.dept)))f.dept='';
+  // «Ответственный по ЗП» (profiles.salary_resp_id) — фильтр и галочка «без ответственного»
+  const respOn=all.some(u=>Object.prototype.hasOwnProperty.call(u,'salary_resp_id'));
+  if(!respOn){f.zpresp='';f.noresp=false;}
+  const respCnt={};all.forEach(u=>{if(u.salary_resp_id)respCnt[u.salary_resp_id]=(respCnt[u.salary_resp_id]||0)+1;});
+  const respVals=Object.keys(respCnt).map(id=>({id,name:userNameById(id)||'— удалён —',n:respCnt[id]})).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+  if(f.zpresp&&!respCnt[f.zpresp])f.zpresp='';
+  const noRespN=respOn?all.filter(u=>!u.salary_resp_id).length:0;
   const rows=all.filter(u=>{
+    if(f.noresp&&u.salary_resp_id)return false;
+    if(f.zpresp&&u.salary_resp_id!==f.zpresp)return false;
     if(f.dept&&!(f.dept==='-'?deptsOfProfile(u.id).every(x=>!x):deptInDept(u.id,f.dept)))return false;
     if(f.city&&(u.city_id?cityName(u.city_id):'')!==f.city)return false;
     if(f.role&&roleOf(u)!==f.role)return false;
@@ -124,7 +134,7 @@ function renderStaff(){
   // строка — 40, после фильтра из 8 — 8. Снизу всегда 1. Порядок по фамилии не меняется.
   const cityVals=[...new Set(all.map(u=>u.city_id?cityName(u.city_id):'').filter(Boolean))].sort();
   const roleVals=[...new Set(all.map(roleOf).filter(Boolean))].sort();
-  const anyF=f.q||f.city||f.role||f.dept;
+  const anyF=f.q||f.city||f.role||f.dept||f.zpresp||f.noresp;
 
   $('usersContent').innerHTML=`
     <div class="panel staff-panel">
@@ -134,6 +144,8 @@ function renderStaff(){
         <select id="stcity"><option value="">Город: все</option>${cityVals.map(v=>`<option value="${esc(v)}" ${f.city===v?'selected':''}>${esc(v)}</option>`).join('')}</select>
         <select id="strole"><option value="">Роль: все</option>${roleVals.map(v=>`<option value="${esc(v)}" ${f.role===v?'selected':''}>${esc(v)}</option>`).join('')}</select>
         ${deptOn?`<select id="stdept"><option value="">Отдел: все</option>${deptAll().map(d=>`<option value="${esc(d.id)}" ${f.dept===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="-" ${f.dept==='-'?'selected':''}>— без отдела —</option></select>`:''}
+        ${respOn?`<select id="stzpresp" ${f.noresp?'disabled':''}><option value="">Ответственный по ЗП: все</option>${respVals.map(v=>`<option value="${esc(v.id)}" ${f.zpresp===v.id?'selected':''}>${esc(v.name)} — ${v.n}</option>`).join('')}</select>
+        <label class="st-chk"><input type="checkbox" id="stnoresp" ${f.noresp?'checked':''}> Нет ответственного по ЗП <b>${noRespN}</b></label>`:''}
         ${anyF?'<button class="btn ghost sm" id="streset">× Сброс</button>':''}
         ${can('users','create')?`<button class="btn primary sm" id="addStaff">＋ Добавить сотрудника</button>`:''}
       </div>
@@ -201,7 +213,9 @@ function renderStaff(){
   if($('stcity'))$('stcity').onchange=e=>{staffFilters.city=e.target.value;renderStaff();};
   if($('strole'))$('strole').onchange=e=>{staffFilters.role=e.target.value;renderStaff();};
   if($('stdept'))$('stdept').onchange=e=>{staffFilters.dept=e.target.value;renderStaff();};
-  if($('streset'))$('streset').onclick=()=>{staffFilters={q:'',city:'',role:'',dept:''};renderStaff();};
+  if($('stzpresp'))$('stzpresp').onchange=e=>{staffFilters.zpresp=e.target.value;renderStaff();};
+  if($('stnoresp'))$('stnoresp').onchange=e=>{staffFilters.noresp=e.target.checked;if(e.target.checked)staffFilters.zpresp='';renderStaff();};
+  if($('streset'))$('streset').onclick=()=>{staffFilters={q:'',city:'',role:'',dept:'',zpresp:'',noresp:false};renderStaff();};
 }
 // Меню строки открывается ПОВЕРХ страницы, а не внутри таблицы. У «.table-scroll»
 // стоит overflow-x:auto, и по правилам CSS это делает прокручиваемой и вертикаль:

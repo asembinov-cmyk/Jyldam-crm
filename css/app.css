@@ -4209,3 +4209,7 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .fill-branch{display:inline-flex;gap:4px;margin-top:10px;padding:3px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .fill-branch button{border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border-radius:8px;cursor:pointer;color:var(--muted)}
 .fill-branch button.active{background:var(--ink);color:#fff}
+/* «Сотрудники»: галочка «Нет ответственного по ЗП» — общее правило по input задело бы её размер */
+.staff-head .st-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;cursor:pointer;color:var(--ink,#14112B)}
+.staff-head .st-chk input{width:16px;height:16px;min-width:0;padding:0;margin:0;flex:none}
+.staff-head .st-chk b{font-weight:600;color:var(--muted)}
