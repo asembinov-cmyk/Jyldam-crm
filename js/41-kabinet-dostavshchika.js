@@ -1051,7 +1051,7 @@ async function dcabApplyStatus(id,v,ctm,cash){
     o.status_id=v||null;o.ctime=ctm;o.cash=cash;o.split=!!(st&&st.ask_split);o.closed=!!(st&&st.closed);o.tone=st?(st.tone||null):null;o.today=!!v;
     o.rate=v&&dcab&&dcab.rates&&dcab.rates[v]!=null?+dcab.rates[v]:null;
     if(!dcabIsOffice())o.can_edit=!(st&&(st.buyout||st.tone==='green'||st.opl_common));
-    else o.can_edit=!(st&&st.opl_common)||(o.src==='orders'?courierStatusUnlocker():courierStatusUnlockerCpa());
+    else o.can_edit=!(st&&st.opl_common)||(o.src==='orders'?courierStatusUnlockerOrders():courierStatusUnlockerCpa());
     dcabFlash={id,until:Date.now()+2600};
     dcabDraw(true);
   }

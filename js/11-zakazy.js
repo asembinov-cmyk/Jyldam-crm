@@ -241,7 +241,7 @@ async function ordersBulkStatusApply(rows){
   const isKet=what!=='courier',field=what==='send'?'ket_send_status':what==='kz'?'ket_status_kz':'courier_status_id';
   const label=what==='send'?'Статус отправки':what==='kz'?'Статус посылки':'Статус курьера';
   const name=isKet?(what==='send'?ketSendLabel(v):ketKzLabel(v)):extraStatusName(v);
-  const lockIds=(!isKet&&!courierStatusUnlocker())?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
+  const lockIds=(!isKet&&!courierStatusUnlockerOrders())?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
   const ids=rows.filter(o=>String(o[field]==null?'':o[field])!==v).map(o=>o.id);
   if(!ids.length){toast('У всех отмеченных заказов этот статус уже стоит');return false;}
   let done=0,fail='';const got=new Map();
