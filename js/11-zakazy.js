@@ -3170,6 +3170,7 @@ async function exportInboundToExcel(rows){
     'Сумма итого':o.total_price!=null?o.total_price:(o.price!=null?o.price:''),
     'Статус отправки':ketSendLabel(o.send_status),
     'Статус посылки':ketKzLabel(o.status_kz),
+    'Статус почты':o.post_status||'',
     'Звонковый статус':o.call_status!=null?ketCallLabel(o.call_status):'',
     'Привязка товара':o.match_status==='matched'?'привязан':'не привязан',
     'Склад списан':o.stock_written?'да':'нет',
@@ -3180,7 +3181,7 @@ async function exportInboundToExcel(rows){
      Без фильтра типа доставки выгружается всё. «Источник» убран из выгрузки совсем.
      «Индекс» и «Вес» нужны почтовому реестру, в курьерском их нет; «Товар» есть всегда. */
   const DROP_SERVICE=['ИП','Дата оплаты','Комментарий','Админ логистики','Статус курьера','Номер курьера','Статус проверки',
-    'Статус контроля','Отправлен в нас. пункт получателя','Статус отправки','Статус посылки','Звонковый статус','Привязка товара','Склад списан'];
+    'Статус контроля','Отправлен в нас. пункт получателя','Статус отправки','Статус посылки','Статус почты','Звонковый статус','Привязка товара','Склад списан'];
   const dtype=(typeof inbFilter!=='undefined'&&inbFilter.delivery)||'';
   const drop=dtype==='mail'?['Город','Район города'].concat(DROP_SERVICE):dtype==='courier'?['Индекс','Вес, кг'].concat(DROP_SERVICE):[];
   if(drop.length)data.forEach(r=>drop.forEach(k=>{delete r[k];}));

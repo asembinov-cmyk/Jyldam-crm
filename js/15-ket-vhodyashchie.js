@@ -174,7 +174,7 @@ function inbHeroLabel(){
 }
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
 // есть ли активный поиск/фильтр — при них нужен полный набор данных, постраничная подгрузка отключается
-function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||inbFilter.courierStatus||String(inbFilter.courierNo||'').trim()||inbPartnerExtList().length||(inbFilter.cities&&inbFilter.cities.length)||(inbFilter.ketTypes&&inbFilter.ketTypes.length)||(inbFilter.admins&&inbFilter.admins.length)||inbXPicked('check').length||inbXPicked('control').length);}
+function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||inbFilter.courierStatus||String(inbFilter.courierNo||'').trim()||inbPartnerExtList().length||(inbFilter.cities&&inbFilter.cities.length)||(inbFilter.ketTypes&&inbFilter.ketTypes.length)||(inbFilter.admins&&inbFilter.admins.length)||inbXPicked('check').length||inbXPicked('control').length||inbPostPicked().length);}
 // если активен ТОЛЬКО диапазон дат (без остальных фильтров) — можно обойтись быстрым серверным
 // запросом по этому диапазону, не выкачивая всю историю целиком. Остальные фильтры (поиск,
 // партнёр, статусы) требуют полной загрузки для локального сопоставления.
@@ -223,6 +223,8 @@ function inbPartnerPicked(){return String(inbFilter.partner||'').split(',').map(
 // «Статус проверки» и «Статус контроля»: выборка галочками по нажатию на заголовок колонки (06.12.2026).
 // В inbFilter.xcheck / xcontrol — массив id статусов; '-none' — без статуса (когда «В работе» в справочнике нет).
 function inbXPicked(kind){const v=inbFilter['x'+kind];return Array.isArray(v)?v:[];}
+// «Статус почты» (post_status): в inbFilter.postStatus — массив названий; '-none' — статуса почты нет
+function inbPostPicked(){const v=inbFilter.postStatus;return Array.isArray(v)?v:[];}
 function inbCourierStPicked(){return String(inbFilter.courierStatus||'').split(',').map(x=>x.trim()).filter(Boolean);}
 /* ПОИСК ИЩЕТ ПО ВСЕМ ДАТАМ (04.12.2026): набрали от трёх знаков — заказы за всё время, а не только сегодняшние.
    Поэтому кнопки «Все даты» больше нет: она выкачивала в браузер всю историю (сто тысяч заказов), а нужна была
@@ -268,7 +270,7 @@ const INB_SORT={
   date_delivery:{col:'date_delivery'},pay_date:{col:'pay_date'},client:{col:'client'},index:{col:'index'},
   amount:{col:'price'},total:{col:'total_price'},comment:{col:'comment'},delivery:{col:'delivery_eff'},
   ket_delivery:{col:'ket_delivery'},logist_admin:{col:'logist_admin'},logistics_operator:{col:'logistics_operator'},
-  send_status:{col:'send_status'},status_kz:{col:'status_kz'},sent_city:{col:'sent_to_city_at'},
+  send_status:{col:'send_status'},status_kz:{col:'status_kz'},post_status:{col:'post_status'},sent_city:{col:'sent_to_city_at'},
   sender_ip:{col:'sender_ip'},kz_code:{col:'kz_code'},
   courier_status:{emb:INB_CST_EMBED,ord:'cst(name)'},
   courier_no:{emb:INB_CUR_EMBED,ord:'cur(full_name)'},
@@ -412,6 +414,14 @@ function inboundApplyServerFilters(q){
     else if(none)q=q.is(col,null);
     else q=q.in(col,ids);
   });
+  // «Статус почты» — галочки в заголовке колонки
+  {const pk=inbPostPicked();
+    if(pk.length){
+      const names=pk.filter(x=>x!=='-none').map(x=>'"'+String(x).replace(/["\\]/g,'')+'"'),none=pk.includes('-none');
+      if(none&&names.length)q=q.or('post_status.is.null,post_status.in.('+names.join(',')+')');
+      else if(none)q=q.is('post_status',null);
+      else q=q.in('post_status',pk);
+    }}
   // статус курьера и номер курьера — фильтры над таблицей (db/93)
   {const cs=inbCourierStPicked();
     if(cs.length){
@@ -765,7 +775,7 @@ function inbIsLogist(){
    но только после того, как раздел в этой загрузке страницы открывали: иначе пустое состояние затёрло бы
    сохранённое. */
 const INB_STATE_TTL_MS=12*3600*1000;
-const INB_STATE_ARR=['cities','admins','ketTypes','xcontrol','xcheck'];
+const INB_STATE_ARR=['cities','admins','ketTypes','xcontrol','xcheck','postStatus'];
 const INB_STATE_STR=['q','partner','delivery','status','callStatus','statusKz','orderStatus','orderStatusPost','dateFrom','dateTo','delFrom','delTo','payFrom','payTo','courierStatus','courierNo','partnerExt'];
 const INB_STATE_DATES=['dateFrom','dateTo','delFrom','delTo','payFrom','payTo'];
 let _inbStateReady=false;
@@ -924,6 +934,7 @@ function filteredInbound(){
     if(inbFilter.ketTypes&&inbFilter.ketTypes.length&&!inbFilter.ketTypes.includes(String(o.ket_delivery||'').trim().toUpperCase()))return false;
     if(inbFilter.courierStatus&&!inbCourierStPicked().includes(o.courier_status_id||'-none'))return false;
     for(const kind of ['check','control']){const pk=inbXPicked(kind);if(pk.length&&!pk.includes(extraStatusEff(kind,o)||'-none'))return false;}
+    {const pk=inbPostPicked();if(pk.length&&!pk.includes(o.post_status||'-none'))return false;}
     {const cp=inbCourierNoPicked();
       if(cp.length){const v=String(o.courier_no||'').trim();
         if(!(v?cp.includes(inbCourierKey(v)):cp.includes('-')))return false;}}
@@ -1429,6 +1440,11 @@ const INB_COLUMNS=[
     cell:o=>typeof inbKetCell==='function'?inbKetCell('send_status',o):`<td data-label="Статус отправки">${esc(ketSendLabel(o.send_status))}</td>`},
   {key:'status_kz',label:'Статус посылки',text:o=>o.status_kz==null||o.status_kz===''?'':ketKzLabel(o.status_kz),
     cell:o=>typeof inbKetCell==='function'?inbKetCell('status_kz',o):`<td data-label="Статус посылки">${esc(ketKzLabel(o.status_kz))}</td>`},
+  // «Статус почты» (07.12.2026) — что почта сделала с отправлением по данным KET (staff_order.status_mail_reset):
+  // «Принятие на почте», «Возврат по системе», «Принятие на складе». Привозит ket-sync (post_status, post_status_at);
+  // только показ. Нажатие на заголовок — список с галочками (inbPostStatusPop, js/37).
+  {key:'post_status',label:'Статус почты',text:o=>o.post_status||'',
+    cell:o=>`<td data-label="Статус почты">${o.post_status?`<span class="inb-ps${/возврат/i.test(o.post_status)?' ret':''}">${esc(o.post_status)}</span>${o.post_status_at&&typeof extraStatusAtText==='function'?`<div class="xst-at">${esc(extraStatusAtText(o.post_status_at))}</div>`:''}`:'—'}</td>`},
   // наш «Статус заказа СРА к/с» с экрана убран 04.12.2026 (INB_ORDER_STATUS_ON, js/01)
   ...(INB_ORDER_STATUS_ON?[{key:'jy_status',label:'Статус заказа СРА к/с',text:o=>inbOrderStatusName(o),cell:o=>inbOrderStatusCell(o)}]:[]),
   // Статусы курьера, проверки и контроля — наши справочники (extra_statuses, db/93), меняются в гриде.
@@ -1523,7 +1539,7 @@ async function inbSetOrderStatus(sel){
 }
 function inbColumnsInOrder(){inbColsSync();return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
-const INB_COL_DEFAULT_WIDTHS={send_status:150,status_kz:170,call_hist:130,district:152,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:116,call:72,comment:200,sent_city:190,code:124,external_id:124,partner_ext_id:140,created_at:132,date_delivery:116,client:224,phone:156,city:112,index:96,
+const INB_COL_DEFAULT_WIDTHS={send_status:150,status_kz:170,post_status:170,call_hist:130,district:152,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:116,call:72,comment:200,sent_city:190,code:124,external_id:124,partner_ext_id:140,created_at:132,date_delivery:116,client:224,phone:156,city:112,index:96,
   weight:90,amount:110,total:120,delivery:130,ket_delivery:150,shop:170,ket_status:170,return_status:170,calls_total:110,
   calls_today:120,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
 let inbColWidths={};
@@ -1552,6 +1568,7 @@ function openInboundColFilter(th,key){
   if(key==='ket_delivery'&&typeof inbKetTypeFilterPop==='function'){inbKetTypeFilterPop(th);return;}
   // «Статус проверки» и «Статус контроля» — список статусов с галочками (js/37)
   if((key==='check_status'||key==='control_status')&&typeof inbXStatusPop==='function'){inbXStatusPop(th,key==='check_status'?'check':'control');return;}
+  if(key==='post_status'&&typeof inbPostStatusPop==='function'){inbPostStatusPop(th);return;}
   const col=INB_COLUMNS.find(c=>c.key===key);
   const pop=document.createElement('div');
   pop.className='inb-col-filter-pop';
@@ -1726,7 +1743,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
       <div class="inb2-tablewrap" id="inbTableWrap">
       <div class="table-scroll" id="inboundTable"><table class="resp-table inb-table"><colgroup>${selOn?'<col style="width:48px">':''}${inbColumnsInOrder().map(c=>`<col style="width:${inbColWidth(c.key)}px">`).join('')}<col style="width:72px"></colgroup><thead><tr>
         ${selOn?'<th class="inb-chk" style="width:48px"><input type="checkbox" id="inbChkAll" title="Выбрать все"></th>':''}
-        ${inbColumnsInOrder().map(c=>{const active=c.key==='delivery'?!!inbFilter.delivery:c.key==='city'?!!(inbColFilters.city||(inbFilter.cities||[]).length):c.key==='send_status'?!!inbFilter.status:c.key==='status_kz'?!!inbFilter.statusKz:c.key==='ket_delivery'?!!(inbColFilters.ket_delivery||(inbFilter.ketTypes||[]).length):c.key==='check_status'?!!(inbColFilters.check_status||inbXPicked('check').length):c.key==='control_status'?!!(inbColFilters.control_status||inbXPicked('control').length):!!inbColFilters[c.key];
+        ${inbColumnsInOrder().map(c=>{const active=c.key==='delivery'?!!inbFilter.delivery:c.key==='city'?!!(inbColFilters.city||(inbFilter.cities||[]).length):c.key==='send_status'?!!inbFilter.status:c.key==='status_kz'?!!inbFilter.statusKz:c.key==='ket_delivery'?!!(inbColFilters.ket_delivery||(inbFilter.ketTypes||[]).length):c.key==='check_status'?!!(inbColFilters.check_status||inbXPicked('check').length):c.key==='control_status'?!!(inbColFilters.control_status||inbXPicked('control').length):c.key==='post_status'?!!inbPostPicked().length:!!inbColFilters[c.key];
           return `<th draggable="true" class="inb-th ${active?'inb-th-filtered':''}" data-colkey="${c.key}" title="Перетащите, чтобы переставить · нажмите, чтобы найти по столбцу · стрелки — сортировка">${esc(c.label)}${active?' 🔎':''}${inbSortBtn(c.key)}<span class="inb-col-resize" data-inbresize="${c.key}"></span></th>`;}).join('')}
         <th></th>
       </tr></thead><tbody>

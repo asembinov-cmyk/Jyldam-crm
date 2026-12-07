@@ -38,7 +38,12 @@ MAX_SEND = 5000      # строк за один проход (первый пр�
 FIELDS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "stcur_date"]
 # тип доставки KET (32 = почта); берётся, только если колонка есть в staff_order — иначе
 # SELECT упал бы целиком и остановил бы перенос статусов (проверка has_col при запуске)
-OPT_FIELDS = ["kz_delivery", "deliv_desc", "kz_curier", "ext_id", "return_date", "price", "total_price", "date_total_price", "date_delivery", "kz_admin", "kz_operator"]
+OPT_FIELDS = ["kz_delivery", "deliv_desc", "kz_curier", "ext_id", "return_date", "price", "total_price", "date_total_price", "date_delivery", "kz_admin", "kz_operator",
+              "kz_code", "status_mail_reset", "status_mail_reset_date"]
+# ПОЧТА (07.12.2026): kz_code — трек-номер, status_mail_reset — «Статус почты» KET («Принятие на почте»,
+# «Возврат по системе», «Принятие на складе») и его дата -> наши kz_code, post_status, post_status_at.
+# В отпечаток строки трек и статус почты входят, только когда не пусты (LATE_FIELDS); дата — не входит вовсе.
+NOSIG_FIELDS = ("status_mail_reset_date",)
 # date_delivery (05.12.2026) — дату доставки логисты переносят в KET; в отпечаток строки она входит
 # только у заказов в работе («Отправлен», «На отправку»), иначе после обновления «изменились» бы все заказы
 # СУММЫ (05.12.2026): price и total_price из KET -> наши «Сумма» и «Сумма итого» (ket_sync_apply).
@@ -51,7 +56,7 @@ SUM_ACTIVE = ("Отправлен", "На отправку")
 # deliv_desc - comment of delivery in KET -> our comment column (ket_sync_apply).
 # LATE_FIELDS enter the row signature only when not empty: otherwise, after the script is updated,
 # every order would look changed and all of them would be sent again.
-LATE_FIELDS = ["deliv_desc", "kz_curier", "ext_id", "return_date", "kz_admin", "kz_operator"]
+LATE_FIELDS = ["deliv_desc", "kz_curier", "ext_id", "return_date", "kz_admin", "kz_operator", "kz_code", "status_mail_reset"]
 # kz_admin, kz_operator (06.12.2026) — админ и оператор логистики, которых заказу присвоили в KET (номера) ->
 # наши «Админ логистики» и «Оператор логистики». Ноль у KET значит «не присвоен»: в отпечаток строки не идёт.
 ZERO_EMPTY = ("kz_admin", "kz_operator")
@@ -137,6 +142,8 @@ def db_rows(ids, fields=None):
                 val = val.replace("\\t", " ").replace("\\n", " ").strip()
                 if val in ("0000-00-00 00:00:00", "NULL"):
                     val = ""
+                if k == "status_mail_reset" and val.lower() == "null":
+                    val = ""
                 row[k] = val
             out[v[0]] = row
         time.sleep(0.2)
@@ -144,7 +151,7 @@ def db_rows(ids, fields=None):
 
 
 def sig(row):
-    s = "|".join(row.get(k, "") for k in FIELDS if k not in LATE_FIELDS and k not in SUM_FIELDS and k != "date_delivery")
+    s = "|".join(row.get(k, "") for k in FIELDS if k not in LATE_FIELDS and k not in SUM_FIELDS and k not in NOSIG_FIELDS and k != "date_delivery")
     for k in LATE_FIELDS:
         if k in FIELDS and row.get(k) and not (k in ZERO_EMPTY and row[k] in ("0", "NULL")):
             s += "|" + k + "=" + row[k]

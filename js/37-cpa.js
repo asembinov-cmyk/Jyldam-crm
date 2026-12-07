@@ -11,7 +11,7 @@
    правили руками, в inbound_orders.edited_fields, а functions/receive-order эти поля при
    обновлении не трогает. Меняете список полей здесь — поменяйте KEEP_EDITED в функции. */
 const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery','comment'];
-const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,ket_delivery,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no,partner_ext_id';
+const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,ket_delivery,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no,partner_ext_id,post_status,post_status_at';
 function inbCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbCanDelete(){return isAdmin()||can('ket_orders','delete');}
 // галочки нужны и тому, кто рассылает или присваивает ИП, а не только тому, кто удаляет
@@ -437,7 +437,7 @@ function inbCardModal(id){
         return `<div class="inbc-st"><span>${lbl}</span><select id="ic_k${f}">${cur===''?'<option value="">— нет —</option>':''}${cur!==''&&!(cur in d)?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:''}${Object.keys(d).map(c=>`<option value="${esc(c)}"${c===cur?' selected':''}>${esc(d[c])}</option>`).join('')}</select></div>`;
       }).join('')}
       ${stRow('Статус KET · звонок',o.call_status!=null?esc(ketCallLabel(o.call_status)):'—')}
-      ${stRow('Статус почтового возврата',o.return_status!=null?esc(ketReturnLabel(o.return_status)):'—')}
+      ${stRow('Статус почты',o.post_status?esc(o.post_status)+(o.post_status_at?' · '+esc(fmtDateTime(o.post_status_at)):''):'—')}
       ${stRow('Звонков клиенту','всего '+(o.calls_total!=null?esc(o.calls_total):'—')+' · сегодня '+(o.calls_today!=null?esc(o.calls_today):'—'))}
       ${stRow('Склад',o.stock_written?('списан '+esc(fmtDate(o.stock_written_at))):'не списан')}
     </div>
@@ -1311,6 +1311,18 @@ function inbXStatusPop(th,kind){
       delete inbColFilters[kind+'_status'];   // прежний поиск по тексту в этой колонке больше не действует
       await inboundApplyFilterChange();drawInboundOrders();
     }});
+}
+
+/* «Статус почты» (post_status из KET) — список с галочками по нажатию на заголовок колонки. Значений три,
+   их задаёт KET; если придёт новое, оно видно в гриде, а в список попадёт после добавления сюда. */
+const INB_POST_STATUSES=['Принятие на почте','Возврат по системе','Принятие на складе'];
+function inbPostStatusPop(th){
+  const list=INB_POST_STATUSES.map(n=>({id:n,name:n}));
+  inbPostPicked().forEach(n=>{if(n!=='-none'&&!INB_POST_STATUSES.includes(n))list.push({id:n,name:n});});
+  list.push({id:'-none',name:'нет статуса почты',html:'<i>— нет статуса почты —</i>'});
+  inbPickPop(th,{list,picked:inbPostPicked(),placeholder:'Поиск: статус почты…',
+    hint:'Статус почты приходит из KET: принято ли отправление на почте, вернулось ли. Отметьте один или несколько',
+    apply:async ids=>{inbFilter.postStatus=ids.slice();await inboundApplyFilterChange();drawInboundOrders();}});
 }
 
 /* ---------- «НЕВЫКУП КУРЬЕРА» И «РЕЕСТР НЕВЫКУПЛЕННЫХ ЗАКАЗОВ» (05.12.2026) ----------

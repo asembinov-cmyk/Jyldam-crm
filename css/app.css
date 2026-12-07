@@ -4475,3 +4475,7 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
   .gc-head .mhs{flex:1 1 45%;text-align:left;padding:0;border-left:0}
   .gc-head .mhs b{font-size:19px}
 }
+
+/* Fullfilment: «Статус почты» из KET (07.12.2026) */
+.inb-ps{display:inline-block;padding:3px 9px;border-radius:999px;background:#E8F0FE;color:#1B3F8F;font-size:12px;font-weight:600;line-height:1.3}
+.inb-ps.ret{background:#FDE7E4;color:#A1281B}
