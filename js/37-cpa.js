@@ -649,13 +649,13 @@ async function inbCardSave(o){
   if(edited){patch.edited_fields=[...keep];patch.edited_at=new Date(nowMs()).toISOString();patch.edited_by_name=(S.me&&S.me.full_name)||'';}
   // .select — чтобы отличить запись от молчаливого отказа правила доступа (пустой ответ)
   let res;
-  try{res=await sb.from('inbound_orders').update(patch).eq('id',o.id).select('id,sent_to_city_at,courier_status_id,courier_status_at,courier_time,logistics_operator');}
+  try{res=await sb.from('inbound_orders').update(patch).eq('id',o.id).select('id,sent_to_city_at,courier_status_id,courier_status_at,courier_time,logistics_operator,total_price');}
   catch(e){toast('Не сохранено: '+dbErrText(e));return false;}
   if(res.error||!(res.data||[]).length){toast('Не сохранено: '+(res.error?dbErrText(res.error):'нет прав или заказ удалён'));return false;}
   // время «отправлен в нас. пункт получателя» ставит база при смене статуса — берём её значение
   if(res.data[0].sent_to_city_at!==undefined)patch.sent_to_city_at=res.data[0].sent_to_city_at;
   // статус курьера и оператора логистики тоже могла поставить база («На доставку» → «УТОЧНИТЬ», закрепление заказа)
-  ['courier_status_id','courier_status_at','courier_time','logistics_operator'].forEach(k=>{if(res.data[0][k]!==undefined)patch[k]=res.data[0][k];});
+  ['courier_status_id','courier_status_at','courier_time','logistics_operator','total_price'].forEach(k=>{if(res.data[0][k]!==undefined)patch[k]=res.data[0][k];});
   Object.assign(o,patch);
   if(itemsDirty){
     const err=await inbItemsSave(o);
@@ -1791,16 +1791,51 @@ function inbCashKaspi(o,tt){
   }
   return [0,0];
 }
-function inbSumOf(rows){let a=0,t=0,c=0,k=0,p=0;(rows||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);a+=inbSumA(o);t+=tt;c+=ck[0];k+=ck[1];if(pk||inbPaidSt(o.courier_status_id))p+=tt;});return {a,t,c,k,p,n:(rows||[]).length};}
+/* «ЗП КУРЬЕРА» В ШАПКЕ (просьба владельца 07.12.2026: «когда админ фильтруется по курьеру и ОПЛ Общие — сверху
+   сколько у него общей кассы, нал, пей и ЗП»). Карточка появляется, когда в фильтре выбран курьер. ЗП — сумма ставок
+   из «Зарплаты курьера» (courier_pay_rates) по статусу курьера каждого заказа отбора; город ставки — как в кабинете
+   доставщика: город из карточки курьера, а если его нет среди «Курьерских городов» — город заказа. Ставки отдаёт
+   функция базы courier_pay_rates_list (офису с доступом к разделу); пока они не загружены, в карточке «…». */
+let _inbRates={at:0,map:null,busy:null,denied:false};
+function inbZpOn(){return typeof inbCourierNoPicked==='function'&&inbCourierNoPicked().some(x=>x!=='-')&&!_inbRates.denied;}
+function inbRatesReady(){return !!_inbRates.map&&Date.now()-_inbRates.at<600000;}
+function inbRatesLoad(){
+  if(inbRatesReady())return Promise.resolve(true);
+  if(_inbRates.busy)return _inbRates.busy;
+  _inbRates.busy=(async()=>{
+    try{
+      if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
+      const {data,error}=await sb.rpc('courier_pay_rates_list');
+      if(error||!Array.isArray(data)){_inbRates.denied=true;return false;}
+      const m=new Map();data.forEach(r=>{if(r&&r.s&&r.c&&r.a!=null)m.set(r.s+'|'+r.c,+r.a||0);});
+      _inbRates.map=m;_inbRates.at=Date.now();return true;
+    }catch(e){return false;}
+    finally{_inbRates.busy=null;}
+  })();
+  return _inbRates.busy;
+}
+function inbCourierCityId(name){
+  const n=String(name||'').trim().toLowerCase();if(!n)return '';
+  const c=(S.courier_cities||[]).find(x=>String(x.name||'').trim().toLowerCase()===n);
+  return c?c.id:'';
+}
+function inbRateOf(o){
+  if(!_inbRates.map||!o||!o.courier_status_id)return 0;
+  const ck=inbCourierKey(o.courier_no);if(!ck)return 0;
+  const cu=_inbCourierDir.find(c=>String(c.no)===ck);
+  const city=inbCourierCityId(cu&&cu.city)||inbCourierCityId(o.city);
+  return city?(_inbRates.map.get(o.courier_status_id+'|'+city)||0):0;
+}
+function inbSumOf(rows){let a=0,t=0,c=0,k=0,p=0,z=0;(rows||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);a+=inbSumA(o);t+=tt;c+=ck[0];k+=ck[1];z+=inbRateOf(o);if(pk||inbPaidSt(o.courier_status_id))p+=tt;});return {a,t,c,k,p,z,n:(rows||[]).length};}
 function inbSumKey(total){return [typeof _inbLoadGen!=='undefined'?_inbLoadGen:0,total,JSON.stringify(inbFilter),JSON.stringify(inbColFilters||{})].join('|');}
 // строки tfoot и полоса для телефона; all=null — итог по отбору ещё считается (заполнит inbSumsLoad)
 function inbTotalsHtml(rows,allRows,lazy,totalCount,selOn){
   const cols=inbColumnsInOrder(),pg=inbSumOf(rows);
   let all=null,note='';
   if(!lazy)all=inbSumOf(allRows);
-  else if(totalCount<=rows.length)all={a:pg.a,t:pg.t,c:pg.c,k:pg.k,p:pg.p,n:pg.n};
+  else if(totalCount<=rows.length)all={a:pg.a,t:pg.t,c:pg.c,k:pg.k,p:pg.p,z:pg.z,n:pg.n};
   else if(totalCount>INB_SUM_MAX)note='больше '+INB_SUM_MAX.toLocaleString('ru-RU')+' заказов — сузьте фильтр';
-  else if(_inbSum.key===inbSumKey(totalCount)&&Date.now()-_inbSum.at<INB_SUM_TTL)all={a:_inbSum.a,t:_inbSum.t,c:_inbSum.c||0,k:_inbSum.k||0,p:_inbSum.p||0,n:_inbSum.n};
+  else if(_inbSum.key===inbSumKey(totalCount)&&Date.now()-_inbSum.at<INB_SUM_TTL)all={a:_inbSum.a,t:_inbSum.t,c:_inbSum.c||0,k:_inbSum.k||0,p:_inbSum.p||0,z:_inbSum.z||0,n:_inbSum.n};
   const ia=cols.findIndex(c=>c.key==='amount'),it=cols.findIndex(c=>c.key==='total');
   const first=Math.min(ia<0?1e9:ia,it<0?1e9:it);
   const line=(label,sm,cls,tag,dash)=>{
@@ -1833,7 +1868,9 @@ function inbTopNum(n){return Math.round(+n||0).toLocaleString('ru-RU');}
 function inbTopParts(sm){
   const p=+sm.p||0,c=+sm.c||0,k=+sm.k||0,o=Math.max(0,p-c-k),t=+sm.t||0;
   const pc=(x,of)=>of>0?Math.round(x/of*100):0;
-  return [['ks-t',p,pc(p,t),'от суммы'],['ks-c',c,pc(c,p),'кассы'],['ks-k',k,pc(k,p),'кассы'],['ks-o',o,pc(o,p),'кассы']];
+  const out=[['ks-t',p,pc(p,t),'от суммы'],['ks-c',c,pc(c,p),'кассы'],['ks-k',k,pc(k,p),'кассы'],['ks-o',o,pc(o,p),'кассы']];
+  if(inbZpOn())out.push(['ks-z',+sm.z||0,pc(+sm.z||0,p),'от кассы']);
+  return out;
 }
 function inbTopPaint(sm){
   inbTopParts(sm).forEach(([tag,v,pct,of])=>{
@@ -1848,9 +1885,15 @@ function inbTopHtml(o){
   const cards=[['ks-t','Касса выкупа','₸','«Сумма итого» заказов отбора с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»)'],
     ['ks-c','Наличные','₸','Статусы курьера с кассой «наличные»'],
     ['ks-k','Kaspi Pay','K','Статусы курьера с кассой «Kaspi Pay»'],
-    ['ks-o','Без кассы','—','Выкуп со статусом, у которого вид кассы не задан: карта партнёра, нал/безнал и другие']];
+    ['ks-o','Без кассы','—','Выкуп со статусом, у которого вид кассы не задан: карта партнёра, нал/безнал без суммы и другие']];
+  const zp=inbZpOn();
+  if(zp){
+    cards.push(['ks-z','ЗП курьера','₸','Сумма ставок из «Зарплаты курьера» по статусам курьера заказов отбора (город — из карточки курьера)']);
+    // ставки ещё не загружены — догружаем и перерисовываем раздел один раз
+    if(!inbRatesReady())inbRatesLoad().then(ok=>{if(ok&&S.tab==='ket_orders'&&document.querySelector('.inbtop')){_inbSum.key='';drawInboundOrders();}});
+  }
   const card=(c,i)=>{
-    const pr=parts?parts[i]:null;
+    const pr=parts&&(c[0]!=='ks-z'||inbRatesReady())?parts[i]:null;
     return `<div class="inbtop-card ${c[0]}" title="${esc(note?'Больше '+INB_SUM_MAX.toLocaleString('ru-RU')+' заказов — сузьте фильтр':c[3])}">
       <div class="inbtop-h"><i class="inbtop-ic">${c[2]}</i><span>${c[1]}</span></div>
       <div class="inbtop-val"><b data-inbsum="${c[0]}">${note?'—':pr?inbTopNum(pr[1]):'…'}</b><em>₸</em></div>
@@ -1858,7 +1901,7 @@ function inbTopHtml(o){
       <div class="inbtop-pct" data-inbpct="${c[0]}">${note?'сузьте фильтр':pr?pr[2]+'% '+pr[3]:'считаем…'}</div>
     </div>`;};
   return `<div class="inbtop-head">${typeof ordersViewSwitch==='function'?ordersViewSwitch(false):''}<h1>Fullfilment</h1></div>
-    <div class="inbtop">
+    <div class="inbtop${zp?' has-zp':''}">
       <div class="inbtop-main">
         <div class="inbtop-k">${esc(o.label||'Заказов')}</div>
         <div class="inbtop-sub">курьерских ${inbTopNum(o.courier)} · почтовых ${inbTopNum(o.mail)}</div>
@@ -1874,14 +1917,15 @@ async function inbSumsLoad(totalCount){
   try{
     const CH=1000,parts=[];
     for(let a=0;a<totalCount;a+=CH)parts.push([a,Math.min(a+CH-1,totalCount-1)]);
-    let sa=0,st=0,sc=0,sk=0,sp=0,n=0;
+    let sa=0,st=0,sc=0,sk=0,sp=0,sz=0,n=0;
+    if(inbZpOn())await inbRatesLoad();            // ставки для карточки «ЗП курьера»
     for(let i=0;i<parts.length;i+=6){
       const rs=await Promise.all(parts.slice(i,i+6).map(([a,b])=>inboundApplyServerFilters(
-        sb.from('inbound_orders').select(inbSel('price,total_price,courier_status_id,courier_cash')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
-      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);sa+=inbSumA(o);st+=tt;sc+=ck[0];sk+=ck[1];if(pk||inbPaidSt(o.courier_status_id))sp+=tt;n++;});}
+        sb.from('inbound_orders').select(inbSel('price,total_price,courier_status_id,courier_cash,courier_no,city')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
+      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);sa+=inbSumA(o);st+=tt;sc+=ck[0];sk+=ck[1];sz+=inbRateOf(o);if(pk||inbPaidSt(o.courier_status_id))sp+=tt;n++;});}
       if(key!==inbSumKey(totalCount))return;         // пока считали, фильтр сменили
     }
-    _inbSum={key,at:Date.now(),a:sa,t:st,c:sc,k:sk,p:sp,n,busy:''};
+    _inbSum={key,at:Date.now(),a:sa,t:st,c:sc,k:sk,p:sp,z:sz,n,busy:''};
     inbSumPaint(_inbSum);
   }catch(e){console.error('inbSumsLoad',e);
     document.querySelectorAll('[data-inbsum="all-a"],[data-inbsum="all-t"],[data-inbsum^="ks-"]').forEach(el=>{el.textContent='не посчиталось';});}
@@ -2031,6 +2075,17 @@ function inbCourierStApply(o,row,tr){
   const lz=tr&&tr.querySelector('.inb-lz[data-lz="x:courier"]');
   const td=lz&&lz.closest('td');
   if(td)td.outerHTML=inbXCell('courier',o);
+}
+/* «Сумму итого» сменила БАЗА (07.12.2026: статус курьера «карта партнёр» ставит ей 0, снятие статуса возвращает
+   прежнюю): кладём значение в строку, перерисовываем ячейку и просим пересчитать карточки шапки. */
+function inbTotalApply(o,tot,tr){
+  const was=o.total_price==null?null:+o.total_price,now=tot==null?null:+tot;
+  if(was===now)return;
+  o.total_price=tot;
+  const col=(typeof INB_COLUMNS!=='undefined'?INB_COLUMNS:[]).find(c=>c.key==='total');
+  const td=tr&&[...tr.children].find(x=>x.getAttribute&&x.getAttribute('data-label')==='Сумма итого');
+  if(td&&col)td.outerHTML=col.cell(o);
+  _inbSum.key='';
 }
 async function inbKetCellChange(sel,o,field){
   const old=o[field]==null?'':String(o[field]),next=sel.value;
@@ -2435,11 +2490,11 @@ async function inbBulkStatusApply(ids){
       /* Оператор логистики не трогает статус посылки чужих заказов (закреплённых за другим оператором):
          иначе база (inb_logist_own) отказала бы всей пачке из-за одного заказа. */
       if(what==='kkz'&&myOp)q=q.or('logistics_operator.is.null,logistics_operator.eq."",logistics_operator.eq."'+myOp.replace(/"/g,'')+'"');
-      const {data,error}=await q.select('id,sent_to_city_at,logistics_operator,courier_status_id,courier_status_at,courier_time');
+      const {data,error}=await q.select('id,sent_to_city_at,logistics_operator,courier_status_id,courier_status_at,courier_time,total_price');
       if(error){fail=dbErrText(error);break outer;}
       // статус курьера берём из ответа: «На доставку» ставит «УТОЧНИТЬ» правилом базы
       (data||[]).forEach(r=>changed.set(r.id,{...job.patch,sent_to_city_at:r.sent_to_city_at,logistics_operator:r.logistics_operator,
-        courier_status_id:r.courier_status_id,courier_status_at:r.courier_status_at,courier_time:r.courier_time}));
+        courier_status_id:r.courier_status_id,courier_status_at:r.courier_status_at,courier_time:r.courier_time,total_price:r.total_price}));
       done+=(data||[]).length;
     }
   }

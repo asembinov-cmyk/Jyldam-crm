@@ -760,13 +760,13 @@ async function extraStatusSet(sel,table,row,entityLabel){
   if(old===next)return;
   sel.disabled=true;
   let ok=false,err='';
-  let at=null,ctl;
+  let at=null,ctl,tot;
   // у заказа Fullfilment смена статуса курьера возвращает статус контроля в «В работе» (правило базы, 07.12.2026)
   const withCtl=kind==='courier'&&table==='inbound_orders';
-  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?('id,courier_status_at,courier_time'+(withCtl?',control_status_id':'')):'id');
+  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?('id,courier_status_at,courier_time'+(withCtl?',control_status_id,total_price':'')):'id');
     ok=!r.error&&(r.data||[]).length>0;if(r.error)err=dbErrText(r.error);
     if(ok&&kind==='courier')at=r.data[0].courier_status_at||null;
-    if(ok&&withCtl)ctl=r.data[0].control_status_id||null;}
+    if(ok&&withCtl){ctl=r.data[0].control_status_id||null;tot=r.data[0].total_price;}}
   catch(e){err=dbErrText(e);}
   sel.disabled=false;
   if(!ok){sel.value=old||'';toast(EXTRA_STATUS_KINDS[kind]+' не сохранён'+(err?': '+err:' — нет прав или запись удалена'));return;}
@@ -778,7 +778,9 @@ async function extraStatusSet(sel,table,row,entityLabel){
       row.control_status_id=ctl;
       const tr=sel.closest('tr'),lz=tr&&tr.querySelector('.inb-lz[data-lz="x:control"]'),ctd=lz&&lz.closest('td');
       if(ctd&&typeof inbXCell==='function')ctd.outerHTML=inbXCell('control',row);
-    }}
+    }
+    // статус «карта партнёр» обнуляет «Сумму итого», снятие — возвращает (правило базы, 07.12.2026)
+    if(withCtl&&tot!==undefined&&typeof inbTotalApply==='function')inbTotalApply(row,tot,sel.closest('tr'));}
   const shown=next||extraStatusDefaultId(kind),shownOld=old||extraStatusDefaultId(kind);
   const s=extraStatusObj(shown)||{};
   const badge=sel.parentElement.querySelector('.status-badge');
