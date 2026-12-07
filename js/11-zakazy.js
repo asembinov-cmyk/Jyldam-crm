@@ -3390,16 +3390,18 @@ function ordersKassaPaint(rows){
   if(!dayView&&(cstOn||onTd)){
     let base=rows||[];
     if(cstOn){const keep=of.cstatus;try{of.cstatus='';base=filteredOrders();}finally{of.cstatus=keep;}}
-    baseLine=`<div class="inbtop-sub inbtop-base">${esc(oaBaseText(paidN,base.length,onTd))}</div>`;
+    baseLine=`<div class="inbtop-sub inbtop-base">${esc(oaBaseText(cstOn?(rows||[]).length:paidN,base.length,onTd))}</div>`;
   }
   // первым блоком — сколько заказов оплачено (как синяя карточка в Fullfilment), просьба владельца 07.12.2026
   const dkOf=o=>{const d=(S.delivery||[]).find(x=>x.id===o.delivery_id);const n=d?String(d.name||''):'';return /почт/i.test(n)?'m':/курьер/i.test(n)?'c':'';};
   const paidRows=(rows||[]).filter(o=>inbPayKindOf(o.courier_status_id)||inbPaidSt(o.courier_status_id));
-  const pcN=paidRows.filter(o=>dkOf(o)==='c').length,pmN=paidRows.filter(o=>dkOf(o)==='m').length;
-  const mainCard=`<div class="inbtop-main" title="Заказы с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»)">
-      <div class="inbtop-k">${dayView?'Оплачено сегодня':'Оплачено заказов'}</div>
-      <div class="inbtop-sub">из ${num((rows||[]).length)} в списке · курьерских ${num(pcN)} · почтовых ${num(pmN)}</div>
-      <div class="inbtop-row"><b>${num(paidN)}</b><span>${pc(paidN,(rows||[]).length)}%</span></div>
+  const allN=(rows||[]).length,acN=(rows||[]).filter(o=>dkOf(o)==='c').length,amN=(rows||[]).filter(o=>dkOf(o)==='m').length;
+  /* КАК В FULLFILMENT (поправка владельца 07.12.2026): синяя карточка — число заказов по фильтру, а не оплаченных.
+     Выбрали «ОПЛ Общие» — в ней оплаченные; строка ниже — «на доставке сегодня N · выкуп X%». */
+  const mainCard=`<div class="inbtop-main" title="Заказы в списке с учётом всех фильтров">
+      <div class="inbtop-k">${dayView?'Заказов со статусом сегодня':'Заказов по фильтру'}</div>
+      <div class="inbtop-sub">курьерских ${num(acN)} · почтовых ${num(amN)}</div>
+      <div class="inbtop-row"><b>${num(allN)}</b></div>
       ${baseLine}
     </div>`;
   el.innerHTML=`<div class="ord-kassa-h">${dayView
