@@ -1210,6 +1210,7 @@ function renderOrders(mode){
   // по умолчанию показываем заказы, созданные СЕГОДНЯ (до первой ручной правки дат)
   // localToday(), а не UTC: раньше здесь стояла дата по Гринвичу, и с полуночи до 5–6 утра
   // по Казахстану раздел открывался на ВЧЕРАШНЕМ дне — список выглядел пустым.
+  ordersStateRestore();      // фильтры сотрудника после обновления страницы — как он их оставил
   if(!ordersDateInit){const t=localToday();of.createFrom=t;of.createTo=t;ordersDateInit=true;}
   ordersHiddenClear();
   const list=ordersDateScopedList();
@@ -2989,7 +2990,57 @@ function senderPayCell(o){
   if(v==='pickup_gold')return 'Kaspi Gold курьера';
   return '<span style="color:var(--rust)">не выбрано</span>';
 }
+/* ФИЛЬТРЫ «ЗАКАЗОВ» ПЕРЕЖИВАЮТ ОБНОВЛЕНИЕ СТРАНИЦЫ (просьба владельца 07.12.2026: «сделай так же в заказах
+   Jyldam», вслед за Fullfilment — inbStateSave в js/15). Все фильтры грида (`of`) и размер страницы
+   запоминаются в браузере отдельно на каждого сотрудника (localStorage, ключ с id сотрудника) и возвращаются
+   при первом открытии грида после загрузки страницы. Объект `of` один на «Заказы», «Курьерскую», «Почтовую»
+   и Барахолку — так же и запоминается. Правила те же, что в Fullfilment:
+   · живут ORDERS_STATE_TTL_MS (12 часов); старше — грид открывается как обычно, с заказами за сегодня;
+   · наступил другой день — даты возвращаются к умолчанию («Добавлен» — сегодня, остальные пустые);
+   · «Сбросить» запоминается тоже; фильтр, скрытый сотруднику, не возвращается (ordersHiddenClear в renderOrders);
+   · отмеченные галочками заказы, номер страницы и режим «Дубль» не возвращаются.
+   Сохраняется при каждой отрисовке грида, если состояние изменилось, и при уходе со страницы — но только
+   после того, как грид в этой загрузке страницы открывали. */
+const ORDERS_STATE_TTL_MS=12*3600*1000;
+const ORDERS_STATE_DATES=['pickFrom','pickTo','delFrom','delTo','createFrom','createTo','payFrom','payTo'];
+let _ordersStateReady=false,_ordersStateLast='';
+function ordersStateKey(){return S.me&&S.me.id?'ordersFilters:'+S.me.id:'';}
+function ordersStateSave(force){
+  if(!_ordersStateReady)return;
+  const k=ordersStateKey();if(!k)return;
+  try{
+    const f={};
+    Object.keys(of).forEach(x=>{const v=of[x];f[x]=typeof v==='string'?v:(v==null?'':String(v));});
+    if(f.q&&f.q.length>200)f.q='';
+    const body=JSON.stringify({f,pp:ordersPerPage,day:localToday()});
+    if(!force&&body===_ordersStateLast)return;
+    _ordersStateLast=body;
+    localStorage.setItem(k,JSON.stringify({at:Date.now(),day:localToday(),f,pp:ordersPerPage}));
+  }catch(e){}
+}
+function ordersStateRestore(){
+  if(_ordersStateReady)return false;
+  _ordersStateReady=true;
+  const k=ordersStateKey();if(!k)return false;
+  let st=null;
+  try{st=JSON.parse(localStorage.getItem(k)||'null');}catch(e){st=null;}
+  if(!st||typeof st!=='object'||!st.f||typeof st.f!=='object')return false;
+  const age=Date.now()-Number(st.at||0);
+  if(!(age>=0&&age<ORDERS_STATE_TTL_MS)){try{localStorage.removeItem(k);}catch(e){}return false;}
+  Object.keys(of).forEach(x=>{if(typeof st.f[x]==='string')of[x]=st.f[x];});
+  if(st.day!==localToday()){
+    const t=localToday();
+    ORDERS_STATE_DATES.forEach(x=>{of[x]='';});
+    of.createFrom=t;of.createTo=t;
+  }
+  ordersDateInit=true;       // даты уже выставлены — умолчание «сегодня» поверх них не ставится
+  if(ORDERS_PAGE_SIZES.includes(st.pp))ordersPerPage=st.pp;
+  ordersPage=1;
+  return true;
+}
+window.addEventListener('pagehide',()=>{try{ordersStateSave(true);}catch(e){}});
 function drawOrders(){
+  ordersStateSave();
   const el=$('orderTable');const allRows=filteredOrders();
   // счётчик у «Список заказов» = число с учётом ВСЕХ фильтров (вкл. тип доставки, поиск)
   const cntEl=$('ordersCount');if(cntEl)cntEl.textContent=allRows.length;
