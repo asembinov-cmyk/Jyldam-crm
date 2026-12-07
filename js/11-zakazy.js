@@ -3370,10 +3370,19 @@ function ordersKassaPaint(rows){
   // чья касса: выбранные в фильтре курьеры, а без выбора — курьеры, чьи заказы попали в список
   const whoL=(pickedC.length?pickedC:[...inList]).map(x=>typeof inbCourierLabel==='function'?inbCourierLabel(x):('№ '+x));
   const who=whoL.length>3?whoL.slice(0,3).join(', ')+' и ещё '+(whoL.length-3):whoL.join(', ');
+  // первым блоком — сколько заказов оплачено (как синяя карточка в Fullfilment), просьба владельца 07.12.2026
+  const dkOf=o=>{const d=(S.delivery||[]).find(x=>x.id===o.delivery_id);const n=d?String(d.name||''):'';return /почт/i.test(n)?'m':/курьер/i.test(n)?'c':'';};
+  const paidRows=(rows||[]).filter(o=>inbPayKindOf(o.courier_status_id)||inbPaidSt(o.courier_status_id));
+  const pcN=paidRows.filter(o=>dkOf(o)==='c').length,pmN=paidRows.filter(o=>dkOf(o)==='m').length;
+  const mainCard=`<div class="inbtop-main" title="Заказы с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»)">
+      <div class="inbtop-k">${dayView?'Оплачено сегодня':'Оплачено заказов'}</div>
+      <div class="inbtop-sub">из ${num((rows||[]).length)} в списке · курьерских ${num(pcN)} · почтовых ${num(pmN)}</div>
+      <div class="inbtop-row"><b>${num(paidN)}</b><span>${pc(paidN,(rows||[]).length)}%</span></div>
+    </div>`;
   el.innerHTML=`<div class="ord-kassa-h">${dayView
       ?`<b>Сегодня</b> · по статусам курьера, поставленным с 04:00 · курьеров: ${num(inList.size)} · заказов со статусом: ${num((rows||[]).length)}, из них оплачено: ${num(paidN)} · на сумму ${num(t)} ₸`
       :`${whoL.length?(whoL.length>1?'Курьеры':'Курьер')+' <b>'+esc(who)+'</b> · ':'Касса по списку · '}заказов в списке: ${num((rows||[]).length)} · на сумму ${num(t)} ₸`}</div>
-    <div class="inbtop ord-kassa ord-nv${zpCan?' has-zp':''}" style="--n:${cards.length}">${cards.map(x=>`<div class="inbtop-card ${x[0]}" title="${esc(x[6])}">
+    <div class="inbtop ord-kassa ord-nv ord-main${zpCan?' has-zp':''}" style="--n:${cards.length}">${mainCard}${cards.map(x=>`<div class="inbtop-card ${x[0]}" title="${esc(x[6])}">
       <div class="inbtop-h"><i class="inbtop-ic">${x[2]}</i><span>${x[1]}</span></div>
       <div class="inbtop-val"><b>${x[3]==null?'…':num(x[3])}</b><em>₸</em></div>
       <div class="inbtop-bar"><i style="width:${x[3]==null?0:Math.min(100,x[4])}%"></i></div>

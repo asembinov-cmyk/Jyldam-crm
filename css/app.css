@@ -4489,3 +4489,8 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .oa-stats .inbtop-card.ks-k .inbtop-ic{background:#FCE4E4;color:#D4423A}
 .oa-stats .inbtop-card.ks-o .inbtop-ic{background:#FFF1DA;color:#C77700}
 @media(max-width:760px){.oa-stats{grid-template-columns:1fr 1fr!important}.oa-stats .inbtop-main{grid-column:1/-1}}
+/* «Заказы» Jyldam: первым блоком кассы — «Оплачено заказов» (07.12.2026) */
+.inbtop.ord-kassa.ord-main,.inbtop.ord-kassa.ord-main.has-zp{grid-template-columns:minmax(200px,1.05fr) repeat(var(--n,4),minmax(0,1fr))}
+.inbtop.ord-kassa.ord-main .inbtop-main{min-height:116px}
+@media(max-width:1280px){.inbtop.ord-kassa.ord-main,.inbtop.ord-kassa.ord-main.has-zp{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.inbtop.ord-kassa.ord-main,.inbtop.ord-kassa.ord-main.has-zp{grid-template-columns:repeat(2,minmax(0,1fr))}.inbtop.ord-kassa.ord-main .inbtop-main{grid-column:1/-1}}
