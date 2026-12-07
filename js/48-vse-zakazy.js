@@ -119,8 +119,12 @@ async function oaOpen(id,sec){
    почтовых. Считает база (counts_dk в ответе orders_all_list) по тому же отбору, что и список. */
 // число заказов по тем же фильтрам, но без «Статуса курьера» — для строки «на доставке сегодня · выкуп» (07.12.2026)
 let _oaBase={key:'',n:null,busy:''};
+// почта: в фильтре «Статус отправки» только «Оплачен» (5), статус курьера не выбран — доля оплаченных (08.12.2026)
+function oaSendMode(){return !oaF.cst.length&&oaF.ks.length===1&&String(oaF.ks[0])==='5'&&oaF.delivery!=='courier';}
 function oaBaseGet(d){
-  const p={...oaParams(),cst:[],limit:1,offset:0},key=JSON.stringify(p);
+  const p={...oaParams(),limit:1,offset:0};
+  if(oaSendMode())delete p.ks;else p.cst=[];
+  const key=JSON.stringify(p);
   if(_oaBase.key===key)return _oaBase.n;
   if(_oaBase.busy!==key){_oaBase.busy=key;
     sb.rpc('orders_all_list',{p}).then(({data,error})=>{if(error)throw error;
@@ -134,8 +138,9 @@ function oaStatsHtml(d){
   const num=n=>d?(+n||0).toLocaleString('ru-RU'):'…';
   const of=k=>{const x=cdk[k]||{};return {all:+cnt[k]||0,c:+x.courier||0,m:+x.mail||0,n:+x.none||0};};
   const tot=secs.reduce((a,k)=>{const x=of(k);a.all+=x.all;a.c+=x.c;a.m+=x.m;a.n+=x.n;return a;},{all:0,c:0,m:0,n:0});
-  const secBase=(k,n)=>{if(!oaF.cst.length||!d)return '';const b=oaBaseGet(d)!=null&&_oaBase.c?(+_oaBase.c[k]||0):null;
-    return `<div class="inbtop-pct" style="font-weight:600;color:#2B46C4">${b==null?'из … · выкуп …':'из '+b.toLocaleString('ru-RU')+' · выкуп '+(b>0?Math.round(n*100/b):0)+'%'}</div>`;};
+  const sendMode=oaSendMode(),baseOn=oaF.cst.length||sendMode,bw=sendMode?'оплачено':'выкуп';
+  const secBase=(k,n)=>{if(!baseOn||!d)return '';const b=oaBaseGet(d)!=null&&_oaBase.c?(+_oaBase.c[k]||0):null;
+    return `<div class="inbtop-pct" style="font-weight:600;color:#2B46C4">${b==null?'из … · '+bw+' …':'из '+b.toLocaleString('ru-RU')+' · '+bw+' '+(b>0?Math.round(n*100/b):0)+'%'}</div>`;};
   const card=(k)=>{const x=of(k),pc=x.all?Math.round(x.c*100/x.all):0;
     if(oaF.section&&oaF.section!==k)return `<div class="inbtop-card ks-${k==='cpa'?'k':k==='bar'?'o':'t'}" data-oasec2="${k}" style="cursor:pointer;opacity:.55" title="Показать ${esc(OA_SEC[k])}">
       <div class="inbtop-h"><i class="inbtop-ic">${esc(OA_SEC[k].charAt(0))}</i><span>${esc(OA_SEC[k])}</span></div>
@@ -153,7 +158,7 @@ function oaStatsHtml(d){
       <div class="inbtop-sub">курьерских ${num(tot.c)} · почтовых ${num(tot.m)}${tot.n?' · без типа '+num(tot.n):''}</div>
       <div class="inbtop-row"><b>${num(tot.all)}</b></div>
       ${secs.length>1?`<div class="inbtop-sub">${secs.map(k=>esc(OA_SEC[k])+' '+num(of(k).all)).join(' · ')}</div>`:''}
-      ${oaF.cst.length?`<div class="inbtop-sub inbtop-base">${esc(oaBaseText(tot.all,d?oaBaseGet(d):null,oaOnToday()))}</div>`:''}
+      ${baseOn?`<div class="inbtop-sub inbtop-base">${esc(sendMode?inbBaseSendText(tot.all,d?oaBaseGet(d):null):oaBaseText(tot.all,d?oaBaseGet(d):null,oaOnToday()))}</div>`:''}
     </div>${secs.map(card).join('')}</div>`;
 }
 function renderOrdersAll(){
