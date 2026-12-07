@@ -3040,6 +3040,16 @@ function barRegistryWorkbook(rows,opts){
     aoa.push([]);
     aoa.push(['','','','','','','итог',total]);
   }
+  /* РЕКВИЗИТЫ ОТПРАВИТЕЛЯ (ИП) — блоком ПОСЛЕ заказов (07.12.2026): почта просит реквизиты ИП по отправлениям,
+     а в шапке реестра их нет. Шапка и таблица остаются как в образце почты строка в строку; блок идёт через
+     пустую строку в конце, как раньше шла строка «итог». Значения — СТРОКАМИ (ИИН бывает с ведущим нулём).
+     opts.bank — [[подпись, значение], …]; собирает kpRegBank (js/45). В реестр партнёру (noHead) не идёт. */
+  const bank=(!noHead&&opts&&Array.isArray(opts.bank))?opts.bank.filter(x=>x&&String(x[1]==null?'':x[1]).trim()):[];
+  if(bank.length){
+    aoa.push([]);
+    aoa.push(['Реквизиты отправителя']);
+    bank.forEach(x=>aoa.push([String(x[0]),String(x[1]).trim()]));
+  }
   const ws=XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols']=xlsxAutoCols(aoa,7,60);
   const wb=XLSX.utils.book_new();
@@ -3052,12 +3062,14 @@ function barRegistryWorkbook(rows,opts){
    её с получателя, хотя платит отправитель. Реестр партнёру в WhatsApp (js/21) этим не затронут. */
 async function exportBaraholkaRegistry(rows){
   const paid=rows.filter(o=>Number(orderSum(o))>0),zero=rows.filter(o=>!(Number(orderSum(o))>0));
+  // реквизиты ИП, названного в шапке реестра Барахолки («ТОО QP Service (ИП Бэтмен)»), — из справочника «ИП для Почты»
+  const barBank=typeof kpRegBankBySender==='function'?kpRegBankBySender(BAR_REG.sender):null;
   if(paid.length){
-    XLSX.writeFile(barRegistryWorkbook(paid,{reg:{ctg:4}}),`Реестр_Барахолка_кат4_${localToday()}.xls`,{bookType:'biff8'});
+    XLSX.writeFile(barRegistryWorkbook(paid,{reg:{ctg:4},bank:barBank}),`Реестр_Барахолка_кат4_${localToday()}.xls`,{bookType:'biff8'});
   }
   if(zero.length){
     if(paid.length)await new Promise(r=>setTimeout(r,450));   // браузеры глотают загрузки, идущие вплотную
-    XLSX.writeFile(barRegistryWorkbook(zero,{reg:{ctg:3},
+    XLSX.writeFile(barRegistryWorkbook(zero,{reg:{ctg:3},bank:barBank,
       map:o=>({client:o.client,index:o.index,address:o.address,track:o.track,weight:parseWeight(o.weight),sum:0,phone:o.phone})}),
       `Реестр_Барахолка_кат3_${localToday()}.xls`,{bookType:'biff8'});
   }
