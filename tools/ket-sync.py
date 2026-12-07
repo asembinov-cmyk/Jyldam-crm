@@ -375,7 +375,8 @@ def push(cfg, force_test=False, echo=False):
         if not todo:
             continue
         # дата оплаты пришла из CRM вместе со статусом «Оплачен» — оставляем её, а не «сейчас»
-        if any(x.startswith("`return_date` = '") for x in sets):
+        # (в том числе когда в KET она уже стоит и строка даты вышла «без изменений»)
+        if any(r["field"] == "return_date" and (r.get("value") or "").strip() for r in lst):
             sets = [x for x in sets if x != "`return_date` = NOW()"]
         if test or not writable:
             why = "проверка, запись выключена: " if test else "ждёт: у скрипта нет права записи в базу KET — "
