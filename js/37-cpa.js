@@ -2336,8 +2336,46 @@ function inbCallPick(o){
     ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();
     // звоним тем же путём, что кнопка в карточке (callFromCard в js/24-softfon.js)
     const fb=document.createElement('button');fb.dataset.call=num;fb.dataset.callorder='';
-    if(typeof callFromCard==='function')callFromCard(fb);
+    if(typeof callFromCard==='function')Promise.resolve(callFromCard(fb)).then(r=>{if(r==='dial')inbCallCard(o);}).catch(()=>{});
   });
+}
+/* ОКОШКО ЗАКАЗА ПРИ ЗВОНКЕ ИЗ ГРИДА (просьба владельца 07.12.2026): нажали «Позвонить» в строке —
+   вместе с набором открывается короткая карточка: ФИО, адрес, товар заказа, сумма и итог, чтобы
+   говорить с клиентом, не открывая заказ. Открывается, только когда звонок действительно пошёл
+   (оператор на линии). Номера клиента в окошке нет. Состав берётся из загруженной страницы, а если
+   его там нет — дочитывается. Принимает заказ или его id. */
+function inbCallCard(ref){
+  const o=(ref&&typeof ref==='object')?ref:(S.inbound_orders||[]).find(x=>x.id===ref);
+  if(!o)return;
+  const money=v=>(v!=null&&v!==''&&isFinite(+v))?Math.round(+v).toLocaleString('ru-RU')+' ₸':'—';
+  const goods=()=>{
+    const L=typeof _inboundLookups!=='undefined'&&_inboundLookups?_inboundLookups.productById:null;
+    const items=inboundItemsFor(o.id);
+    if(!items.length)return o.offer?esc(String(o.offer)):'';
+    return items.map(it=>{
+      const p=it.product_id?(L?L.get(it.product_id):(S.products||[]).find(x=>x.id===it.product_id)):null;
+      return `<div class="inb-cc-item"><span>${esc((p&&p.name)||it.ket_sku||'?')}</span><b>×${it.qty||1}</b></div>`;
+    }).join('');
+  };
+  const total=inbTotalSum(o);
+  const diff=total!=null&&o.price!=null&&o.price!==''&&isFinite(+o.price)&&Math.round(+o.price)!==Math.round(total);
+  const row=(k,v,cls)=>`<div class="inb-chs-row${cls?' '+cls:''}"><span>${k}</span><b>${v}</b></div>`;
+  const idv=o.code||o.external_id||'';
+  const g=goods();
+  const ov=showInfo('Звонок клиенту'+(idv?' · заказ '+idv:''),`<div class="inb-cc">
+      ${row('ФИО',esc(o.client||'—'))}
+      ${row('Адрес',esc([o.city,o.address].filter(Boolean).join(', ')||'—'))}
+      ${row('Товар заказа',`<div id="inbCcGoods">${g||'<span class="muted">загружаем…</span>'}</div>`)}
+      ${row('Сумма',esc(money(o.price)))}
+      ${row('Итог',esc(money(total)),'inb-cc-total'+(diff?' diff':''))}
+      <div class="inb-cc-foot"><button type="button" class="btn" id="inbCcOpen">Открыть заказ</button></div>
+    </div>`,{mid:true});
+  const ob=$('inbCcOpen');
+  if(ob)ob.onclick=()=>{if(ov&&ov.remove)ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();inbCardModal(o);};
+  if(!g&&typeof inbEnsureItems==='function'){
+    inbEnsureItems([o]).then(()=>{const box=$('inbCcGoods');if(box&&box.isConnected)box.innerHTML=goods()||'<span class="muted">состав не указан</span>';})
+      .catch(()=>{const box=$('inbCcGoods');if(box&&box.isConnected)box.innerHTML='<span class="muted">состав не загрузился</span>';});
+  }
 }
 
 /* ---------- правка состава заказа в карточке ---------- */

@@ -4161,3 +4161,13 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .dc2-hrow{display:flex;flex-wrap:wrap;gap:8px 18px}
 .dc2-hrow>div{flex:1 1 auto;min-width:max-content}
 .dc2-hfoot button{flex:1 1 auto;min-width:max-content}
+
+/* окошко заказа при звонке из грида Fullfilment (inbCallCard, js/37) */
+.inb-cc{display:flex;flex-direction:column}
+.inb-cc .inb-chs-row>b{font-size:15px}
+.inb-cc-item{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-weight:600}
+.inb-cc-item>b{flex:none;color:var(--muted)}
+.inb-cc-total>b{font-size:20px!important;color:var(--ink)}
+.inb-cc-total.diff>b{color:#b4541a}
+.inb-cc-foot{display:flex;justify-content:flex-end;padding-top:12px;border-top:1px solid var(--line);margin-top:4px}
+.modal:has(.inb-cc){max-width:520px;width:min(520px,96vw)}

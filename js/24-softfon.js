@@ -1077,7 +1077,7 @@ async function callFromCard(btn){
     // Кнопка телефона вне «Телефонии» скрыта — говорим, где выйти на линию.
     if(sfState!=='online'){sfRender();toast(S.tab==='telephony'?'Номер подставлен. Нажмите «Выйти на линию», затем «Позвонить»':'Вы не на линии. Откройте раздел «Телефония», нажмите на телефон справа внизу и «Выйти на линию» — номер уже подставлен',8000);return;}
     sfDial('7'+num,{orderId});
-    return;
+    return 'dial';
   }
   if(cbReady&&orderId){
     btn.dataset.cb='order:'+orderId;
@@ -1091,7 +1091,9 @@ document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('[data-call]');
   if(!b)return;
   e.preventDefault();e.stopPropagation();
-  callFromCard(b);
+  // звонок из грида Fullfilment: вместе с набором открываем окошко заказа (inbCallCard в js/37-cpa.js)
+  const inb=b.dataset.callinb||'';
+  Promise.resolve(callFromCard(b)).then(r=>{if(r==='dial'&&inb&&typeof inbCallCard==='function')inbCallCard(inb);}).catch(()=>{});
 },true);
 
 /* ЗАПИСЬ РАЗГОВОРА. Файл лежит на сервере станции; мост отдаёт его только сотруднику,
