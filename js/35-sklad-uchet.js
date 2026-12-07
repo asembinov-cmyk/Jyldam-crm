@@ -79,7 +79,8 @@ async function wmsCall(fn,args){
 function wmsScoped(){
   if(typeof isAdmin==='function'&&isAdmin())return false;
   const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id)),n=String((r&&r.name)||'');
-  return /^\s*городской\s+администратор/i.test(n)||/(склад|кладовщ)/i.test(n);
+  // руководитель («Руководитель Склада») видит все склады — решение владельца 08.12.2026
+  return /^\s*городской\s+администратор/i.test(n)||(/(склад|кладовщ)/i.test(n)&&!/^\s*руководитель/i.test(n));
 }
 function wmsScopeIds(){
   if(!wmsScoped())return null;
