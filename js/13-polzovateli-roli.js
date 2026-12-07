@@ -62,7 +62,9 @@ function renderUsers(){
 /* ---- СОТРУДНИКИ ---- */
 // q — один поиск вместо пяти отдельных фильтров: ищет сразу по ФИО, логину и должности.
 // online — показать только тех, кто сейчас в системе (включается кликом по плашке).
-let staffFilters={q:'',city:'',role:'',dept:'',zpresp:'',noresp:false};   // zpresp: id ответственного по ЗП; noresp — только без ответственного
+let staffFilters={q:'',city:'',role:'',dept:'',zpresp:'',noresp:false};
+// сортировка таблицы по нажатию на заголовок (07.12.2026): {key, dir:1|-1}; key пусто — по ФИО
+let staffSort={key:'',dir:1};   // zpresp: id ответственного по ЗП; noresp — только без ответственного
    // dept: id отдела, '-' — без отдела
 // Группа роли — по ней и цвет плашки, и цвет кружка с инициалами. Курьеров двое
 // разных: заборщик приезжает к партнёру, доставщик везёт получателю, и в списке на
@@ -161,8 +163,28 @@ function renderStaff(){
     }
     return false;
   });
+  if(staffSort.key){
+    const pay={daily:1,week:2,half:3,month:4};
+    const keyOf=u=>{switch(staffSort.key){
+      case 'name':return (u.full_name||u.email||'').toLowerCase();
+      case 'login':return String(u.phone||loginOf(u)||'').replace(/\D/g,'');
+      case 'city':return u.city_id?cityName(u.city_id).toLowerCase():'';
+      case 'dept':return deptsOfProfile(u.id).filter(Boolean).map(deptName).join(', ').toLowerCase();
+      case 'pos':return (u.position||'').toLowerCase();
+      case 'pay':return pay[u.pay_period]||0;
+      case 'today':{if(staffIsPicker(u))return (staffToday.pick&&staffToday.pick[u.id]||{n:0}).n;
+        if(!u.courier_no||!staffToday.map)return -1;const r=staffToday.map[parseInt(String(u.courier_no).replace(/^0+/,''),10)]||{cpa:0,jy:0};return r.cpa+r.jy;}
+      case 'role':return String(roleOf(u)||'').toLowerCase();
+    }return '';};
+    const emp=v=>v===''||v===0||v===-1;
+    rows.sort((a,b)=>{const x=keyOf(a),y=keyOf(b);
+      if(emp(x)!==emp(y))return emp(x)?1:-1;   // пустые всегда внизу
+      const c=typeof x==='number'?x-y:String(x).localeCompare(String(y),'ru');
+      return c*staffSort.dir;});
+  }
   // Номер — по видимому списку, большее число сверху: в полном списке из 40 первая
   // строка — 40, после фильтра из 8 — 8. Снизу всегда 1. Порядок по фамилии не меняется.
+  const sth=(k,t,tip)=>{const on=staffSort.key===k;return `<th class="st-sort${on?' on':''}" data-ssort="${k}" title="${tip?esc(tip)+' · ':''}Сортировать">${t}<i>${on?(staffSort.dir>0?'▲':'▼'):'⇅'}</i></th>`;};
   const cityVals=[...new Set(all.map(u=>u.city_id?cityName(u.city_id):'').filter(Boolean))].sort();
   const roleVals=[...new Set(all.map(roleOf).filter(Boolean))].sort();
   const anyF=f.q||f.city||f.role||f.dept||f.zpresp||f.noresp;
@@ -182,7 +204,7 @@ function renderStaff(){
       </div>
       <p class="staff-hint">«Добавить сотрудника» создаёт аккаунт с логином и паролем — сотрудник сразу сможет войти. Двойное нажатие по строке открывает карточку.</p>
       <div class="table-scroll" id="staffTable"><table class="resp-table staff-tbl st-v2${deptOn?' has-dept':''}"><thead>
-        <tr><th class="dir-num">№</th><th>Сотрудник</th><th>Логин (телефон)</th><th>Город</th>${deptOn?'<th>Отдел</th>':''}<th>Должность</th><th>Период ЗП</th><th title="Доставщик — заказы на доставке сегодня (Отправлен · На доставку · дата доставки сегодня, Fullfilment + Jyldam). Заборщик — заявки на забор на сегодня">Сегодня</th><th>Роль</th><th></th></tr>
+        <tr><th class="dir-num">№</th>${sth('name','Сотрудник')}${sth('login','Логин (телефон)')}${sth('city','Город')}${deptOn?sth('dept','Отдел'):''}${sth('pos','Должность')}${sth('pay','Период ЗП')}${sth('today','Сегодня','Доставщик — заказы на доставке сегодня (Отправлен · На доставку · дата доставки сегодня, Fullfilment + Jyldam). Заборщик — заявки на забор на сегодня')}${sth('role','Роль')}<th></th></tr>
       </thead>
       <tbody>${rows.length?rows.map((u,i)=>{
         // пароль меняет администратор; обладатель «Сотрудники → редактирование» — только курьерам;
@@ -249,6 +271,10 @@ function renderStaff(){
   if($('stzpresp'))$('stzpresp').onchange=e=>{staffFilters.zpresp=e.target.value;renderStaff();};
   if($('stnoresp'))$('stnoresp').onchange=e=>{staffFilters.noresp=e.target.checked;if(e.target.checked)staffFilters.zpresp='';renderStaff();};
   if($('streset'))$('streset').onclick=()=>{staffFilters={q:'',city:'',role:'',dept:'',zpresp:'',noresp:false};renderStaff();};
+  // заголовок: первое нажатие — по возрастанию, второе — по убыванию, третье — снова по ФИО
+  document.querySelectorAll('#staffTable th[data-ssort]').forEach(th=>th.onclick=e=>{e.stopPropagation();const k=th.dataset.ssort;
+    if(staffSort.key!==k)staffSort={key:k,dir:1};else if(staffSort.dir>0)staffSort.dir=-1;else staffSort={key:'',dir:1};
+    renderStaff();});
 }
 // Меню строки открывается ПОВЕРХ страницы, а не внутри таблицы. У «.table-scroll»
 // стоит overflow-x:auto, и по правилам CSS это делает прокручиваемой и вертикаль:

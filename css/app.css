@@ -4271,3 +4271,8 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
   .mhero-stats:has([data-inbsum^="ks-"]) .mhs{flex:1 1 45%;text-align:left;padding:0;border-left:0}
   .mhero-stats:has([data-inbsum^="ks-"]) .mhs b{font-size:19px}
 }
+/* «Сотрудники»: сортировка по заголовку (07.12.2026) */
+#staffTable th.st-sort{cursor:pointer;user-select:none;white-space:normal}
+#staffTable th.st-sort i{font-style:normal;margin-left:4px;opacity:.35;font-size:10px}
+#staffTable th.st-sort:hover i,#staffTable th.st-sort.on i{opacity:1}
+#staffTable th.st-sort.on{color:var(--rust,#C4532E)}
