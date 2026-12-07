@@ -97,7 +97,7 @@ function cdOpBarInner(){
   }
   return `<span class="cd-opdot on"></span><b>Обзвон включён</b>
     <span class="cd-sub">звонки приходят сами, пока вы на линии. Нужно позвонить клиенту самому — поставьте паузу.</span>
-    <button type="button" class="btn" id="cdOpPause">⏸ Пауза на ${CD_PAUSE_MIN} минут</button>`;
+    <button type="button" class="btn" id="cdOpPause">⏸ Пауза</button>`;
 }
 function cdOpBarHtml(){
   // не оператору обзвона базу больше не спрашиваем; оператору — не чаще раза в полминуты
