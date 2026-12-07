@@ -4309,6 +4309,7 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inbtop-card.ks-c .inbtop-ic{background:#DDF3E4;color:#249B55}.inbtop-card.ks-c .inbtop-bar i{background:#2FA35B}
 .inbtop-card.ks-k .inbtop-ic{background:#FBE1DE;color:#D93A2E}.inbtop-card.ks-k .inbtop-bar i{background:#E0453A}
 .inbtop-card.ks-o .inbtop-ic{background:#FCEBCB;color:#D58A12}.inbtop-card.ks-o .inbtop-bar i{background:#E9A23B}
+.inbtop-card.ks-m .inbtop-ic{background:#E3F1FB;color:#1F6FA8}.inbtop-card.ks-m .inbtop-bar i{background:#3B8FCB}
 @media(max-width:1180px){.inbtop{grid-template-columns:repeat(4,minmax(0,1fr))}.inbtop-main{grid-column:1/-1;min-height:104px}}
 @media(max-width:760px){.inbtop{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.inbtop-head h1{font-size:26px}
   .inbtop-card{min-height:112px;padding:13px 14px 12px}.inbtop-val b{font-size:20px}.inbtop-row b{font-size:36px}}

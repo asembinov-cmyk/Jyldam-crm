@@ -3360,25 +3360,32 @@ function ordersKassaPaint(rows){
      нет»): не только при выбранном курьере, а всегда, когда в списке есть заказы, назначенные курьеру или со
      статусом курьера. В списке одни новые заказы без курьера — блока нет, показывать там нечего. */
   const pickedC=ofPicked('cno').filter(x=>x!=='-');
+  // ПОЧТОВЫЙ ЗАКАЗ ОПЛАЧЕН — «Статус отправки: Оплачен» (08.12.2026): статуса курьера у него нет
+  const isMail=o=>{const d=(S.delivery||[]).find(x=>x.id===o.delivery_id);return !!d&&/почт/i.test(String(d.name||''));};
+  const mailPaid=o=>String(o.ket_send_status==null?'':o.ket_send_status).trim()==='5'&&isMail(o);
+  const sendPaidOn=(()=>{const pk=ofPicked('ksend');return pk.length===1&&pk[0]==='5';})();
   const inList=new Set();let anyC=false;
   (rows||[]).forEach(o=>{const n=String(o.courier_no||'').trim();if(n){inList.add(inbCourierKey(n));anyC=true;}else if(o.courier_status_id)anyC=true;});
-  if(!ordersKassaOn()||(!dayView&&!pickedC.length&&!anyC)){if(el.innerHTML)el.innerHTML='';return;}
-  let t=0,c=0,k=0,p=0,z=0;
+  const anyM=!dayView&&(sendPaidOn||(rows||[]).some(mailPaid));
+  if(!ordersKassaOn()||(!dayView&&!pickedC.length&&!anyC&&!anyM)){if(el.innerHTML)el.innerHTML='';return;}
+  let t=0,c=0,k=0,p=0,z=0,m=0;
   (rows||[]).forEach(o=>{
     const tt=+orderSum(o)||0,pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);
     t+=tt;c+=ck[0];k+=ck[1];z+=ordersKassaRate(o);
     if(pk||inbPaidSt(o.courier_status_id))p+=tt;
+    else if(!dayView&&mailPaid(o)){p+=tt;m+=tt;}
   });
   const zpCan=typeof _inbRates!=='undefined'&&!_inbRates.denied,zpReady=zpCan&&inbRatesReady();
   // ставки ещё не загружены — догружаем и перерисовываем карточки один раз
   if(zpCan&&!zpReady)inbRatesLoad().then(ok=>{if($('ordersKassa')&&(ok||_inbRates.denied))ordersKassaPaint(filteredOrders());});
-  const paidN=(rows||[]).filter(o=>inbPayKindOf(o.courier_status_id)||inbPaidSt(o.courier_status_id)).length;   // сбой сети — не повторяем по кругу
+  const paidN=(rows||[]).filter(o=>inbPayKindOf(o.courier_status_id)||inbPaidSt(o.courier_status_id)||(!dayView&&mailPaid(o))).length;   // сбой сети — не повторяем по кругу
   const pc=(a,b)=>b>0?Math.round(a/b*100):0,num=n=>Math.round(+n||0).toLocaleString('ru-RU');
-  const cards=[['ks-t',dayView?'Касса выкупа за сегодня':'Касса выкупа','₸',p,pc(p,t),'от суммы','Сумма заказов с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»)'],
+  const cards=[['ks-t',dayView?'Касса выкупа за сегодня':'Касса выкупа','₸',p,pc(p,t),'от суммы','Сумма оплаченных заказов: курьерские — с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»), почтовые — со «Статусом отправки» «Оплачен»'],
     ['ks-c','Наличные','₸',c,pc(c,p),'кассы','Статусы курьера с кассой «наличные» и наличная часть «нал/безнал»'],
     ['ks-k','Kaspi Pay','K',k,pc(k,p),'кассы','Статусы курьера с кассой «Kaspi Pay» и безналичная часть «нал/безнал»'],
-    ['ks-o','Без кассы','—',Math.max(0,p-c-k),pc(Math.max(0,p-c-k),p),'кассы','Выкуп со статусом, у которого вид кассы не задан: «нал/безнал», где курьер не вписал, сколько наличными']]
-    .filter(x=>x[0]!=='ks-o'||x[3]>0);      // «Без кассы» — только когда там есть деньги (07.12.2026)
+    ['ks-m','Почта','✉',m,pc(m,p),'кассы','Почтовые заказы со «Статусом отправки» «Оплачен»'],
+    ['ks-o','Без кассы','—',Math.max(0,p-c-k-m),pc(Math.max(0,p-c-k-m),p),'кассы','Выкуп со статусом, у которого вид кассы не задан: «нал/безнал», где курьер не вписал, сколько наличными']]
+    .filter(x=>(x[0]!=='ks-o'&&x[0]!=='ks-m')||x[3]>0);      // «Без кассы» — только когда там есть деньги (07.12.2026)
   if(zpCan)cards.push(['ks-z','ЗП курьера','₸',zpReady?z:null,pc(z,p),'от кассы','Сумма ставок из «Зарплаты курьера» по статусам курьера заказов списка (город — из карточки курьера)']);
   // чья касса: выбранные в фильтре курьеры, а без выбора — курьеры, чьи заказы попали в список
   const whoL=(pickedC.length?pickedC:[...inList]).map(x=>typeof inbCourierLabel==='function'?inbCourierLabel(x):('№ '+x));
@@ -3392,6 +3399,12 @@ function ordersKassaPaint(rows){
     let base=rows||[];
     if(cstOn){const keep=of.cstatus;try{of.cstatus='';base=filteredOrders();}finally{of.cstatus=keep;}}
     baseLine=`<div class="inbtop-sub inbtop-base">${esc(oaBaseText(cstOn?(rows||[]).length:paidN,base.length,onTd))}</div>`;
+  }else if(!dayView&&sendPaidOn){
+    // отбор «Статус отправки: Оплачен»: те же фильтры без него — и доля оплаченных
+    let base=rows||[];
+    const keep=of.ksend;try{of.ksend='';base=filteredOrders();}finally{of.ksend=keep;}
+    const pcb=base.length?Math.round((rows||[]).length*100/base.length):0;
+    baseLine=`<div class="inbtop-sub inbtop-base">без фильтра статуса отправки ${num(base.length)} · оплачено ${pcb}%</div>`;
   }
   // первым блоком — сколько заказов оплачено (как синяя карточка в Fullfilment), просьба владельца 07.12.2026
   const dkOf=o=>{const d=(S.delivery||[]).find(x=>x.id===o.delivery_id);const n=d?String(d.name||''):'';return /почт/i.test(n)?'m':/курьер/i.test(n)?'c':'';};
