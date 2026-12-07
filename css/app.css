@@ -4496,3 +4496,7 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 @media(max-width:760px){.inbtop.ord-kassa.ord-main,.inbtop.ord-kassa.ord-main.has-zp{grid-template-columns:repeat(2,minmax(0,1fr))}.inbtop.ord-kassa.ord-main .inbtop-main{grid-column:1/-1}}
 /* первая карточка: «на доставке сегодня N · выкуп X%» при фильтре статуса курьера (07.12.2026) */
 .inbtop-main .inbtop-base{opacity:.95;font-weight:600;margin-top:8px;background:rgba(255,255,255,.14);border-radius:8px;padding:4px 8px;align-self:flex-start}
+
+/* звонки в «Истории»: состоявшийся разговор — зелёной строкой (07.12.2026) */
+.ohist-row.ocall-ok{background:#DFF3E3;box-shadow:inset 4px 0 0 #2E9E4F}
+.ohist-row.ocall-ok .ohist-k{color:#1F7A3A;font-weight:700}

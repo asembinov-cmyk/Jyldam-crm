@@ -4274,7 +4274,9 @@ function orderCallsRows(o){
     if(c.status==='answered')parts.push(ocallDur(c.talk_sec));
     const note=[c.kind==='callback'?'через станцию, с мобильного':c.kind==='through'?'курьер через номер компании':c.kind==='tocourier'?'клиент перезвонил — звонок переведён курьеру':'',st||''].filter(Boolean).join(' · ');
     const rec=c.has_rec&&typeof telRecBtn==='function'?`<div class="ocall-rec">${telRecBtn(c.id)}</div>`:(c.status==='answered'?'<small>записи нет</small>':'');
-    return ohistRow('📞',c.direction==='in'?'Звонил клиент':'Звонок клиенту',parts.filter(Boolean).join(' · ')+rec,note);
+    const html=ohistRow('📞',c.direction==='in'?'Звонил клиент':'Звонок клиенту',parts.filter(Boolean).join(' · ')+rec,note);
+    // состоявшийся разговор — зелёной строкой (просьба владельца 07.12.2026): среди недозвонов его было не найти
+    return c.status==='answered'?html.replace('class="ohist-row"','class="ohist-row ocall-ok"'):html;
   }).join('');
 }
 async function orderCallsLoad(o){
