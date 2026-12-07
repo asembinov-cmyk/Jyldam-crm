@@ -213,6 +213,118 @@ function intercityRouteHadShipment(cityId,date,whId){
   return !!(from&&cityId&&date&&intercityRouteDays().has(date+'|'+from+'|'+cityId));
 }
 
+/* ==================== ЗАКАЗЫ FULLFILMENT В ОТПРАВКАХ (08.12.2026) ====================
+   Просьба владельца: в отправку вместе с заказами Jyldam должны вставать курьерские заказы
+   Fullfilment. У них всё по-другому, чем у Jyldam:
+     — склад отправки решает ГОРОД ДОСТАВКИ, а не город забора (забора у них нет вовсе);
+     — берём заказы «Статус отправки: Отправлен» + «Статус посылки: На доставку» с датой
+       доставки НА СЛЕДУЮЩИЙ ДЕНЬ после отправки (отправка 08-го везёт доставку 09-го);
+     — плечо всегда одно: товар уже лежит на складе отправки.
+   Заказ, не попавший в отправку в свой день, переходит в следующую — как у Jyldam
+   (INTERCITY_CARRY_MAX_DAYS). «Уже уехал» — заказ есть в составе любой отправки.
+
+   Состав хранится ОТДЕЛЬНО от заказов Jyldam: shipments.inbound_ids (id из inbound_orders),
+   а shipments.order_ids по-прежнему только заказы Jyldam. Стоимость коробки делится на ВСЕ
+   заказы — число считает shipCount(s); напрямую order_ids.length для доли брать нельзя. */
+// С какой даты доставки заказы Fullfilment идут в отправки. Без границы первая же отправка
+// втянула бы всё, что стоит «На доставку» с прошлых дней и физически давно уехало.
+const IC_FF_SINCE='2026-12-09';
+// Города, где товар лежит на месте: заказ выдаётся со своего склада, отправки нет.
+const IC_FF_LOCAL=['астана','алматы','актобе','караганда','шымкент'];
+// С какого склада куда везут. Всё, чего здесь нет (и что не «на месте»), едет из Астаны.
+const IC_FF_HUBS=[
+  {hub:'алматы',to:['талдыкорган','каскелен','конаев','капчагай']},
+  {hub:'шымкент',to:['тараз','туркестан','кызылорда','сарыагаш','жетысай','кентау']},
+  {hub:'караганда',to:['темиртау','балхаш']},
+  {hub:'актобе',to:['уральск','атырау','кульсары']},
+];
+const icNorm=s=>String(s||'').trim().toLowerCase().replace(/ё/g,'е');
+// Город склада отправки для города доставки ('' — отправки нет: товар на месте или город пуст)
+function icFfHubFor(destNm){
+  const nm=icNorm(destNm);
+  if(!nm||IC_FF_LOCAL.includes(nm))return '';
+  const r=IC_FF_HUBS.find(h=>h.to.includes(nm));
+  return r?r.hub:'астана';
+}
+const shipFfIds=s=>Array.isArray(s&&s.inbound_ids)?s.inbound_ids:[];
+// Сколько заказов в коробке ВСЕГО — на это число делится её стоимость
+const shipCount=s=>((s&&s.order_ids)||[]).length+shipFfIds(s).length;
+// Доля заказов Jyldam в стоимости коробки — её берёт «Калькуляция» (остальное — Fullfilment)
+function shipJyldamCost(s){
+  const cost=parseFloat(s&&s.box_cost)||0,n=shipCount(s);
+  return n?cost*(((s.order_ids)||[]).length)/n:cost;
+}
+// Кандидаты Fullfilment на дату отправки — одним чтением на все склады (их десятки).
+let icFf={date:null,rows:[],err:'',at:0};
+let _icFfSeq=0;
+async function icFfLoad(date,force){
+  if(!date){icFf={date:'',rows:[],err:'',at:0};return icFf;}
+  if(!force&&icFf.date===date&&Date.now()-icFf.at<60000)return icFf;
+  const my=++_icFfSeq;
+  const to=shiftDateStr(date,1);                       // дата доставки «на завтра»
+  let from=shiftDateStr(to,-INTERCITY_CARRY_MAX_DAYS);  // и не уехавшие за прошлые дни
+  if(from<IC_FF_SINCE)from=IC_FF_SINCE;
+  const rows=[];let err='';
+  if(to>=IC_FF_SINCE){
+    try{
+      // date_delivery в базе — текст «ГГГГ-ММ-ДД ЧЧ:ММ:СС», границы сравниваются строками
+      for(let p=0;p<6;p++){
+        const {data,error}=await sb.from('inbound_orders')
+          .select('id,code,external_id,client,city,date_delivery')
+          .eq('send_status','0').eq('status_kz','2').eq('delivery_eff','courier')
+          .gte('date_delivery',from).lt('date_delivery',shiftDateStr(to,1))
+          .not('city','in','("Астана","Алматы","Актобе","Караганда","Шымкент")')
+          .order('date_delivery',{ascending:true}).order('id',{ascending:true})
+          .range(p*1000,p*1000+999);
+        if(error)throw error;
+        rows.push(...(data||[]));
+        if(!data||data.length<1000)break;
+      }
+    }catch(e){err=(typeof dbErrText==='function'&&dbErrText(e))||String((e&&e.message)||e);}
+  }
+  if(my!==_icFfSeq)return icFf;          // пока читали, спросили другую дату
+  icFf={date,rows,err,at:Date.now()};
+  return icFf;
+}
+function icFfShipped(){
+  const set=new Set();
+  (S.shipments||[]).forEach(s=>shipFfIds(s).forEach(id=>set.add(id)));
+  return set;
+}
+// Заказы Fullfilment для отправки «склад → город» на дату (нужен загруженный icFf на эту дату)
+function icFfFor(cityId,date,whId){
+  if(!cityId||!date||!whId||icFf.date!==date||!Array.isArray(S.shipments))return [];
+  const from=icNorm(shipmentCityName(whId)),dest=icNorm(courierCityName(cityId));
+  if(!from||!dest||icFfHubFor(dest)!==from)return [];
+  const gone=icFfShipped();
+  return icFf.rows.filter(r=>icNorm(r.city)===dest&&!gone.has(r.id));
+}
+// Записать заказам Fullfilment долю коробки и саму отправку (null — снять). Пачками по 100.
+async function icFfSetCost(ids,cost,shipId){
+  let failed=0;
+  const list=[...new Set(ids||[])];
+  for(let i=0;i<list.length;i+=100){
+    const part=list.slice(i,i+100);
+    const {error}=await sb.from('inbound_orders').update({intercity_cost:cost,intercity_shipment_id:shipId}).in('id',part);
+    if(error){console.error('ff freight',error);failed+=part.length;}
+  }
+  if(failed)toast('Доля отправки не записалась у заказов Fullfilment: '+failed,6000);
+  return failed;
+}
+/* ГОРОДСКОЙ АДМИНИСТРАТОР СОЗДАЁТ ОТПРАВКИ САМ — только со склада своего города (решение
+   владельца 08.12.2026). Его города — «Города городского администратора» и «Город» карточки
+   сотрудника; склад сопоставляется с городом по названию. null — ограничения нет. */
+function icMyWhIds(){
+  if(!(typeof gcabCityAdmin==='function'&&gcabCityAdmin()))return null;
+  const ids=new Set([...((S.me&&S.me.admin_city_ids)||[]),S.me&&S.me.city_id].filter(Boolean));
+  const names=new Set((S.cities||[]).filter(c=>ids.has(c.id)).map(c=>icNorm(c.name)));
+  return (S.warehouses||[]).filter(w=>names.has(icNorm(shipmentCityName(w.id)))).map(w=>w.id);
+}
+function icWhList(keepId){
+  const mine=icMyWhIds();
+  return (S.warehouses||[]).filter(w=>!mine||mine.includes(w.id)||w.id===keepId);
+}
+
 function ordersForIntercity(cityId,date,whId){
   const whCityId=whId?warehousePickupCityId(whId):null;
   const whCityNm=whId?shipmentCityName(whId):'';
@@ -278,7 +390,7 @@ function orderFreightTotal(orderId,shipments){
   let sum=0;
   list.forEach(s=>{
     if(!(s.order_ids||[]).includes(orderId))return;
-    const cnt=(s.order_ids||[]).length;
+    const cnt=shipCount(s);   // вместе с заказами Fullfilment — коробка делится на всех
     const per=(s.per_order!=null&&s.per_order!=='')?parseFloat(s.per_order)||0
       :(cnt?Math.round((parseFloat(s.box_cost)||0)/cnt):0);
     sum+=per;
@@ -406,7 +518,14 @@ function renderIntercity(){
     return;
   }
   const fmtMoney=n=>Math.round(n||0).toLocaleString('ru-RU')+' ₸';
-  const all=[...(S.shipments||[])].sort((a,b)=>(b.ship_date||b.created_at||'').localeCompare(a.ship_date||a.created_at||''));
+  const myWh=icMyWhIds();
+  if(myWh&&!myWh.length){
+    $('main').innerHTML=`<div class="empty"><div class="big">Склад вашего города не найден</div>
+      <p>Отправки создаются со склада города из вашей карточки сотрудника. Попросите администратора проверить «Города городского администратора» и список складов.</p></div>`;
+    return;
+  }
+  const all=[...(S.shipments||[])].filter(s=>!myWh||myWh.includes(s.warehouse_id))
+    .sort((a,b)=>(b.ship_date||b.created_at||'').localeCompare(a.ship_date||a.created_at||''));
   // применяем фильтры
   const rows=all.filter(s=>{
     const sd=(s.ship_date||'').slice(0,10);
@@ -425,7 +544,7 @@ function renderIntercity(){
   const summaryRows=hasFilter?rows:all.filter(s=>(s.ship_date||'').slice(0,10)===todayISO);
   const todayBoxes=summaryRows.reduce((sum,s)=>sum+(parseInt(s.weight,10)||0),0); // weight в базе теперь хранит кол-во коробок
   const todayCost=summaryRows.reduce((sum,s)=>sum+(parseFloat(s.box_cost)||0),0);
-  const todayOrders=summaryRows.reduce((sum,s)=>sum+((s.order_ids||[]).length),0);
+  const todayOrders=summaryRows.reduce((sum,s)=>sum+shipCount(s),0);
   // подпись периода — если задан диапазон дат, показываем его; если фильтр другой (без дат) —
   // «по фильтру»; иначе — сегодня
   const summaryPeriodLabel=(icFilter.dateFrom||icFilter.dateTo)
@@ -439,7 +558,7 @@ function renderIntercity(){
   // Те же числа, что были в полосе `ic-totals`, теперь живут в синей плашке общей шапки —
   // иначе одни и те же цифры стояли бы на экране дважды.
   const headHtml=moduleHead({title:'Отправки межгород',sub:'Учёт коробок, отправленных в другие города',
-    actions:`<button class="btn ghost" id="icUnassigned">🔍 Непривязанные заказы</button>`
+    actions:(myWh?'':`<button class="btn ghost" id="icUnassigned">🔍 Непривязанные заказы</button>`)
       +(can('intercity','create')?'<button class="btn primary" id="newShipment">＋ Создать отправку</button>':''),
     hero:{k:`Потрачено на отправку · ${esc(summaryPeriodLabel)}`,
       v:Math.round(todayCost).toLocaleString('ru-RU'),unit:'₸'},
@@ -491,7 +610,7 @@ function renderIntercity(){
         <th>Кол-во коробок</th><th>Общая сумма</th><th>За 1 коробку</th><th>Заказов</th><th>За 1 заказ</th><th>Отправитель</th><th></th>
       </tr></thead><tbody>
       ${pageRows.length?pageRows.map(s=>{
-        const cnt=(s.order_ids||[]).length;
+        const cnt=shipCount(s),ffn=shipFfIds(s).length;
         const per=cnt?Math.round((s.box_cost||0)/cnt):0;
         const perBox=s.weight?Math.round((s.box_cost||0)/s.weight):0; // весь тут — кол-во коробок (поле в базе исторически называется weight)
         return `<tr>
@@ -502,7 +621,7 @@ function renderIntercity(){
           <td data-label="Кол-во коробок">${s.weight?esc(s.weight):'—'}</td>
           <td data-label="Общая сумма">${fmtMoney(s.box_cost)}</td>
           <td data-label="За 1 коробку">${s.weight?fmtMoney(perBox):'—'}</td>
-          <td data-label="Заказов">${cnt}</td>
+          <td data-label="Заказов">${cnt}${ffn?`<small class="cell-time">Fullfilment — ${ffn}</small>`:''}</td>
           <td data-label="За 1 заказ">${fmtMoney(per)}</td>
           <td data-label="Отправитель">${esc(s.sender_name||'—')}</td>
           <td data-label="" class="cell-actions"><div class="row-actions">
@@ -554,22 +673,24 @@ function renderIntercity(){
 function destCitiesForDate(date,whId){
   // используем ТУ ЖЕ функцию, что и сам список заказов — чтобы город появлялся в выпадающем меню
   // ровно тогда, когда для него реально найдутся заказы (с учётом транзита через Астану и дней-доноров)
-  return (S.courier_cities||[]).filter(c=>ordersForIntercity(c.id,date,whId).length>0);
+  return (S.courier_cities||[]).filter(c=>ordersForIntercity(c.id,date,whId).length>0||icFfFor(c.id,date,whId).length>0);
 }
 // форма создания отправки
 function shipmentModal(){
   let selectedDest='';
   let pickedOrders=[]; // выбранные заказы (по умолчанию все из города)
+  let pickedFf=[];     // заказы Fullfilment этой отправки (id из inbound_orders)
+  const whOpts=icWhList();
   const initDate=localToday();
   const body=`
     <div class="form-grid">
       <div class="field"><label>Дата отправки</label><input type="date" id="s_date" value="${initDate}"></div>
       <div class="field"><label>Склад отправки <span style="color:var(--rust)">*</span></label>
-        <select id="s_wh"><option value="">— выберите склад —</option>${(S.warehouses||[]).map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>
+        <select id="s_wh">${whOpts.length===1?'':'<option value="">— выберите склад —</option>'}${whOpts.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('')}</select>
         ${(!S.warehouses||!S.warehouses.length)?'<span class="hint" style="color:var(--rust)">Добавьте склады в Настройки → Склады отправки</span>':''}</div>
       <div class="field"><label>Город получения <span style="color:var(--rust)">*</span></label>
         <select id="s_dest"><option value="">— сначала выберите склад —</option></select>
-        <span class="hint">Показаны города с заказами выбранного склада на дату.</span></div>
+        <span class="hint" id="s_dest_hint">Показаны города с заказами выбранного склада на дату: заказы Jyldam и заказы Fullfilment «На доставку» на следующий день.</span></div>
       <div class="field"><label>Тип транспорта</label>
         <select id="s_transport">${TRANSPORT_TYPES.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('')}</select></div>
       <div class="field"><label>Кол-во коробок</label><input type="number" min="1" step="1" id="s_weight" placeholder="1"></div>
@@ -586,8 +707,10 @@ function shipmentModal(){
     const cost=parseFloat(val('s_cost'))||0;
     if(!cost){toast('Укажите стоимость отправки коробки');return false;}
     const ids=pickedOrders.filter(id=>document.querySelector(`[data-icorder="${id}"]`)?.checked);
-    if(!ids.length){toast('Нет заказов в коробке');return false;}
-    const per=Math.round(cost/ids.length);
+    const fids=pickedFf.filter(id=>document.querySelector(`[data-icff="${id}"]`)?.checked);
+    const total=ids.length+fids.length;
+    if(!total){toast('Нет заказов в коробке');return false;}
+    const per=Math.round(cost/total);   // коробка делится на все заказы — Jyldam и Fullfilment вместе
     const boxCount=val('s_weight')?parseInt(val('s_weight'),10):null; // поле называется weight в базе (историческая причина), но теперь хранит кол-во коробок, не вес
     const perBox=boxCount?Math.round(cost/boxCount):null;
     const row={
@@ -598,6 +721,7 @@ function shipmentModal(){
       weight:boxCount,
       box_cost:cost,
       order_ids:ids,
+      inbound_ids:fids,
       per_order:per,
       sender_id:(S.me&&S.me.id)||null,
       sender_name:(S.me&&(S.me.full_name||S.me.email))||'',
@@ -616,7 +740,9 @@ function shipmentModal(){
       await dbUpdate('orders',oid,{intercity_shipment_id:saved.id});
       const o=(S.orders||[]).find(x=>x.id===oid);if(o)o.intercity_shipment_id=saved.id;
     }
-    toast(`Отправка создана · ${ids.length} заказов${boxCount?` · ${boxCount} кор.`:''} · ${per.toLocaleString('ru-RU')} ₸/заказ${perBox?` · ${perBox.toLocaleString('ru-RU')} ₸/коробку`:''}`);
+    if(fids.length)await icFfSetCost(fids,per,saved.id);
+    icFf.at=0;   // состав изменился — кандидатов Fullfilment при следующем открытии перечитать
+    toast(`Отправка создана · ${total} заказов${fids.length?` (Fullfilment — ${fids.length})`:''}${boxCount?` · ${boxCount} кор.`:''} · ${per.toLocaleString('ru-RU')} ₸/заказ${perBox?` · ${perBox.toLocaleString('ru-RU')} ₸/коробку`:''}`);
     renderIntercity();return true;
   },{wide:true});
   // обработчик выбора склада/города/даты — подтягиваем заказы
@@ -627,9 +753,15 @@ function shipmentModal(){
       const date=($('s_date')||{}).value||'';
       const wh=($('s_wh')||{}).value||'';
       const wrap=$('s_orders_wrap');
-      if(!selectedDest){wrap.innerHTML='<div class="hint" style="padding:10px 0">Выберите город получения.</div>';pickedOrders=[];return;}
+      if(!selectedDest){wrap.innerHTML='<div class="hint" style="padding:10px 0">Выберите город получения.</div>';pickedOrders=[];pickedFf=[];return;}
       const list=ordersForIntercity(selectedDest,date,wh);
       pickedOrders=list.map(o=>o.id);
+      // Заказы Fullfilment: «На доставку» на день после отправки и не уехавшие за прошлые дни
+      const ff=icFfFor(selectedDest,date,wh);
+      pickedFf=ff.map(r=>r.id);
+      const ffDue=shiftDateStr(date,1);
+      const ffLate=r=>String(r.date_delivery||'').slice(0,10)<ffDue;
+      const ffCarried=ff.filter(ffLate);
       // Перенесённые дни: по ним в этот город отправку не создавали, и их заказы встали сюда.
       const carryDays=intercityCarryDates(selectedDest,date,wh);
       const carryFirst=carryDays.length?carryDays[carryDays.length-1]:'';   // самый ранний из них
@@ -662,11 +794,16 @@ function shipmentModal(){
           Лишние снимите галочкой.
           <button type="button" class="btn sm ghost" id="s_carry_off">Снять с подтянутых</button>
         </div>`:'';
-      if(!list.length){wrap.innerHTML=`<div class="empty" style="padding:20px"><div class="big">Нет заказов</div>Нет курьерских заказов в этот город на ${esc(fmtDate(date))}, ожидающих отправки.</div>`;return;}
-      wrap.innerHTML=`${carryNote}
+      const ffNote=ffCarried.length?`<div class="ic-carry-note">
+          <b>Fullfilment: заказы «На доставку» с прошлой датой, не попавшие в отправку, — ${ffCarried.length}.</b>
+          Если они уже уехали раньше — снимите галочку.
+          ${carried.length?'':'<button type="button" class="btn sm ghost" id="s_carry_off">Снять с подтянутых</button>'}
+        </div>`:'';
+      if(!list.length&&!ff.length){wrap.innerHTML=`<div class="empty" style="padding:20px"><div class="big">Нет заказов</div>Нет курьерских заказов в этот город на ${esc(fmtDate(date))}, ожидающих отправки.</div>`;return;}
+      wrap.innerHTML=`${carryNote}${ffNote}
         <div class="ic-orders-head">
-          <b>Заказы для отправки (${list.length})</b>
-          <span class="hint">Дата забора: ${esc(fmtDate(date))} · снимите галочку, чтобы исключить заказ</span>
+          <b>Заказы для отправки (${list.length+ff.length})</b>
+          <span class="hint">${ff.length?`Jyldam — ${list.length} · Fullfilment — ${ff.length} (доставка ${esc(fmtDate(ffDue))}) · `:`Дата забора: ${esc(fmtDate(date))} · `}снимите галочку, чтобы исключить заказ</span>
         </div>
         <div class="ic-orders-list">
           ${list.map(o=>{
@@ -684,10 +821,19 @@ function shipmentModal(){
             ${isTransit?`<span class="ic-o-rolled" title="Забран в ${esc(pickupCityNm)} ${esc(fmtDate(pd))}, транзитом через этот склад">🚚 транзит из ${esc(pickupCityNm)} ${esc(fmtDate(pd))}</span>`
               :rolled?`<span class="ic-o-rolled" title="Забор был ${esc(fmtDate(pd))}, подтянут к этой отправке">📅 забор ${esc(fmtDate(pd))}</span>`:''}
           </label>`;}).join('')}
+          ${ff.map(r=>{
+            const dd=String(r.date_delivery||'').slice(0,10);
+            return `<label class="ic-order-row">
+            <input type="checkbox" data-icff="${esc(r.id)}"${ffLate(r)?' data-iccarry="1"':''} checked>
+            <span class="ic-o-code">${esc(r.code||'')}</span>
+            <span class="ic-o-client">${esc(r.client||'—')}</span>
+            <span class="ic-o-track">${esc(r.external_id||'')}</span>
+            <span class="ic-o-rolled ic-o-ff" title="Заказ Fullfilment · на доставку ${esc(fmtDate(dd))}">📦 Fullfilment · доставка ${esc(fmtDate(dd))}</span>
+          </label>`;}).join('')}
         </div>
         <div class="ic-calc-live" id="s_live"></div>`;
       updateShipLive();
-      wrap.querySelectorAll('[data-icorder]').forEach(c=>c.onchange=updateShipLive);
+      wrap.querySelectorAll('[data-icorder],[data-icff]').forEach(c=>c.onchange=updateShipLive);
       // Кнопка — переключатель: сняли все подтянутые разом, повторное нажатие вернёт их.
       const off=$('s_carry_off');
       if(off)off.onclick=()=>{
@@ -699,9 +845,17 @@ function shipmentModal(){
       };
     };
     // пересобрать список городов получения по дате и складу
-    const rebuildCities=()=>{
+    const rebuildCities=async()=>{
       const date=($('s_date')||{}).value||'';
       const wh=($('s_wh')||{}).value||'';
+      // заказы Fullfilment читаются из базы — города считаем, когда они пришли
+      if(date&&icFf.date!==date){
+        sel.innerHTML='<option value="">Загружаем заказы…</option>';
+        await icFfLoad(date);
+        if(!$('s_dest')||(($('s_date')||{}).value||'')!==date)return;   // окно закрыли или дату сменили
+      }
+      const hint=$('s_dest_hint');
+      if(hint&&icFf.err){hint.style.color='var(--rust)';hint.textContent='Заказы Fullfilment не прочитались ('+icFf.err+') — в списке только заказы Jyldam. Закройте окно и откройте заново.';}
       const cities=destCitiesForDate(date,wh);
       sel.innerHTML=`<option value="">${cities.length?'— выберите город —':'нет заказов'}</option>`+cities.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');
       selectedDest='';
@@ -712,22 +866,26 @@ function shipmentModal(){
     if($('s_date'))$('s_date').onchange=rebuildCities;
     // пересчёт «за 1 заказ» вживую
     const costInp=$('s_cost');if(costInp)costInp.oninput=updateShipLive;
+    // кандидатов Fullfilment при открытии читаем заново; склад, выбранный сам (он один), — сразу в работу
+    icFf.at=0;icFfLoad(initDate,true).then(()=>{if($('s_dest')&&($('s_wh')||{}).value)rebuildCities();});
   },50);
 }
 // живой пересчёт стоимости за заказ в форме
 function updateShipLive(){
   const live=$('s_live');if(!live)return;
   const cost=parseFloat(($('s_cost')||{}).value)||0;
-  const checked=document.querySelectorAll('[data-icorder]:checked').length;
+  const ffc=document.querySelectorAll('[data-icff]:checked').length;
+  const checked=document.querySelectorAll('[data-icorder]:checked').length+ffc;
   const per=checked?Math.round(cost/checked):0;
-  live.innerHTML=`В коробке: <b>${checked}</b> заказов · Стоимость за 1 заказ: <b>${per.toLocaleString('ru-RU')} ₸</b>`;
+  live.innerHTML=`В коробке: <b>${checked}</b> заказов${ffc?` (Fullfilment — ${ffc})`:''} · Стоимость за 1 заказ: <b>${per.toLocaleString('ru-RU')} ₸</b>`;
 }
 
 // просмотр заказов в отправке
 function shipmentOrdersModal(id){
   const s=(S.shipments||[]).find(x=>x.id===id);if(!s)return;
   const ids=s.order_ids||[];
-  const per=ids.length?Math.round((s.box_cost||0)/ids.length):0;
+  const fids=shipFfIds(s);
+  const per=shipCount(s)?Math.round((s.box_cost||0)/shipCount(s)):0;
   const rows=ids.map(oid=>{
     const o=(S.orders||[]).find(x=>x.id===oid);
     if(!o)return `<tr><td colspan="4" style="color:var(--muted)">Заказ удалён (${esc(oid.slice(0,6))})</td></tr>`;
@@ -740,7 +898,24 @@ function shipmentOrdersModal(id){
       <div>Общая сумма: <b>${Math.round(s.box_cost||0).toLocaleString('ru-RU')} ₸</b> · За 1 заказ: <b>${per.toLocaleString('ru-RU')} ₸</b>${s.weight?` · За 1 коробку: <b>${Math.round((s.box_cost||0)/s.weight).toLocaleString('ru-RU')} ₸</b>`:''}</div>
       <div>Отправитель: <b>${esc(s.sender_name||'—')}</b></div>
     </div>
-    <table class="ic-view-tbl"><thead><tr><th>Код</th><th>Клиент</th><th>Трек</th><th>Стоимость</th></tr></thead><tbody>${rows}</tbody></table>`);
+    <table class="ic-view-tbl"><thead><tr><th>Код</th><th>Клиент</th><th>Трек</th><th>Стоимость</th></tr></thead><tbody>${rows}</tbody>
+      ${fids.length?`<tbody id="icViewFf"><tr><td colspan="4" style="color:var(--muted)">Заказы Fullfilment (${fids.length}) — загружаем…</td></tr></tbody>`:''}</table>`);
+  // заказов Fullfilment в памяти нет — читаем их по списку отправки
+  if(fids.length)(async()=>{
+    const got=[];let err='';
+    try{
+      for(let i=0;i<fids.length;i+=100){
+        const {data,error}=await sb.from('inbound_orders').select('id,code,external_id,client').in('id',fids.slice(i,i+100));
+        if(error)throw error;got.push(...(data||[]));
+      }
+    }catch(e){err=String((e&&e.message)||e);}
+    const box=$('icViewFf');if(!box)return;
+    if(err){box.innerHTML=`<tr><td colspan="4" style="color:var(--rust)">Заказы Fullfilment не прочитались: ${esc(err)}</td></tr>`;return;}
+    const by=new Map(got.map(r=>[r.id,r]));
+    box.innerHTML=fids.map(id=>{const r=by.get(id);
+      return r?`<tr><td>${esc(r.code||'')}<small class="cell-time">Fullfilment</small></td><td>${esc(r.client||'—')}</td><td>${esc(r.external_id||'—')}</td><td>${per.toLocaleString('ru-RU')} ₸</td></tr>`
+        :`<tr><td colspan="4" style="color:var(--muted)">Заказ Fullfilment удалён</td></tr>`;}).join('');
+  })();
 }
 
 // редактирование отправки: дата, склад, транспорт, кол-во коробок, общая сумма
@@ -752,17 +927,17 @@ function shipmentEditModal(id){
     <div class="form-grid">
       <div class="field"><label>Дата отправки</label><input type="date" id="se_date" value="${esc((s.ship_date||'').slice(0,10))}"></div>
       <div class="field"><label>Склад отправки</label>
-        <select id="se_wh"><option value="">—</option>${(S.warehouses||[]).map(w=>`<option value="${w.id}" ${s.warehouse_id===w.id?'selected':''}>${esc(w.name)}</option>`).join('')}</select></div>
+        <select id="se_wh"><option value="">—</option>${icWhList(s.warehouse_id).map(w=>`<option value="${w.id}" ${s.warehouse_id===w.id?'selected':''}>${esc(w.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Тип транспорта</label>
         <select id="se_transport">${TRANSPORT_TYPES.map(t=>`<option value="${esc(t)}" ${s.transport===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
       <div class="field"><label>Кол-во коробок</label><input type="number" min="1" step="1" id="se_weight" value="${s.weight!=null?esc(s.weight):''}" placeholder="1"></div>
       <div class="field"><label>Общая сумма отправки (₸)</label><input type="number" min="0" step="0.01" id="se_cost" value="${s.box_cost!=null?esc(s.box_cost):''}" placeholder="0"></div>
     </div>
-    <div class="hint" style="margin-top:8px">Заказов в коробке: ${(s.order_ids||[]).length}. При изменении суммы пересчитается «за 1 заказ» и обновится в калькуляции.</div>`;
+    <div class="hint" style="margin-top:8px">Заказов в коробке: ${shipCount(s)}${shipFfIds(s).length?` (Fullfilment — ${shipFfIds(s).length})`:''}. При изменении суммы пересчитается «за 1 заказ» и обновится в калькуляции.</div>`;
   showModal('Изменить отправку',body,async()=>{
     const cost=parseFloat(val('se_cost'))||0;
     const ids=s.order_ids||[];
-    const per=ids.length?Math.round(cost/ids.length):0;
+    const per=shipCount(s)?Math.round(cost/shipCount(s)):0;
     const upd={
       ship_date:val('se_date')||s.ship_date,
       warehouse_id:val('se_wh')||null,
@@ -776,6 +951,7 @@ function shipmentEditModal(id){
     Object.assign(s,saved);
     // пересчитываем сумму по всем коробкам заказа, а не только по этой
     await syncOrderFreight(ids);
+    if(shipFfIds(s).length)await icFfSetCost(shipFfIds(s),per,s.id);
     toast('Отправка изменена');renderIntercity();return true;
   },{wide:true});
 }
@@ -796,6 +972,8 @@ async function delShipment(id){
     await dbUpdate('orders',oid,{intercity_shipment_id:stillIn?stillIn.id:null});
     const o=(S.orders||[]).find(x=>x.id===oid);if(o)o.intercity_shipment_id=stillIn?stillIn.id:null;
   }
+  // заказы Fullfilment снова свободны: при следующей отправке они подтянутся как неотправленные
+  if(shipFfIds(s).length){await icFfSetCost(shipFfIds(s),null,null);icFf.at=0;}
   toast('Отправка удалена');renderIntercity();
 }
 // ============ РАСКЛАДКА НАКОПИВШИХСЯ ЗАКАЗОВ ПО УЖЕ СОЗДАННЫМ ОТПРАВКАМ ============
@@ -956,7 +1134,7 @@ function intercityAssignModal(){
       <th>Отправка</th><th>Город</th><th>Сумма коробки</th><th>Было заказов</th><th>Станет</th><th>За заказ: было → станет</th>
     </tr></thead><tbody>
       ${rows.map(r=>{
-        const was=(r.ship.order_ids||[]).length, will=was+r.add.length;
+        const was=shipCount(r.ship), will=was+r.add.length;   // вместе с заказами Fullfilment
         const cost=parseFloat(r.ship.box_cost)||0;
         const perWas=was?Math.round(cost/was):0, perWill=will?Math.round(cost/will):0;
         return `<tr>
@@ -988,10 +1166,12 @@ function intercityAssignModal(){
     for(const r of rows){
       const ids=[...new Set([...(r.ship.order_ids||[]),...r.add.map(o=>o.id)])];
       const cost=parseFloat(r.ship.box_cost)||0;
-      const per=ids.length?Math.round(cost/ids.length):0;
+      const ffIds=shipFfIds(r.ship),all=ids.length+ffIds.length;
+      const per=all?Math.round(cost/all):0;
       const saved=await dbUpdate('shipments',r.ship.id,{order_ids:ids,per_order:per});
       if(!saved){errCnt+=r.add.length;continue;}
       Object.assign(r.ship,saved);
+      if(ffIds.length)await icFfSetCost(ffIds,per,r.ship.id);
       ids.forEach(id=>{touched.push(id);lastShip.set(id,r.ship.id);});
       okCnt+=r.add.length;
       say(`Обновляю отправки: ${okCnt} из ${n}…`);

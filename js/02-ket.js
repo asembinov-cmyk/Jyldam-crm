@@ -1925,6 +1925,7 @@ function buildBottomNav(){
     // городской администратор: его экран и то, что роли выдано
     items.push({k:'citycab',label:'Курьеры',icon:'courier'});
     if(canMod('cash'))items.push({k:'cash',label:'Склад',icon:'warehouse'});
+    if(canMod('intercity'))items.push({k:'intercity',label:'Отправки',icon:'intercity'});
   }else{
     items.push({k:'dashboard',label:'Статистика',icon:'stats'});
     if(can('pickups','view'))items.push({k:'pickups',label:'Заборы',icon:'pickups'});

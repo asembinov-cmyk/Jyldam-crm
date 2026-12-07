@@ -1734,7 +1734,7 @@ function renderCalcSummary(){
   // Из-за «дня-донора» у некоторых городов заказ мог быть забран в одном месяце, а сама отправка
   // уйти уже в следующем — по заказу это две разные даты, и старый способ (по заказу) их путал.
   const freightByOrderDate=calcs.reduce((s,x)=>s+((x.c.items.find(i=>i.key==='freight')||{}).amount||0),0);
-  const freightByShipDate=(S.shipments||[]).filter(s=>(s.ship_date||'').slice(0,7)===sel).reduce((s,sh)=>s+(parseFloat(sh.box_cost)||0),0);
+  const freightByShipDate=(S.shipments||[]).filter(s=>(s.ship_date||'').slice(0,7)===sel).reduce((s,sh)=>s+(typeof shipJyldamCost==='function'?shipJyldamCost(sh):(parseFloat(sh.box_cost)||0)),0); // без доли заказов Fullfilment
   const freightAdjust=freightByShipDate-freightByOrderDate; // прибавляем/вычитаем разницу к общим итогам
   // Общих итогов «по компании» здесь больше нет: вся сводка — только заказы заборов,
   // а Барахолка считается в своей вкладке. Складывать две ветки в одно число незачем.
