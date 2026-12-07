@@ -794,6 +794,7 @@ function inbAssignAdminModal(){
    дальше. Кнопка «Применить» стала «Готово» (закрывает; если отбор ещё не ушёл — применяет и закрывает).
    Поиск по тексту в окне по-прежнему по Enter. */
 function inbPopAuto(pop,apply,close){
+  try{close.sticky=true;}catch(_){}   // перерисовка списка такое окно не закрывает (drawInboundOrders)
   const ok=pop.querySelector('.inb-city-foot .primary');
   let t=0,pending=false;
   if(ok){ok.textContent='Готово';ok.onclick=()=>{if(pending){clearTimeout(t);pending=false;apply();}else close();};}
@@ -849,6 +850,8 @@ async function inbCityLoad(){
 function inbPopFollow(pop,anchor){
   const t0=anchor&&anchor.getBoundingClientRect?anchor.getBoundingClientRect().top:0;
   return ()=>{
+    // после перерисовки раздела кнопка фильтра уже другая — находим её заново по id
+    if(anchor&&!anchor.isConnected&&anchor.id)anchor=document.getElementById(anchor.id)||anchor;
     if(!anchor||!anchor.isConnected)return;
     const dy=anchor.getBoundingClientRect().top-t0;
     pop.style.transform=dy?`translateY(${Math.round(dy)}px)`:'';
@@ -2103,11 +2106,53 @@ function inbBindCells(){
     if(more){e.stopPropagation();inbRowMenu(more);return;}
     const ch=e.target.closest&&e.target.closest('[data-inbcallhist]');
     if(ch){e.stopPropagation();const co=row(ch.dataset.inbcallhist);if(co)inbCallHistModal(co);return;}
+    const cm=e.target.closest&&e.target.closest('[data-inbcmt]');
+    if(cm){if(e.target.tagName!=='TEXTAREA'){const mo=row(cm.dataset.inbcmt);if(mo)inbCommentEdit(cm,mo);}return;}
     const c=e.target.closest&&e.target.closest('.inb-lz');
     if(!c||e.target.tagName==='SELECT'||e.target.tagName==='OPTION')return;
     const sel=inbLazyMake(c);if(!sel)return;
     try{if(typeof sel.showPicker==='function')sel.showPicker();else sel.focus();}catch(_){try{sel.focus();}catch(__){}}
   });
+}
+/* КОММЕНТАРИЙ ПИШЕТСЯ ПРЯМО В ЯЧЕЙКЕ ГРИДА (просьба владельца 07.12.2026). Нажали на ячейку — поле; Enter или уход
+   из поля сохраняет, Shift+Enter — новая строка, Escape — отмена. Вместе с текстом пишется отметка «исправлено у нас»
+   (edited_fields), иначе отправитель при следующем обновлении заказа комментарий стёр бы; в KET правка уходит
+   обратной передачей, как из карточки. */
+function inbCommentPaint(td,o){
+  td.title=o.comment||'Нажмите, чтобы написать комментарий';
+  td.innerHTML=`<span class="inb-cmt-t${o.comment?'':' is-empty'}">${esc(o.comment||'написать…')}</span>`;
+}
+function inbCommentEdit(td,o){
+  if(td.querySelector('textarea'))return;
+  const ta=document.createElement('textarea');
+  ta.className='inb-cmt-in';ta.rows=2;ta.maxLength=500;ta.value=o.comment||'';
+  td.innerHTML='';td.appendChild(ta);ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length);
+  let done=false;
+  const finish=async save=>{
+    if(done)return;done=true;
+    const next=String(ta.value||'').replace(/\s+$/,'').trim(),old=String(o.comment||'').trim();
+    if(!save||next===old){inbCommentPaint(td,o);return;}
+    ta.disabled=true;
+    const keep=[...new Set([...(Array.isArray(o.edited_fields)?o.edited_fields:[]),'comment'])];
+    const patch={comment:next||null,edited_fields:keep,edited_at:new Date(nowMs()).toISOString(),edited_by_name:(S.me&&S.me.full_name)||''};
+    let ok=false,err='';
+    try{const r=await sb.from('inbound_orders').update(patch).eq('id',o.id).select('id');
+      ok=!r.error&&(r.data||[]).length>0;if(r.error)err=dbErrText(r.error);}
+    catch(e){err=dbErrText(e);}
+    if(!ok){toast('Комментарий не сохранён'+(err?' — '+err:' — нет прав или заказ удалён'));inbCommentPaint(td,o);return;}
+    Object.assign(o,patch);
+    if(td.isConnected)inbCommentPaint(td,o);
+    logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||''),
+      changes:[{field:'comment',label:'Комментарий',old:old||'—',new:next||'—'}]});
+    toast(next?'Комментарий сохранён':'Комментарий убран');
+  };
+  ta.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();finish(true);}
+    else if(e.key==='Escape'){e.preventDefault();finish(false);}
+    e.stopPropagation();
+  };
+  ta.onblur=()=>finish(true);
+  ta.onclick=e=>e.stopPropagation();
 }
 // курьер в ячейке грида: в заказ пишется номер, на экране — имя
 async function inbCourierCellChange(sel,o){

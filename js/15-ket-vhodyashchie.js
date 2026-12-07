@@ -246,14 +246,21 @@ const INB_CST_EMBED='cst:extra_statuses!inbound_orders_courier_status_id_fkey(na
 // с 07.12.2026 (вечер) — ВСЕГДА, без фильтров (решение владельца; первая версия группировала только при отборе
 // по курьеру, статусу курьера или дате доставки). Заказы без статуса курьера (в том числе все почтовые) — в конце.
 function inbGroupByCst(){return true;}
-function inbSelSorted(base){const s=inbSel(base);return inbGroupByCst()?s+','+INB_CST_EMBED:s;}
+/* С 07.12.2026 (вечер) ПЕРВЫМ ИДЁТ КУРЬЕР, А–Я (просьба владельца: «столбец курьер чтобы от а до я сверху вниз, чтобы
+   группировала»): заказы одного курьера стоят вместе, внутри курьера — по статусу курьера, внутри статуса — свежие
+   сверху; заказы без курьера — в конце. В заказе лежит НОМЕР курьера текстом, имя — в «Сотрудниках», поэтому
+   сортировка идёт по связи courier_profile (функция базы: заказ → карточка сотрудника с этим номером курьера). */
+const INB_CUR_EMBED='cur:courier_profile(full_name)';
+function inbSelSorted(base){const s=inbSel(base);return inbGroupByCst()?s+','+INB_CUR_EMBED+','+INB_CST_EMBED:s;}
 function inbOrderQ(q){
-  if(inbGroupByCst())q=q.order('cst(name)',{ascending:true,nullsFirst:false});
+  if(inbGroupByCst())q=q.order('cur(full_name)',{ascending:true,nullsFirst:false}).order('cst(name)',{ascending:true,nullsFirst:false});
   return q.order('created_at',{ascending:false}).order('id',{ascending:false});
 }
 // то же в памяти (вся история загружена или поиск списком)
 function inbCstName(o){const s=o&&o.courier_status_id&&typeof extraStatusList==='function'?extraStatusList('courier').find(x=>x.id===o.courier_status_id):null;return s?String(s.name||''):'';}
 function inbCstCmp(a,b){
+  const ca=typeof inbCourierName==='function'?inbCourierName(a.courier_no):'',cb=typeof inbCourierName==='function'?inbCourierName(b.courier_no):'';
+  if(ca!==cb){if(!ca)return 1;if(!cb)return -1;return ca.localeCompare(cb,'ru');}
   const x=inbCstName(a),y=inbCstName(b);
   if(x!==y){if(!x)return 1;if(!y)return -1;return x.localeCompare(y,'ru');}
   return (b.created_at||'').localeCompare(a.created_at||'');
@@ -515,7 +522,7 @@ async function loadInboundPage(page){
     let orders=[];
     for(const r of res){if(r.error)throw r.error;orders=orders.concat(r.data||[]);}
     // вложенные позиции нужны были только для отбора по партнёру, статус курьера — для порядка: в строке заказа им не место
-    orders.forEach(o=>{delete o.inbound_order_items;delete o.cst;});
+    orders.forEach(o=>{delete o.inbound_order_items;delete o.cst;delete o.cur;});
     const ids=orders.map(o=>o.id);
     // состав — пачками по 200 заказов: длинный список id не помещается в адрес запроса
     let items=[];
@@ -1329,7 +1336,11 @@ const INB_COLUMNS=[
   {key:'total',label:'Сумма итого',text:o=>{const a=o.total_price!=null?o.total_price:o.price;return a!=null?String(a):'';},
     cell:o=>{const a=o.total_price!=null?o.total_price:o.price;const d=a!=null&&o.price!=null&&+a!==+o.price;
       return `<td data-label="Сумма итого"${d?` title="Сумма ${Math.round(+o.price).toLocaleString('ru-RU')} ₸, итого ${Math.round(+a).toLocaleString('ru-RU')} ₸"`:''}>${a!=null?(d?'<b>':'')+Math.round(+a).toLocaleString('ru-RU')+(d?'</b>':''):'—'}</td>`;}},
-  {key:'comment',label:'Комментарий',text:o=>o.comment||'',cell:o=>`<td data-label="Комментарий" title="${esc(o.comment||'')}">${esc(o.comment||'—')}</td>`},
+  // комментарий пишется прямо в ячейке (07.12.2026): нажали — поле, Enter или уход из поля сохраняет (inbCommentEdit, js/37)
+  {key:'comment',label:'Комментарий',text:o=>o.comment||'',cell:o=>{
+    const ed=typeof inbCanEdit==='function'&&inbCanEdit();
+    return ed?`<td data-label="Комментарий" class="inb-cmt" data-inbcmt="${o.id}" title="${esc(o.comment||'Нажмите, чтобы написать комментарий')}"><span class="inb-cmt-t${o.comment?'':' is-empty'}">${esc(o.comment||'написать…')}</span></td>`
+      :`<td data-label="Комментарий" title="${esc(o.comment||'')}">${esc(o.comment||'—')}</td>`;}},
   {key:'delivery',label:'Тип доставки',text:o=>inboundDeliveryLabel(o),
     cell:o=>`<td data-label="Тип доставки"><span class="pill ${inboundDeliveryType(o)==='mail'?'gold':'moss'}">${esc(inboundDeliveryLabel(o))}</span></td>`},
   // тип доставки как прислал KET (ket_delivery: «Почта» или код курьерского города) — ket-sync, db/125
@@ -1547,7 +1558,9 @@ function drawInboundOrders(){
   // если попап фильтра по столбцу ещё «числится» открытым (например, перерисовка вызвана не через
   // штатное закрытие попапа) — сначала аккуратно закрываем его, чтобы не остался висеть обработчик
   // на document, который иначе будет мешать следующему открытию/закрытию
-  if(_inbColFilterClose){const c=_inbColFilterClose;_inbColFilterClose=null;try{c(false);}catch(e){}}
+  // окно фильтра с галочками (sticky) перерисовку переживает: отметили статус — отбор применился, окно открыто,
+  // можно отмечать дальше (жалоба владельца 07.12.2026: «нажимаешь одну — он закрывает фильтр»)
+  if(_inbColFilterClose&&!_inbColFilterClose.sticky){const c=_inbColFilterClose;_inbColFilterClose=null;try{c(false);}catch(e){}}
   /* ПЕРЕРИСОВКА НЕ СБРАСЫВАЕТ ПРОКРУТКУ (жалоба владельца 02.12.2026: «ищешь по столбцу или
      меняешь его ширину — кидает в начало»). Грид рисуется заново целиком, и таблица
      возвращалась к первому столбцу, а страница — наверх. Запоминаем оба положения до
@@ -1672,7 +1685,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if(_sum.need&&typeof inbSumsLoad==='function')inbSumsLoad(totalCount);
   ketHiddenLoad();
   $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{
-    if(e.target.closest('button,input,select,a,.inb-lz'))return;
+    if(e.target.closest('button,input,select,textarea,a,.inb-lz,.inb-cmt'))return;
     inboundOrderModal(tr.dataset.inbrow);
   });
   if(selOn){

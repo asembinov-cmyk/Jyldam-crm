@@ -1016,7 +1016,7 @@ function renderFilling(){
         <span class="ft-legend-note">«За день» — сколько времени реально ушло на заказы, простои не считаются</span>
       </div>
     </div>`:''}
-    ${fillBar()?'':`<div class="panel fill-chat"><div id="fillChatBox">${fillChatHtml()}</div></div>`}
+    ${(fillBar()||!isAdmin())?'':`<div class="panel fill-chat"><div id="fillChatBox">${fillChatHtml()}</div></div>`}
     <div class="fill-take">
       <button class="btn" id="fillNextBottom" ${free.length||mine.length?'':'disabled'}>Взять следующий</button>
       <span>${free.length
@@ -1027,7 +1027,7 @@ function renderFilling(){
     </div>`;
 
   fillCdTick();   // обратный отсчёт в «У меня в работе» — и сам погаснет, когда нечего считать
-  if(!fillBar())fillChatLoad(); // заказы из чата за выбранный период — своим запросом, рисует только свой блок
+  if(!fillBar()&&isAdmin())fillChatLoad(); // заказы из чата за выбранный период — своим запросом, рисует только свой блок
   document.querySelectorAll('[data-fillbranch]').forEach(b=>b.onclick=()=>fillSetBranch(b.dataset.fillbranch));
   ['fillNext','fillNextBottom'].forEach(id=>{const b=$(id);if(b)b.onclick=()=>fillTakeNext();});
   if($('fillFindBtn'))$('fillFindBtn').onclick=()=>fillFind();
