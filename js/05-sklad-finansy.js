@@ -532,6 +532,8 @@ let finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',cit
 // (менять ширину), как в Excel. Порядок и ширины запоминаются в браузере.
 // без ₸ — используется и в конфигурации колонок (FIN_COLUMNS), и внутри renderFinance
 const fmtNum=n=>Math.round(n||0).toLocaleString('ru-RU');
+// остаток в таблице проводок: минус — настоящим знаком и красным (макет владельца 08.12.2026)
+const finBalHtml=n=>{const v=Math.round(+n||0);return v<0?`<span class="fin-neg">−${fmtNum(-v)}</span>`:fmtNum(v);};
 const FIN_COLUMNS=[
   {key:'date',label:'Дата',sortable:'date',width:150,
     cell:e=>`<td data-label="Дата">${esc(fmtDate(e.entry_date))}${e.created_at?`<small class="cell-time">${esc((fmtLogTime(e.created_at)||{}).time||'')}</small>`:''}</td>`,
@@ -540,36 +542,36 @@ const FIN_COLUMNS=[
     cell:e=>`<td data-label="Касса">${esc(financeKassaName(e.kassa_id))}${isKassaTechnical(e.kassa_id)?' <span class="wh-cat">⚙</span>':''}</td>`,
     newCell:()=>`<td data-label="Касса"><input id="fen_kassa" autocomplete="off" placeholder="Начните печатать…"></td>`},
   {key:'kassa_balance',label:'Остаток кассы',width:150,
-    cell:e=>`<td data-label="Остаток кассы">${isKassaTechnical(e.kassa_id)?'<span class="wh-cat">не показывается</span>':(e.kassa_balance!=null?fmtNum(e.kassa_balance):'—')}</td>`,
+    cell:e=>`<td data-label="Остаток кассы">${isKassaTechnical(e.kassa_id)?'<span class="wh-cat">не показывается</span>':(e.kassa_balance!=null?finBalHtml(e.kassa_balance):'—')}</td>`,
     newCell:()=>`<td data-label="Остаток кассы">—</td>`},
   {key:'partner',label:'Партнёр',width:170,
     cell:e=>`<td data-label="Партнёр">${e.partner_id?esc(financePartnerName(e.partner_id))+(isFinPartnerTechnical(e.partner_id)?' <span class="wh-cat">⚙</span>':''):'—'}</td>`,
     newCell:()=>`<td data-label="Партнёр"><input id="fen_partner" autocomplete="off" placeholder="Необязательно"></td>`},
   {key:'partner_balance',label:'Остаток партнёра',width:160,
-    cell:e=>`<td data-label="Остаток партнёра">${!e.partner_id?'—':(isFinPartnerTechnical(e.partner_id)?'<span class="wh-cat">не показывается</span>':(e.partner_balance!=null?fmtNum(e.partner_balance):'—'))}</td>`,
+    cell:e=>`<td data-label="Остаток партнёра">${!e.partner_id?'—':(isFinPartnerTechnical(e.partner_id)?'<span class="wh-cat">не показывается</span>':(e.partner_balance!=null?finBalHtml(e.partner_balance):'—'))}</td>`,
     newCell:()=>`<td data-label="Остаток партнёра">—</td>`},
-  {key:'type',label:'Тип',width:110,
-    cell:e=>`<td data-label="Тип"><span class="pill ${e.type==='income'?'moss':'gold'}">${e.type==='income'?'Приход':'Расход'}</span></td>`,
+  {key:'type',label:'Тип',width:140,
+    cell:e=>`<td data-label="Тип"><span class="pill fin-type ${e.type==='income'?'moss inc':'gold exp'}"><i></i>${e.type==='income'?'Приход':'Расход'}</span></td>`,
     newCell:()=>`<td data-label="Тип"><span id="fen_type_hint" style="color:var(--muted);font-size:12px">по категории</span></td>`},
-  {key:'amount',label:'Сумма',sortable:'amount',width:130,
-    cell:e=>`<td data-label="Сумма" style="color:${e.type==='income'?'#1a7f37':'#c0392b'};font-weight:600">${e.type==='income'?'+':'−'}${fmtNum(e.amount)}</td>`,
+  {key:'amount',label:'Сумма',sortable:'amount',width:150,
+    cell:e=>`<td data-label="Сумма" class="fin-amt ${e.type==='income'?'inc':'exp'}" style="color:${e.type==='income'?'#1a7f37':'#c0392b'};font-weight:600">${e.type==='income'?'+':'−'}${fmtNum(e.amount)}</td>`,
     newCell:()=>`<td data-label="Сумма"><input type="number" min="0" step="0.01" id="fen_amount" placeholder="0"></td>`},
   {key:'category',label:'Категория',width:170,
     cell:e=>`<td data-label="Категория">${esc(finCatLabel(e))}</td>`,
     newCell:()=>`<td data-label="Категория"><input id="fen_cat" autocomplete="off" placeholder="Начните печатать…"><div id="fen_sub_box" style="display:none;margin-top:4px"><input id="fen_sub" autocomplete="off" placeholder="Подкатегория (необязательно)…"></div><div id="fen_city_box" style="display:none;margin-top:4px"><input id="fen_city" autocomplete="off" placeholder="Город отправки…"></div><div id="fen_tk_box" style="display:none;margin-top:4px"><input id="fen_tk" autocomplete="off" placeholder="Касса получатель…"><div id="fen_ti_box" style="display:none;margin-top:4px"><input id="fen_ti" autocomplete="off" placeholder="Категория прихода…"></div></div></td>`},
-  {key:'dept',label:'Отдел',width:140,filter:'dept',
+  {key:'dept',label:'Отдел',width:100,filter:'dept',
     cell:e=>`<td data-label="Отдел">${e.department_id?esc(deptName(e.department_id)||'—'):'—'}</td>`,
     newCell:()=>`<td data-label="Отдел"><div class="fen-staff" style="display:none"><input id="fen_dept" autocomplete="off" placeholder="Отдел…"></div></td>`},
   {key:'position',label:'Должность',width:140,filter:'position',
     cell:e=>`<td data-label="Должность">${esc(e.position||'—')}</td>`,
     newCell:()=>`<td data-label="Должность"><div class="fen-staff" style="display:none"><input id="fen_pos" autocomplete="off" placeholder="Должность…"></div></td>`},
-  {key:'staff',label:'Сотрудник',width:160,filter:'staff',
+  {key:'staff',label:'Сотрудник',width:140,filter:'staff',
     cell:e=>`<td data-label="Сотрудник">${e.staff_id?esc(finStaffName(e.staff_id)||'—'):'—'}</td>`,
     newCell:()=>`<td data-label="Сотрудник"><div class="fen-staff" style="display:none"><div id="fen_staff_one"><input id="fen_staff" autocomplete="off" placeholder="Сотрудник…"></div></div></td>`},
-  {key:'comment',label:'Комментарий',width:200,
+  {key:'comment',label:'Комментарий',width:170,
     cell:e=>`<td data-label="Комментарий">${esc(e.comment||'—')}</td>`,
     newCell:()=>`<td data-label="Комментарий"><input id="fen_comment" autocomplete="off" placeholder="—"></td>`},
-  {key:'manager',label:'Менеджер',width:150,
+  {key:'manager',label:'Менеджер',width:160,
     cell:e=>`<td data-label="Менеджер">${esc(e.manager_name||(e.manager_id?userNameById(e.manager_id):''))||'—'}</td>`,
     newCell:()=>`<td data-label="Менеджер">${esc((S.me&&(S.me.full_name||S.me.email))||'—')}</td>`},
 ];
@@ -728,6 +730,17 @@ async function finFetchAllFiltered(max){
   }
   return out;
 }
+// Плашки итогов над таблицей проводок (макет владельца 08.12.2026): итог по столбцу «Сумма», число проводок,
+// приход и расход — по тому же фильтру, что список. Пока база считает, в плашках стоит «…».
+function finChipsHtml(hasFilter){
+  const ok=_finTotals&&_finCountKey===JSON.stringify(finFilter);
+  const inc=ok?(+_finTotals.income||0):0,exp=ok?(+_finTotals.expense||0):0,net=inc-exp;
+  const v=x=>ok?x:'…';
+  return `<span class="fin2-chip"${hasFilter?' title="По выбранным фильтрам"':''}>Итого по столбцу «Сумма» <b>${v((net<0?'−':'')+fmtNum(Math.abs(net))+' ₸')}</b></span>`
+    +`<span class="fin2-chip">Проводок <b>${v(fmtNum(_finCount))}</b></span>`
+    +`<span class="fin2-chip inc">Приход <b>${v('+'+fmtNum(inc))}</b></span>`
+    +`<span class="fin2-chip exp">Расход <b>${v('−'+fmtNum(exp))}</b></span>`;
+}
 function renderFinance(){
   if(!finKassaUsed)finKassaUsedLoad();
   if(!finPartnerUsed&&finTab==='summary'&&!finPartnerUsedLoad._p){finPartnerUsedLoad._p=finPartnerUsedLoad().then(ok=>{finPartnerUsedLoad._p=null;if(ok&&S.tab==='finance'&&finTab==='summary')renderFinance();});}
@@ -752,8 +765,8 @@ function renderFinance(){
   if(!finStaffReady()&&!_finStaffLoading&&!_finStaffTried&&(finAddingNew||pageRows.some(e=>e.staff_id||e.department_id)||finFilter.dept||finFilter.staff))finStaffEnsure().then(()=>{if(S.tab==='finance')renderFinance();});
   const finHasFilter=!!(finFilter.dateFrom||finFilter.dateTo||finFilter.kassa||finFilter.partner||finFilter.type||finFilter.category||finFilter.q||(finFilter.managers||[]).length||finFilter.dept||finFilter.staff||(finFilter.positions||[]).length||finFilter.sumMin!==''||finFilter.sumMax!==''||finFilter.sumEq!=='');
   const head=`
-    <div class="page-head"><div><h1>Движение денежных средств</h1><p>Учёт проводок по кассам и партнёрам</p></div></div>
-    <div class="subtabs">
+    <div class="page-head fin2-head"><div><h1>Движение денежных средств</h1><p>Учёт проводок по кассам и партнёрам</p></div></div>
+    <div class="subtabs fin2-tabs">
       <button data-fintab="entries" class="${finTab==='entries'?'active':''}">Приход/Расход</button>
       <button data-fintab="summary" class="${finTab==='summary'?'active':''}">Общая сводка</button>
       <button data-fintab="dirs" class="${finTab==='dirs'?'active':''}">Справочник категорий, партнёров и касс</button>
@@ -883,31 +896,41 @@ function renderFinance(){
     return;
   }
   $('main').innerHTML=head+`
-    <div class="panel">
-      <div class="panel-head"><h2>Проводки</h2><span class="count">${pgReady||_finCountKey?total.toLocaleString('ru-RU'):'…'}</span></div>
-      <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap">
-        ${can('finance','create')?'<button class="btn ghost sm" id="finNewRow">＋ Новая проводка (строка)</button><button class="btn primary sm" id="finNew">＋ Новая проводка (карточка)</button>':''}
-        <button class="btn sm ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">🔄 Обновить</button>
-        ${can('finance','create')?'<button class="btn ghost sm" id="finSetBalance">🎯 Задать остаток</button>':''}
-        <button class="btn btn-excel sm" id="finExport">⬇ Скачать Excel</button>
+    <div class="panel fin2">
+      <div class="fin2-top">
+        <div class="fin2-title"><h2>Проводки</h2><span class="count">${pgReady||_finCountKey?total.toLocaleString('ru-RU'):'…'}</span></div>
+        <div class="fin2-acts">
+          <div class="fin2-acts-l">
+            ${can('finance','create')?'<button class="btn ghost" id="finNewRow">＋ Новая проводка (строка)</button><button class="btn primary" id="finNew">＋ Новая проводка (карточка)</button>':''}
+          </div>
+          <div class="fin2-acts-r">
+            <button class="btn ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">⟳ Обновить</button>
+            ${can('finance','create')?'<button class="btn ghost" id="finSetBalance">◎ Задать остаток</button>':''}
+            <button class="btn btn-excel" id="finExport">⬇ Скачать Excel</button>
+          </div>
+        </div>
+        <div class="ic-filters fin2-filters">
+          <input type="date" id="finfDateFrom" value="${esc(finFilter.dateFrom)}" title="С даты">
+          <input type="date" id="finfDateTo" value="${esc(finFilter.dateTo)}" title="По дату">
+          <button type="button" class="btn ghost sm fin-pick${finFilter.kassa?' on':''}" id="finfKassa">${esc(finPickLabel('Касса','Кассы',finFilter.kassa,financeKassaName))}</button>
+          <button type="button" class="btn ghost sm fin-pick${finFilter.partner?' on':''}" id="finfPartner">${esc(finPickLabel('Партнёр','Партнёры',finFilter.partner,financePartnerName))}</button>
+          <select id="finfType"><option value="">Тип: все</option><option value="income" ${finFilter.type==='income'?'selected':''}>Приход</option><option value="expense" ${finFilter.type==='expense'?'selected':''}>Расход</option></select>
+          <button type="button" class="btn ghost sm fin-pick${finFilter.category?' on':''}" id="finfCategory">${esc(finPickLabel('Категория','Категории',finFilter.category,financeCategoryName))}</button>
+          <button type="button" class="btn ghost sm fin-pick${finFilter.city?' on':''}" id="finfCity">${esc(finPickLabel('Город отправки','Города отправки',finFilter.city,finCityName))}</button>
+          <button type="button" class="btn ghost sm fin-pick${(finFilter.managers||[]).length?' on':''}" id="finfManager">${esc(finPickLabel('Менеджер','Менеджеры',(finFilter.managers||[]).join('\u001f'),x=>x,'\u001f'))}</button>
+          <input type="number" step="any" id="finfSumMin" class="fin-sum" placeholder="Сумма от" title="Сумма от" value="${esc(finFilter.sumMin)}">
+          <input type="number" step="any" id="finfSumMax" class="fin-sum" placeholder="Сумма до" title="Сумма до" value="${esc(finFilter.sumMax)}">
+          <input type="number" step="any" id="finfSumEq" class="fin-sum" placeholder="Ровно" title="Сумма ровно" value="${esc(finFilter.sumEq)}">
+          <input id="finfQ" autocomplete="off" placeholder="Комментарий: поиск…" value="${esc(finFilter.q||'')}">
+        </div>
+        <div class="fin2-sum">
+          <div class="fin2-chips">${finChipsHtml(finHasFilter)}</div>
+          <div class="fin2-sum-r">
+            <button class="btn ghost" id="finfToday">Сегодня</button>
+            ${(finHasFilter||finSort.col)?'<button class="btn ghost" id="finfClear">✕ Сбросить</button>':''}
+          </div>
+        </div>
       </div>
-      <div class="ic-filters">
-        <input type="date" id="finfDateFrom" value="${esc(finFilter.dateFrom)}" title="С даты">
-        <input type="date" id="finfDateTo" value="${esc(finFilter.dateTo)}" title="По дату">
-        <button type="button" class="btn ghost sm fin-pick${finFilter.kassa?' on':''}" id="finfKassa">${esc(finPickLabel('Касса','Кассы',finFilter.kassa,financeKassaName))}</button>
-        <button type="button" class="btn ghost sm fin-pick${finFilter.partner?' on':''}" id="finfPartner">${esc(finPickLabel('Партнёр','Партнёры',finFilter.partner,financePartnerName))}</button>
-        <select id="finfType"><option value="">Тип: все</option><option value="income" ${finFilter.type==='income'?'selected':''}>Приход</option><option value="expense" ${finFilter.type==='expense'?'selected':''}>Расход</option></select>
-        <button type="button" class="btn ghost sm fin-pick${finFilter.category?' on':''}" id="finfCategory">${esc(finPickLabel('Категория','Категории',finFilter.category,financeCategoryName))}</button>
-        <button type="button" class="btn ghost sm fin-pick${finFilter.city?' on':''}" id="finfCity">${esc(finPickLabel('Город отправки','Города отправки',finFilter.city,finCityName))}</button>
-        <button type="button" class="btn ghost sm fin-pick${(finFilter.managers||[]).length?' on':''}" id="finfManager">${esc(finPickLabel('Менеджер','Менеджеры',(finFilter.managers||[]).join('\u001f'),x=>x,'\u001f'))}</button>
-        <input type="number" step="any" id="finfSumMin" class="fin-sum" placeholder="Сумма от" title="Сумма от" value="${esc(finFilter.sumMin)}">
-        <input type="number" step="any" id="finfSumMax" class="fin-sum" placeholder="Сумма до" title="Сумма до" value="${esc(finFilter.sumMax)}">
-        <input type="number" step="any" id="finfSumEq" class="fin-sum" placeholder="Ровно" title="Сумма ровно" value="${esc(finFilter.sumEq)}">
-        <input id="finfQ" autocomplete="off" placeholder="Комментарий: поиск…" value="${esc(finFilter.q||'')}">
-        <button class="btn ghost sm" id="finfToday">Сегодня</button>
-        ${(finHasFilter||finSort.col)?'<button class="btn ghost sm" id="finfClear">✕ Сбросить</button>':''}
-      </div>
-      ${_finTotals&&_finCountKey===JSON.stringify(finFilter)?`<div class="fin-totals">Итого по столбцу «Сумма»${finHasFilter?' (по фильтру)':''}: <b style="font-size:16px">${(+_finTotals.income||0)-(+_finTotals.expense||0)<0?'−':''}${fmtNum(Math.abs((+_finTotals.income||0)-(+_finTotals.expense||0)))} ₸</b> · проводок ${fmtNum(_finCount)} · Приход <b style="color:#1a7f37">+${fmtNum(_finTotals.income)}</b> · Расход <b style="color:#c0392b">−${fmtNum(_finTotals.expense)}</b> </div>`:(finHasFilter?'<div class="fin-totals" style="color:var(--muted)">Итого по столбцу «Сумма»: считаем…</div>':'')}
       <div class="table-scroll">
       <table class="resp-table fin-table" id="finTable"><colgroup>${finColGroupHtml()}</colgroup>
       <thead><tr>

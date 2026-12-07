@@ -4525,3 +4525,107 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .oa-selinfo{font-size:13px;color:var(--muted)}
 .oa-link{border:0;background:none;padding:0;font:inherit;font-size:13px;color:#2B46C4;text-decoration:underline;cursor:pointer}
 @media(max-width:760px){.oa-st{white-space:normal}.oa-ed{max-width:100%}.oa-table td.oa-ck{width:auto;text-align:left}.oa-table td.oa-ck input{width:22px;height:22px}.oa-ed-sel{font-size:16px;height:44px;max-width:100%}}
+
+/* ══ «Движение денежных средств» — вид по макету владельца (08.12.2026): крупные вкладки, кнопки в два края,
+   фильтры сеткой 6×2, итоги плашками, таблица с сеткой и выровненными вправо числами. Всё под .fin2 ══ */
+.fin2-head h1{font-size:34px;color:#1B2440}
+.fin2-head p{font-size:15px}
+.subtabs.fin2-tabs{gap:10px;margin-bottom:24px}
+.subtabs.fin2-tabs button{font-size:14.5px;padding:12px 24px;color:var(--ink);background:#fff;border-color:#E1E6EF}
+.subtabs.fin2-tabs button.active{background:var(--moss);border-color:var(--moss);color:#fff}
+.panel.fin2{border-radius:20px;border-color:#E3E8F1}
+.fin2-top{padding:24px 26px 20px}
+.fin2-title{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.fin2-title h2{font-family:'Fraunces',serif;font-weight:700;font-size:22px;color:#1B2440;line-height:1}
+.fin2-title .count{font-size:13px;font-weight:600;color:var(--muted);background:#EEF1F6;border-radius:20px;padding:4px 12px}
+.fin2-acts{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.fin2-acts-l,.fin2-acts-r{display:flex;gap:10px;flex-wrap:wrap}
+.fin2 .fin2-acts .btn,.fin2 .fin2-sum .btn{height:44px;padding:0 20px;font-size:14.5px;border-radius:10px;background:#fff;border-color:#DCE1EB;white-space:nowrap}
+.fin2 .fin2-acts .btn.primary{background:var(--rust);border-color:var(--rust);color:#fff}
+.fin2 .fin2-acts .btn.primary:hover{background:var(--rust-dk)}
+.fin2 .fin2-acts .btn.btn-excel{background:#2E7D46;border-color:#2E7D46;color:#fff}
+.fin2 .fin2-acts .btn.btn-excel:hover{background:#256739}
+/* фильтры: шесть равных полей в ряд, два ряда */
+.fin2 .fin2-filters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 14px;margin-bottom:16px}
+.fin2 .fin2-filters>*{width:100%;min-width:0;max-width:none;height:46px;min-height:0;box-sizing:border-box;border:1px solid #DCE1EB;border-radius:10px;background:#fff;
+  font:inherit;font-size:14.5px;padding:0 14px;color:var(--ink);margin:0}
+.fin2 .fin2-filters input[type=date]{width:auto;justify-self:stretch;box-sizing:border-box}
+.fin2 .fin2-filters input::placeholder{color:#8A93A6;font-weight:400}
+.fin2 .fin2-filters>*:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.fin2 .fin2-filters .fin-pick,.fin2 .fin2-filters select{font-weight:600;text-align:left;cursor:pointer}
+.fin2 .fin2-filters .fin-pick{display:block;position:relative;padding-right:34px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transform:none;box-shadow:none}
+.fin2 .fin2-filters .fin-pick::after{content:"";position:absolute;right:14px;top:50%;margin-top:-2px;border:5px solid transparent;border-top-color:#6B7488;border-bottom-width:0}
+.fin2 .fin2-filters select{-webkit-appearance:none;appearance:none;padding-right:34px;
+  background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%236B7488'/%3E%3C/svg%3E") no-repeat right 14px center}
+.fin2 .fin2-filters .fin-pick.on{border-color:#2A5BD7;color:#2A5BD7;background:#EEF3FF}
+.fin2 .fin2-filters .fin-pick.on::after{border-top-color:#2A5BD7}
+/* итоги плашками, справа «Сегодня» и «Сбросить» */
+.fin2-sum{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.fin2-chips{display:flex;flex-wrap:wrap;gap:10px}
+.fin2-chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:4px 16px;border-radius:20px;background:#F1F3F8;color:#6B7488;font-size:14px;white-space:nowrap}
+.fin2-chip b{color:var(--ink);font-size:16px;font-weight:700}
+.fin2-chip.inc{background:#E6F4EA}
+.fin2-chip.inc b{color:#1a7f37}
+.fin2-chip.exp{background:#FCE9E7}
+.fin2-chip.exp b{color:#c0392b}
+.fin2-sum-r{display:flex;gap:10px;margin-left:auto}
+.fin-neg{color:#c0392b}
+.fin2 .fin-type{border:0;padding:5px 12px;font-size:13px;font-weight:700;gap:7px}
+.fin2 .fin-type i{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block;flex:none}
+.fin2 .fin-type.inc{background:#E6F4EA;color:#1a7f37}
+.fin2 .fin-type.exp{background:#FCE9E7;color:#c0392b}
+@media (min-width:761px){
+  .fin2 .fin-table{border-top:1px solid #E6EAF2}
+  .fin2 .fin-table thead th{background:#F3F5FA;font-size:10px;font-weight:700;letter-spacing:.03em;color:#6B7488;padding:12px 6px;
+    border-bottom:1px solid #E6EAF2;border-right:1px solid #E6EAF2;vertical-align:middle}
+  .fin2 .fin-table th.fin-th{overflow-wrap:normal;word-break:normal;line-height:1.3}
+  .fin2 .fin-table tbody td{padding:12px 7px;font-size:12.5px;line-height:1.35;border-right:1px solid #EDF0F6;border-bottom:1px solid #E6EAF2}
+  .fin2 .fin-table thead th:last-child,.fin2 .fin-table tbody td:last-child{border-right:0}
+  .fin2 .fin-table tbody tr:nth-child(even) td{background:#FAFBFD}
+  .fin2 .fin-table tbody tr:hover td{background:#F2F6FD}
+  .fin2 .fin-table tbody tr.fin-new-row td,.fin2 .fin-table tbody tr.fin-new-payroll td{background:#fbfbfe}
+  .fin2 .fin-table th[data-finkey="kassa_balance"],.fin2 .fin-table th[data-finkey="partner_balance"],.fin2 .fin-table th[data-finkey="amount"]{text-align:right}
+  .fin2 .fin-table td[data-label="Остаток кассы"],.fin2 .fin-table td[data-label="Остаток партнёра"],.fin2 .fin-table td[data-label="Сумма"]{text-align:right;font-variant-numeric:tabular-nums}
+  .fin2 .fin-table td[data-label="Дата"]{font-weight:700;white-space:nowrap;overflow-wrap:normal;word-break:normal}
+  .fin2 .fin-table td[data-label="Дата"] .cell-time{font-weight:400;font-size:11px;margin-top:3px}
+  .fin2 .fin-table td[data-label="Касса"],.fin2 .fin-table td[data-label="Партнёр"]{font-weight:600}
+  .fin2 .fin-table td[data-label="Тип"]{padding-left:4px;padding-right:4px}
+  .fin2 .fin-table td.fin-amt{font-size:13.5px;font-weight:700!important}
+  .fin2 .fin-table td[data-label="Менеджер"]{color:#6B7488;font-size:12px;font-weight:500}
+  .fin2 .fin-table td[data-label="Менеджер"],.fin2 .fin-table td[data-label="Должность"],.fin2 .fin-table td[data-label="Сотрудник"],.fin2 .fin-table td[data-label="Отдел"]{-webkit-hyphens:auto;hyphens:auto}
+  .fin2 .fin-type{padding:3px 8px;font-size:11px;gap:5px;max-width:100%}
+  .fin2 .fin-type i{width:5px;height:5px}
+}
+@media (min-width:1700px){
+  .fin2 .fin-table thead th{font-size:11px;letter-spacing:.06em;padding:14px 10px}
+  .fin2 .fin-table tbody td{padding:15px 10px;font-size:13.5px}
+  .fin2 .fin-table td[data-label="Дата"]{font-size:14px}
+  .fin2 .fin-table td[data-label="Дата"] .cell-time{font-size:11.5px;margin-top:4px}
+  .fin2 .fin-table td[data-label="Тип"]{padding-left:8px;padding-right:8px}
+  .fin2 .fin-table td.fin-amt{font-size:15px}
+  .fin2 .fin-table td[data-label="Менеджер"]{font-size:12.5px}
+  .fin2 .fin-type{padding:5px 12px;font-size:13px;gap:7px}
+  .fin2 .fin-type i{width:6px;height:6px}
+}
+@media (min-width:2100px){
+  .fin2 .fin-table thead th{font-size:12px;letter-spacing:.08em;padding:18px 16px}
+  .fin2 .fin-table tbody td{padding:20px 16px;font-size:15px}
+  .fin2 .fin-table td[data-label="Дата"]{font-size:16px}
+  .fin2 .fin-table td[data-label="Дата"] .cell-time{font-size:12.5px}
+  .fin2 .fin-table td.fin-amt{font-size:17px}
+  .fin2 .fin-table td[data-label="Менеджер"]{font-size:13.5px}
+}
+@media (max-width:1100px){.fin2 .fin2-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:760px){
+  .fin2-head h1{font-size:25px}
+  .subtabs.fin2-tabs button{padding:11px 16px;font-size:14px}
+  .fin2-top{padding:18px 14px 14px}
+  .fin2 .fin2-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .fin2 .fin2-filters>*{font-size:16px;padding:0 12px}
+  .fin2-acts-l,.fin2-acts-r{width:100%}
+  .fin2 .fin2-acts .btn{flex:1 1 auto;justify-content:center;padding:0 12px}
+  .fin2-sum-r{width:100%}
+  .fin2 .fin2-sum .btn{flex:1;justify-content:center}
+  .fin2-chip{font-size:13px;padding:4px 12px}
+  .fin2-chip b{font-size:15px}
+}
