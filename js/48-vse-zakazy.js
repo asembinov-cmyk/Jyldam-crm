@@ -57,7 +57,7 @@ function oaLoad(){
   if(oaLoading&&oaLoading.key===key)return oaLoading.p;
   const seq=++oaSeq;
   const p=sb.rpc('orders_all_list',{p:oaParams()})
-    .then(({data,error})=>{if(seq!==oaSeq)return;oaData=error?{key,error:dbErrText(error)}:{key,rows:(data&&data.rows)||[],counts:(data&&data.counts)||{}};})
+    .then(({data,error})=>{if(seq!==oaSeq)return;oaData=error?{key,error:dbErrText(error)}:{key,rows:(data&&data.rows)||[],counts:(data&&data.counts)||{},counts_dk:(data&&data.counts_dk)||{}};})
     .catch(e=>{if(seq===oaSeq)oaData={key,error:dbErrText(e)};})
     .finally(()=>{if(oaLoading&&oaLoading.key===key)oaLoading=null;if(S.tab==='orders_all')renderOrdersAll();});
   oaLoading={key,p};return p;
@@ -115,6 +115,31 @@ async function oaOpen(id,sec){
     inbCardModal(data);
   }else orderModal(id);
 }
+/* СТАТИСТИКА НАД СПИСКОМ (просьба владельца 07.12.2026): общая карточка и по разделу — сколько заказов, курьерских и
+   почтовых. Считает база (counts_dk в ответе orders_all_list) по тому же отбору, что и список. */
+function oaStatsHtml(d){
+  const cdk=(d&&d.counts_dk)||{},cnt=(d&&d.counts)||{};
+  const secs=['jy','cpa','bar'].filter(k=>(k==='jy'&&canMod('orders'))||(k==='cpa'&&canMod('ket_orders'))||(k==='bar'&&canMod('baraholka')&&(+cnt.bar||0)>0));
+  const num=n=>d?(+n||0).toLocaleString('ru-RU'):'…';
+  const of=k=>{const x=cdk[k]||{};return {all:+cnt[k]||0,c:+x.courier||0,m:+x.mail||0,n:+x.none||0};};
+  const tot=secs.reduce((a,k)=>{const x=of(k);a.all+=x.all;a.c+=x.c;a.m+=x.m;a.n+=x.n;return a;},{all:0,c:0,m:0,n:0});
+  const card=(k)=>{const x=of(k),pc=x.all?Math.round(x.c*100/x.all):0;
+    if(oaF.section&&oaF.section!==k)return `<div class="inbtop-card ks-${k==='cpa'?'k':k==='bar'?'o':'t'}" data-oasec2="${k}" style="cursor:pointer;opacity:.55" title="Показать ${esc(OA_SEC[k])}">
+      <div class="inbtop-h"><i class="inbtop-ic">${esc(OA_SEC[k].charAt(0))}</i><span>${esc(OA_SEC[k])}</span></div>
+      <div class="inbtop-val"><b>—</b></div><div class="inbtop-pct">выбран другой раздел — нажмите, чтобы показать</div></div>`;
+    return `<div class="inbtop-card ks-${k==='cpa'?'k':k==='bar'?'o':'t'}${oaF.section===k?' on':''}" data-oasec2="${k}" style="cursor:pointer" title="Показать только ${esc(OA_SEC[k])}">
+      <div class="inbtop-h"><i class="inbtop-ic">${esc(OA_SEC[k].charAt(0))}</i><span>${esc(OA_SEC[k])}</span></div>
+      <div class="inbtop-val"><b>${num(x.all)}</b><em>заказов</em></div>
+      <div class="inbtop-bar"><i style="width:${d?pc:0}%;background:#2B46C4"></i></div>
+      <div class="inbtop-pct">курьерских ${num(x.c)} · почтовых ${num(x.m)}${x.n?' · без типа '+num(x.n):''}</div>
+    </div>`;};
+  return `<div class="inbtop oa-stats" style="grid-template-columns:minmax(220px,1.05fr) repeat(${secs.length},minmax(0,1fr))">
+    <div class="inbtop-main" data-oasec2="" style="cursor:pointer" title="Все разделы">
+      <div class="inbtop-k">Все заказы${oaF.section?' · по фильтру раздела':''}</div>
+      <div class="inbtop-sub">курьерских ${num(tot.c)} · почтовых ${num(tot.m)}${tot.n?' · без типа '+num(tot.n):''}</div>
+      <div class="inbtop-row"><b>${num(tot.all)}</b></div>
+    </div>${secs.map(card).join('')}</div>`;
+}
 function renderOrdersAll(){
   if(!ordersAllCan()){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
   if(!oaInit){oaInit=true;oaF.from=localToday();oaF.to=localToday();}
@@ -128,6 +153,7 @@ function renderOrdersAll(){
   const secBtns=[['','Все разделы',total],...['jy','bar','cpa'].filter(k=>(k==='jy'&&canMod('orders'))||(k==='bar'&&canMod('baraholka'))||(k==='cpa'&&canMod('ket_orders'))).map(k=>[k,OA_SEC[k],+cnt[k]||0])];
   const prevQ=document.activeElement&&document.activeElement.id==='oaQ'?{s:document.activeElement.selectionStart}:null;
   $('main').innerHTML=`<div class="page-head">${ordersViewSwitch(false)}<div><h1>Все заказы</h1><p>Jyldam, Jyldam Almaty Baraholka и Fullfilment одним списком · двойной щелчок по строке открывает карточку</p></div></div>
+  ${oaStatsHtml(d)}
   <div class="panel oa-panel">
     <div class="inb2"><div class="inbf oa-inbf">
       <div class="inbf-top">
