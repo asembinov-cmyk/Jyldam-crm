@@ -381,6 +381,7 @@ async function inboundApplyFilterChange(){
   const gen=++_inbLoadGen;     // прежние загрузки с этого момента устарели
   inbPage=1;
   inbSelectAll=false;
+  inbStateSave();              // фильтры переживают обновление страницы
   // ПОИСК ПО СПИСКУ (больше пятнадцати значений в строке поиска): заказы находит база и
   // кладёт в память; остальные фильтры дальше отбирают уже среди найденного
   const bulk=typeof inbBulkTermsOf==='function'?inbBulkTermsOf(inbFilter.q):null;
@@ -639,6 +640,68 @@ function inbIsLogist(){
   // оператор логистики и (с вечера 05.12.2026, просьба владельца) администратор логистики
   return !!r&&/^(оператор|администратор)\s+логистики/i.test(String(r.name||'').trim());
 }
+/* ФИЛЬТРЫ FULLFILMENT ПЕРЕЖИВАЮТ ОБНОВЛЕНИЕ СТРАНИЦЫ (просьба владельца 07.12.2026: «обновляют — и всё слетает»).
+   Выставленные фильтры, поиск, отбор в заголовках колонок и размер страницы запоминаются в браузере
+   ОТДЕЛЬНО НА КАЖДОГО СОТРУДНИКА (localStorage, ключ с id сотрудника) и возвращаются при первом открытии
+   раздела после загрузки страницы. В базу не пишутся: это состояние экрана, а не настройка (userPref — для
+   порядка и ширины колонок). Правила:
+   · живут INB_STATE_TTL_MS (12 часов — рабочая смена); старше — раздел открывается как обычно
+     (логисту — с его рабочей очередью, inbRoleDefaults);
+   · наступил другой день — даты (добавлен, доставка, оплата) не возвращаются: «сегодня» вчерашнего дня
+     показало бы вчерашние заказы; остальные фильтры остаются;
+   · поиск по списку (больше 15 значений) и отбор по колонке, которому нужна полная загрузка истории,
+     не возвращаются: первое же открытие раздела качало бы всю историю;
+   · «× Сбросить» запоминается тоже — после него обновление страницы фильтры не возвращает;
+   · фильтр, скрытый сотруднику в его карточке («Что видит»), не возвращается (inbHiddenClear).
+   Сохраняется при каждой смене фильтра (inboundApplyFilterChange) и при уходе со страницы (pagehide) —
+   но только после того, как раздел в этой загрузке страницы открывали: иначе пустое состояние затёрло бы
+   сохранённое. */
+const INB_STATE_TTL_MS=12*3600*1000;
+const INB_STATE_ARR=['cities','admins','ketTypes','xcontrol','xcheck'];
+const INB_STATE_STR=['q','partner','delivery','status','callStatus','statusKz','orderStatus','orderStatusPost','dateFrom','dateTo','delFrom','delTo','payFrom','payTo','courierStatus','courierNo','partnerExt'];
+const INB_STATE_DATES=['dateFrom','dateTo','delFrom','delTo','payFrom','payTo'];
+let _inbStateReady=false;
+function inbStateKey(){return S.me&&S.me.id?'inbFilters:'+S.me.id:'';}
+function inbStateSave(){
+  if(!_inbStateReady)return;
+  const k=inbStateKey();if(!k)return;
+  try{
+    const f={};
+    INB_STATE_STR.forEach(x=>{f[x]=String(inbFilter[x]==null?'':inbFilter[x]);});
+    INB_STATE_ARR.forEach(x=>{f[x]=Array.isArray(inbFilter[x])?inbFilter[x].map(String):[];});
+    if(f.q.length>200||(typeof inbBulkTermsOf==='function'&&inbBulkTermsOf(f.q)))f.q='';
+    const col={};Object.keys(inbColFilters||{}).forEach(c=>{const v=inbColFilters[c];if(typeof v==='string'&&v.trim())col[c]=v;});
+    localStorage.setItem(k,JSON.stringify({at:Date.now(),day:localToday(),f,col,pp:inbPerPage}));
+  }catch(e){}
+}
+function inbStateRestore(){
+  if(_inbStateReady)return false;
+  _inbStateReady=true;
+  const k=inbStateKey();if(!k)return false;
+  let st=null;
+  try{st=JSON.parse(localStorage.getItem(k)||'null');}catch(e){st=null;}
+  if(!st||typeof st!=='object'||!st.f||typeof st.f!=='object')return false;
+  const age=Date.now()-Number(st.at||0);
+  if(!(age>=0&&age<INB_STATE_TTL_MS)){try{localStorage.removeItem(k);}catch(e){}return false;}
+  INB_STATE_STR.forEach(x=>{if(typeof st.f[x]==='string')inbFilter[x]=st.f[x];});
+  INB_STATE_ARR.forEach(x=>{if(Array.isArray(st.f[x]))inbFilter[x]=st.f[x].filter(v=>typeof v==='string');});
+  if(st.day!==localToday())INB_STATE_DATES.forEach(x=>{inbFilter[x]='';});
+  if(typeof inbBulkTermsOf==='function'&&inbBulkTermsOf(inbFilter.q))inbFilter.q='';
+  _inboundTodayOnly=false;
+  _inbAddAny=!(inbFilter.dateFrom||inbFilter.dateTo);
+  // отбор в заголовках колонок: только существующие колонки и только то, что считает база
+  const cols=new Set(INB_COLUMNS.map(c=>c.key)),all={};
+  if(st.col&&typeof st.col==='object')Object.keys(st.col).forEach(c=>{if(cols.has(c)&&typeof st.col[c]==='string'&&st.col[c].trim())all[c]=st.col[c];});
+  const ok={};
+  Object.keys(all).forEach(c=>{inbColFilters={[c]:all[c]};let heavy=true;try{heavy=inboundNeedsFullLoad();}catch(e){}if(!heavy)ok[c]=all[c];});
+  inbColFilters=ok;
+  if(typeof ORDERS_PAGE_SIZES!=='undefined'&&ORDERS_PAGE_SIZES.includes(st.pp))inbPerPage=st.pp;
+  if(typeof inbHiddenClear==='function')inbHiddenClear();
+  inbPage=1;
+  _inbRoleDefDone=true;      // умолчание логиста поверх возвращённых фильтров не ставится
+  return true;
+}
+window.addEventListener('pagehide',()=>{try{inbStateSave();}catch(e){}});
 function inbRoleDefaults(){
   if(_inbRoleDefDone)return;_inbRoleDefDone=true;
   if(!inbIsLogist())return;
@@ -649,7 +712,7 @@ function inbRoleDefaults(){
 }
 async function renderInboundOrders(){
   if(!isAdmin()&&!canMod('ket_orders')){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
-  inbRoleDefaults();
+  if(!inbStateRestore())inbRoleDefaults();   // фильтры сотрудника после обновления страницы — как он их оставил
   // открытие модуля: по умолчанию показываем только СЕГОДНЯШНИЕ заказы — тянуть больше смысла нет
   // (это и было основной нагрузкой). Более широкий набор подгружается только когда реально нужен —
   // при поиске/фильтре (см. redraw() ниже) или по явному нажатию «Все даты».
@@ -1751,6 +1814,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     // всё, что ещё грузится по прежним фильтрам, с этого момента устарело и в память не попадёт
     const gen=++_inbLoadGen;
     _inboundTodayOnly=false;_inbAddAny=true;_inboundFullHistory=false;S.inbound_full_loaded=false;_inboundPageCache.clear();
+    inbStateSave();                         // сброс тоже запоминается: после обновления страницы фильтров нет
     drawInboundOrders();                    // фильтры на экране снимаются сразу, список — как только придёт
     try{const [,pg]=await Promise.all([loadInboundCounts(gen),loadInboundPage(1)]);
       if(gen!==_inbLoadGen)return;
@@ -1864,6 +1928,7 @@ function renderInboundPager(total,totalPages,startIdx,shownCount){
   if(ppBtn)ppBtn.onclick=e=>{e.stopPropagation();ppMenu.style.display=ppMenu.style.display==='none'?'flex':'none';};
   bar.querySelectorAll('[data-inbpp]').forEach(b=>b.onclick=async()=>{
     inbPerPage=parseInt(b.dataset.inbpp,10)||50;
+    inbStateSave();
     _inboundPageCache.clear(); // размер страницы поменялся — старый кэш страниц больше не годится
     await gotoInboundPage(1);
   });
