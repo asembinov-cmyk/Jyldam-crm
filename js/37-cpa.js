@@ -1905,7 +1905,7 @@ function inbTopHtml(o){
       <div class="inbtop-main">
         <div class="inbtop-k">${esc(o.label||'Заказов')}</div>
         <div class="inbtop-sub">курьерских ${inbTopNum(o.courier)} · почтовых ${inbTopNum(o.mail)}</div>
-        <div class="inbtop-row"><b>${inbTopNum(o.total)}</b><span>показано ${inbTopNum(o.shown)}</span></div>
+        <div class="inbtop-row"><b>${inbTopNum(o.total)}</b></div>
       </div>
       ${cards.map(card).join('')}
     </div>`;
@@ -3244,7 +3244,24 @@ let inbSub='orders',_inbCityAdm=null,_inbCityAdmErr='';
 function inbSubTabsHtml(){
   return `<div class="subtabs inb-subtabs">
     <button type="button" class="${inbSub==='orders'?'active':''}" onclick="inbSubGo('orders')">Заказы</button>
-    <button type="button" class="${inbSub==='cityadm'?'active':''}" onclick="inbSubGo('cityadm')">Города админов логистики</button></div>`;
+    <button type="button" class="${inbSub==='cityadm'?'active':''}" onclick="inbSubGo('cityadm')">Города админов логистики</button>
+    ${inbOpsCan()?`<button type="button" class="${inbSub==='ops'?'active':''}" onclick="inbSubGo('ops')">Операторы</button>`:''}</div>`;
+}
+/* ВКЛАДКА «ОПЕРАТОРЫ» (просьба владельца 07.12.2026: «операторы обзвона, входящая линия и предиктивный обзвон
+   выведи в отдельную вкладку возле „Города админов логистики"»). Раньше оба блока стояли над фильтрами заказов и
+   отодвигали список вниз. Содержимое прежнее и рисуется теми же функциями из js/44: полоса «кто на линии»
+   (cdLiveBarHtml, обновляется сама раз в 20 секунд) и «Предиктивный обзвон» (cdPanelHtml) — здесь он сразу раскрыт.
+   Видят вкладку те же, кому открыт обзвон (cdCan: администратор и руководитель отдела). Полоса паузы самого
+   оператора обзвона (cdOpBarHtml) осталась над списком заказов — она нужна ему во время работы с заказами. */
+function inbOpsCan(){return typeof cdCan==='function'&&cdCan()&&typeof cdLiveBarHtml==='function'&&typeof cdPanelHtml==='function';}
+let _inbOpsOpened=false;
+function inbOpsRender(){
+  if(!_inbOpsOpened){_inbOpsOpened=true;try{if(typeof cdOpen!=='undefined'&&!cdOpen){cdOpen=true;if(typeof cdScen!=='undefined'&&!cdScen&&typeof cdLoad==='function')cdLoad();}}catch(e){}}
+  const head=`<div class="page-head">${typeof ordersViewSwitch==='function'?ordersViewSwitch(false):''}<div><h1>Fullfilment</h1></div></div>${inbSubTabsHtml()}`;
+  $('main').innerHTML=head+`<div class="panel inb-ops"><div class="panel-head"><h2>Операторы</h2></div>
+    <div class="inb-ops-body">${cdLiveBarHtml()}${cdPanelHtml()}</div></div>`;
+  document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
+  if(typeof cdBind==='function')cdBind();
 }
 function inbSubGo(k){if(inbSub===k)return;inbSub=k;if(k==='orders'&&!S.inbound_orders)renderInboundOrders();else drawInboundOrders();}
 async function inbCityAdmLoad(){

@@ -1621,6 +1621,8 @@ function openInboundColFilter(th,key){
 }
 function drawInboundOrders(){
   if(typeof inbSub!=='undefined'&&inbSub==='cityadm'&&typeof inbCityAdminsRender==='function'){inbCityAdminsRender();return;}
+  // вкладка «Операторы»: кто на линии и предиктивный обзвон (07.12.2026) — только тем, кому открыт обзвон
+  if(typeof inbSub!=='undefined'&&inbSub==='ops'){if(typeof inbOpsCan==='function'&&inbOpsCan()){inbOpsRender();return;}inbSub='orders';}
   inbColsSync();     // свой порядок и ширина колонок сотрудника
   // если попап фильтра по столбцу ещё «числится» открытым (например, перерисовка вызвана не через
   // штатное закрытие попапа) — сначала аккуратно закрываем его, чтобы не остался висеть обработчик
@@ -1690,8 +1692,7 @@ function drawInboundOrders(){
       ${/* ФИЛЬТРЫ ПО СЕТКЕ (макет владельца 02.12.2026): строка поиска с кнопками, пять равных
           ячеек, три равные группы дат, ряд быстрых кнопок. Только вёрстка — id полей и обработчики
           прежние. Стили — .inb2 / .inbf в конце css/app.css. */''}
-      ${typeof cdPanelHtml==='function'?cdPanelHtml():''}
-      ${typeof cdLiveBarHtml==='function'?cdLiveBarHtml():''}
+      ${/* «Предиктивный обзвон» и полоса операторов переехали на вкладку «Операторы» (inbOpsRender, js/37); здесь осталась только полоса паузы самого оператора обзвона */''}
       ${typeof cdOpBarHtml==='function'?cdOpBarHtml():''}
       ${typeof inbPartBarHtml==='function'?inbPartBarHtml():''}
       <div class="inbf">

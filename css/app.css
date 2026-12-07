@@ -4351,3 +4351,8 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 @media (max-width:760px){.of-filters .of-pick{height:44px;font-size:16px}}
 @media(max-width:1280px){.inbtop.ord-kassa.has-zp{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){.inbtop.ord-kassa.has-zp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Fullfilment → вкладка «Операторы»: кто на линии и предиктивный обзвон (07.12.2026) */
+.inb-ops-body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:12px}
+.inb-ops-body .cd-live,.inb-ops-body .cd-panel{margin:0}
+@media(max-width:760px){.inb-ops-body{padding:12px}}
