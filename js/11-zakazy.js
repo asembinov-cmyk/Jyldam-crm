@@ -3382,6 +3382,13 @@ function ordersKassaPaint(rows){
   // чья касса: выбранные в фильтре курьеры, а без выбора — курьеры, чьи заказы попали в список
   const whoL=(pickedC.length?pickedC:[...inList]).map(x=>typeof inbCourierLabel==='function'?inbCourierLabel(x):('№ '+x));
   const who=whoL.length>3?whoL.slice(0,3).join(', ')+' и ещё '+(whoL.length-3):whoL.join(', ');
+  // «на доставке сегодня N · выкуп X %» — когда выбран фильтр статуса курьера: те же фильтры без него (07.12.2026)
+  let baseLine='';
+  if(!dayView&&ofPicked('cstatus').length){
+    const keep=of.cstatus;let base=[];
+    try{of.cstatus='';base=filteredOrders();}finally{of.cstatus=keep;}
+    baseLine=`<div class="inbtop-sub inbtop-base">${esc(oaBaseText(paidN,base.length,typeof ordersOnDeliveryToday==='function'&&ordersOnDeliveryToday()))}</div>`;
+  }
   // первым блоком — сколько заказов оплачено (как синяя карточка в Fullfilment), просьба владельца 07.12.2026
   const dkOf=o=>{const d=(S.delivery||[]).find(x=>x.id===o.delivery_id);const n=d?String(d.name||''):'';return /почт/i.test(n)?'m':/курьер/i.test(n)?'c':'';};
   const paidRows=(rows||[]).filter(o=>inbPayKindOf(o.courier_status_id)||inbPaidSt(o.courier_status_id));
@@ -3390,6 +3397,7 @@ function ordersKassaPaint(rows){
       <div class="inbtop-k">${dayView?'Оплачено сегодня':'Оплачено заказов'}</div>
       <div class="inbtop-sub">из ${num((rows||[]).length)} в списке · курьерских ${num(pcN)} · почтовых ${num(pmN)}</div>
       <div class="inbtop-row"><b>${num(paidN)}</b><span>${pc(paidN,(rows||[]).length)}%</span></div>
+      ${baseLine}
     </div>`;
   el.innerHTML=`<div class="ord-kassa-h">${dayView
       ?`<b>Сегодня</b> · по статусам курьера, поставленным с 04:00 · курьеров: ${num(inList.size)} · заказов со статусом: ${num((rows||[]).length)}, из них оплачено: ${num(paidN)} · на сумму ${num(t)} ₸`

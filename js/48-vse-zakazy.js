@@ -117,6 +117,17 @@ async function oaOpen(id,sec){
 }
 /* СТАТИСТИКА НАД СПИСКОМ (просьба владельца 07.12.2026): общая карточка и по разделу — сколько заказов, курьерских и
    почтовых. Считает база (counts_dk в ответе orders_all_list) по тому же отбору, что и список. */
+// число заказов по тем же фильтрам, но без «Статуса курьера» — для строки «на доставке сегодня · выкуп» (07.12.2026)
+let _oaBase={key:'',n:null,busy:''};
+function oaBaseGet(d){
+  const p={...oaParams(),cst:[],limit:1,offset:0},key=JSON.stringify(p);
+  if(_oaBase.key===key)return _oaBase.n;
+  if(_oaBase.busy!==key){_oaBase.busy=key;
+    sb.rpc('orders_all_list',{p}).then(({data,error})=>{if(error)throw error;
+      const c=(data&&data.counts)||{};_oaBase={key,n:['jy','bar','cpa'].reduce((a,k)=>a+(+c[k]||0),0),busy:''};
+      if(S.tab==='orders_all')renderOrdersAll();}).catch(e=>{console.error('oaBase',e);_oaBase.busy='';});}
+  return null;
+}
 function oaStatsHtml(d){
   const cdk=(d&&d.counts_dk)||{},cnt=(d&&d.counts)||{};
   const secs=['jy','cpa','bar'].filter(k=>(k==='jy'&&canMod('orders'))||(k==='cpa'&&canMod('ket_orders'))||(k==='bar'&&canMod('baraholka')&&(+cnt.bar||0)>0));
@@ -138,6 +149,7 @@ function oaStatsHtml(d){
       <div class="inbtop-k">Все заказы${oaF.section?' · по фильтру раздела':''}</div>
       <div class="inbtop-sub">курьерских ${num(tot.c)} · почтовых ${num(tot.m)}${tot.n?' · без типа '+num(tot.n):''}</div>
       <div class="inbtop-row"><b>${num(tot.all)}</b></div>
+      ${oaF.cst.length?`<div class="inbtop-sub inbtop-base">${esc(oaBaseText(tot.all,d?oaBaseGet(d):null,oaOnToday()))}</div>`:''}
     </div>${secs.map(card).join('')}</div>`;
 }
 function renderOrdersAll(){

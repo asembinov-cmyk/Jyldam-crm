@@ -1920,6 +1920,37 @@ function inbTopPaint(sm){
   });
   document.querySelectorAll('.inbtop-nv').forEach(w=>{w.style.setProperty('--n',w.querySelectorAll('.inbtop-card:not([hidden])').length);});
 }
+/* ПЕРВАЯ КАРТОЧКА: «НА ДОСТАВКЕ СЕГОДНЯ N · ВЫКУП X %» (просьба владельца 07.12.2026). Когда выбран фильтр «Статус
+   курьера» (например «ОПЛ Общие»), синяя карточка показывает заказы в этих статусах; рядом — сколько заказов по тем же
+   фильтрам БЕЗ статуса курьера (при «На доставке сегодня» это и есть «на доставке сегодня») и доля отобранных. */
+function oaBaseText(n,base,onToday){
+  if(base==null)return (onToday?'на доставке сегодня':'без фильтра статуса курьера')+' … · выкуп …';
+  const pc=base>0?Math.round(n*100/base):0;
+  return (onToday?'на доставке сегодня ':'без фильтра статуса курьера ')+(+base).toLocaleString('ru-RU')+' · выкуп '+pc+'%';
+}
+let _inbBase={key:'',n:null,busy:''};
+function inbBaseKey(){return JSON.stringify([inbFilter,typeof inbColFilters!=='undefined'?inbColFilters:null,typeof _inbAddAny!=='undefined'?_inbAddAny:null]);}
+function inbBaseLineHtml(total){
+  if(!inbCourierStPicked().length)return '';
+  const key=inbBaseKey(),on=inboundOnToday();
+  if(_inbBase.key!==key){_inbBase.n=null;inbBaseLoad(key);}
+  return `<div class="inbtop-sub inbtop-base" data-inbbase="${esc(String(total||0))}">${esc(oaBaseText(total||0,_inbBase.key===key?_inbBase.n:null,on))}</div>`;
+}
+function inboundOnToday(){return typeof inbOnDeliveryToday==='function'&&inbOnDeliveryToday();}
+async function inbBaseLoad(key){
+  if(_inbBase.busy===key)return;
+  _inbBase.busy=key;
+  const keep=inbFilter.courierStatus;
+  let q;
+  try{inbFilter.courierStatus='';q=inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}));}
+  finally{inbFilter.courierStatus=keep;}
+  try{
+    const r=await q;if(r.error)throw r.error;
+    if(key!==inbBaseKey())return;
+    _inbBase={key,n:r.count||0,busy:''};
+    document.querySelectorAll('[data-inbbase]').forEach(e=>{e.textContent=oaBaseText(+e.dataset.inbbase||0,_inbBase.n,inboundOnToday());});
+  }catch(e){console.error('inbBaseLoad',e);if(_inbBase.busy===key)_inbBase.busy='';}
+}
 function inbTopHtml(o){
   const sum=o.sum||{},all=sum.all,note=sum.note;
   const parts=all?inbTopParts(all):null;
@@ -1952,6 +1983,7 @@ function inbTopHtml(o){
         <div class="inbtop-k">${esc(o.label||'Заказов')}</div>
         <div class="inbtop-sub">курьерских ${inbTopNum(o.courier)} · почтовых ${inbTopNum(o.mail)}</div>
         <div class="inbtop-row"><b>${inbTopNum(o.total)}</b></div>
+        ${inbBaseLineHtml(o.total)}
       </div>
       ${cards.map(card).join('')}
     </div>`;
