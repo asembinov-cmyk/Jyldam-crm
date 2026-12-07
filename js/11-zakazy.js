@@ -1338,6 +1338,7 @@ function renderOrders(mode){
         oneType?null:{v:list.filter(o=>isCourierDelivery(o.delivery_id)).length,k:'курьерских'},
         oneType?null:{v:list.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id)).length,k:'почтовых'},
       ]})}
+    <div id="ordersKassa"></div>
     <div class="panel">
       <div class="panel-head"><h2>Список заказов</h2><span class="count" id="ordersCount">${list.length}</span></div>
       <div class="filters of-filters">
@@ -3145,9 +3146,54 @@ function ordersStateRestore(){
   return true;
 }
 window.addEventListener('pagehide',()=>{try{ordersStateSave(true);}catch(e){}});
+/* КАССА КУРЬЕРА НАД СПИСКОМ (просьба владельца 07.12.2026: «в Jyldam так же, когда фильтруешь по курьеру, показывай
+   инфу сверху, как в Fullfilment»). Когда в фильтре «Курьер» выбран курьер, над списком стоят те же карточки, что в
+   шапке Fullfilment: касса выкупа, наличные, Kaspi Pay, без кассы и ЗП курьера — по заказам, которые сейчас в списке
+   (со всеми фильтрами). Правила те же (функции из js/37): выкуп — статус курьера с отметкой «ОПЛ Общие» или
+   «Считать выкупом»; вид кассы — из статуса, у «нал/безнал» — по вписанной курьером наличной части; ЗП — ставки
+   «Зарплаты курьера» по статусу заказа, город — из карточки курьера, иначе «Город (курьерская)» заказа.
+   Сумма заказа — сумма к оплате получателем (orderSum; у «оплачено отправителем» ноль). */
+function ordersKassaOn(){
+  return ordersMode!=='baraholka'&&isStaff()&&!!of.cno&&of.cno!=='-'&&typeof inbPaidSt==='function'&&typeof orderCourierNoReady==='function'&&orderCourierNoReady();
+}
+function ordersKassaRate(o){
+  if(typeof _inbRates==='undefined'||!_inbRates.map||!o.courier_status_id)return 0;
+  const ck=inbCourierKey(o.courier_no);if(!ck)return 0;
+  const cu=_inbCourierDir.find(c=>String(c.no)===ck);
+  const city=inbCourierCityId(cu&&cu.city)||o.courier_city_id||'';
+  return city?(_inbRates.map.get(o.courier_status_id+'|'+city)||0):0;
+}
+function ordersKassaPaint(rows){
+  const el=$('ordersKassa');if(!el)return;
+  if(!ordersKassaOn()){if(el.innerHTML)el.innerHTML='';return;}
+  let t=0,c=0,k=0,p=0,z=0;
+  (rows||[]).forEach(o=>{
+    const tt=+orderSum(o)||0,pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);
+    t+=tt;c+=ck[0];k+=ck[1];z+=ordersKassaRate(o);
+    if(pk||inbPaidSt(o.courier_status_id))p+=tt;
+  });
+  const zpCan=typeof _inbRates!=='undefined'&&!_inbRates.denied,zpReady=zpCan&&inbRatesReady();
+  // ставки ещё не загружены — догружаем и перерисовываем карточки один раз
+  if(zpCan&&!zpReady)inbRatesLoad().then(ok=>{if($('ordersKassa')&&(ok||_inbRates.denied))ordersKassaPaint(filteredOrders());});   // сбой сети — не повторяем по кругу
+  const pc=(a,b)=>b>0?Math.round(a/b*100):0,num=n=>Math.round(+n||0).toLocaleString('ru-RU');
+  const cards=[['ks-t','Касса выкупа','₸',p,pc(p,t),'от суммы','Сумма заказов списка с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»)'],
+    ['ks-c','Наличные','₸',c,pc(c,p),'кассы','Статусы курьера с кассой «наличные» и наличная часть «нал/безнал»'],
+    ['ks-k','Kaspi Pay','K',k,pc(k,p),'кассы','Статусы курьера с кассой «Kaspi Pay» и безналичная часть «нал/безнал»'],
+    ['ks-o','Без кассы','—',Math.max(0,p-c-k),pc(Math.max(0,p-c-k),p),'кассы','Выкуп со статусом, у которого вид кассы не задан']];
+  if(zpCan)cards.push(['ks-z','ЗП курьера','₸',zpReady?z:null,pc(z,p),'от кассы','Сумма ставок из «Зарплаты курьера» по статусам курьера заказов списка (город — из карточки курьера)']);
+  const who=typeof inbCourierLabel==='function'?inbCourierLabel(of.cno):('№ '+of.cno);
+  el.innerHTML=`<div class="ord-kassa-h">Курьер <b>${esc(who)}</b> · заказов в списке: ${num((rows||[]).length)} · на сумму ${num(t)} ₸</div>
+    <div class="inbtop ord-kassa${zpCan?' has-zp':''}">${cards.map(x=>`<div class="inbtop-card ${x[0]}" title="${esc(x[6])}">
+      <div class="inbtop-h"><i class="inbtop-ic">${x[2]}</i><span>${x[1]}</span></div>
+      <div class="inbtop-val"><b>${x[3]==null?'…':num(x[3])}</b><em>₸</em></div>
+      <div class="inbtop-bar"><i style="width:${x[3]==null?0:Math.min(100,x[4])}%"></i></div>
+      <div class="inbtop-pct">${x[3]==null?'считаем…':x[4]+'% '+x[5]}</div>
+    </div>`).join('')}</div>`;
+}
 function drawOrders(){
   ordersStateSave();
   const el=$('orderTable');const allRows=filteredOrders();
+  ordersKassaPaint(allRows);
   // счётчик у «Список заказов» = число с учётом ВСЕХ фильтров (вкл. тип доставки, поиск)
   const cntEl=$('ordersCount');if(cntEl)cntEl.textContent=allRows.length;
   removeOrdersPager(); // убрать старую плавающую панель, если была
