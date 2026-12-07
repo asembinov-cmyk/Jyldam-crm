@@ -528,7 +528,10 @@ async function loadInboundPage(page){
     const pg={orders:orders||[],items};
     if(gen===_inbLoadGen)_inboundPageCache.set(page,pg);   // страницу, посчитанную по прежним фильтрам, не запоминаем
     return pg;
-  }catch(e){console.error('loadInboundPage',e);return {orders:[],items:[]};}
+  }catch(e){console.error('loadInboundPage',e);
+    // запрос оборвался (например, не уложился во время) — пустой список без объяснения выглядел бы как «заказов нет»
+    if(gen===_inbLoadGen&&typeof toast==='function')toast('Не удалось загрузить заказы: '+(/timeout|57014/i.test(String(e&&(e.code||'')+' '+(e&&e.message||'')))?'запрос не уложился во время — сузьте поиск или фильтры':(typeof dbErrText==='function'?dbErrText(e):String(e&&e.message||e))),7000);
+    return {orders:[],items:[]};}
 }
 // переход на страницу — если весь список ещё не загружен целиком и фильтров нет, подгружаем ровно
 // нужную страницу с сервера; если уже есть полный набор (или включён поиск/фильтр) — просто нарезаем locally

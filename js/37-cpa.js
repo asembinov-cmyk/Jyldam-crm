@@ -2612,7 +2612,11 @@ async function inbItemsSave(o){
    трек, ФИО целиком, телефон. Найденное лежит в S.inbound_orders, а флаг _inbBulk говорит
    гриду, что это не «страница с сервера» и не «вся история»: фильтры над таблицей дальше
    отбирают среди найденного. Выход — очистить поиск, «Сегодня», «Все даты» или «Сброс». */
-const INB_BULK_MIN=15;
+// С 07.12.2026 — от ДВУХ значений (было «больше 15»). Обычный поиск ищет каждое значение по части в семи
+// колонках (ilike) и с 04.12 идёт по всем датам: на пяти-десяти вставленных номерах запрос не укладывался во
+// время, база его обрывала (ответ 500), и на экране было пусто — «поиск не находит заказы». Список из двух и
+// более значений ищется точным совпадением через inb_bulk_search — это доли секунды.
+const INB_BULK_MIN=1;
 let _inbBulk=null;                  // {key,terms,found,missing,error}
 let _inbBulkSeq=0;
 function inbBulkOn(){return !!_inbBulk;}
@@ -2623,6 +2627,9 @@ function inbBulkLeave(){_inbBulk=null;_inbBulkSeq++;S.inbound_full_loaded=false;
 function inbBulkTermsOf(q){
   const s=String(q||'').trim();
   if(s.length<INB_BULK_MIN*2)return null;
+  // телефон, набранный с пробелами («8 701 123 45 67»), — одно значение, а не список: его ищет обычный поиск
+  if(/^[\d\s()+\-]+$/.test(s)){const d=s.replace(/\D/g,'');
+    if(d.length>=10&&d.length<=12&&s.split(/\s+/).some(w=>w.replace(/\D/g,'').length<6))return null;}
   const out=[];
   s.split(/[,;\n\r\t]+/).forEach(piece=>{
     const p=piece.trim();if(!p)return;
@@ -2660,7 +2667,7 @@ async function inbBulkSearch(terms){
     // какие значения из списка не нашлись — чтобы их можно было показать и скопировать
     const has=new Set();
     rows.forEach(o=>{
-      [o.code,o.external_id].forEach(v=>{if(v)has.add(String(v).trim());});
+      [o.code,o.external_id,o.partner_ext_id].forEach(v=>{if(v)has.add(String(v).trim());});
       if(o.kz_code)has.add('t:'+String(o.kz_code).trim().toUpperCase());
       if(o.client)has.add('n:'+String(o.client).trim().toLowerCase());
       const p=inbPhone10(o.phone);if(p)has.add('p:'+p);
