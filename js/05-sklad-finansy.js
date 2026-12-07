@@ -339,7 +339,7 @@ function finStaffRead(ids){
 }
 /* ВЕДОМОСТЬ ПО ОТДЕЛУ (05.12.2026, просьба владельца). В карточке новой проводки по «Зарплате» выбрали отдел —
    ниже список его сотрудников с галочками и «Выбрать всех»; напротив каждого — ЗП за его расчётный период
-   (profiles.pay_period: ежедневно / по полмесяца / раз в месяц), сумму можно поправить. «Сохранить» создаёт
+   (profiles.pay_period: ежедневно / еженедельно / по полмесяца / раз в месяц), сумму можно поправить. «Сохранить» создаёт
    по проводке на каждого отмеченного. ЗП за месяц — fin_salary_totals(месяц): запись ЗП месяца из «Прибыли»
    (с переносом из прошлых месяцев), а без неё — постоянный оклад. За полмесяца — половина, за день — месяц ÷ дней в месяце. */
 let finSalCache={};
@@ -349,11 +349,12 @@ function finSalLoad(month){
     if(error){finSalCache[month]={_err:dbErrText(error)};return finSalCache[month];}
     finSalCache[month]=data||{};setTimeout(()=>{delete finSalCache[month];},120000);return finSalCache[month];});
 }
-const FIN_PAY_PERIOD={daily:'за день',half:'за ½ месяца',month:'за месяц'};
+const FIN_PAY_PERIOD={daily:'за день',week:'за неделю',half:'за ½ месяца',month:'за месяц'};
 function finSalForPeriod(monthTotal,per,month){
   const t=Number(monthTotal)||0;if(!t)return 0;
   if(per==='half')return Math.round(t/2);
   if(per==='daily'){const [y,m]=month.split('-').map(Number);return Math.round(t/new Date(y,m,0).getDate());}
+  if(per==='week'){const [y,m]=month.split('-').map(Number);return Math.round(t*7/new Date(y,m,0).getDate());}
   return Math.round(t);
 }
 /* Ведомость — общая для карточки и для строки новой проводки (просьба владельца 05.12.2026: «в строке нету»).

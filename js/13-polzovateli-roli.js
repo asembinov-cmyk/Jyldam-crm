@@ -79,7 +79,7 @@ const STAFF_AVA={admin:'#b06a28',pickup:'#2f7d54',courier:'#2546c9',staff:'#5b57
 /* Сколько у курьера заказов «на доставке сегодня»: статус отправки KET «Отправлен», статус посылки
    «На доставку», дата доставки сегодня — Fullfilment и Jyldam вместе (функция базы courier_today_counts).
    Перечитывается не чаще раза в минуту; по готовности таблица перерисовывается. */
-const STAFF_PAYPER={daily:'Ежедневно',half:'По полмесяца',month:'Раз в месяц'};
+const STAFF_PAYPER={daily:'Ежедневно',week:'Еженедельно',half:'По полмесяца',month:'Раз в месяц'};
 let staffToday={map:null,at:0,busy:false};
 async function staffTodayLoad(){
   if(staffToday.busy)return;staffToday.busy=true;
@@ -872,7 +872,7 @@ function staffModal(id){
         <select id="u_newpos" hidden style="margin-top:6px;width:100%"></select>
         <span class="hint">Если сотрудник работает на нескольких должностях. Зарплата по каждой должности вписывается в разделе «Прибыль» → «Зарплаты».</span></div>`:''}
       ${Object.prototype.hasOwnProperty.call(u,'salary_resp_id')?`<div class="field full"><label>Ответственный по ЗП</label><input id="u_zpresp" autocomplete="off" placeholder="${isAdmin()?'Начните печатать фамилию…':'— не выбран —'}" value="${u.salary_resp_id?esc(userNameById(u.salary_resp_id)):''}" data-selid="${esc(u.salary_resp_id||'')}" ${isAdmin()?'':'disabled'}><span class="hint">${isAdmin()?'Выберите из списка сотрудников. Очистите поле — ответственного не будет.':'Ответственного меняет администратор.'}</span></div>`:''}
-      ${Object.prototype.hasOwnProperty.call(u,'pay_period')?`<div class="field"><label>Расчётный период ЗП</label><select id="u_payper" ${isAdmin()?'':'disabled'}>${[['','— не задан —'],['daily','Ежедневно'],['half','По полмесяца'],['month','Раз в месяц']].map(([v,l])=>`<option value="${v}" ${(u.pay_period||'')===v?'selected':''}>${l}</option>`).join('')}</select><span class="hint">По нему в «Движении денежных средств» подставляется сумма ЗП к выплате.</span></div>`:''}
+      ${Object.prototype.hasOwnProperty.call(u,'pay_period')?`<div class="field"><label>Расчётный период ЗП</label><select id="u_payper" ${isAdmin()?'':'disabled'}>${[['','— не задан —'],['daily','Ежедневно'],['week','Еженедельно'],['half','По полмесяца'],['month','Раз в месяц']].map(([v,l])=>`<option value="${v}" ${(u.pay_period||'')===v?'selected':''}>${l}</option>`).join('')}</select><span class="hint">По нему в «Движении денежных средств» подставляется сумма ЗП к выплате.</span></div>`:''}
       ${isAdmin()&&typeof staffZpHtml==='function'?`<div class="st-sec">Зарплата</div>
       <div class="field"><label>Тип расхода в «Прибыли»</label><select id="u_zpkind">${(typeof PROFIT_COST_KINDS!=='undefined'?PROFIT_COST_KINDS:[['common','Общий']]).map(([k,l])=>`<option value="${k}" ${k==='common'?'selected':''}>${l}</option>`).join('')}</select>
         <span class="hint">То же, что в «Прибыли» → «Зарплаты». ЗП можно менять и там, и здесь.</span></div>
