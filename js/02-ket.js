@@ -1745,7 +1745,7 @@ function buildNav(opts){
     if(canMod('telephony'))main.push({k:'telephony',label:'Звонки',icon:'phone'});
     if(canMod('filling'))main.push({k:'filling',label:'Заполнение',icon:'fill'});
     if(canMod('partners'))main.push({k:'partners',label:'Партнёры',icon:'partners'});
-    // «Отдел продаж» — только аккаунту +77070000001 (salesHead, js/39); вернул в меню по просьбе владельца 04.12.2026
+    // «Отдел продаж» — аккаунту +77070000001, администраторам и роли «Менеджер по продажам» (salesHead, js/39); вернул в меню по просьбе владельца 04.12.2026
     if(typeof salesHead==='function'&&salesHead())main.push({k:'sales',label:'Отдел продаж',icon:'handshake'});
     if(canMod('whatsapp'))main.push({k:'whatsapp',label:'WhatsApp СЗК',icon:'whatsapp'});
     if(canMod('greenapi'))main.push({k:'greenapi',label:'WhatsApp Ассистент приёма заявок',icon:'assistant'});

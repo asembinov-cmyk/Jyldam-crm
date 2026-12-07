@@ -25,10 +25,15 @@ let salesF={q:'',city:'',manager:'',status:'',file:''};
 let salesBusy=false;
 let salesFiltersOpen=true;
 
+// «Отдел продаж»: аккаунт +77070000001, администраторы и роль «Менеджер по продажам…» (07.12.2026).
+// То же правило в базе — jyldam_is_sales_head() (правило таблицы sales_leads).
 function salesHead(){
   const me=S.me||{};
   const raw=String(me.phone||me.email||'');
-  return raw.replace(/\D/g,'').slice(-10)==='7070000001';
+  if(raw.replace(/\D/g,'').slice(-10)==='7070000001')return true;
+  if(typeof isAdmin==='function'&&isAdmin())return true;
+  const r=(S.roles||[]).find(x=>x.id===me.role_id);
+  return !!r&&/^менеджер\s+по\s+продажам/i.test(String(r.name||'').trim());
 }
 function salesStatusName(code){
   const row=SALES_STATUSES.find(s=>s[0]===code);
