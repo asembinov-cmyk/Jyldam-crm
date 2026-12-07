@@ -803,7 +803,7 @@ function renderFinance(){
     // балансы касс — отдельно от партнёров, и отдельно кассы городов от безналичной (ИП/ТОО);
     // касс обычно немного, показываем все разом без страниц
     // кассы с нулевым остатком не показываем (просьба владельца 05.12.2026)
-    const kassaRowsAll=(S.finance_kassa||[]).map(k=>({kassa:k,balance:balK(k.id)})).filter(k=>finKassaActive(k.kassa)&&k.kassa.in_summary!==false&&Math.round(k.balance)!==0).sort((a,b)=>b.balance-a.balance);
+    const kassaRowsAll=(S.finance_kassa||[]).map(k=>({kassa:k,balance:balK(k.id)})).filter(k=>k.kassa&&!k.kassa.archived&&!/^\s*\d/.test(k.kassa.name||'')&&k.kassa.in_summary!==false&&Math.round(k.balance)!==0) /* как в мани: любая касса с остатком, а не только с проводками за 2026 год (08.12.2026) */.sort((a,b)=>b.balance-a.balance);
     const kassaRowsCity=kassaRowsAll.filter(k=>k.kassa.kassa_type!=='cashless');
     const kassaRowsCashless=kassaRowsAll.filter(k=>k.kassa.kassa_type==='cashless');
     const kassaTableHtml=(rows,emptyText)=>`<div class="table-scroll">
