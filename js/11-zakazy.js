@@ -1694,7 +1694,8 @@ function renderOrders(mode){
     // простаивают. У Казпочты ответы очень неровные, так что простой был постоянным.
     const KAZPOST_CHUNK=8;    // заказов в одном вызове функции
     const KAZPOST_CHUNKS=4;   // одновременных вызовов
-    let ok=0,fail=0,done=0;const errs=[];const noIndex=[];   // трек выдан, но индекс получателя пуст
+    let ok=0,fail=0,done=0,asIp=0;const errs=[];const noIndex=[];   // трек выдан, но индекс получателя пуст
+    const ipWarn=[];   // трек выдан, но почта не записала ИП отправителем или не приняла его реквизиты
     const byId=new Map(list.map(o=>[o.id,o]));
     const applyResult=(r)=>{
       const o=byId.get(r&&r.order_id);
@@ -1702,7 +1703,10 @@ function renderOrders(mode){
       if(r&&r.success){
         if(o)o.track=r.barcode;
         ok++;
-        if(r.warning)noIndex.push(code);
+        // предупреждений теперь три вида (нет индекса; у ИП нет ИИН; реквизиты ИП не приняты) — разбираем по тексту
+        if(r.warning&&/индекс получателя/i.test(r.warning))noIndex.push(code);
+        if(r.sender&&r.sender!=='ТОО')asIp++;
+        if(r.warning&&/Реквизиты ИП почте не переданы|нет ИИН/i.test(r.warning))ipWarn.push(`${code}: ${r.warning.replace(/Трек выдан, но индекс[^.]*\.[^.]*\.\s*/,'')}`);
       }else{
         fail++;errs.push(`${code}: ${(r&&r.error)||'неизвестная ошибка'}`);
       }
@@ -1740,7 +1744,8 @@ function renderOrders(mode){
     };
     await Promise.all(Array.from({length:Math.min(KAZPOST_CHUNKS,chunks.length)},worker));
     b.disabled=false;b.textContent=origLabel;
-    toast(`Трек-номер присвоен: ${ok}${fail?(', с ошибкой: '+fail):''}${noIndex.length?(', без индекса: '+noIndex.length):''}`);
+    toast(`Трек-номер присвоен: ${ok}${asIp?(' · отправителем ИП: '+asIp):''}${fail?(', с ошибкой: '+fail):''}${noIndex.length?(', без индекса: '+noIndex.length):''}`);
+    if(ipWarn.length)alert('Трек-номер выдан, но с ИП отправителя не всё в порядке:\n\n'+ipWarn.join('\n'));
     if(errs.length)alert('Не удалось получить трек-номер:\n\n'+errs.join('\n'));
     // Про такие заказы надо сказать отдельно: трек есть, но по индексу Казпочта
     // маршрутизирует посылку, и без него она может уехать не туда.
@@ -4935,7 +4940,11 @@ function orderModal(id,readonly){
         // Контур и КЛЮЧ пишем рядом с номером. Диапазон номеров Казпочта привязывает
         // к ключу, то есть префикс (QS или AP) определяется им, а какой ключ выложен в
         // секретах — из CRM не видно. От ключа показываем только начало, шесть знаков.
+        // sender — кем записан отправитель у почты (ИП заказа или ТОО), bank — приняты ли следом банковские
+        // реквизиты ИП (с 08.12.2026 регистрация идёт от имени ИП заказа, если он выбран)
         toast(`Трек-номер получен: ${res.barcode}`
+          +(res.sender?` · отправитель у почты: ${res.sender}`:'')
+          +(res.bank==='приняты'?' · реквизиты ИП приняты':'')
           +(res.contour?` · контур ${res.contour}`:'')
           +(res.key?` · ключ ${res.key}`:''),9000);
         // трек могли выдать и без индекса получателя — но по индексу Казпочта
