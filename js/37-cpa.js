@@ -118,6 +118,7 @@ function inbActHtml(){
         <button type="button" class="act-item" id="inbPrintWaybills">🖨 Накладные (курьер)</button>
         <button type="button" class="act-item" id="inbPrintLabels">🖨 Печать бланков (почта)</button>
         <span class="act-note">Выгрузка и печать — по отмеченным заказам, а без отметок — по всему списку.</span>
+        ${sel?'<button type="button" class="act-item" id="inbActCopyExt" title="Внешние ID партнёра всех отмеченных заказов — в буфер, каждый с новой строки">📋 Скопировать внешние ID партнёра</button>':''}
         ${wa.map(b=>`<button type="button" class="act-item" data-inbwa="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
@@ -130,6 +131,32 @@ function inbActHtml(){
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActPay">💰 Проставить дату оплаты</button>':''}
         ${inbCanDelete()?'<button type="button" class="act-item act-danger" id="inbActDel">🗑 Удалить выделенные</button>':''}
       </span></span>`;
+}
+/* «СКОПИРОВАТЬ ВНЕШНИЕ ID ПАРТНЁРА» (07.12.2026): внешние ID партнёра всех отмеченных заказов (со всех страниц)
+   уходят в буфер, каждый с новой строки — так они вставляются столбцом в Excel и списком в поиск партнёра.
+   Заказы без внешнего ID пропускаются. Если заказы пришлось дочитывать из базы, браузер
+   (Safari) может не дать положить в буфер без нового нажатия — тогда список показывается окном с кнопкой. */
+async function inbClipWrite(t){
+  try{await navigator.clipboard.writeText(t);return true;}catch(e){}
+  try{const ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');
+    ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.select();
+    const ok=document.execCommand('copy');ta.remove();return !!ok;}catch(e){return false;}
+}
+async function inbCopyPartnerExt(){
+  if(!inbSelected.size){toast('Отметьте заказы галочками');return;}
+  let rows;
+  try{rows=await inbSelectedRows();}catch(e){toast('Не удалось прочитать отмеченные заказы: '+dbErrText(e),6000);return;}
+  const ids=[];
+  rows.forEach(o=>{const v=String(o.partner_ext_id==null?'':o.partner_ext_id).trim();if(v)ids.push(v);});
+  const none=rows.filter(o=>!String(o.partner_ext_id==null?'':o.partner_ext_id).trim()).length;
+  if(!ids.length){toast('У отмеченных заказов нет внешнего ID партнёра');return;}
+  const text=ids.join('\n');
+  const tail=none?` · без внешнего ID партнёра: ${none}`:'';
+  if(await inbClipWrite(text)){toast(`Скопировано внешних ID партнёра: ${ids.length}${tail}`,5000);return;}
+  showModal('Внешние ID партнёра',`<div class="hint" style="margin-bottom:8px">Отмечено заказов: ${rows.length} · внешних ID: ${ids.length}${esc(tail)}. Браузер не дал скопировать сам — нажмите «Скопировать».</div>
+    <textarea id="inbExtCopyTa" readonly style="width:100%;height:260px;font:13px/1.4 ui-monospace,Menlo,monospace">${esc(text)}</textarea>`,
+    async()=>{const ok=await inbClipWrite(text);toast(ok?`Скопировано внешних ID партнёра: ${ids.length}`:'Не удалось скопировать — выделите текст и скопируйте вручную',5000);return ok;},
+    {saveLabel:'Скопировать',mid:true});
 }
 // число отмеченных на кнопке: галочки меняются без перерисовки страницы
 function inbUpdateActBtn(){
@@ -167,6 +194,7 @@ function inbBindActions(){
   if($('inbActCourier'))$('inbActCourier').onclick=()=>{inbActClose();inbAssignCourierModal();};
   if($('inbActDelDate'))$('inbActDelDate').onclick=()=>{inbActClose();inbDeliveryDateModal();};
   if($('inbActNobuy'))$('inbActNobuy').onclick=()=>{inbActClose();inbNobuyRegistry();};
+  if($('inbActCopyExt'))$('inbActCopyExt').onclick=()=>{inbActClose();inbCopyPartnerExt();};
   if($('inbActPay'))$('inbActPay').onclick=()=>{inbActClose();inbPayDateModal();};
   if($('inbActDel'))$('inbActDel').onclick=()=>{inbActClose();
     if(!inbSelected.size){toast('Сначала отметьте заказы галочками');return;}
@@ -3228,7 +3256,8 @@ function inbPartBarInner(){
 function inbPartBarCan(){
   if(isAdmin())return true;
   const r=S.me&&S.me.role_id&&(S.roles||[]).find(x=>x.id===S.me.role_id);
-  return !!(r&&/^руководитель отдела (к\/с|ful+fil+ment)/i.test(String(r.name||'').trim()));
+  // с 07.12.2026 — и роль «Статус Проверки…» (просьба владельца)
+  return !!(r&&/^(руководитель отдела (к\/с|ful+fil+ment)|статус\s+проверки)/i.test(String(r.name||'').trim()));
 }
 function inbPartBarHtml(){
   if(!inbPartBarCan())return '';
