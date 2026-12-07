@@ -1420,9 +1420,12 @@ function renderOrders(mode){
   $('main').innerHTML=`
     ${moduleHead({title:head,sub:subText,lead:ordersViewLead,
       actions:`${canMod('orders')||bar?'<button class="btn btn-excel" id="exportXlsx">⬇ Выгрузить Excel</button>':''}${(bar&&canMod('baraholka'))?'<button class="btn primary" id="importXlsx" title="Создать заказы из реестра Казпочты">⬆ Загрузить из Excel</button>':''}${(!bar&&!ordersMode&&isStaff()&&canOrder('create'))?'<button class="btn ghost" id="importXlsxPick" title="Создать заказы из файла: ФИО, адрес, телефон, индекс, тип доставки, оплачено отправителем">⬆ Загрузить из Excel</button>':''}${(canOrder('create')&&isStaff())?'<button class="btn ghost" id="ketSendSel">↑ Отправить в KET</button>':''}${(isStaff()&&ordersMode==='mail')?'<button class="btn ghost" id="printMailLabels">🖨 Печать бланков</button>':''}${(canOrder('create',bar)&&bar)?'<button class="btn primary" id="barNewOrder" title="Отсканировать ШПИ и завести заказ">＋ Создать заказ</button>':''}${(can('orders','create')&&!bar)?'<button class="btn primary" id="newOrder">＋ Создать заказ</button>':''}`,
-      hero:{k:'Сумма доставки',v:totalCost.toLocaleString('ru-RU'),unit:'₸'},
+      /* «СУММА ДОСТАВКИ» В JYLDAM — ТОЛЬКО АДМИНИСТРАТОРУ (решение владельца 07.12.2026: «убери для всех, кто сидит в
+         модуле Jyldam, кроме роли администратор»). Остальным в плашке главное число — сколько заказов. В Барахолке
+         плашка прежняя — про неё не просили. */
+      hero:(bar||isAdmin())?{k:'Сумма доставки',v:totalCost.toLocaleString('ru-RU'),unit:'₸'}:{k:'Заказов',v:list.length.toLocaleString('ru-RU')},
       stats:[
-        {v:`${list.length}<small> / ${ordersWithPhone(list)}</small>`,k:'всего · сохранено'},
+        (bar||isAdmin())?{v:`${list.length}<small> / ${ordersWithPhone(list)}</small>`,k:'всего · сохранено'}:{v:ordersWithPhone(list),k:'сохранено'},
         oneType?null:{v:list.filter(o=>isCourierDelivery(o.delivery_id)).length,k:'курьерских'},
         oneType?null:{v:list.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id)).length,k:'почтовых'},
       ]})}
