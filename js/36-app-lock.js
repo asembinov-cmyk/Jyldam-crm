@@ -238,7 +238,7 @@ function alUnlocked(mode){
 // Пять неверных PIN: выходим из аккаунта, PIN стираем — дальше только номер и пароль.
 async function alLockOut(uid){
   alPinDrop(uid);
-  try{ await sb.auth.signOut(); }catch(e){}
+  try{ await sb.auth.signOut({scope:'local'}); }catch(e){}
   alSSet('alMsg', 'PIN-код введён неверно ' + APP_LOCK_TRIES + ' раз. Войдите по номеру и паролю.');
   location.reload();
 }

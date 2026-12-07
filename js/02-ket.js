@@ -551,7 +551,7 @@ async function loadMe(session){
 // Общий текст отказа: показывается и при входе, и при восстановлении сессии.
 const NO_PROFILE_MSG='Учётная запись не привязана к сотруднику. Обратитесь к администратору — карточку удалили, а вход остался.';
 async function signOutNoProfile(){
-  try{await sb.auth.signOut();}catch(e){console.error('signOut',e);}
+  try{await sb.auth.signOut({scope:'local'});}catch(e){console.error('signOut',e);}
 }
 
 async function doLogin(){
@@ -590,7 +590,7 @@ async function doLogin(){
   if(typeof loginNote==='function'){try{await loginNote('login');}catch(e){}}
   await enterApp();
 }
-async function doLogout(){if(typeof impActive==='function'&&impActive()){await impReturn();return;}try{if(typeof sfShutdown==='function')sfShutdown();}catch(e){}await logAction('logout','auth',{entity_label:(S.me&&(S.me.full_name||S.me.email))||''});if(_autoRefreshTimer){clearInterval(_autoRefreshTimer);_autoRefreshTimer=null;}await sb.auth.signOut();S.me=null;clearNav();$('email').value='';_emailPrevRaw='';$('password').value='';showLogin();
+async function doLogout(){if(typeof impActive==='function'&&impActive()){await impReturn();return;}try{if(typeof sfShutdown==='function')sfShutdown();}catch(e){}await logAction('logout','auth',{entity_label:(S.me&&(S.me.full_name||S.me.email))||''});if(_autoRefreshTimer){clearInterval(_autoRefreshTimer);_autoRefreshTimer=null;}await sb.auth.signOut({scope:'local'});S.me=null;clearNav();$('email').value='';_emailPrevRaw='';$('password').value='';showLogin();
   /* ПОСЛЕ ВЫХОДА СТРАНИЦА ПЕРЕЗАГРУЖАЕТСЯ (25.11.2026). В памяти вкладки остаётся всё от
      прежнего сотрудника: заказы и заявки (S.orders, S.pickups), флаги загрузки, охват истории,
      фильтры, черновики, подписка Realtime — десятки переменных в 32 файлах. Следующий, кто
@@ -1739,6 +1739,8 @@ function buildNav(opts){
     if(canMod('orders'))main.push({k:'orders',label:'Заказы',icon:'orders'});
     else if(canMod('baraholka'))main.push({k:'baraholka',label:'Заказы',icon:'orders'});
     else if(canMod('ket_orders'))main.push({k:'ket_orders',label:'Заказы',icon:'orders'});
+    // «Заполнение» — сразу под «Заказами» (просьба владельца 07.12.2026; раньше стояло в группе «История»)
+    if(canMod('filling'))main.push({k:'filling',label:'Заполнение',icon:'fill'});
     if(canMod('partners'))main.push({k:'partners',label:'Партнёры',icon:'partners'});
     // «Отдел продаж» — только аккаунту +77070000001 (salesHead, js/39); вернул в меню по просьбе владельца 04.12.2026
     if(typeof salesHead==='function'&&salesHead())main.push({k:'sales',label:'Отдел продаж',icon:'handshake'});
@@ -1763,7 +1765,6 @@ function buildNav(opts){
     const histItems=[];
     if(canMod('history'))histItems.push({k:'history',label:'История изменений',icon:'history'});
     if(canMod('notify'))histItems.push({k:'notify',label:'Центр контроля',icon:'bell'});
-    if(canMod('filling'))histItems.push({k:'filling',label:'Заполнение',icon:'fill'});
     if(histItems.length)groups.push({title:'История',items:histItems});
 
     const team=[];
