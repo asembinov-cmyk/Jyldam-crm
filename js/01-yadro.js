@@ -750,17 +750,25 @@ async function extraStatusSet(sel,table,row,entityLabel){
   if(old===next)return;
   sel.disabled=true;
   let ok=false,err='';
-  let at=null;
-  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?'id,courier_status_at,courier_time':'id');
+  let at=null,ctl;
+  // у заказа Fullfilment смена статуса курьера возвращает статус контроля в «В работе» (правило базы, 07.12.2026)
+  const withCtl=kind==='courier'&&table==='inbound_orders';
+  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?('id,courier_status_at,courier_time'+(withCtl?',control_status_id':'')):'id');
     ok=!r.error&&(r.data||[]).length>0;if(r.error)err=dbErrText(r.error);
-    if(ok&&kind==='courier')at=r.data[0].courier_status_at||null;}
+    if(ok&&kind==='courier')at=r.data[0].courier_status_at||null;
+    if(ok&&withCtl)ctl=r.data[0].control_status_id||null;}
   catch(e){err=dbErrText(e);}
   sel.disabled=false;
   if(!ok){sel.value=old||'';toast(EXTRA_STATUS_KINDS[kind]+' не сохранён'+(err?': '+err:' — нет прав или запись удалена'));return;}
   row[field]=next;
   if(kind==='courier'){row.courier_status_at=at;row.courier_time=null;      // время к прежнему статусу база стирает
     const td=sel.closest('td'),el=td&&td.querySelector('.xst-at');if(el)el.textContent=next&&at?extraStatusAtText(at):'';
-    const et=td&&td.querySelector('.xst-eta');if(et)et.textContent='';}
+    const et=td&&td.querySelector('.xst-eta');if(et)et.textContent='';
+    if(withCtl&&ctl!==undefined&&(row.control_status_id||null)!==ctl){
+      row.control_status_id=ctl;
+      const tr=sel.closest('tr'),lz=tr&&tr.querySelector('.inb-lz[data-lz="x:control"]'),ctd=lz&&lz.closest('td');
+      if(ctd&&typeof inbXCell==='function')ctd.outerHTML=inbXCell('control',row);
+    }}
   const shown=next||extraStatusDefaultId(kind),shownOld=old||extraStatusDefaultId(kind);
   const s=extraStatusObj(shown)||{};
   const badge=sel.parentElement.querySelector('.status-badge');

@@ -2040,9 +2040,47 @@ function ordersCompare(a,b){
     if(emptyL!==emptyR)return emptyL?1:-1;
     return ordersSort.dir*String(left).localeCompare(String(right),'ru',{sensitivity:'base',numeric:true});
   };
-  if(!ordersMode&&ordersSort.col==='sender')return byText(a.sender||'',b.sender||'');
-  if(!ordersMode&&ordersSort.col==='courier')return byText(orderPickupCourierName(a),orderPickupCourierName(b));
+  /* СОРТИРОВКА ПО ЛЮБОМУ ЗАГОЛОВКУ (просьба владельца 07.12.2026: «в Jyldam и фулфилменте при нажатии на колонку
+     чтобы от а до я»). Раньше сортировались только «Отправитель» и «Курьер заборщик». Нажатие на заголовок:
+     А→Я, второе — Я→А, третье — как было (свежие сверху). Пустые значения всегда в конце. */
+  const col=ordersSort.col;
+  if(col){
+    const v=ordersSortVal(a,col),w=ordersSortVal(b,col);
+    let c;
+    if(typeof v==='number'||typeof w==='number'){
+      const ev=(v==null||v===''),ew=(w==null||w==='');
+      c=ev!==ew?(ev?1:-1):(ev?0:ordersSort.dir*(v-w));
+    }else c=byText(v||'',w||'');
+    if(c)return c;
+  }
   return (b.created_at||'').localeCompare(a.created_at||'');
+}
+// значение заказа для сортировки по колонке грида
+function ordersSortVal(o,col){
+  const xs=id=>{const s=id&&(S.extraStatuses||[]).find(x=>x.id===id);return s?String(s.name||''):'';};
+  switch(col){
+    case 'sender':return o.sender||'';
+    case 'courier':return orderPickupCourierName(o);
+    case 'id':return String(o.code||'');
+    case 'pickdate':return String(o.pickup_date||'');
+    case 'deldate':return String(o.deliver_date||'');
+    case 'client':return o.client||'';
+    case 'phone':return String(o.phone||'').replace(/\D/g,'').slice(-10);
+    case 'weight':{const n=parseFloat(o.weight);return isNaN(n)||!n?null:n;}
+    case 'delivery':return o.delivery_id?String(deliveryName(o.delivery_id)||''):'';
+    case 'city':return isCourierDelivery(o.delivery_id)?String(courierCityName(o.courier_city_id)||''):'';
+    case 'address':return o.address||'';
+    case 'sum':{const n=+orderSum(o);return isNaN(n)?null:n;}
+    case 'payer':{const t=senderPayCell(o).replace(/<[^>]*>/g,'');return t==='—'?'':t;}
+    case 'track':return String(o.track||'');
+    case 'st':{const s=o.status_id&&orderStatusObj(o.status_id);return s?String(s.name||''):'';}
+    case 'pickup':{const p=o.pickup_id&&(S.pickups||[]).find(x=>x.id===o.pickup_id);const s=p&&p.status_id&&statusObj(p.status_id);return s?String(s.name||''):'';}
+    case 'ksend':return o.ket_send_status==null||o.ket_send_status===''?'':String(ketSendLabel(o.ket_send_status));
+    case 'kkz':return o.ket_status_kz==null||o.ket_status_kz===''?'':String(ketKzLabel(o.ket_status_kz));
+    case 'cstatus':return xs(o.courier_status_id);
+    case 'cno':return typeof inbCourierName==='function'?inbCourierName(o.courier_no):String(o.courier_no||'');
+  }
+  return '';
 }
 let editingOrderId=null; // id заказа в режиме строчного редактирования
 
@@ -3081,9 +3119,9 @@ function drawOrders(){
   const pkMap=new Map((S.pickups||[]).map(p=>[p.id,p]));
   const sortCls=col=>'fin-th fin-sortable'+(ordersSort.col===col?(ordersSort.dir===1?' fin-sort-asc':' fin-sort-desc'):'');
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
-    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th>ID</th><th>Дата забора</th>${barGrid?'':'<th>Дата доставки</th>'}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th>ФИО клиента</th><th>Телефон</th><th>Вес</th>
-    <th>Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?'<th>Город</th>':''}<th>Адрес</th>${staff?'<th>Стоимость</th><th>Кто платит</th>':''}<th>Трек-код</th>
-    ${ordersStatusColsAll().map(c=>`<th>${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
+    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th>`}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>
+    <th class="${sortCls('delivery')}" data-osort="delivery">Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?`<th class="${sortCls('city')}" data-osort="city">Город</th>`:''}<th class="${sortCls('address')}" data-osort="address">Адрес</th>${staff?`<th class="${sortCls('sum')}" data-osort="sum">Стоимость</th><th class="${sortCls('payer')}" data-osort="payer">Кто платит</th>`:''}<th class="${sortCls('track')}" data-osort="track">Трек-код</th>
+    ${ordersStatusColsAll().map(c=>`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
       const ph=pickupPhotos(o);
       const photoCell=ph.length
@@ -3127,8 +3165,10 @@ function drawOrders(){
   el.querySelectorAll('[data-osort]').forEach(th=>th.onclick=e=>{
     e.stopPropagation();
     const col=th.dataset.osort;
-    if(ordersSort.col===col)ordersSort.dir=ordersSort.dir===1?-1:1;
-    else{ordersSort.col=col;ordersSort.dir=1;}
+    // А→Я, второе нажатие — Я→А, третье — как было
+    if(ordersSort.col!==col){ordersSort.col=col;ordersSort.dir=1;}
+    else if(ordersSort.dir===1)ordersSort.dir=-1;
+    else{ordersSort.col='';ordersSort.dir=1;}
     ordersPage=1;ordersMobileLimit=MOBILE_STEP;
     drawOrders();
   });

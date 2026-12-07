@@ -255,18 +255,80 @@ function inbGroupByCst(){return true;}
    сверху; заказы без курьера — в конце. В заказе лежит НОМЕР курьера текстом, имя — в «Сотрудниках», поэтому
    сортировка идёт по связи courier_profile (функция базы: заказ → карточка сотрудника с этим номером курьера). */
 const INB_CUR_EMBED='cur:courier_profile(full_name)';
-function inbSelSorted(base){const s=inbSel(base);return inbGroupByCst()?s+','+INB_CUR_EMBED+','+INB_CST_EMBED:s;}
+/* СОРТИРОВКА ПО НАЖАТИЮ НА ЗАГОЛОВОК (просьба владельца 07.12.2026, поздний вечер: «при нажатии на колонку чтобы
+   фильтровалось от а до я»; порядок «сначала курьер», поставленный днём, разбросал статусы — он отменён).
+   Без выбранной сортировки заказы снова идут группами по статусу курьера, внутри статуса — свежие сверху.
+   Стрелка в заголовке: первое нажатие — А→Я, второе — Я→А, третье — как было. Считает база (в памяти одна страница):
+   у обычной колонки это её поле, у статусов и курьера — название из связанной таблицы (вложенный ресурс).
+   «Статус отправки» и «Статус посылки» лежат кодами KET — сортируются по коду: одинаковые статусы встают рядом,
+   но порядок не алфавитный. Выбор помнится вместе с фильтрами сотрудника. */
+let inbSort={key:'',dir:1};
+const INB_SORT={
+  code:{col:'code'},external_id:{col:'external_id'},partner_ext_id:{col:'partner_ext_id'},created_at:{col:'created_at'},
+  date_delivery:{col:'date_delivery'},pay_date:{col:'pay_date'},client:{col:'client'},index:{col:'index'},
+  amount:{col:'price'},total:{col:'total_price'},comment:{col:'comment'},delivery:{col:'delivery_eff'},
+  ket_delivery:{col:'ket_delivery'},logist_admin:{col:'logist_admin'},logistics_operator:{col:'logistics_operator'},
+  send_status:{col:'send_status'},status_kz:{col:'status_kz'},sent_city:{col:'sent_to_city_at'},
+  sender_ip:{col:'sender_ip'},kz_code:{col:'kz_code'},
+  courier_status:{emb:INB_CST_EMBED,ord:'cst(name)'},
+  courier_no:{emb:INB_CUR_EMBED,ord:'cur(full_name)'},
+  check_status:{emb:'chk:extra_statuses!inbound_orders_check_status_id_fkey(name)',ord:'chk(name)'},
+  control_status:{emb:'ctl:extra_statuses!inbound_orders_control_status_id_fkey(name)',ord:'ctl(name)'},
+  district:{emb:'dst:districts!inbound_orders_district_id_fkey(name)',ord:'dst(name)'},
+};
+function inbSortOn(){return !!(inbSort&&inbSort.key&&INB_SORT[inbSort.key]);}
+function inbSortBtn(key){
+  if(!INB_SORT[key])return '';
+  const on=inbSort.key===key;
+  return `<span class="inb-sort${on?' on':''}" data-inbsort="${key}" title="${on?(inbSort.dir===1?'Отсортировано А→Я. Нажмите — Я→А':'Отсортировано Я→А. Нажмите — вернуть как было'):'Сортировать А→Я'}">${on?(inbSort.dir===1?'▲':'▼'):'⇅'}</span>`;
+}
+function inbSortToggle(key){
+  if(!INB_SORT[key])return;
+  if(inbSort.key!==key)inbSort={key,dir:1};
+  else if(inbSort.dir===1)inbSort={key,dir:-1};
+  else inbSort={key:'',dir:1};
+}
+function inbSelSorted(base){
+  const emb=[INB_CST_EMBED];
+  const x=inbSortOn()?INB_SORT[inbSort.key]:null;
+  if(x&&x.emb&&!emb.includes(x.emb))emb.push(x.emb);
+  return inbSel(base)+','+emb.join(',');
+}
 function inbOrderQ(q){
-  if(inbGroupByCst())q=q.order('cur(full_name)',{ascending:true,nullsFirst:false}).order('cst(name)',{ascending:true,nullsFirst:false});
+  if(inbSortOn()){
+    const x=INB_SORT[inbSort.key];
+    q=q.order(x.ord||x.col,{ascending:inbSort.dir===1,nullsFirst:false});
+    // внутри курьера заказы стоят по статусу курьера
+    if(inbSort.key==='courier_no')q=q.order('cst(name)',{ascending:true,nullsFirst:false});
+  }else q=q.order('cst(name)',{ascending:true,nullsFirst:false});
   return q.order('created_at',{ascending:false}).order('id',{ascending:false});
 }
 // то же в памяти (вся история загружена или поиск списком)
 function inbCstName(o){const s=o&&o.courier_status_id&&typeof extraStatusList==='function'?extraStatusList('courier').find(x=>x.id===o.courier_status_id):null;return s?String(s.name||''):'';}
+function inbSortVal(o,key){
+  if(key==='amount')return o.price==null||o.price===''?null:+o.price;
+  if(key==='total')return o.total_price!=null&&o.total_price!==''?+o.total_price:(o.price!=null&&o.price!==''?+o.price:null);
+  if(key==='created_at'||key==='pay_date')return o[key]||'';
+  if(key==='sent_city')return o.sent_to_city_at||'';
+  if(key==='date_delivery'){const d=String(o.date_delivery||'');return /^0000/.test(d)?'':d;}
+  if(key==='courier_no')return typeof inbCourierName==='function'?inbCourierName(o.courier_no):String(o.courier_no||'');
+  const col=INB_COLUMNS.find(c=>c.key===key);
+  const v=col&&col.text?String(col.text(o)||''):'';
+  return v==='—'?'':v;
+}
 function inbCstCmp(a,b){
-  const ca=typeof inbCourierName==='function'?inbCourierName(a.courier_no):'',cb=typeof inbCourierName==='function'?inbCourierName(b.courier_no):'';
-  if(ca!==cb){if(!ca)return 1;if(!cb)return -1;return ca.localeCompare(cb,'ru');}
-  const x=inbCstName(a),y=inbCstName(b);
-  if(x!==y){if(!x)return 1;if(!y)return -1;return x.localeCompare(y,'ru');}
+  const byCst=()=>{const x=inbCstName(a),y=inbCstName(b);
+    if(x!==y){if(!x)return 1;if(!y)return -1;return x.localeCompare(y,'ru');}return 0;};
+  if(inbSortOn()){
+    const k=inbSort.key,x=inbSortVal(a,k),y=inbSortVal(b,k);
+    const ex=(x==null||x===''),ey=(y==null||y==='');
+    if(ex!==ey)return ex?1:-1;                 // пустые — всегда в конце
+    if(!ex){
+      const c=(typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y),'ru',{numeric:true,sensitivity:'base'});
+      if(c)return inbSort.dir*c;
+    }
+    if(k==='courier_no'){const c=byCst();if(c)return c;}
+  }else{const c=byCst();if(c)return c;}
   return (b.created_at||'').localeCompare(a.created_at||'');
 }
 // Номер «поколения» загрузки. Каждая смена фильтра, «Сброс», «Сегодня» и «Все даты» его увеличивают;
@@ -526,7 +588,7 @@ async function loadInboundPage(page){
     let orders=[];
     for(const r of res){if(r.error)throw r.error;orders=orders.concat(r.data||[]);}
     // вложенные позиции нужны были только для отбора по партнёру, статус курьера — для порядка: в строке заказа им не место
-    orders.forEach(o=>{delete o.inbound_order_items;delete o.cst;delete o.cur;});
+    orders.forEach(o=>{delete o.inbound_order_items;delete o.cst;delete o.cur;delete o.chk;delete o.ctl;delete o.dst;});
     const ids=orders.map(o=>o.id);
     // состав — пачками по 200 заказов: длинный список id не помещается в адрес запроса
     let items=[];
@@ -717,7 +779,7 @@ function inbStateSave(){
     INB_STATE_ARR.forEach(x=>{f[x]=Array.isArray(inbFilter[x])?inbFilter[x].map(String):[];});
     if(f.q.length>200||(typeof inbBulkTermsOf==='function'&&inbBulkTermsOf(f.q)))f.q='';
     const col={};Object.keys(inbColFilters||{}).forEach(c=>{const v=inbColFilters[c];if(typeof v==='string'&&v.trim())col[c]=v;});
-    localStorage.setItem(k,JSON.stringify({at:Date.now(),day:localToday(),f,col,pp:inbPerPage,any:!!_inbAddAny}));
+    localStorage.setItem(k,JSON.stringify({at:Date.now(),day:localToday(),f,col,pp:inbPerPage,any:!!_inbAddAny,sort:inbSortOn()?{key:inbSort.key,dir:inbSort.dir}:null}));
   }catch(e){}
 }
 function inbStateRestore(){
@@ -732,6 +794,7 @@ function inbStateRestore(){
   INB_STATE_STR.forEach(x=>{if(typeof st.f[x]==='string')inbFilter[x]=st.f[x];});
   INB_STATE_ARR.forEach(x=>{if(Array.isArray(st.f[x]))inbFilter[x]=st.f[x].filter(v=>typeof v==='string');});
   if(st.day!==localToday())INB_STATE_DATES.forEach(x=>{inbFilter[x]='';});
+  if(st.sort&&typeof st.sort==='object'&&INB_SORT[st.sort.key])inbSort={key:st.sort.key,dir:st.sort.dir===-1?-1:1};
   if(typeof inbBulkTermsOf==='function'&&inbBulkTermsOf(inbFilter.q))inbFilter.q='';
   _inboundTodayOnly=false;
   _inbAddAny=st.any===true&&!(inbFilter.dateFrom||inbFilter.dateTo);   // «Любая дата» — только если её выбрали сами; иначе последние 30 дней
@@ -1662,7 +1725,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
       <div class="table-scroll" id="inboundTable"><table class="resp-table inb-table"><colgroup>${selOn?'<col style="width:48px">':''}${inbColumnsInOrder().map(c=>`<col style="width:${inbColWidth(c.key)}px">`).join('')}<col style="width:72px"></colgroup><thead><tr>
         ${selOn?'<th class="inb-chk" style="width:48px"><input type="checkbox" id="inbChkAll" title="Выбрать все"></th>':''}
         ${inbColumnsInOrder().map(c=>{const active=c.key==='delivery'?!!inbFilter.delivery:c.key==='city'?!!(inbColFilters.city||(inbFilter.cities||[]).length):c.key==='send_status'?!!inbFilter.status:c.key==='status_kz'?!!inbFilter.statusKz:c.key==='ket_delivery'?!!(inbColFilters.ket_delivery||(inbFilter.ketTypes||[]).length):c.key==='check_status'?!!(inbColFilters.check_status||inbXPicked('check').length):c.key==='control_status'?!!(inbColFilters.control_status||inbXPicked('control').length):!!inbColFilters[c.key];
-          return `<th draggable="true" class="inb-th ${active?'inb-th-filtered':''}" data-colkey="${c.key}" title="Перетащите, чтобы переставить · нажмите, чтобы найти по столбцу">${esc(c.label)}${active?' 🔎':''}<span class="inb-col-resize" data-inbresize="${c.key}"></span></th>`;}).join('')}
+          return `<th draggable="true" class="inb-th ${active?'inb-th-filtered':''}" data-colkey="${c.key}" title="Перетащите, чтобы переставить · нажмите, чтобы найти по столбцу · стрелки — сортировка">${esc(c.label)}${active?' 🔎':''}${inbSortBtn(c.key)}<span class="inb-col-resize" data-inbresize="${c.key}"></span></th>`;}).join('')}
         <th></th>
       </tr></thead><tbody>
       ${rows.length?rows.map(o=>{
@@ -1900,6 +1963,14 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
       if(from<0||to<0)return;
       inbColOrder.splice(from,1);inbColOrder.splice(to,0,_inbDragKey);
       userPrefSet('inbColOrder',inbColOrder);
+      drawInboundOrders();
+    };
+    // стрелка в заголовке — сортировка по столбцу: А→Я, Я→А, как было
+    const sortEl=th.querySelector('.inb-sort');
+    if(sortEl)sortEl.onclick=async ev=>{
+      ev.stopPropagation();
+      inbSortToggle(sortEl.dataset.inbsort);
+      await inboundApplyFilterChange();          // в быстром режиме страницу в новом порядке отдаёт база
       drawInboundOrders();
     };
     // клик по заголовку (не после перетаскивания) — фильтр по этому столбцу

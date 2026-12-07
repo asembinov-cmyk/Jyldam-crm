@@ -4316,3 +4316,9 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 /* «Оплачено отправителем»: в гриде и в карточке 0 ₸, цена доставки — подписью (07.12.2026) */
 .sum-sub{display:block;font-size:11px;line-height:1.25;color:var(--muted);font-weight:400;white-space:normal}
 .sum-note{margin-top:4px;font-size:12px;color:var(--muted)}
+
+/* Fullfilment: стрелка сортировки в заголовке колонки (07.12.2026) */
+.inb-sort{display:inline-block;margin-left:5px;padding:2px 4px;border-radius:5px;font-size:10px;line-height:1.2;color:#8E97B5;cursor:pointer;vertical-align:middle}
+.inb-sort:hover{background:#CBD3EC;color:#22308A}
+.inb-sort.on{background:#3B5BDB;color:#fff}
+@media(max-width:760px){.inb-sort{display:none}}
