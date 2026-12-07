@@ -1658,6 +1658,7 @@ const ICONS={
 // цвета групп бокового меню (акцент у заголовка и активного пункта)
 const NAV_COLORS={
   'Основное':'#2546c9',
+  'Звонки':'#0e8f6e',
   'Склад':'#e07b2a',
   'Финансы':'#2e7d32',
   'История':'#0e7490',
@@ -1771,9 +1772,11 @@ function buildNav(opts){
     if(canMod('users'))team.push({k:'users',label:'Сотрудники',icon:'users'});
     // старший отдела: список своих сотрудников и смена пароля (js/43) — права «Сотрудники» у него может не быть
     if(typeof deptIsHead==='function'&&deptIsHead())team.push({k:'mydept',label:'Мой отдел',icon:'users'});
-    // Телефония — журнал звонков и операторы; звонки пишет сервер АТС.
-    if(canMod('telephony'))team.push({k:'telephony',label:'Звонки',icon:'phone'});
-    if(canMod('settings')||canMod('telephony'))team.push({k:'settings',label:'Настройки',icon:'settings'});
+    // «Звонки» (бывшая «Телефония») — своей группой меню, а не в «Команде и настройках» (просьба владельца 07.12.2026)
+    if(canMod('telephony'))groups.push({title:'Звонки',items:[{k:'telephony',label:'Звонки',icon:'phone'}]});
+    // «Настройки» — только по праву «Справочники». Полдня 07.12.2026 пункт был виден и по праву на звонки
+    // (ради «Операторов»), владелец это отменил: администратор логистики настроек видеть не должен.
+    if(canMod('settings'))team.push({k:'settings',label:'Настройки',icon:'settings'});
     if(team.length)groups.push({title:'Команда и настройки',items:team});
   }else{
     // Курьер: свои разделы плюс то, что роли выдали ЯВНО.

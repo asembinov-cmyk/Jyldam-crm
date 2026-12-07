@@ -2760,6 +2760,7 @@ async function inbCallHistModal(o){
     <aside class="inb-ch-side">
       <h4>Заказ</h4>
       ${sideRow('ID заказа',idv?`<span class="id-copy"><span class="idc-t">${esc(idv)}</span>${typeof copyBtn==='function'?copyBtn(idv,'Скопировать ID заказа'):''}</span>`:'—')}
+      ${sideRow('Внешний ID',o.external_id?`<span class="id-copy"><span class="idc-t">${esc(o.external_id)}</span>${typeof copyBtn==='function'?copyBtn(String(o.external_id),'Скопировать внешний ID'):''}</span>`:'—')}
       ${sideRow('ФИО',esc(o.client||'—'))}
       ${sideRow('Адрес',esc(o.address||'—'))}
       ${sideRow('Цена',esc(price))}

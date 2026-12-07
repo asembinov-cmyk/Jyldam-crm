@@ -62,11 +62,11 @@ const SET_GROUPS=[
   ['Разработка',[['apidocs','Документация','code']]],
 ];
 const SET_TEL_GROUP='Звонки';
-// что из «Настроек» видно вошедшему: группа «Звонки» — по праву на раздел «Звонки», остальное — по «Справочникам».
-// Сотрудник только с правом на звонки (администратор логистики) видит в «Настройках» одну эту группу.
+// что из «Настроек» видно вошедшему: сами «Настройки» — по праву «Справочники»; группа «Звонки» внутри них —
+// ещё и по праву на раздел «Звонки». Одного права на звонки для «Настроек» мало (решение владельца 07.12.2026).
 function setGroups(){
   const dir=canMod('settings'),tel=canMod('telephony');
-  return SET_GROUPS.filter(([g])=>g===SET_TEL_GROUP?tel:dir);
+  return SET_GROUPS.filter(([g])=>dir&&(g!==SET_TEL_GROUP||tel));
 }
 const setAllItems=()=>setGroups().flatMap(([g,items])=>items.map(it=>[...it,g]));
 function setClosedGet(){try{const v=JSON.parse(localStorage.getItem('setClosed')||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
@@ -92,7 +92,7 @@ function renderSettings(){
         ${SET_ICO[ico]||''}<span>${esc(label)}</span></button>`).join('')}</div>
     </div>`;}).join('');
   $('main').innerHTML=`
-    <div class="page-head"><div><h1>Настройки</h1><p>${!canMod('settings')?'Настройки звонков':canEditDir()?'Базовые данные системы':'Просмотр настроек (редактирование — у администратора)'}</p></div></div>
+    <div class="page-head"><div><h1>Настройки</h1><p>${canEditDir()?'Базовые данные системы':'Просмотр настроек (редактирование — у администратора)'}</p></div></div>
     <div class="set-wrap">
       <select class="set-mobile" id="setPick">${groups.map(([title,items])=>
         `<optgroup label="${esc(title)}">${items.map(([k,label])=>
