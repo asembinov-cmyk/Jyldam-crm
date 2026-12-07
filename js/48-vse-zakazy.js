@@ -44,6 +44,11 @@ function oaPartnerName(id){
   const t=id.slice(0,2),x=id.slice(2);
   const r=((t==='w:'?S.warehouse_partners:S.partners)||[]).find(p=>p.id===x);return r?r.name:'';
 }
+function oaCstLabel(){
+  const cur=[...oaF.cst].sort().join(',');
+  const pr=(typeof inbCourierStPresets==='function'?inbCourierStPresets():[]).find(x=>x.ids.length&&[...x.ids].sort().join(',')===cur);
+  return pr?'Статус курьера: '+pr.label+' ('+pr.ids.length+')':oaPickLabel('Статус курьера',oaF.cst,oaCstName);
+}
 function oaCstName(id){if(id==='-none')return 'без статуса';return typeof extraStatusName==='function'?extraStatusName(id):id;}
 function oaCnoName(no){if(no==='-')return 'не назначен';return typeof inbCourierLabel==='function'?inbCourierLabel(no):'№ '+no;}
 function oaKsName(which,c){return which==='ks'?(typeof ketSendLabel==='function'?ketSendLabel(c):c):(typeof ketKzLabel==='function'?ketKzLabel(c):c);}
@@ -134,7 +139,7 @@ function renderOrdersAll(){
         <button type="button" id="oaKs" class="inbf-pick${oaF.ks.length?' on':''}" title="Статус отправки — как в панели KET. Можно несколько; заказы покажутся за все даты">${esc(oaPickLabel('Статус отправки',oaF.ks,c=>oaKsName('ks',c)))}</button>
         <button type="button" id="oaKz" class="inbf-pick${oaF.kz.length?' on':''}" title="Статус посылки — как в панели KET. Можно несколько; заказы покажутся за все даты">${esc(oaPickLabel('Статус посылки',oaF.kz,c=>oaKsName('kz',c)))}</button>
         <button type="button" id="oaCity" class="inbf-pick${oaF.cities.length?' on':''}" title="Город доставки (тип доставки KET); у заказов Jyldam — их курьерский город">${esc(oaPickLabel('Город доставки',oaF.cities,k=>oaCityLabels[k]||k))}</button>
-        <button type="button" id="oaCst" class="inbf-pick${oaF.cst.length?' on':''}" title="Статус курьера: можно несколько">${esc(oaPickLabel('Статус курьера',oaF.cst,oaCstName))}</button>
+        <button type="button" id="oaCst" class="inbf-pick${oaF.cst.length?' on':''}" title="Статус курьера: можно несколько">${esc(oaCstLabel())}</button>
         <button type="button" id="oaCno" class="inbf-pick${oaF.cno.length?' on':''}" title="Курьеры: можно несколько — их заказы за любые даты">${esc(oaPickLabel('Курьер',oaF.cno,oaCnoName))}</button>
         <button type="button" id="oaAdmin" class="inbf-pick${oaF.admins.length?' on':''}" title="Админ логистики — есть только у заказов Fullfilment">${esc(oaPickLabel('Админ логистики',oaF.admins,n=>n==='-'?'не назначен':n))}</button>
         <input id="oaPext" class="inb-fpe${oaPext().length?' on':''}" placeholder="Внешний ID партнёра" title="Внешний ID заказа у партнёра (только Fullfilment): можно несколько через пробел или запятую. Ищет по всем датам, применяется по Enter" value="${esc(oaF.pext||'')}">
@@ -192,8 +197,8 @@ function renderOrdersAll(){
   $('oaCst').onclick=e=>{e.stopPropagation();
     const list=(typeof extraStatusList==='function'?extraStatusList('courier'):[]).map(x=>({id:x.id,name:x.name||'—'}));
     list.push({id:'-none',name:'без статуса курьера',html:'<i>— без статуса курьера —</i>'});
-    const nb=typeof inbNobuyIds==='function'?inbNobuyIds():[];
-    pick(e.currentTarget,{list,placeholder:'Поиск по статусам курьера…',presets:nb.length?[{label:'Невыкуп курьера',ids:nb}]:[],
+    const presets=typeof inbCourierStPresets==='function'?inbCourierStPresets():[];
+    pick(e.currentTarget,{list,placeholder:'Поиск по статусам курьера…',presets,
       hint:'Отметьте один или несколько статусов'},'cst');};
   $('oaCno').onclick=async e=>{e.stopPropagation();const btn=e.currentTarget;
     if(typeof inbCourierDirLoad==='function')await inbCourierDirLoad();
