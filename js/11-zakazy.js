@@ -312,6 +312,94 @@ async function ordersBulkEditApply(rows){
   toast(done?`Изменено заказов: ${done} — ${parts.join(', ')}`+(frozen?` · пропущено доставленных: ${frozen}`:'')+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён',7000);
   return true;
 }
+/* ФИЛЬТРЫ «КАК В FULLFILMENT» (просьба владельца 07.12.2026: «всё, что делали со статусами и фильтрами по статусам
+   в Fullfilment, — такие же фильтры, к примеру „ОПЛ Общие", сделай в Jyldam»). «Статус курьера», «Курьер»,
+   «Статус отправки» и «Статус посылки» — кнопки с тем же окном, что в Fullfilment (inbPickPop, js/37): поиск,
+   галочки, можно отметить несколько; у статуса курьера — наборы «ОПЛ Общие» и «Невыкуп курьера» одной кнопкой,
+   у курьера — города слева и число заказов. Значения лежат в of.cstatus / cno / ksend / kkz ЧЕРЕЗ ЗАПЯТУЮ
+   (пустая строка по-прежнему значит «фильтра нет» — сброс, запоминание и скрытие фильтра сотруднику работают
+   как раньше). Отбор считается в памяти, поэтому числа в окне курьера — тоже из памяти. */
+function ofPicked(f){return String(of[f]||'').split(',').map(x=>x.trim()).filter(Boolean);}
+function ordersCstPicked(){
+  const a=ofPicked('cstatus');
+  if(!a.includes('-nobuy'))return a;       // прежнее значение одиночного списка — набор «Невыкуп курьера»
+  const nb=extraStatusList('courier').filter(s=>s.nobuy).map(s=>s.id);
+  return [...new Set(a.filter(x=>x!=='-nobuy').concat(nb))];
+}
+function ordersCstPresets(){return typeof inbCourierStPresets==='function'?inbCourierStPresets():[];}
+function ordersCstPickLabel(){
+  const ids=ordersCstPicked();
+  if(!ids.length)return 'Статус курьера: все';
+  const same=ordersCstPresets().find(g=>ids.length===g.ids.length&&g.ids.every(id=>ids.includes(id)));
+  if(same)return 'Статус курьера: '+same.label+' ('+same.ids.length+')';
+  const names=ids.map(id=>id==='-none'?'без статуса':((extraStatusObj(id)||{}).name||'')).filter(Boolean);
+  return names.length===1?'Статус курьера: '+names[0]:'Статус курьера: '+ids.length+(names.length?' — '+names.join(', '):'');
+}
+function ordersCnoPickLabel(){
+  const cp=ofPicked('cno');
+  if(!cp.length)return 'Курьер: все';
+  const names=cp.map(k=>k==='-'?'не назначен':orderCourierText(k));
+  return cp.length===1?'Курьер: '+names[0]:'Курьеры: '+cp.length+' — '+names.join(', ');
+}
+function ordersKetPickLabel(kind){
+  const t=kind==='send'?'Статус отправки':'Статус посылки',pk=ofPicked(kind==='send'?'ksend':'kkz');
+  if(!pk.length)return t+': все';
+  const d=typeof ketDict==='function'?ketDict(kind==='send'?'send_status':'status_kz'):{};
+  const lab=c=>c==='-none'?'нет статуса':(typeof (kind==='send'?ketSendLabel:ketKzLabel)==='function'?((kind==='send'?ketSendLabel:ketKzLabel)(c)||d[c]||c):(d[c]||c));
+  const names=pk.map(lab);
+  return pk.length===1?t+': '+names[0]:t+': '+pk.length+' — '+names.join(', ');
+}
+// после выбора в окне: значение, подпись на кнопке, список
+function ordersPickApply(field,btn,ids,label){
+  of[field]=ids.join(',');
+  if(btn&&document.body.contains(btn)){btn.textContent=label();btn.classList.toggle('on',ids.length>0);}
+  drawOrdersReset();
+  // галочка «На доставке сегодня» горит, только пока стоят ровно её фильтры
+  const ot=$('ofontoday');if(ot&&typeof ordersOnDeliveryToday==='function'){const on=ordersOnDeliveryToday();ot.checked=on;const lb=ot.closest('label');if(lb)lb.classList.toggle('on',on);}
+}
+function ordersCstPop(btn){
+  if(typeof inbPickPop!=='function')return;
+  const list=extraStatusList('courier').map(s=>({id:s.id,name:s.name||'—'}));
+  list.push({id:'-none',name:'без статуса курьера',html:'<i>— без статуса курьера —</i>'});
+  inbPickPop(btn,{list,picked:ordersCstPicked(),placeholder:'Поиск по статусам курьера…',presets:ordersCstPresets(),
+    hint:'Отметьте один или несколько статусов — покажутся заказы с любым из них',
+    apply:ids=>ordersPickApply('cstatus',btn,ids,ordersCstPickLabel)});
+}
+function ordersKetPop(btn,kind){
+  if(typeof inbPickPop!=='function')return;
+  const f=kind==='send'?'ksend':'kkz',pk=ofPicked(f);
+  const d=typeof ketDict==='function'?ketDict(kind==='send'?'send_status':'status_kz'):{};
+  const list=Object.keys(d).sort((a,b)=>(+a)-(+b)).map(c=>({id:c,name:d[c]}));
+  pk.forEach(c=>{if(c!=='-none'&&!list.some(x=>x.id===c))list.push({id:c,name:c});});   // статус, удалённый из наших списков, но стоящий в фильтре
+  list.push({id:'-none',name:'нет статуса KET',html:'<i>— нет статуса KET —</i>'});
+  inbPickPop(btn,{list,picked:pk,placeholder:kind==='send'?'Поиск по «Статусу отправки»…':'Поиск по «Статусу посылки»…',
+    hint:'Названия — как в панели KET. Отметьте один или несколько',
+    apply:ids=>ordersPickApply(f,btn,ids,()=>ordersKetPickLabel(kind))});
+}
+async function ordersCnoPop(btn){
+  if(typeof inbPickPop!=='function')return;
+  if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
+  const dir=typeof _inbCourierDir!=='undefined'?_inbCourierDir:[];
+  const list=[...dir].sort((a,b)=>(Number(a.no)||0)-(Number(b.no)||0))
+    .map(c=>({id:String(c.no),name:(c.name||('№ '+c.no))+' · № '+c.no+(c.city?' · '+c.city:''),group:c.city||'-',
+      html:`${esc(c.name||('№ '+c.no))} · № ${esc(c.no)} <span class="inb-pp-city">· ${esc(c.city||'город не указан')}</span>`}));
+  const cc={};list.forEach(x=>{cc[x.group]=(cc[x.group]||0)+1;});
+  const top=['Астана','Алматы'],ord=k=>top.indexOf(k)<0?9:top.indexOf(k);
+  const cities=Object.keys(cc).filter(k=>k!=='-').sort((a,b)=>ord(a)-ord(b)||a.localeCompare(b,'ru'));
+  const groups=[{key:'',label:'Все города',count:list.length},...cities.map(k=>({key:k,label:k,count:cc[k]})),...(cc['-']?[{key:'-',label:'Город не указан',count:cc['-']}]:[])];
+  const key=v=>typeof inbCourierKey==='function'?inbCourierKey(v):String(v||'').trim();
+  const pk=ofPicked('cno').map(k=>k==='-'?k:key(k));
+  pk.forEach(k=>{if(k!=='-'&&!list.some(x=>x.id===k))list.push({id:k,name:'№ '+k});});
+  list.push({id:'-',name:'курьер не назначен',html:'<i>— курьер не назначен —</i>'});
+  // число заказов у курьера — по списку с остальными фильтрами, но без самого фильтра «Курьер»
+  const counts=()=>{const keep=of.cno;of.cno='';let rows=[];try{rows=filteredOrders();}finally{of.cno=keep;}
+    const map={};rows.forEach(o=>{const n=String(o.courier_no||'').trim(),k=n?key(n):'-';map[k]=(map[k]||0)+1;});
+    return Promise.resolve({map,filtered:true});};
+  inbPickPop(btn,{list,groups,width:440,counts,countLabel:'Курьеров с заказами',picked:pk,placeholder:'Поиск по курьерам…',
+    hint:'Отметьте одного или нескольких курьеров — над списком появится их касса',
+    empty:'Курьеров нет — номер курьера задаётся в карточке сотрудника',
+    apply:ids=>ordersPickApply('cno',btn,ids,ordersCnoPickLabel)});
+}
 function orderKetFilterOptions(kind){
   const d=typeof ketDict==='function'?ketDict(kind==='send'?'send_status':'status_kz',kind==='send'?of.ksend:of.kkz):{};
   const cur=kind==='send'?of.ksend:of.kkz;
@@ -359,7 +447,7 @@ function ordersCourierDirEnsure(){
       const o=(S.orders||[]).find(x=>x.id===c.dataset.ocno);if(!o)return;
       const b=c.querySelector('.status-badge');if(b)b.outerHTML=orderCourierBadge(o.courier_no);
       const sl=c.querySelector('select');if(sl)sl.innerHTML=inbCourierSelectOptions(o.courier_no);});
-    const f=$('ofcno');if(f)f.innerHTML=ordersCourierFilterOptions();
+    const f=$('ofcno');if(f)f.textContent=ordersCnoPickLabel();
   }).catch(()=>{});
 }
 function ordersCourierFilterOptions(){
@@ -1370,13 +1458,13 @@ function renderOrders(mode){
         ${ordersStatusColsAll().map(c=>c==='pickup'
           ?`<select id="ofpickstatus" title="Статус заявки на забор, из которой заказ"><option value="">Статус заборщика: все</option>${(S.statuses||[]).map(s=>`<option value="${s.id}" ${of.pickStatus===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`
           :c==='ksend'
-          ?`<select id="ofksend" title="Статус отправки в KET">${orderKetFilterOptions('send')}</select>`
+          ?`<button type="button" id="ofksend" class="of-pick${ofPicked('ksend').length?' on':''}" title="Статус отправки в KET: можно отметить несколько">${esc(ordersKetPickLabel('send'))}</button>`
           :c==='kkz'
-          ?`<select id="ofkkz" title="Статус посылки в KET">${orderKetFilterOptions('kz')}</select>`
+          ?`<button type="button" id="ofkkz" class="of-pick${ofPicked('kkz').length?' on':''}" title="Статус посылки в KET: можно отметить несколько">${esc(ordersKetPickLabel('kz'))}</button>`
           :c==='cno'
-          ?`<select id="ofcno" title="Курьер-доставщик, которому назначен заказ">${ordersCourierFilterOptions()}</select>`
+          ?`<button type="button" id="ofcno" class="of-pick${ofPicked('cno').length?' on':''}" title="Курьер-доставщик: можно отметить нескольких">${esc(ordersCnoPickLabel())}</button>`
           :c==='cstatus'
-          ?`<select id="ofcstatus" title="Статус курьера (справочник в «Настройках»)">${extraStatusOptions('courier',(of.cstatus==='-none'||of.cstatus==='-nobuy')?'':of.cstatus,'Статус курьера: все')}<option value="-none" ${of.cstatus==='-none'?'selected':''}>— без статуса курьера —</option>${extraStatusList('courier').some(x=>x.nobuy)?`<option value="-nobuy" ${of.cstatus==='-nobuy'?'selected':''}>Невыкуп курьера (набор статусов)</option>`:''}</select>`
+          ?`<button type="button" id="ofcstatus" class="of-pick${ordersCstPicked().length?' on':''}" title="Статус курьера: можно отметить несколько; наборы «ОПЛ Общие» и «Невыкуп курьера» — одной кнопкой">${esc(ordersCstPickLabel())}</button>`
           :`<select id="ofstatus" title="Статус заказа: одноимённые статусы курьерских и почтовых заказов отбираются вместе">${orderStatusFilterOptions(of.status,bar,ordersStatusFilterKind(),null,ordersStatusColLabel('')+': все')}</select>`).join('')}
         ${ordersMode?'':`<select id="ofdelivery"><option value="">Все типы доставки</option>${S.delivery.map(dx=>`<option value="${dx.id}" ${of.delivery===dx.id?'selected':''}>${esc(dx.name)}</option>`).join('')}</select>`}
         ${isStaff()?`<input id="ofpartner" list="ofPartnersList" placeholder="Партнёр: поиск…" value="${esc(of.partnerQ||'')}" autocomplete="off"><datalist id="ofPartnersList">${S.partners.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>`:''}
@@ -1740,10 +1828,10 @@ function renderOrders(mode){
   if($('ofstatus'))$('ofstatus').onchange=e=>{of.status=e.target.value;drawOrdersResetFull();};
   if($('ofstatuspost'))$('ofstatuspost').onchange=e=>{of.statusPost=e.target.value;drawOrdersResetFull();};
   if($('ofpickstatus'))$('ofpickstatus').onchange=e=>{of.pickStatus=e.target.value;drawOrdersReset();};
-  if($('ofcstatus'))$('ofcstatus').onchange=e=>{of.cstatus=e.target.value;drawOrdersReset();};
-  if($('ofcno'))$('ofcno').onchange=e=>{of.cno=e.target.value;drawOrdersReset();};
-  if($('ofksend'))$('ofksend').onchange=e=>{of.ksend=e.target.value;drawOrdersReset();};
-  if($('ofkkz'))$('ofkkz').onchange=e=>{of.kkz=e.target.value;drawOrdersReset();};
+  if($('ofcstatus'))$('ofcstatus').onclick=e=>ordersCstPop(e.currentTarget);
+  if($('ofcno'))$('ofcno').onclick=e=>ordersCnoPop(e.currentTarget);
+  if($('ofksend'))$('ofksend').onclick=e=>ordersKetPop(e.currentTarget,'send');
+  if($('ofkkz'))$('ofkkz').onclick=e=>ordersKetPop(e.currentTarget,'kz');
   if($('ofdelivery'))$('ofdelivery').onchange=e=>{of.delivery=e.target.value;drawOrdersReset();};
   if($('ofpartner'))$('ofpartner').oninput=e=>{
     // Раньше требовалось точное совпадение с названием целиком: набрал часть — список
@@ -2008,18 +2096,20 @@ function filteredOrders(){
   const stAct=ordersStatusFilterIds();
   const pickSt=ordersMode==='baraholka'?'':of.pickStatus;
   const pkMapF=pickSt?new Map((S.pickups||[]).map(p=>[p.id,p])):null;
-  const cSt=ordersMode==='baraholka'?'':of.cstatus;   // статус курьера; «-none» — без статуса
-  const cNo=ordersMode==='baraholka'?'':String(of.cno||'');   // курьер-доставщик; «-» — не назначен
+  // статус курьера, курьер и статусы KET — по несколько значений (07.12.2026, как в Fullfilment)
+  const bar0=ordersMode==='baraholka';
+  const cSt=bar0?[]:ordersCstPicked();        // id статусов курьера; «-none» — без статуса
+  const cNo=bar0?[]:ofPicked('cno');          // номера курьеров; «-» — не назначен
   const cnoKey=v=>typeof inbCourierKey==='function'?inbCourierKey(v):String(v||'').trim();
-  const kSend=ordersMode==='baraholka'?'':String(of.ksend||''),kKz=ordersMode==='baraholka'?'':String(of.kkz||'');   // статусы KET
+  const cNoK=cNo.map(cnoKey);
+  const kSend=bar0?[]:ofPicked('ksend'),kKz=bar0?[]:ofPicked('kkz');   // коды KET; «-none» — статуса нет
   return ordersDateScopedList().filter(o=>{
     if(stAct.length&&!stAct.includes(o.status_id))return false;
     if(pickSt&&orderPickupStatusId(o,pkMapF)!==pickSt)return false;
-    if(cSt==='-nobuy'){const _x=o.courier_status_id&&extraStatusObj(o.courier_status_id);if(!(_x&&_x.nobuy))return false;}   // набор «Невыкуп курьера»
-    else if(cSt&&(cSt==='-none'?!!o.courier_status_id:o.courier_status_id!==cSt))return false;
-    if(cNo&&(cNo==='-'?!!String(o.courier_no||'').trim():cnoKey(o.courier_no)!==cnoKey(cNo)))return false;
-    if(kSend&&(kSend==='-none'?!(o.ket_send_status==null||o.ket_send_status===''):String(o.ket_send_status==null?'':o.ket_send_status)!==kSend))return false;
-    if(kKz&&(kKz==='-none'?!(o.ket_status_kz==null||o.ket_status_kz===''):String(o.ket_status_kz==null?'':o.ket_status_kz)!==kKz))return false;
+    if(cSt.length&&!(o.courier_status_id?cSt.includes(o.courier_status_id):cSt.includes('-none')))return false;
+    if(cNo.length){const _n=String(o.courier_no||'').trim();if(!(_n?cNoK.includes(cnoKey(_n)):cNo.includes('-')))return false;}
+    if(kSend.length){const _v=o.ket_send_status==null?'':String(o.ket_send_status);if(!(_v===''?kSend.includes('-none'):kSend.includes(_v)))return false;}
+    if(kKz.length){const _v=o.ket_status_kz==null?'':String(o.ket_status_kz);if(!(_v===''?kKz.includes('-none'):kKz.includes(_v)))return false;}
     if(!ordersMode&&of.delivery&&o.delivery_id!==of.delivery)return false;
     // Партнёр: по части названия, без учёта регистра. Сверяем с тем же названием,
     // что показано в гриде (своё поле заказа, а если пусто — отправитель): у заказов,
@@ -3154,7 +3244,7 @@ window.addEventListener('pagehide',()=>{try{ordersStateSave(true);}catch(e){}});
    «Зарплаты курьера» по статусу заказа, город — из карточки курьера, иначе «Город (курьерская)» заказа.
    Сумма заказа — сумма к оплате получателем (orderSum; у «оплачено отправителем» ноль). */
 function ordersKassaOn(){
-  return ordersMode!=='baraholka'&&isStaff()&&!!of.cno&&of.cno!=='-'&&typeof inbPaidSt==='function'&&typeof orderCourierNoReady==='function'&&orderCourierNoReady();
+  return ordersMode!=='baraholka'&&isStaff()&&ofPicked('cno').some(x=>x!=='-')&&typeof inbPaidSt==='function'&&typeof orderCourierNoReady==='function'&&orderCourierNoReady();
 }
 function ordersKassaRate(o){
   if(typeof _inbRates==='undefined'||!_inbRates.map||!o.courier_status_id)return 0;
@@ -3181,8 +3271,9 @@ function ordersKassaPaint(rows){
     ['ks-k','Kaspi Pay','K',k,pc(k,p),'кассы','Статусы курьера с кассой «Kaspi Pay» и безналичная часть «нал/безнал»'],
     ['ks-o','Без кассы','—',Math.max(0,p-c-k),pc(Math.max(0,p-c-k),p),'кассы','Выкуп со статусом, у которого вид кассы не задан']];
   if(zpCan)cards.push(['ks-z','ЗП курьера','₸',zpReady?z:null,pc(z,p),'от кассы','Сумма ставок из «Зарплаты курьера» по статусам курьера заказов списка (город — из карточки курьера)']);
-  const who=typeof inbCourierLabel==='function'?inbCourierLabel(of.cno):('№ '+of.cno);
-  el.innerHTML=`<div class="ord-kassa-h">Курьер <b>${esc(who)}</b> · заказов в списке: ${num((rows||[]).length)} · на сумму ${num(t)} ₸</div>
+  const whoL=ofPicked('cno').filter(x=>x!=='-').map(x=>typeof inbCourierLabel==='function'?inbCourierLabel(x):('№ '+x));
+  const who=whoL.length>3?whoL.slice(0,3).join(', ')+' и ещё '+(whoL.length-3):whoL.join(', ');
+  el.innerHTML=`<div class="ord-kassa-h">${whoL.length>1?'Курьеры':'Курьер'} <b>${esc(who)}</b> · заказов в списке: ${num((rows||[]).length)} · на сумму ${num(t)} ₸</div>
     <div class="inbtop ord-kassa${zpCan?' has-zp':''}">${cards.map(x=>`<div class="inbtop-card ${x[0]}" title="${esc(x[6])}">
       <div class="inbtop-h"><i class="inbtop-ic">${x[2]}</i><span>${x[1]}</span></div>
       <div class="inbtop-val"><b>${x[3]==null?'…':num(x[3])}</b><em>₸</em></div>

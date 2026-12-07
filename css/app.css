@@ -4342,3 +4342,12 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inbtop.ord-kassa.has-zp{grid-template-columns:repeat(5,minmax(0,1fr))}
 .inbtop.ord-kassa .inbtop-card{min-height:116px}
 @media(max-width:760px){.inbtop.ord-kassa,.inbtop.ord-kassa.has-zp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* «Заказы» Jyldam: фильтры-кнопки с окном галочек (статус курьера, курьер, статусы KET) — как в Fullfilment (07.12.2026) */
+.of-filters .of-pick{position:relative;height:42px;box-sizing:border-box;margin:0;width:100%;min-width:0;padding:0 30px 0 12px;font:inherit;font-size:14px;
+  border:1px solid var(--line);border-radius:10px;background:var(--card,#fff);color:var(--ink);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.of-filters .of-pick::after{content:'\25BE';position:absolute;right:11px;top:50%;transform:translateY(-50%);color:#7a8194;font-size:12px}
+.of-filters .of-pick.on{border-color:var(--ink);font-weight:600}
+@media (max-width:760px){.of-filters .of-pick{height:44px;font-size:16px}}
+@media(max-width:1280px){.inbtop.ord-kassa.has-zp{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.inbtop.ord-kassa.has-zp{grid-template-columns:repeat(2,minmax(0,1fr))}}
