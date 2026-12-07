@@ -1,5 +1,5 @@
 /* ================= МОДУЛЬ: ЗАКАЗЫ ================= */
-let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',delivery:'',partnerQ:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',payFrom:'',payTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
+let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',delivery:'',partnerQ:'',partners:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',payFrom:'',payTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
@@ -350,9 +350,10 @@ function ordersKetPickLabel(kind){
   return pk.length===1?t+': '+names[0]:t+': '+pk.length+' — '+names.join(', ');
 }
 // после выбора в окне: значение, подпись на кнопке, список
-function ordersPickApply(field,btn,ids,label){
+function ordersPickApply(field,btn,ids,label,full){
   of[field]=ids.join(',');
   if(btn&&document.body.contains(btn)){btn.textContent=label();btn.classList.toggle('on',ids.length>0);}
+  if(full){drawOrdersResetFull();return;}     // панель рисуется заново вместе с подписями кнопок
   drawOrdersReset();
   // галочка «На доставке сегодня» горит, только пока стоят ровно её фильтры
   const ot=$('ofontoday');if(ot&&typeof ordersOnDeliveryToday==='function'){const on=ordersOnDeliveryToday();ot.checked=on;const lb=ot.closest('label');if(lb)lb.classList.toggle('on',on);}
@@ -576,7 +577,22 @@ function ordersStatusCols(){return [''];}
 // фильтр статуса один (of.status): выбранное НАЗВАНИЕ отбирает заказы с этим статусом из
 // любого набора раздела — «Новый» ловит и курьерский «Новый», и почтовый
 function ordersStatusFilterIds(){
-  return orderStatusFilterIds(of.status,ordersMode==='baraholka',ordersStatusFilterKind());
+  const out=[];
+  ofPicked('status').forEach(id=>orderStatusFilterIds(id,ordersMode==='baraholka',ordersStatusFilterKind()).forEach(x=>{if(!out.includes(x))out.push(x);}));
+  return out;
+}
+/* РАССЫЛКИ ПРИ НЕСКОЛЬКИХ СТАТУСАХ В ФИЛЬТРЕ. Кнопки рассылки ограничены статусом, чтобы их не перепутали
+   (раздел 12). Статусов в фильтре теперь может быть несколько: если среди них есть статус со «своей» рассылкой,
+   а отмечен не он один — клиентских рассылок в меню нет вовсе (в списке вперемешку заказы разных статусов). */
+function ordersWaMixed(){
+  if(typeof waBtnKeysForStatus!=='function')return false;
+  const pk=ofPicked('status');
+  return pk.length>1&&ordersStatusFilterIds().some(id=>waBtnKeysForStatus(id));
+}
+function ordersWaBtnOk(key){
+  if(typeof waBtnAllowed!=='function')return true;
+  if(ordersWaMixed())return typeof waBtnKind==='function'&&waBtnKind(key)!=='order';
+  return waBtnAllowed(key,ordersWaStatusId());
 }
 // статус, по которому ограничиваются кнопки рассылки WhatsApp (раздел 12)
 function ordersWaStatusId(){
@@ -1304,8 +1320,8 @@ function activeOrdersFilterCount(){
   let n=0;
   // createFrom/createTo не считаем: это фильтр дня, он стоит по умолчанию на сегодня и
   // переключается отдельными кнопками «Сегодня» / «Все даты» — на виду и без того.
-  ['status','delivery','partner','sales','processor','missing','pickupCity','destCity',
-   'paidBySender','payer','partnerQ'].forEach(k=>{if(of[k])n++;});
+  ['status','pickStatus','cstatus','cno','ksend','kkz','delivery','partners','sales','creator','processor','missing','pickupCity','destCity',
+   'paidBySender','payer'].forEach(k=>{if(of[k])n++;});
   if(of.q)n++;
   if(of.pickFrom||of.pickTo||of.delFrom||of.delTo||of.payFrom||of.payTo)n++;
   return n;
@@ -1440,9 +1456,11 @@ function renderOrders(mode){
         ${(isStaff()||canOrder('delete'))?`<span class="act-wrap"><button type="button" class="filters-btn" id="ordersActBtn" title="Что сделать с отмеченными заказами">⚙︎ Действие ▾</button>
           <span class="act-menu" id="ordersActMenu" style="display:none">
             ${isStaff()&&typeof WA_BUTTONS!=='undefined'?WA_BUTTONS
-              .filter(b=>typeof waBtnAllowed!=='function'||waBtnAllowed(b[0],ordersWaStatusId()))
+              .filter(b=>ordersWaBtnOk(b[0]))
               .map(b=>`<button type="button" class="act-item" data-wabtn="${esc(b[0])}">${esc(b[1])}</button>`).join(''):''}
-            ${(isStaff()&&typeof waBtnKeysForStatus==='function'&&waBtnKeysForStatus(ordersWaStatusId()))
+            ${(isStaff()&&ordersWaMixed())
+              ?`<span class="act-note">в фильтре несколько статусов — рассылки клиентам скрыты, чтобы не перепутать; оставьте один статус</span>`
+              :(isStaff()&&typeof waBtnKeysForStatus==='function'&&waBtnKeysForStatus(ordersWaStatusId()))
               ?`<span class="act-note">по фильтру статуса доступна одна рассылка — чтобы не перепутать</span>`:''}
             ${(canOrder('create')&&isStaff())?'<button type="button" class="act-item" id="kazpostAssignSel">📮 Присвоить трек-номер</button>':''}
             ${(canOrder('edit')&&isStaff())?'<button type="button" class="act-item" id="ordersAssignIp">🏷 Присвоить ИП</button>':''}
@@ -1459,7 +1477,7 @@ function renderOrders(mode){
         <div class="filters-body" id="ofFiltersBody">
         <div class="of-grid">
         ${ordersStatusColsAll().map(c=>c==='pickup'
-          ?`<select id="ofpickstatus" title="Статус заявки на забор, из которой заказ"><option value="">Статус заборщика: все</option>${(S.statuses||[]).map(s=>`<option value="${s.id}" ${of.pickStatus===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`
+          ?ordersPickBtn('pickStatus')
           :c==='ksend'
           ?`<button type="button" id="ofksend" class="of-pick${ofPicked('ksend').length?' on':''}" title="Статус отправки в KET: можно отметить несколько">${esc(ordersKetPickLabel('send'))}</button>`
           :c==='kkz'
@@ -1468,35 +1486,15 @@ function renderOrders(mode){
           ?`<button type="button" id="ofcno" class="of-pick${ofPicked('cno').length?' on':''}" title="Курьер-доставщик: можно отметить нескольких">${esc(ordersCnoPickLabel())}</button>`
           :c==='cstatus'
           ?`<button type="button" id="ofcstatus" class="of-pick${ordersCstPicked().length?' on':''}" title="Статус курьера: можно отметить несколько; наборы «ОПЛ Общие» и «Невыкуп курьера» — одной кнопкой">${esc(ordersCstPickLabel())}</button>`
-          :`<select id="ofstatus" title="Статус заказа: одноимённые статусы курьерских и почтовых заказов отбираются вместе">${orderStatusFilterOptions(of.status,bar,ordersStatusFilterKind(),null,ordersStatusColLabel('')+': все')}</select>`).join('')}
-        ${ordersMode?'':`<select id="ofdelivery"><option value="">Все типы доставки</option>${S.delivery.map(dx=>`<option value="${dx.id}" ${of.delivery===dx.id?'selected':''}>${esc(dx.name)}</option>`).join('')}</select>`}
-        ${isStaff()?`<input id="ofpartner" list="ofPartnersList" placeholder="Партнёр: поиск…" value="${esc(of.partnerQ||'')}" autocomplete="off"><datalist id="ofPartnersList">${S.partners.map(p=>`<option value="${esc(p.name)}">`).join('')}</datalist>`:''}
-        ${bar?'':`<select id="ofpickupcity" title="Город, откуда забрали заказ"><option value="">Город забора: все</option>${S.cities.filter(c=>/алмат|астан|нур-?султан/i.test(c.name||'')).map(c=>`<option value="${c.id}" ${of.pickupCity===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`}
-        ${bar?'':`<select id="ofdestcity" title="Город, куда уходит заказ"><option value="">Город получения: все</option>${S.courier_cities.map(c=>`<option value="${c.id}" ${of.destCity===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select>`}
-        ${bar
-          ?`<select id="ofcreator" title="Кто завёл заказ"><option value="">Менеджер: все</option>${barCreators.map(n=>`<option value="${esc(n)}" ${of.creator===n?'selected':''}>${esc(n)} — ${barCreatorCount(n)}</option>`).join('')}${barNoCreator?`<option value="-" ${of.creator==='-'?'selected':''}>— не записан —</option>`:''}</select>`
-          :`<select id="ofsales" title="Менеджер по продажам"><option value="">Менеджер: все</option>${S.sales.map(s=>`<option value="${s.id}" ${of.sales===s.id?'selected':''}>${esc(s.fio)}</option>`).join('')}</select>`}
-        <select id="ofmissing" title="Показать заказы с незаполненным полем">
-          <option value="">Заполненность: все</option>
-          <option value="ready" ${of.missing==='ready'?'selected':''}>✅ Готовы: склад + вес</option>
-          <option value="client" ${of.missing==='client'?'selected':''}>Нет ФИО клиента</option>
-          <option value="phone" ${of.missing==='phone'?'selected':''}>Нет телефона</option>
-          <option value="track" ${of.missing==='track'?'selected':''}>Нет трек-кода</option>
-          <option value="index" ${of.missing==='index'?'selected':''}>Нет индекса</option>
-          <option value="weight" ${of.missing==='weight'?'selected':''}>Нет веса</option>
-          <option value="unsorted" ${of.missing==='unsorted'?'selected':''}>Не принятые складом</option>
-        </select>
-        <select id="ofpaid" title="Фильтр по оплате отправителем">
-          <option value="">Оплата: все</option>
-          <option value="yes" ${of.paidBySender==='yes'?'selected':''}>Оплачено отправителем</option>
-          <option value="no" ${of.paidBySender==='no'?'selected':''}>Не оплачено отправителем</option>
-        </select>
-        <select id="ofpayer" title="Кто оплачивает доставку">
-          <option value="">Кто оплачивает: все</option>
-          <option value="partner_self" ${of.payer==='partner_self'?'selected':''}>Платит партнёр по своим условиям</option>
-          <option value="pickup_gold" ${of.payer==='pickup_gold'?'selected':''}>Курьер получил на свой Kaspi Gold</option>
-          <option value="recipient" ${of.payer==='recipient'?'selected':''}>Получатель</option>
-        </select>
+          :ordersPickBtn('status')).join('')}
+        ${ordersMode?'':ordersPickBtn('delivery')}
+        ${isStaff()?ordersPickBtn('partner'):''}
+        ${bar?'':ordersPickBtn('pickupCity')}
+        ${bar?'':ordersPickBtn('destCity')}
+        ${bar?ordersPickBtn('creator'):ordersPickBtn('sales')}
+        ${ordersPickBtn('missing')}
+        ${ordersPickBtn('paid')}
+        ${ordersPickBtn('payer')}
         <button type="button" class="of-resetall" id="ofresetall" title="Снять все фильтры и показать сегодняшние заказы">✕ Сбросить все фильтры</button>
         </div>
         <div class="inb-dr-row of-dr-row">${ordersDrKinds().map(k=>{const v=ordersDrValue(k);
@@ -1611,7 +1609,7 @@ function renderOrders(mode){
       source='отмеченные';
     }else if(of.pickupCity){
       list=filteredOrders();
-      source='по фильтру «Город забора: '+cityName(of.pickupCity)+'»';
+      source='по фильтру «Город забора: '+ofPicked('pickupCity').map(cityName).join(', ')+'»';
     }else{
       toast('Отметьте галочками заказы или выберите фильтр «Город забора»');return;
     }
@@ -1731,7 +1729,7 @@ function renderOrders(mode){
     }else if(of.pickupCity){
       // 2) ничего не отмечено, но включён фильтр «Город забора» — шлём все заказы по фильтру
       list=filteredOrders();
-      source='по фильтру «Город забора: '+cityName(of.pickupCity)+'»';
+      source='по фильтру «Город забора: '+ofPicked('pickupCity').map(cityName).join(', ')+'»';
     }else{
       toast('Отметьте галочками заказы или выберите фильтр «Город забора»');return;
     }
@@ -1828,27 +1826,14 @@ function renderOrders(mode){
   };
   applyOrdersFiltersToggle();
   // статус перерисовывает панель целиком: от него зависит набор кнопок в «Действии»
-  if($('ofstatus'))$('ofstatus').onchange=e=>{of.status=e.target.value;drawOrdersResetFull();};
+  // все фильтры-списки — кнопки с окном галочек (07.12.2026): статус перерисовывает панель целиком —
+  // от него зависит набор кнопок рассылки в «Действии»
+  Object.entries(ordersPickDefs()).forEach(([k,d])=>{const b=$(d.id);if(b&&b.tagName==='BUTTON')b.onclick=e=>ordersPickOpen(k,e.currentTarget);});
   if($('ofstatuspost'))$('ofstatuspost').onchange=e=>{of.statusPost=e.target.value;drawOrdersResetFull();};
-  if($('ofpickstatus'))$('ofpickstatus').onchange=e=>{of.pickStatus=e.target.value;drawOrdersReset();};
   if($('ofcstatus'))$('ofcstatus').onclick=e=>ordersCstPop(e.currentTarget);
   if($('ofcno'))$('ofcno').onclick=e=>ordersCnoPop(e.currentTarget);
   if($('ofksend'))$('ofksend').onclick=e=>ordersKetPop(e.currentTarget,'send');
   if($('ofkkz'))$('ofkkz').onclick=e=>ordersKetPop(e.currentTarget,'kz');
-  if($('ofdelivery'))$('ofdelivery').onchange=e=>{of.delivery=e.target.value;drawOrdersReset();};
-  if($('ofpartner'))$('ofpartner').oninput=e=>{
-    // Раньше требовалось точное совпадение с названием целиком: набрал часть — список
-    // пустел, будто у партнёра нет заказов. Теперь это поиск по вхождению.
-    of.partnerQ=e.target.value.trim();
-    drawOrdersReset();
-  };
-  if($('ofmissing'))$('ofmissing').onchange=e=>{of.missing=e.target.value;drawOrdersReset();};
-  if($('ofpaid'))$('ofpaid').onchange=e=>{of.paidBySender=e.target.value;drawOrdersReset();};
-  if($('ofpayer'))$('ofpayer').onchange=e=>{of.payer=e.target.value;drawOrdersReset();};
-  if($('ofpickupcity'))$('ofpickupcity').onchange=e=>{of.pickupCity=e.target.value;drawOrdersReset();};
-  if($('ofdestcity'))$('ofdestcity').onchange=e=>{of.destCity=e.target.value;drawOrdersReset();};
-  if($('ofsales'))$('ofsales').onchange=e=>{of.sales=e.target.value;drawOrdersReset();};
-  if($('ofcreator'))$('ofcreator').onchange=e=>{of.creator=e.target.value;drawOrdersReset();};
   if($('ofcreatefrom'))$('ofcreatefrom').onchange=e=>{of.createFrom=e.target.value;renderOrders(ordersMode);};
   if($('ofcreateto'))$('ofcreateto').onchange=e=>{of.createTo=e.target.value;renderOrders(ordersMode);};
   if($('ofpickfrom'))$('ofpickfrom').onchange=e=>{of.pickFrom=e.target.value;drawOrdersReset();};
@@ -2056,7 +2041,7 @@ function ordersScopedList(){
    СБРАСЫВАЕТСЯ: оставленное в памяти значение продолжало бы отсекать заказы, а поля, которым
    его видно, на экране уже нет. [ключ, id элементов, поля состояния of] */
 const ORDERS_HIDE_MAP={status:[['ofstatus'],['status']],pickStatus:[['ofpickstatus'],['pickStatus']],cstatus:[['ofcstatus'],['cstatus']],cno:[['ofcno'],['cno']],ksend:[['ofksend'],['ksend']],kkz:[['ofkkz'],['kkz']],
-  delivery:[['ofdelivery'],['delivery']],partner:[['ofpartner'],['partnerQ']],pickupCity:[['ofpickupcity'],['pickupCity']],
+  delivery:[['ofdelivery'],['delivery']],partner:[['ofpartner'],['partnerQ','partners']],pickupCity:[['ofpickupcity'],['pickupCity']],
   destCity:[['ofdestcity'],['destCity']],manager:[['ofsales','ofcreator'],['sales','creator']],missing:[['ofmissing'],['missing']],
   paid:[['ofpaid'],['paidBySender']],payer:[['ofpayer'],['payer']],pickDates:[['ofpickfrom'],['pickFrom','pickTo']],delDates:[['ofdelfrom'],['delFrom','delTo']],payDates:[['ofpayfrom'],['payFrom','payTo']]};
 function ordersHiddenClear(){viewPrefs('orders').hide.forEach(k=>{const m=ORDERS_HIDE_MAP[k];if(m)m[1].forEach(f=>{of[f]='';});});}
@@ -2083,6 +2068,74 @@ function orderMatchesPayer(o,payer){
   if(payer==='recipient')return !o.paid_by_sender;
   return !!o.paid_by_sender&&(o.sender_pay_via||o._payChoice||'')===payer;
 }
+/* одно условие фильтра «Заполненность»: подходит ли заказ. «Готовы: склад + вес» спрашивает ЗАПОЛНЕННОЕ, остальные —
+   пустое поле; «Нет индекса» и «Нет веса» — только у почтовых (у курьерских индекса нет, и их не взвешивают);
+   ноль в весе считается «веса нет»; «Не принятые складом» — нет отметки «Сортировки». */
+function orderMissingMatch(o,m){
+  if(m==='ready')return isOrderReadyForKet(o);
+  if(m==='index')return !isCourierDelivery(o.delivery_id)&&(o.index||'').toString().trim()==='';
+  if(m==='weight'){if(isCourierDelivery(o.delivery_id))return false;const w=parseFloat(o.weight);return !( !isNaN(w)&&w>0 );}
+  if(m==='unsorted')return !o.sorted_at;
+  return (o[m]||'').toString().trim()==='';
+}
+/* ВСЕ ФИЛЬТРЫ-СПИСКИ «ЗАКАЗОВ» — КНОПКИ С ОКНОМ ГАЛОЧЕК (просьба владельца 07.12.2026 со снимком окна «Статус
+   курьера»: «и в принципе все фильтры сделай так — с выборкой нескольких»). Описание фильтра — одна строка в
+   ordersPickDefs: id кнопки (прежний id списка — по нему фильтр скрывается сотруднику), поле в `of`, название и
+   список значений. Значения лежат в `of` через запятую; пустая строка — фильтра нет. Окно — общее inbPickPop. */
+function ordersPickDefs(){
+  const bar=ordersMode==='baraholka';
+  return {
+    status:{id:'ofstatus',f:'status',t:ordersStatusColLabel(''),full:true,
+      hint:'Отметьте один или несколько. Одноимённые статусы курьерских и почтовых заказов отбираются вместе',
+      list:()=>orderStatusFilterList(bar,ordersStatusFilterKind(),null).map(x=>({id:x.id,name:x.name||'—'}))},
+    pickStatus:{id:'ofpickstatus',f:'pickStatus',t:'Статус заборщика',hint:'Статус заявки на забор, из которой заказ',
+      list:()=>(S.statuses||[]).map(x=>({id:x.id,name:x.name||'—'}))},
+    delivery:{id:'ofdelivery',f:'delivery',t:'Тип доставки',all:'Все типы доставки',
+      list:()=>(S.delivery||[]).map(x=>({id:x.id,name:x.name||'—'}))},
+    partner:{id:'ofpartner',f:'partners',t:'Партнёр',many:'Партнёры',width:380,hint:'Отметьте одного или нескольких партнёров. Поиск сужает список, «Выбрать все» отмечает найденных',
+      list:()=>[...(S.partners||[])].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru')).map(x=>({id:x.id,name:x.name||'—'}))},
+    pickupCity:{id:'ofpickupcity',f:'pickupCity',t:'Город забора',hint:'Город, откуда забрали заказ',
+      list:()=>(S.cities||[]).filter(c=>/алмат|астан|нур-?султан/i.test(c.name||'')).map(x=>({id:x.id,name:x.name||'—'}))},
+    destCity:{id:'ofdestcity',f:'destCity',t:'Город получения',hint:'Город, куда уходит заказ',
+      list:()=>(S.courier_cities||[]).map(x=>({id:x.id,name:x.name||'—'}))},
+    sales:{id:'ofsales',f:'sales',t:'Менеджер',hint:'Менеджер по продажам',
+      list:()=>(S.sales||[]).map(x=>({id:x.id,name:x.fio||'—'}))},
+    // «Менеджер» в Барахолке — кто завёл заказ; список собирается из самих заказов раздела
+    creator:{id:'ofcreator',f:'creator',t:'Менеджер',hint:'Кто завёл заказ',
+      list:()=>{const sc=ordersScopedList(),cnt={};let none=0;
+        sc.forEach(o=>{const n=(o.created_by_name||'').trim();if(n)cnt[n]=(cnt[n]||0)+1;else none++;});
+        const l=Object.keys(cnt).sort((a,b)=>a.localeCompare(b,'ru')).map(n=>({id:n,name:n,n:cnt[n]}));
+        if(none)l.push({id:'-',name:'не записан',html:'<i>— не записан —</i>',n:none});
+        return l;}},
+    missing:{id:'ofmissing',f:'missing',t:'Заполненность',hint:'Покажутся заказы, у которых выполнено любое из отмеченных условий',
+      list:()=>[{id:'ready',name:'✅ Готовы: склад + вес'},{id:'client',name:'Нет ФИО клиента'},{id:'phone',name:'Нет телефона'},
+        {id:'track',name:'Нет трек-кода'},{id:'index',name:'Нет индекса'},{id:'weight',name:'Нет веса'},{id:'unsorted',name:'Не принятые складом'}]},
+    paid:{id:'ofpaid',f:'paidBySender',t:'Оплата',
+      list:()=>[{id:'yes',name:'Оплачено отправителем'},{id:'no',name:'Не оплачено отправителем'}]},
+    payer:{id:'ofpayer',f:'payer',t:'Кто оплачивает',
+      list:()=>[{id:'partner_self',name:'Платит партнёр по своим условиям'},{id:'pickup_gold',name:'Курьер получил на свой Kaspi Gold'},{id:'recipient',name:'Получатель'}]}
+  };
+}
+function ordersPickLabel(k){
+  const d=ordersPickDefs()[k];if(!d)return '';
+  const pk=ofPicked(d.f);
+  if(!pk.length)return d.all||(d.t+': все');
+  const m=new Map(d.list().map(x=>[x.id,x.name]));
+  const names=pk.map(id=>m.get(id)||'').filter(Boolean);
+  return pk.length===1?d.t+': '+(names[0]||'выбрано'):(d.many||d.t)+': '+pk.length+(names.length?' — '+names.join(', '):'');
+}
+function ordersPickBtn(k){
+  const d=ordersPickDefs()[k];if(!d)return '';
+  return `<button type="button" id="${d.id}" class="of-pick${ofPicked(d.f).length?' on':''}" title="${esc(d.t)}: можно отметить несколько">${esc(ordersPickLabel(k))}</button>`;
+}
+function ordersPickOpen(k,btn){
+  const d=ordersPickDefs()[k];if(!d||typeof inbPickPop!=='function')return;
+  const list=d.list(),pk=ofPicked(d.f);
+  pk.forEach(id=>{if(!list.some(x=>x.id===id))list.push({id,name:'(нет в списке)'});});   // значение из прежнего сохранённого фильтра
+  inbPickPop(btn,{list,picked:pk,width:d.width,placeholder:'Поиск: '+String(d.t).toLowerCase()+'…',
+    hint:d.hint||'Отметьте одно или несколько значений',
+    apply:ids=>ordersPickApply(d.f,btn,ids,()=>ordersPickLabel(k),d.full)});
+}
 function filteredOrders(){
   /* РЕЖИМ «ДУБЛЬ» ОТМЕНЯЕТ ОСТАЛЬНЫЕ ФИЛЬТРЫ, и это не небрежность. Дубли найдены за ВСЕ
      даты, а фильтр дат в гриде по умолчанию стоит на сегодня — он скрыл бы почти все
@@ -2097,8 +2150,14 @@ function filteredOrders(){
   }
   const q=of.q.toLowerCase().trim();
   const stAct=ordersStatusFilterIds();
-  const pickSt=ordersMode==='baraholka'?'':of.pickStatus;
-  const pkMapF=pickSt?new Map((S.pickups||[]).map(p=>[p.id,p])):null;
+  const pickSt=ordersMode==='baraholka'?[]:ofPicked('pickStatus');
+  const pkMapF=pickSt.length?new Map((S.pickups||[]).map(p=>[p.id,p])):null;
+  // остальные фильтры-списки — тоже по несколько значений (07.12.2026)
+  const fDel=ordersMode?[]:ofPicked('delivery'),fPar=ofPicked('partners'),fMiss=ofPicked('missing');
+  const fPCity=ofPicked('pickupCity'),fDCity=ofPicked('destCity'),fSales=ofPicked('sales'),fCreator=ofPicked('creator');
+  const fPaid=ofPicked('paidBySender'),fPayer=ofPicked('payer');
+  // партнёр: по привязке заказа, а если её нет — по названию, которое показано в гриде (у заказов из заявки partner_id часто пуст)
+  const parNames=fPar.length?new Set((S.partners||[]).filter(p=>fPar.includes(p.id)).map(p=>normName(p.name))):null;
   // статус курьера, курьер и статусы KET — по несколько значений (07.12.2026, как в Fullfilment)
   const bar0=ordersMode==='baraholka';
   const cSt=bar0?[]:ordersCstPicked();        // id статусов курьера; «-none» — без статуса
@@ -2108,16 +2167,16 @@ function filteredOrders(){
   const kSend=bar0?[]:ofPicked('ksend'),kKz=bar0?[]:ofPicked('kkz');   // коды KET; «-none» — статуса нет
   return ordersDateScopedList().filter(o=>{
     if(stAct.length&&!stAct.includes(o.status_id))return false;
-    if(pickSt&&orderPickupStatusId(o,pkMapF)!==pickSt)return false;
+    if(pickSt.length&&!pickSt.includes(orderPickupStatusId(o,pkMapF)))return false;
     if(cSt.length&&!(o.courier_status_id?cSt.includes(o.courier_status_id):cSt.includes('-none')))return false;
     if(cNo.length){const _n=String(o.courier_no||'').trim();if(!(_n?cNoK.includes(cnoKey(_n)):cNo.includes('-')))return false;}
     if(kSend.length){const _v=o.ket_send_status==null?'':String(o.ket_send_status);if(!(_v===''?kSend.includes('-none'):kSend.includes(_v)))return false;}
     if(kKz.length){const _v=o.ket_status_kz==null?'':String(o.ket_status_kz);if(!(_v===''?kKz.includes('-none'):kKz.includes(_v)))return false;}
-    if(!ordersMode&&of.delivery&&o.delivery_id!==of.delivery)return false;
+    if(fDel.length&&!fDel.includes(o.delivery_id))return false;
     // Партнёр: по части названия, без учёта регистра. Сверяем с тем же названием,
     // что показано в гриде (своё поле заказа, а если пусто — отправитель): у заказов,
     // созданных пачкой из заявки, partner_id часто не заполнен.
-    if(of.partnerQ&&!normName(orderPartnerLabel(o)).includes(normName(of.partnerQ)))return false;
+    if(fPar.length&&!(fPar.includes(o.partner_id)||parNames.has(normName(orderPartnerLabel(o)))))return false;
     // диапазон даты забора
     const pd=(o.pickup_date||'').slice(0,10);
     if(of.pickFrom&&(!pd||pd<of.pickFrom))return false;
@@ -2131,52 +2190,17 @@ function filteredOrders(){
       if(of.payFrom&&(!py||py<of.payFrom))return false;
       if(of.payTo&&(!py||py>of.payTo))return false;}
     // фильтр незаполненных полей: показать заказы, где выбранное поле пустое
-    if(of.missing){
-      // «Готовы: склад + вес» — единственный пункт этого списка, который спрашивает
-      // ЗАПОЛНЕННОЕ, а не пустое. Стоит он здесь по просьбе владельца 07.11.2026, и так
-      // честнее: в одном списке «Нет веса» и «Готовы» уже не выбрать разом, а это прямо
-      // обратные условия — вместе они давали бы заведомо пустой список.
-      if(of.missing==='ready'){
-        if(!isOrderReadyForKet(o))return false;
-      // «Нет индекса» относится только к почтовым заказам (у курьерских индекса нет)
-      }else if(of.missing==='index'){
-        if(isCourierDelivery(o.delivery_id))return false; // курьерские не показываем
-        if((o.index||'').toString().trim()!=='')return false;
-      }else if(of.missing==='weight'){
-        // «Нет веса» — тоже только почтовые: вес нужен Казпочте и уходит в KET полем
-        // actual_weight, а курьерские посылки не взвешивают вовсе.
-        // Ноль и пустая строка считаются «веса нет»: ноль килограммов — это не вес,
-        // а не заполненное поле.
-        if(isCourierDelivery(o.delivery_id))return false;
-        const w=parseFloat(o.weight);
-        if(!isNaN(w)&&w>0)return false;
-      }else if(of.missing==='unsorted'){
-        // Склад отмечает приёмку в «Сортировке» — это `sorted_at`. Показываем ВСЕ заказы
-        // без отметки, включая ещё не обработанные: кладовщику их пока не предлагают, но
-        // посылка физически не принята, и прятать её из этого списка нельзя.
-        if(o.sorted_at)return false;
-      }else{
-        const val=(o[of.missing]||'').toString().trim();
-        if(val!=='')return false;
-      }
-    }
-    // фильтр по городу забора
-    if(of.pickupCity&&o.pickup_city_id!==of.pickupCity)return false;
-    if(of.destCity&&o.courier_city_id!==of.destCity)return false;
-    if(of.sales&&o.sales_id!==of.sales)return false;
-    if(of.creator){
-      // «— не записан —» спрашивают отдельно: пустую строку в <option value> не отличить
-      // от «все менеджеры», поэтому у пункта своё значение «-» (как в «Сортировке»).
-      const cb=(o.created_by_name||'').trim();
-      if(of.creator==='-'){if(cb)return false;}
-      else if(cb!==of.creator)return false;
-    }
-    // фильтр по оплате отправителем
-    if(of.paidBySender==='yes'&&!o.paid_by_sender)return false;
-    if(of.paidBySender==='no'&&o.paid_by_sender)return false;
-    // «Кто оплачивает»: два варианта из карточки при галочке «Оплачено отправителем»
-    // и «Получатель» — заказы, где этой галочки нет.
-    if(!orderMatchesPayer(o,of.payer))return false;
+    // заполненность: заказ подходит, если выполнено ЛЮБОЕ из отмеченных условий (orderMissingMatch)
+    if(fMiss.length&&!fMiss.some(m=>orderMissingMatch(o,m)))return false;
+    if(fPCity.length&&!fPCity.includes(o.pickup_city_id))return false;
+    if(fDCity.length&&!fDCity.includes(o.courier_city_id))return false;
+    if(fSales.length&&!fSales.includes(o.sales_id))return false;
+    // «— не записан —» — значение «-»
+    if(fCreator.length){const cb=(o.created_by_name||'').trim();if(!(cb?fCreator.includes(cb):fCreator.includes('-')))return false;}
+    // оплата отправителем: отмечены оба варианта — это все заказы
+    if(fPaid.length===1&&(fPaid[0]==='yes')!==!!o.paid_by_sender)return false;
+    // «Кто оплачивает»: любой из отмеченных вариантов
+    if(fPayer.length&&!fPayer.some(x=>orderMatchesPayer(o,x)))return false;
     if(q){
       const hay=[o.code,o.track,o.client,phoneDisplay(o.phone),o.phone,o.sender,o.address,o.index,partnerName(o.partner_id)].join(' ').toLowerCase();
       // поиск по телефону — устойчивый к формату ввода (с +7/8 впереди, с пробелами/скобками или просто цифрами)
