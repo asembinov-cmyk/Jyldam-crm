@@ -1171,6 +1171,7 @@ function whPartnerModal(id){
     ${whPartnerPctReady()?`<div class="field"><label>Тариф · процент с оплаченных заказов, %</label><input id="whp_pct" inputmode="decimal" value="${d.tariff_pct!=null?esc(String(d.tariff_pct)):''}" placeholder="напр. 7"><span class="hint">Процент от суммы оплаченных заказов партнёра. Пока только хранится — в расчёты «Прибыли» не входит.</span></div>`:''}
     ${whPartnerCertReady()?`<div class="field full"><label>Ссылка на сертификат</label><input id="whp_cert" value="${esc(d.cert_url||'')}" inputmode="url" placeholder="https://…"><span class="hint">Печатается QR-кодом «Сертификат тут» на курьерской накладной заказов этого партнёра. Пусто — блока на накладной нет.</span></div>`:''}
     ${whPartnerStaffReady()?`<div class="field full"><label>Номер партнёра у KET</label><input id="whp_staff" value="${esc(d.ket_staff_ids||'')}" inputmode="numeric" placeholder="напр. 99906877"><span class="hint">Номер, под которым партнёр шлёт заказы в «CPA трафик» (staff_id). Если номеров несколько — через запятую. По паре «номер + тех название» заказу подбирается товар: одно и то же название у разных партнёров — разные товары. Пусто — товары партнёра подбираются только по названию.</span></div>`:''}
+    ${id&&isAdmin()?`<div class="field full"><label>Приём заказов по API (прямая интеграция)</label><div id="whp_api_box" class="hint">Загружаем…</div></div>`:''}
   </div>`;
   showModal(id?'Изменить партнёра CPA трафика':'Новый партнёр CPA трафика',body,async()=>{
     const name=val('whp_name').trim();if(!name){toast('Введите название');return false;}
@@ -1207,6 +1208,76 @@ function whPartnerModal(id){
     if(!saved){toast('Не удалось сохранить');return false;}
     toast(id?'Изменено':'Добавлено');whPartnersRerender();return true;
   });
+  if(id&&isAdmin())whPartnerApiLoad(id);
+}
+
+/* ==================== КЛЮЧ API ПАРТНЁРА (Fullfilment, db/158, 08.12.2026) ====================
+   Партнёр склада шлёт заказы сам (функция receive-order) и забирает статусы (get-orders).
+   КЛЮЧ РОЖДАЕТСЯ ЗДЕСЬ, В БРАУЗЕРЕ АДМИНИСТРАТОРА, И В БАЗУ НЕ УХОДИТ — туда идёт только его sha256.
+   Поэтому показать ключ второй раз нельзя: потеряли — перевыпускают, прежний сразу перестаёт работать. */
+const WHP_API_BASE='https://tdexhspesodslwgbxojw.supabase.co/functions/v1';
+async function whPartnerApiLoad(id){
+  const box=$('whp_api_box');if(!box)return;
+  let d=null,err='';
+  try{const r=await sb.rpc('inb_api_key_info',{p_partner:id});if(r.error)throw r.error;d=r.data;}
+  catch(e){err=(typeof dbErrText==='function'?dbErrText(e):'')||String((e&&e.message)||e);}
+  if(!$('whp_api_box'))return;
+  if(err){box.innerHTML='Не удалось прочитать: '+esc(err);return;}
+  const dt=v=>v?esc(fmtDateTime(v)):'—';
+  let head;
+  if(!d)head='Ключ не выдавался — заказы по API этот партнёр слать не может.';
+  else if(d.active)head=`<b style="color:#1F7A3A">Ключ выдан</b> · начинается на «${esc(d.hint||'')}…» · ${dt(d.issued_at)}${d.issued_by?' · '+esc(d.issued_by):''}<br>Заказов по ключу: <b>${Number(d.orders)||0}</b>${d.last_order_at?' · последний '+dt(d.last_order_at):''}`;
+  else head=`<b style="color:var(--rust)">Ключ отключён</b> — заказы по нему не принимаются. Пришло заказов: ${Number(d.orders)||0}`;
+  box.innerHTML=head+`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+    <button type="button" class="btn sm" id="whp_api_new">${d?'Перевыпустить ключ':'Выдать ключ'}</button>
+    ${d&&d.active?'<button type="button" class="btn sm ghost" id="whp_api_off">Отключить</button>':''}
+    <a class="btn sm ghost" href="api-docs.html" target="_blank" rel="noopener" style="text-decoration:none">Документация для партнёра</a></div>`;
+  $('whp_api_new').onclick=()=>whPartnerApiIssue(id,!!d);
+  if($('whp_api_off'))$('whp_api_off').onclick=async()=>{
+    if(!confirm('Отключить ключ? Заказы от партнёра перестанут приниматься, статусы по ключу он тоже не получит.'))return;
+    const r=await sb.rpc('inb_api_key_off',{p_partner:id});
+    if(r.error){toast('Не удалось: '+(dbErrText(r.error)||r.error.message),5000);return;}
+    toast('Ключ отключён');whPartnerApiLoad(id);
+  };
+}
+async function whPartnerApiIssue(id,again){
+  const p=(S.warehouse_partners||[]).find(x=>x.id===id)||{};
+  if(again&&!confirm('Перевыпустить ключ партнёра «'+(p.name||'')+'»?\n\nПрежний ключ перестанет работать сразу — партнёру нужно будет вписать новый.'))return;
+  if(!(window.crypto&&crypto.subtle)){toast('Браузер не умеет выпускать ключ — откройте CRM по https',6000);return;}
+  const bytes=new Uint8Array(24);crypto.getRandomValues(bytes);
+  const key=Array.from(bytes).map(b=>b.toString(16).padStart(2,'0')).join('');
+  const hb=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
+  const hash=Array.from(new Uint8Array(hb)).map(b=>b.toString(16).padStart(2,'0')).join('');
+  const r=await sb.rpc('inb_api_key_set',{p_partner:id,p_hash:hash,p_hint:key.slice(0,4)});
+  if(r.error){toast('Ключ не выдан: '+(dbErrText(r.error)||r.error.message),6000);return;}
+  if(r.data&&r.data.staff_no&&!String(p.ket_staff_ids||'').trim())p.ket_staff_ids=String(r.data.staff_no);
+  whPartnerApiShow(p.name||'',key);
+}
+// ключ показывается ОДИН раз; тут же можно проверить, что сервер его принимает
+function whPartnerApiShow(name,key){
+  const body=`<div style="line-height:1.55">
+    <p><b>Ключ показан один раз.</b> Скопируйте его и передайте партнёру сейчас: в CRM он не хранится, второй раз посмотреть его нельзя — только перевыпустить.</p>
+    <div class="field full"><label>Ключ партнёра «${esc(name)}»</label>
+      <div style="display:flex;gap:8px;align-items:center"><input id="whp_api_key" readonly value="${esc(key)}" style="font-family:monospace;flex:1;min-width:0"><button type="button" class="btn sm" id="whp_api_copy">Скопировать</button></div></div>
+    <p style="margin-top:10px">Что передать партнёру вместе с ключом:</p>
+    <p>— страница с описанием: <a href="api-docs.html" target="_blank" rel="noopener">${esc(location.origin)}/api-docs.html</a><br>
+    — отправка заказа: <code>${WHP_API_BASE}/receive-order</code><br>
+    — статусы заказов: <code>${WHP_API_BASE}/get-orders</code><br>
+    — тех. названия его товаров — те, что вписаны в карточках товаров этого партнёра на складе.</p>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn sm ghost" id="whp_api_test">Проверить ключ</button><span class="hint" id="whp_api_res"></span></div>
+  </div>`;
+  showInfo('Ключ API выдан',body,{wide:true});
+  if($('whp_api_copy'))$('whp_api_copy').onclick=()=>{if(typeof copyText==='function')copyText(key);else{$('whp_api_key').select();document.execCommand('copy');toast('Скопировано');}};
+  if($('whp_api_test'))$('whp_api_test').onclick=async()=>{
+    const out=$('whp_api_res');out.textContent='Проверяем…';
+    try{
+      const res=await fetch(WHP_API_BASE+'/get-orders?limit=1',{headers:{'X-Api-Token':key}});
+      const j=await res.json().catch(()=>null);
+      const ok=j&&j.result&&j.result.success==='TRUE';
+      out.textContent=ok?'Ключ работает: сервер его принял, заказов по нему — '+(Number(j.result.total)||0):'Сервер ключ не принял: '+((j&&j.result&&j.result.message)||('ответ '+res.status));
+      out.style.color=ok?'#1F7A3A':'var(--rust)';
+    }catch(e){out.textContent='Нет связи с сервером: '+((e&&e.message)||e);out.style.color='var(--rust)';}
+  };
 }
 
 /* ==================== КАРТОЧКА ТОВАРА: остатки и движения ==================== */

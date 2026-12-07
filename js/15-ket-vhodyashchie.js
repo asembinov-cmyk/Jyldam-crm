@@ -1142,7 +1142,7 @@ async function inboundUnmatchedModal(){
    СПИСКИ СТАТУСОВ НЕ ВПИСАНЫ ТЕКСТОМ, а читаются из справочника (S.orderStatuses) в момент
    открытия: добавили или переименовали статус в «Настройках» — документация уже верна.
    Меняете поведение интеграции — поправьте и текст здесь, и дату DOCS_ASOF. */
-const DOCS_ASOF='4 декабря 2026';
+const DOCS_ASOF='8 декабря 2026';
 const docsPre=t=>`<pre style="background:#f5f5f7;padding:10px;border-radius:8px;font-size:12px;overflow-x:auto;white-space:pre-wrap">${esc(t)}</pre>`;
 const docsTable=(head,rows)=>`<div class="table-scroll"><table class="resp-table" style="margin:8px 0"><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td data-label="${esc(head[i]||'')}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 // наши статусы одного набора — из справочника, в порядке поля «Порядок»
@@ -1273,6 +1273,7 @@ function ketDocsModal(){
     <h4 style="margin:14px 0 4px">1. Общая схема</h4>
     <p>Заказы принимает функция <code>receive-order</code>. Формат запроса и ответа совпадает с форматом самого KET. Заказ ложится в две таблицы: <code>inbound_orders</code> (заказ) и <code>inbound_order_items</code> (состав). За последние 30 дней так приходит около 35 тысяч заказов, все от KET.</p>
     <p>Страница с описанием протокола для отправителя — кнопка «Страница для партнёра» на этой вкладке (её можно отправить партнёру ссылкой).</p>
+    <p><b>Прямой партнёр Fullfilment (с 8 декабря 2026).</b> Партнёр склада может слать заказы сам, без KET, той же функцией <code>receive-order</code>, и забирать статусы функцией <code>get-orders</code> (по образцу <code>get_orders.php</code> у KET; партнёр видит только свои заказы). Ключ выдаёт администратор: «Партнёры» → «Fullfilment» → карточка партнёра → «Приём заказов по API» → «Выдать ключ». Ключ показывается один раз, в базе лежит только его отпечаток. Для такого партнёра: <code>order_id</code> обязателен; тип доставки — поле <code>delivery</code> (<code>courier</code> / <code>post</code>) или по городу; товар ищется только среди товаров этого партнёра; новый заказ встаёт «На отправку» / «Свежий», статусы дальше ведём мы; изменить заказ повторной отправкой можно, пока он «На отправку». В KET такие заказы не уходят.</p>
 
     <h4 style="margin:14px 0 4px">2. Авторизация</h4>
     <p>Ключ отправителя приходит полем <code>secret</code> или заголовком <code>X-Api-Token</code>. В базе (<code>inbound_partners</code>) лежит только отпечаток ключа; отправитель должен быть активен. Неверный ключ — ответ <code>Incorrect hash</code>.</p>

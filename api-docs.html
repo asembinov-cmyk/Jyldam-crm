@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex">
-<title>Документация API — Jyldam Logistics</title>
+<title>API для партнёров — Jyldam Logistics Fulfillment</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,900&family=Spline+Sans:wght@400;500;600;700&display=swap');
   /* ── ПАЛИТРА CRM Jyldam (совпадает 1:1) ── */
@@ -97,13 +97,15 @@
 <div class="hero">
   <div class="hero-in">
     <span class="tag">REST · JSON</span>
-    <h1>Приём заказов в Jyldam Logistics</h1>
-    <p>Подключите интернет-магазин, CRM или 1С и отправляйте заказы напрямую к нам. Ниже — полный протокол: авторизация, поля, ответы, примеры и типичные ошибки.</p>
+    <h1>API для партнёров · Jyldam Logistics Fulfillment</h1>
+    <p>Передавайте заказы из интернет-магазина, CRM или 1С напрямую на наш склад и забирайте по ним статусы доставки. Ниже — полный протокол: авторизация, поля, ответы, статусы, примеры и ошибки.</p>
     <p>Интеграция работает по схеме <strong>сервер → сервер</strong>. Ключ доступа не должен попадать в браузер покупателя.</p>
     <div class="ep-box">
-      <div class="lbl">Эндпоинт создания заказа · только POST</div>
+      <div class="lbl">Отправка заказа · POST</div>
       <code id="ep">https://tdexhspesodslwgbxojw.supabase.co/functions/v1/receive-order</code>
-      <div class="ep-note">Тело запроса — JSON (или form-urlencoded с полем <code>data</code>). Кодировка UTF-8.</div>
+      <div class="lbl" style="margin-top:12px">Статусы заказов · GET или POST</div>
+      <code>https://tdexhspesodslwgbxojw.supabase.co/functions/v1/get-orders</code>
+      <div class="ep-note">Тело запроса — JSON (или form-urlencoded с полем <code>data</code>). Кодировка UTF-8. Документ актуален на 8 декабря 2026 г.</div>
     </div>
   </div>
 </div>
@@ -113,11 +115,14 @@
     <a href="#overview">Обзор</a>
     <a href="#checklist">Чек-лист подключения</a>
     <a href="#auth">Авторизация</a>
-    <a href="#fields">Поля запроса</a>
+    <a href="#fields">Поля заказа</a>
+    <a href="#delivery">Тип доставки и города</a>
     <a href="#offer">Формат состава</a>
     <a href="#response">Ответ сервера</a>
     <a href="#examples">Примеры</a>
-    <a href="#idem">Повторы и обновления</a>
+    <a href="#idem">Повторы и изменения</a>
+    <a href="#getorders">Статусы заказов</a>
+    <a href="#statuses">Справочник статусов</a>
     <a href="#errors">Ошибки</a>
     <a href="#security">Безопасность</a>
   </nav>
@@ -126,8 +131,10 @@
     <section id="overview">
       <h2>Обзор</h2>
       <div class="card">
-        <p>Заказ создаётся одним запросом <span class="badge b-post">POST</span> на эндпоинт выше. Тело — JSON с данными получателя и составом заказа. Для доступа нужен ключ, который выдаёт менеджер Jyldam Logistics.</p>
-        <p style="margin:0">Ответ всегда приходит в формате JSON в обёртке <code>result</code>.</p>
+        <p>Методов два, оба работают по одному ключу:</p>
+        <p>— <strong>receive-order</strong> — вы передаёте нам заказ: получатель, адрес, состав. Заказ сразу появляется у нас на складе.<br>
+        — <strong>get-orders</strong> — вы забираете свои заказы с текущими статусами: отправлен ли заказ, доставлен ли и оплачен, отказ, трек-номер почты, дата доставки.</p>
+        <p style="margin:0">Ответ всегда приходит в формате JSON в обёртке <code>result</code>. Статусы заказа ведём мы; сами мы запросов на ваш сервер не отправляем — статусы вы запрашиваете сами, с нужной вам частотой.</p>
       </div>
     </section>
 
@@ -135,12 +142,12 @@
       <h2>Чек-лист подключения партнёра</h2>
       <div class="card">
         <ol class="check">
-          <li>Получить у менеджера Jyldam Logistics <strong>ключ доступа</strong> и убедиться, что карточка партнёра активна.</li>
-          <li>Реализовать вызов <strong>только со своего сервера</strong> (бэкенд магазина, CRM, 1С) — не из браузера покупателя.</li>
-          <li>Передавать ключ в поле <code>secret</code> (в теле запроса) или в заголовке <code>X-Api-Token</code>.</li>
-          <li>Отправлять обязательные поля: <strong>телефон, страна, состав заказа</strong>; желательно — <code>order_id</code> для защиты от дублей.</li>
-          <li>Обрабатывать ответ: успех <code>success: TRUE</code> с полем <code>id</code>, при ошибке <code>success: FALSE</code> с текстом.</li>
-          <li>Сохранять возвращаемый <code>id</code> — это внутренний номер заказа в Jyldam Logistics для сверки.</li>
+          <li>Согласовать с менеджером Jyldam Logistics <strong>список товаров и их тех. названия</strong> — по ним склад узнаёт товар в заказе.</li>
+          <li>Получить у менеджера <strong>ключ доступа</strong>. Ключ выдаётся один раз и у нас не хранится — сохраните его сразу.</li>
+          <li>Вызывать API <strong>только со своего сервера</strong> (бэкенд магазина, CRM, 1С) — не из браузера покупателя.</li>
+          <li>Отправлять заказ методом <code>receive-order</code> с обязательными полями: <strong>номер заказа, телефон, страна, состав</strong>; для курьерской доставки — город и адрес, для почтовой — индекс.</li>
+          <li>Сохранять из ответа <code>id</code> и <code>code</code> — номер заказа у нас.</li>
+          <li>Забирать статусы методом <code>get-orders</code> — по списку заказов или за период. Достаточно раз в 10–30 минут.</li>
         </ol>
       </div>
     </section>
@@ -157,29 +164,42 @@
     </section>
 
     <section id="fields">
-      <h2>Поля запроса</h2>
+      <h2>Поля заказа (receive-order)</h2>
       <div class="card" style="padding:0;overflow:hidden">
         <table>
           <thead><tr><th>Поле</th><th>Тип</th><th>Описание</th></tr></thead>
           <tbody>
-            <tr><td><code>secret</code></td><td><span class="req">обяз.</span></td><td>Секретный ключ, выданный Jyldam Logistics</td></tr>
-            <tr><td><code>phone</code></td><td><span class="req">обяз.</span></td><td>Телефон клиента в формате <code>77XXXXXXXXX</code></td></tr>
-            <tr><td><code>offer</code></td><td><span class="req">обяз.</span></td><td>Состав заказа (см. раздел «Формат состава»)</td></tr>
-            <tr><td><code>country</code></td><td><span class="req">обяз.</span></td><td>Код страны ISO 3166-1 alpha-2, строчными: <code>kz</code></td></tr>
-            <tr><td><code>order_id</code></td><td><span class="opt">реком.</span></td><td>ID заказа в вашей системе. Нужен для синхронизации и защиты от дублей</td></tr>
-            <tr><td><code>name</code></td><td><span class="opt">необяз.</span></td><td>ФИО клиента</td></tr>
-            <tr><td><code>addr</code></td><td><span class="opt">необяз.</span></td><td>Полный адрес: область, район, населённый пункт, улица, дом</td></tr>
-            <tr><td><code>city</code></td><td><span class="opt">необяз.</span></td><td>Населённый пункт доставки</td></tr>
-            <tr><td><code>index</code></td><td><span class="opt">необяз.</span></td><td>Почтовый индекс</td></tr>
-            <tr><td><code>price</code></td><td><span class="opt">необяз.</span></td><td>Стоимость товара</td></tr>
-            <tr><td><code>total_price</code></td><td><span class="opt">необяз.</span></td><td>Итоговая стоимость (если не указана — берётся <code>price</code>)</td></tr>
-            <tr><td><code>status</code></td><td><span class="opt">необяз.</span></td><td>Статус подтверждения (числовой код)</td></tr>
-            <tr><td><code>send_status</code></td><td><span class="opt">необяз.</span></td><td>Статус доставки (числовой код)</td></tr>
-            <tr><td><code>status_kz</code></td><td><span class="opt">необяз.</span></td><td>Статус посылки (числовой код)</td></tr>
-            <tr><td><code>kz_code</code></td><td><span class="opt">необяз.</span></td><td>Трек-код (если заказ идёт почтой)</td></tr>
-            <tr><td><code>date_delivery</code></td><td><span class="opt">необяз.</span></td><td>Желаемая дата доставки, <code>YYYY-MM-DD</code></td></tr>
+            <tr><td><code>secret</code></td><td><span class="req">обяз.</span></td><td>Ключ доступа (или заголовок <code>X-Api-Token</code>)</td></tr>
+            <tr><td><code>order_id</code></td><td><span class="req">обяз.</span></td><td>Номер заказа в вашей системе, до 64 знаков. По нему заказ не задваивается и по нему же вы запрашиваете статус</td></tr>
+            <tr><td><code>phone</code></td><td><span class="req">обяз.</span></td><td>Телефон получателя: <code>77XXXXXXXXX</code>. Принимаются также <code>87XXXXXXXXX</code> и <code>+7 7XX XXX XX XX</code></td></tr>
+            <tr><td><code>offer</code></td><td><span class="req">обяз.</span></td><td>Состав заказа (см. «Формат состава»)</td></tr>
+            <tr><td><code>country</code></td><td><span class="req">обяз.</span></td><td>Код страны, строчными: <code>kz</code></td></tr>
+            <tr><td><code>name</code></td><td><span class="opt">реком.</span></td><td>ФИО получателя</td></tr>
+            <tr><td><code>delivery</code></td><td><span class="opt">реком.</span></td><td>Тип доставки: <code>courier</code> или <code>post</code> (см. «Тип доставки и города»)</td></tr>
+            <tr><td><code>city</code></td><td><span class="opt">курьер: обяз.</span></td><td>Город доставки, например <code>Алматы</code></td></tr>
+            <tr><td><code>addr</code></td><td><span class="opt">курьер: обяз.</span></td><td>Адрес: улица, дом, квартира. Район города, если известен, тоже пишите здесь</td></tr>
+            <tr><td><code>index</code></td><td><span class="opt">почта: обяз.</span></td><td>Почтовый индекс получателя, 6 цифр</td></tr>
+            <tr><td><code>price</code></td><td><span class="opt">необяз.</span></td><td>Стоимость товара, тенге</td></tr>
+            <tr><td><code>total_price</code></td><td><span class="opt">необяз.</span></td><td>Сумма, которую оплачивает получатель при вручении. Не указана — берётся <code>price</code></td></tr>
+            <tr><td><code>date_delivery</code></td><td><span class="opt">необяз.</span></td><td>Желаемая дата доставки: <code>YYYY-MM-DD</code> или <code>YYYY-MM-DD HH:MM:SS</code></td></tr>
+            <tr><td><code>comment</code></td><td><span class="opt">необяз.</span></td><td>Комментарий к доставке (до 2000 знаков). Понимаем и <code>deliv_desc</code></td></tr>
+            <tr><td><code>status</code></td><td><span class="opt">необяз.</span></td><td><code>1</code> — заказ подтверждён клиентом (по умолчанию), <code>0</code> — требует прозвона</td></tr>
           </tbody>
         </table>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <p style="margin:0">Статусы доставки и трек-номер в запросе <strong>не передаются</strong>: их ведём мы, а вы получаете их методом <code>get-orders</code>.</p>
+      </div>
+    </section>
+
+    <section id="delivery">
+      <h2>Тип доставки и города</h2>
+      <div class="card">
+        <p><code>delivery: "courier"</code> — курьерская доставка. Нужны <code>city</code> и <code>addr</code>. Курьеры работают в городах:</p>
+        <p>Аксай, Актау, Актобе, Алматы, Астана, Атырау, Балхаш, Жанаозен, Жезказган, Жетысай, Караганда, Кентау, Кокшетау, Костанай, Кульсары, Кызылорда, Павлодар, Петропавловск, Сарыагаш, Семей, Талдыкорган, Тараз, Темиртау, Туркестан, Уральск, Усть-Каменогорск, Шымкент, Экибастуз.</p>
+        <p><code>delivery: "post"</code> — доставка Казпочтой в любой населённый пункт. Нужен <code>index</code> получателя.</p>
+        <p style="margin:0">Если <code>delivery</code> не указан: город из списка выше — курьерская доставка, любой другой — почта.</p>
+        <div class="note" style="margin-top:12px">Название города пишите как в списке (регистр не важен). Курьерская доставка в город не из списка не принимается: ответ <code>courier delivery is not available for this city</code>.</div>
       </div>
     </section>
 
@@ -189,8 +209,8 @@
         <p>Поле <code>offer</code> — строка вида <code>{тех.название} - {количество}</code>. Несколько товаров разделяются запятой:</p>
         <pre>brutalin - 2, oko_plus - 1</pre>
         <h3>Требования к тех.названию товара</h3>
-        <p style="margin:0 0 6px">— только латиница и цифры;<br>— без пробелов и спецсимволов;<br>— тех.названия согласовываются с менеджером заранее и должны совпадать с кодами товаров на складе Jyldam.</p>
-        <div class="note">Если тех.название не совпадёт с товаром на складе, заказ всё равно примется, но будет помечен как «требует привязки» — оператор сопоставит товар вручную.</div>
+        <p style="margin:0 0 6px">— только латиница и цифры, без пробелов;<br>— регистр не важен;<br>— тех.названия согласовываются с менеджером заранее и должны совпадать с названиями ваших товаров на складе Jyldam.</p>
+        <div class="note">Если тех.название не совпадёт с вашим товаром на складе, заказ всё равно примется, но будет помечен как «требует привязки» — пока оператор не сопоставит товар вручную, заказ не будет собран.</div>
       </div>
     </section>
 
@@ -201,61 +221,155 @@
         <pre>{ <span class="k">"result"</span>: {
     <span class="k">"success"</span>: <span class="s">"TRUE"</span>,
     <span class="k">"message"</span>: <span class="s">"200 OK"</span>,
-    <span class="k">"id"</span>: <span class="s">"a1b2c3d4-…"</span>
+    <span class="k">"id"</span>: <span class="s">"a1b2c3d4-…"</span>,
+    <span class="k">"code"</span>: <span class="s">"10204225"</span>
 } }</pre>
-        <p><code>id</code> — идентификатор заказа в Jyldam Logistics. Сохраните его для сверки.</p>
+        <p><code>id</code> — идентификатор заказа в Jyldam Logistics, <code>code</code> — его номер, по которому заказ находят наши сотрудники. Сохраните оба.</p>
         <h3><span class="badge b-err">Ошибка</span></h3>
         <pre>{ <span class="k">"result"</span>: { <span class="k">"success"</span>: <span class="s">"FALSE"</span>, <span class="k">"message"</span>: <span class="s">"phone is required"</span> } }</pre>
+        <p style="margin:0">Ошибка в данных заказа приходит с кодом ответа <code>200</code> и <code>success: FALSE</code> — проверяйте именно это поле.</p>
       </div>
     </section>
 
     <section id="examples">
       <h2>Примеры</h2>
       <div class="card">
-        <h3>PHP (cURL)</h3>
-        <pre><span class="k">$secret</span> = <span class="s">"ВАШ_КЛЮЧ"</span>; <span class="c">// выдаётся Jyldam Logistics</span>
-
-<span class="k">$data</span> = [
-    <span class="s">"secret"</span>      => <span class="k">$secret</span>,
-    <span class="s">"phone"</span>       => <span class="s">"77017777777"</span>,
-    <span class="s">"country"</span>     => <span class="s">"kz"</span>,
-    <span class="s">"offer"</span>       => <span class="s">"brutalin - 2, oko_plus - 1"</span>,
-    <span class="s">"order_id"</span>    => <span class="s">"123321"</span>,
-    <span class="s">"name"</span>        => <span class="s">"Иван Иванов"</span>,
-    <span class="s">"addr"</span>        => <span class="s">"Алматинская обл., Карасайский р-н, Шамалган, Курмангалиева 45"</span>,
-    <span class="s">"city"</span>        => <span class="s">"Алматы"</span>,
-    <span class="s">"price"</span>       => <span class="s">"6400"</span>,
-];
-
-<span class="k">$ch</span> = curl_init();
-curl_setopt(<span class="k">$ch</span>, CURLOPT_URL, <span class="s">"https://tdexhspesodslwgbxojw.supabase.co/functions/v1/receive-order"</span>);
-curl_setopt(<span class="k">$ch</span>, CURLOPT_RETURNTRANSFER, <span class="s">1</span>);
-curl_setopt(<span class="k">$ch</span>, CURLOPT_POST, <span class="s">true</span>);
-curl_setopt(<span class="k">$ch</span>, CURLOPT_POSTFIELDS, [<span class="s">"data"</span> => json_encode(<span class="k">$data</span>)]);
-<span class="k">$result</span> = curl_exec(<span class="k">$ch</span>);</pre>
-
-        <h3>curl (JSON)</h3>
+        <h3>Заказ с курьерской доставкой — curl</h3>
         <pre>curl -X POST \
-  <span class="s">"https://tdexhspesodslwgbxojw.supabase.co/functions/v1/receive-order"</span> \
-  -H <span class="s">"Content-Type: application/json"</span> \
-  -d <span class="s">'{
-    "secret": "ВАШ_КЛЮЧ",
+  "https://tdexhspesodslwgbxojw.supabase.co/functions/v1/receive-order" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Token: ВАШ_КЛЮЧ" \
+  -d '{
+    "order_id": "123321",
     "phone": "77017777777",
     "country": "kz",
-    "offer": "brutalin - 2",
-    "order_id": "123321",
     "name": "Иван Иванов",
+    "delivery": "courier",
     "city": "Алматы",
-    "price": "6400"
-  }'</span></pre>
+    "addr": "Бостандыкский район, ул. Тимирязева 42, кв. 15",
+    "offer": "brutalin - 2, oko_plus - 1",
+    "price": "12800",
+    "total_price": "12800"
+  }'</pre>
+        <h3>Заказ почтой — PHP (cURL)</h3>
+        <pre>$data = [
+    "secret"   =&gt; "ВАШ_КЛЮЧ",
+    "order_id" =&gt; "123322",
+    "phone"    =&gt; "77017777777",
+    "country"  =&gt; "kz",
+    "name"     =&gt; "Иван Иванов",
+    "delivery" =&gt; "post",
+    "index"    =&gt; "030700",
+    "addr"     =&gt; "Актюбинская обл., г. Шалкар, ул. Абая 10",
+    "offer"    =&gt; "brutalin - 1",
+    "price"    =&gt; "6400",
+];
+$ch = curl_init("https://tdexhspesodslwgbxojw.supabase.co/functions/v1/receive-order");
+curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+curl_setopt($ch, CURLOPT_POST, true);
+curl_setopt($ch, CURLOPT_POSTFIELDS, ["data" =&gt; json_encode($data)]);
+$result = json_decode(curl_exec($ch), true);</pre>
+        <h3>Статусы двух заказов — curl</h3>
+        <pre>curl -X POST \
+  "https://tdexhspesodslwgbxojw.supabase.co/functions/v1/get-orders" \
+  -H "Content-Type: application/json" \
+  -H "X-Api-Token: ВАШ_КЛЮЧ" \
+  -d '{ "ids": ["123321", "123322"] }'</pre>
       </div>
     </section>
 
     <section id="idem">
-      <h2>Повторы и обновления</h2>
+      <h2>Повторы и изменения</h2>
       <div class="card">
-        <p>Если прислать заказ с тем же <code>order_id</code>, что и ранее, заказ <strong>не дублируется</strong> — его данные обновляются, а <code>id</code> в ответе остаётся прежним.</p>
-        <p style="margin:0">Так можно присылать обновления по уже переданному заказу: изменившиеся статусы (<code>send_status</code>, <code>status_kz</code>) или трек-код (<code>kz_code</code>).</p>
+        <p>Если прислать заказ с тем же <code>order_id</code>, заказ <strong>не дублируется</strong>: <code>id</code> и <code>code</code> в ответе остаются прежними.</p>
+        <p>Пока заказ в статусе <strong>«На отправку»</strong>, повторная отправка обновляет его данные (адрес, телефон, состав, сумму). Поля, которые уже исправил наш оператор, не перезаписываются.</p>
+        <p style="margin:0">После того как заказ отправлен, изменения по API не принимаются — в ответе придёт <code>"note": "order is already in delivery, changes ignored"</code>. Изменить или отменить такой заказ можно через менеджера Jyldam Logistics.</p>
+      </div>
+    </section>
+
+    <section id="getorders">
+      <h2>Статусы заказов (get-orders)</h2>
+      <div class="card">
+        <p>Запрос <span class="badge b-post">GET</span> или <span class="badge b-post">POST</span> на <code>https://tdexhspesodslwgbxojw.supabase.co/functions/v1/get-orders</code>. Ключ — в заголовке <code>X-Api-Token</code> (или поле <code>secret</code> в теле, или параметр <code>s</code> в адресе). Вы получаете только свои заказы.</p>
+        <p style="margin:0">Параметры можно передать в адресе или в теле JSON. Все необязательные; без параметров отдаются заказы за последние 30 дней.</p>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;margin-top:14px">
+        <table>
+          <thead><tr><th>Параметр</th><th>Описание</th></tr></thead>
+          <tbody>
+            <tr><td><code>ids</code></td><td>Список заказов: ваш <code>order_id</code>, наш <code>id</code> или <code>code</code>. В теле — массив <code>["123321","123322"]</code> (или <code>[{"id":"123321"}]</code>), в адресе — через запятую. До 1000 за запрос</td></tr>
+            <tr><td><code>from</code>, <code>to</code></td><td>Дата поступления заказа к нам, <code>YYYY-MM-DD</code>, включительно, по времени Астаны</td></tr>
+            <tr><td><code>delivery_from</code>, <code>delivery_to</code></td><td>Дата доставки, <code>YYYY-MM-DD</code></td></tr>
+            <tr><td><code>send_status</code></td><td>Только заказы с этим статусом доставки (код)</td></tr>
+            <tr><td><code>status_kz</code></td><td>Только заказы с этим статусом посылки (код)</td></tr>
+            <tr><td><code>limit</code>, <code>offset</code></td><td>Постраничная выдача: до 1000 заказов за запрос (по умолчанию 500), свежие сверху</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h3>Ответ</h3>
+        <pre>{ <span class="k">"result"</span>: {
+    <span class="k">"success"</span>: <span class="s">"TRUE"</span>, <span class="k">"message"</span>: <span class="s">"200 OK"</span>,
+    <span class="k">"total"</span>: 2, <span class="k">"count"</span>: 2, <span class="k">"limit"</span>: 500, <span class="k">"offset"</span>: 0,
+    <span class="k">"orders"</span>: [ {
+        <span class="k">"id"</span>: <span class="s">"a1b2c3d4-…"</span>, <span class="k">"code"</span>: <span class="s">"10204225"</span>, <span class="k">"order_id"</span>: <span class="s">"123321"</span>,
+        <span class="k">"date"</span>: <span class="s">"2026-12-08 10:15:02"</span>,
+        <span class="k">"fio"</span>: <span class="s">"Иван Иванов"</span>, <span class="k">"phone"</span>: <span class="s">"77017777777"</span>,
+        <span class="k">"city"</span>: <span class="s">"Алматы"</span>, <span class="k">"addr"</span>: <span class="s">"ул. Тимирязева 42, кв. 15"</span>, <span class="k">"index"</span>: null,
+        <span class="k">"offer"</span>: <span class="s">"brutalin - 2, oko_plus - 1"</span>, <span class="k">"price"</span>: 12800, <span class="k">"total_price"</span>: 12800,
+        <span class="k">"delivery"</span>: <span class="s">"courier"</span>, <span class="k">"kz_delivery"</span>: <span class="s">"ALMATA"</span>,
+        <span class="k">"send_status"</span>: <span class="s">"0"</span>, <span class="k">"send_status_name"</span>: <span class="s">"Отправлен"</span>,
+        <span class="k">"status_kz"</span>: <span class="s">"2"</span>, <span class="k">"status_kz_name"</span>: <span class="s">"На доставку"</span>,
+        <span class="k">"status_cur"</span>: <span class="s">"ВЫЕХАЛ"</span>,
+        <span class="k">"date_delivery"</span>: <span class="s">"2026-12-09"</span>, <span class="k">"delivery_data"</span>: <span class="s">"2026-12-08 18:40:11"</span>,
+        <span class="k">"return_date"</span>: null, <span class="k">"kz_code"</span>: null, <span class="k">"post_status"</span>: null,
+        <span class="k">"deliv_desc"</span>: null, <span class="k">"status"</span>: 1
+    } ]
+} }</pre>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;margin-top:14px">
+        <table>
+          <thead><tr><th>Поле</th><th>Описание</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code>, <code>code</code></td><td>Идентификатор и номер заказа у нас</td></tr>
+            <tr><td><code>order_id</code> (<code>ext_id</code>)</td><td>Номер заказа в вашей системе</td></tr>
+            <tr><td><code>date</code></td><td>Когда заказ поступил к нам (время Астаны)</td></tr>
+            <tr><td><code>fio</code>, <code>phone</code>, <code>city</code>, <code>addr</code>, <code>index</code></td><td>Получатель и адрес — как записано у нас сейчас</td></tr>
+            <tr><td><code>offer</code>, <code>price</code>, <code>total_price</code></td><td>Состав и суммы. <code>total_price</code> — сумма к оплате получателем</td></tr>
+            <tr><td><code>delivery</code></td><td><code>courier</code> или <code>post</code>; <code>kz_delivery</code> — код города курьерской доставки или «Почта»</td></tr>
+            <tr><td><code>send_status</code></td><td><strong>Главный статус заказа</strong> — код и название (<code>send_status_name</code>), см. справочник</td></tr>
+            <tr><td><code>status_kz</code></td><td>Статус посылки — код и название (<code>status_kz_name</code>), уточняет главный статус</td></tr>
+            <tr><td><code>status_cur</code></td><td>Статус курьера (текст) — что курьер отметил по заказу в последний раз</td></tr>
+            <tr><td><code>date_delivery</code></td><td>Дата доставки, назначенная заказу</td></tr>
+            <tr><td><code>delivery_data</code></td><td>Когда заказ отправлен в доставку</td></tr>
+            <tr><td><code>return_date</code></td><td>Дата оплаты — заполняется у оплаченных заказов</td></tr>
+            <tr><td><code>kz_code</code></td><td>Трек-номер Казпочты (почтовая доставка); <code>post_status</code> — отметка почты по отправлению</td></tr>
+            <tr><td><code>deliv_desc</code></td><td>Комментарий к доставке</td></tr>
+            <tr><td><code>status</code></td><td>Статус подтверждения: 1 — подтверждён, 0 — требует прозвона</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="statuses">
+      <h2>Справочник статусов</h2>
+      <div class="card" style="padding:0;overflow:hidden">
+        <table>
+          <thead><tr><th>send_status</th><th>Название</th><th>Что означает</th></tr></thead>
+          <tbody>
+            <tr><td><code>6</code></td><td>На отправку</td><td>Заказ принят, ждёт сборки и отправки. С этим статусом заказ создаётся</td></tr>
+            <tr><td><code>0</code></td><td>Отправлен</td><td>Заказ в доставке: у курьера или на почте</td></tr>
+            <tr><td><code>5</code></td><td>Оплачен</td><td>Заказ вручён и оплачен получателем. Дата — в <code>return_date</code></td></tr>
+            <tr><td><code>4</code></td><td>Отказ</td><td>Получатель отказался, заказ возвращается на склад</td></tr>
+            <tr><td><code>7</code></td><td>Отклонено</td><td>Заказ не взят в работу</td></tr>
+            <tr><td><code>10</code>, <code>11</code></td><td>Полная / частичная предоплата</td><td>Заказ с предоплатой</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h3>status_kz — статус посылки</h3>
+        <p style="margin:0">0 — Обработка · 1 — Отложенная доставка · 2 — На доставку · 4 — Упакован на почте · 5 — Заберёт · 6 — Упакован · 7 — Хранение · 8 — Упакован принят · 9 — Обратная доставка отправлена · 10 — Груз вручён · 11 — Груз в дороге · 13 — Получен · 14 — Нет товара · 15 — Располовинен · 16 — Проверен · 17 — Свежий · 18 — Автоответчик · 19 — Перезвонить · 20 — Сделать замену · 21 — Возврат денег · 22 — На контроль · 23 — Упакован добавочный · 24 — Частичный возврат · 25 — Оплачена транспортировка · 26 — Нет товара (свежий) · 27 — Возврат на складе · 29 — Вручить подарок · 30 — Получит почтой · 48 — Ожидает счёт</p>
+        <div class="note" style="margin-top:12px">Коды статусов совпадают с кодами в API KET — если у вас уже есть интеграция с KET, разбор статусов менять не придётся. Для учёта достаточно <code>send_status</code>: «Оплачен» — заказ выкуплен, «Отказ» — не выкуплен.</div>
       </div>
     </section>
 
@@ -265,10 +379,15 @@ curl_setopt(<span class="k">$ch</span>, CURLOPT_POSTFIELDS, [<span class="s">"da
         <table>
           <thead><tr><th>message</th><th>Причина</th></tr></thead>
           <tbody>
-            <tr><td><code>Incorrect hash</code></td><td>Неверный или отсутствующий ключ <code>secret</code></td></tr>
-            <tr><td><code>phone is required</code></td><td>Не передан телефон клиента</td></tr>
+            <tr><td><code>Incorrect hash</code></td><td>Ключ неверный, не передан или отключён</td></tr>
+            <tr><td><code>order_id is required</code></td><td>Не передан номер заказа</td></tr>
+            <tr><td><code>phone is required</code> / <code>phone is invalid…</code></td><td>Телефон не передан или в нём не 11 цифр</td></tr>
             <tr><td><code>offer is required</code></td><td>Не передан состав заказа</td></tr>
             <tr><td><code>country is required</code></td><td>Не передан код страны</td></tr>
+            <tr><td><code>delivery must be "courier" or "post"</code></td><td>Неизвестный тип доставки</td></tr>
+            <tr><td><code>courier delivery is not available for this city</code></td><td>Курьерская доставка в город не из списка</td></tr>
+            <tr><td><code>addr is required for courier delivery</code></td><td>Курьерский заказ без адреса</td></tr>
+            <tr><td><code>index is required for post delivery (6 digits)</code></td><td>Почтовый заказ без индекса</td></tr>
             <tr><td><code>Malformed request body</code></td><td>Тело запроса не является корректным JSON</td></tr>
           </tbody>
         </table>
@@ -288,7 +407,7 @@ curl_setopt(<span class="k">$ch</span>, CURLOPT_POSTFIELDS, [<span class="s">"da
 
 <footer>
   <div class="f-in">
-    <span>© Jyldam Logistics — Документация API приёма заказов</span>
+    <span>© Jyldam Logistics — Документация API для партнёров</span>
     <span>Вопросы по подключению — вашему менеджеру Jyldam Logistics</span>
   </div>
 </footer>

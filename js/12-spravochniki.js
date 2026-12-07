@@ -194,7 +194,7 @@ function renderApiDocsSettings(){
         <button class="btn ghost" id="docsStatusBtn" style="justify-content:flex-start">📄 Статусы заказов — три набора, кто и когда их ставит</button>
         <button class="btn ghost" id="docsKetBtn" style="justify-content:flex-start">📄 Интеграция с KET — приём заказов «Fullfilment» и отправка наших заказов</button>
         <button class="btn ghost" id="docsPartnerBtn" style="justify-content:flex-start">📄 API «Заказы» — партнёр доставки присылает заказы сам</button>
-        <a class="btn ghost" href="api-docs.html" target="_blank" rel="noopener" style="justify-content:flex-start;text-decoration:none">🔗 Страница для партнёра — протокол приёма заказов (можно отправить ссылкой)</a>
+        <a class="btn ghost" href="api-docs.html" target="_blank" rel="noopener" style="justify-content:flex-start;text-decoration:none">🔗 Страница для партнёра Fullfilment — отправка заказов и получение статусов (можно отправить ссылкой)</a>
         <div class="hint">Тексты сверены с кодом функций на сервере. Списки статусов читаются из справочника, поэтому всегда актуальны.</div>
       </div>
     </div>`;
