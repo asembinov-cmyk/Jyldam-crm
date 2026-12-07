@@ -1369,6 +1369,8 @@ function inbOplCommonIds(){return extraStatusList('courier').filter(s=>s.opl_com
 function inbCourierStPresets(){
   const out=[];
   const op=inbOplCommonIds();if(op.length)out.push({label:'ОПЛ Общие',ids:op,title:'Отметить все статусы с отметкой «ОПЛ Общие» (она ставится в карточке статуса в «Настройках»)'});
+  if(op.length){const no=extraStatusList('courier').filter(s=>!s.opl_common).map(s=>s.id).concat('-none');
+    out.push({label:'Не оплаченные',ids:no,title:'Отметить все статусы курьера, КРОМЕ «ОПЛ Общие», и заказы без статуса курьера'});}
   const nb=inbNobuyIds();if(nb.length)out.push({label:'Невыкуп курьера',ids:nb,title:'Отметить все статусы с отметкой «Невыкуп курьера» (она ставится в карточке статуса в «Настройках»)'});
   return out;
 }
