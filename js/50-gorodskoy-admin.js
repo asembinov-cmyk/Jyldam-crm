@@ -26,8 +26,9 @@ function gcabRoleName(){const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id
 function gcabCityAdmin(){return /^городской\s+администратор/i.test(gcabRoleName());}
 function gcabCan(){
   if(typeof isCourierBase==='function'&&isCourierBase())return false;
-  if(isAdmin())return true;
-  return gcabCityAdmin()||/^руководитель\s+отдела\s+(к\/с|ful+fil+ment)/i.test(gcabRoleName());
+  // только городскому администратору (решение владельца 07.12.2026: «другим никому это не надо») —
+  // ни администратору, ни руководителю отдела экран не показывается
+  return gcabCityAdmin();
 }
 // Где экран открыт: сам по себе (городской администратор — пункта в меню нет, это его единственный экран)
 // или вкладкой «Курьеры города» внутри Fullfilment (администратор и руководитель отдела).
