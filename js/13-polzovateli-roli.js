@@ -76,7 +76,30 @@ function staffRoleGroup(u){
 }
 const STAFF_AVA={admin:'#b06a28',pickup:'#2f7d54',courier:'#2546c9',staff:'#5b57c9',bad:'#c0392b'};
 
+/* Сколько у курьера заказов «на доставке сегодня»: статус отправки KET «Отправлен», статус посылки
+   «На доставку», дата доставки сегодня — Fullfilment и Jyldam вместе (функция базы courier_today_counts).
+   Перечитывается не чаще раза в минуту; по готовности таблица перерисовывается. */
+const STAFF_PAYPER={daily:'ежедневно',half:'по полмесяца',month:'раз в месяц'};
+let staffToday={map:null,at:0,busy:false};
+async function staffTodayLoad(){
+  if(staffToday.busy)return;staffToday.busy=true;
+  try{const{data,error}=await sb.rpc('courier_today_counts');
+    if(!error){const m={};(data||[]).forEach(r=>{m[r.courier_no]={cpa:r.cpa||0,jy:r.jy||0};});staffToday.map=m;staffToday.at=Date.now();
+      if(S.tab==='users'&&$('staffTable')&&!document.querySelector('#usersContent .st-more.open')){
+        const act=document.activeElement,wasQ=act&&act.id==='stq',pos=wasQ?act.selectionStart:0;
+        renderStaff();
+        if(wasQ){const e2=$('stq');if(e2){e2.focus();try{e2.setSelectionRange(pos,pos);}catch(e){}}}}}
+  }catch(e){}finally{staffToday.busy=false;}
+}
+function staffTodayChip(u){
+  if(!u.courier_no)return'';
+  const n=parseInt(String(u.courier_no).replace(/^0+/,''),10);
+  if(!staffToday.map)return'';
+  const r=staffToday.map[n]||{cpa:0,jy:0},t=r.cpa+r.jy;
+  return `<span class="st-today${t?'':' zero'}" title="На доставке сегодня (Отправлен · На доставку · дата доставки сегодня): Fullfilment ${r.cpa} · Jyldam ${r.jy}">🚚 ${t}</span>`;
+}
 function renderStaff(){
+  if(Date.now()-staffToday.at>60000)staffTodayLoad();
   const f=staffFilters;
   const all=[...S.profiles].sort((a,b)=>(a.full_name||a.email||'').localeCompare(b.full_name||b.email||''));
   // Логин мог остаться ТОЛЬКО в адресе: поле «Телефон» в карточке пустое, а входит человек
@@ -165,12 +188,12 @@ function renderStaff(){
         <td class="dir-num" data-label="№">${rows.length-i}</td>
         <td data-label="Сотрудник"><div class="st-who">
           <span class="ft-ava" style="background:${bad||none?STAFF_AVA.bad:STAFF_AVA[grp]}">${esc(fillInitials(nm))}</span>
-          <b>${esc(nm)}</b>${u.courier_no?`<span class="st-cno" title="Номер курьера ${esc(u.courier_no)}, внутренний ${staffIntNo(u.courier_no)}">№ ${esc(u.courier_no)}</span>`:''}${isOnline(u.id)?'<i class="ft-dot" title="Сейчас в системе"></i>':''}
+          <b>${esc(nm)}</b>${u.courier_no?`<span class="st-cno" title="Номер курьера ${esc(u.courier_no)}, внутренний ${staffIntNo(u.courier_no)}">№ ${esc(u.courier_no)}</span>`:''}${staffTodayChip(u)}${isOnline(u.id)?'<i class="ft-dot" title="Сейчас в системе"></i>':''}
         </div></td>
         <td data-label="Логин">${u.phone?phoneLink(u.phone):(loginOf(u)?esc(loginOf(u)):'—')}</td>
         <td data-label="Город">${u.city_id?`<span class="st-city">${esc(cityName(u.city_id))}</span>`:'<span class="st-dim">—</span>'}</td>
         ${deptOn?`<td data-label="Отдел">${deptsOfProfile(u.id).filter(Boolean).length?esc(deptsOfProfile(u.id).filter(Boolean).map(deptName).join(', ')):'<span class="st-dim">—</span>'}</td>`:''}
-        <td data-label="Должность">${u.position?esc(u.position):'<span class="st-dim">—</span>'}</td>
+        <td data-label="Должность">${u.position?esc(u.position):'<span class="st-dim">—</span>'}${STAFF_PAYPER[u.pay_period]?`<div class="st-payper" title="Расчётный период ЗП">ЗП: ${STAFF_PAYPER[u.pay_period]}</div>`:''}</td>
         <td data-label="Роль">${none
           ? '<span class="st-role bad" title="Роль не выбрана — сотрудник не увидит ни одного раздела">⚠ не задана</span>'
           : `<span class="st-role ${bad?'bad':grp}" ${bad?'title="Роль названа именем сотрудника — похоже, её завели под одного человека по ошибке"':''}>${bad?'⚠ ':''}${esc(roleOf(u))}</span>`}${u.works_baraholka?' <span class="st-role pickup" title="Заявки на забор, заказы и партнёры Барахолки">Jyldam Almaty Baraholka</span>':''}</td>
