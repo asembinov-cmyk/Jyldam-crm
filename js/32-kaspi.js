@@ -30,7 +30,7 @@ const kaspiBound=()=>!!(kaspiCfg&&kaspiCfg.bind_state==='bound');
 const kaspiLiveOk=()=>kaspiChoices().length>0;
 const KASPI_COLS='id,cashier_phone,enabled,test_mode,updated_at,updated_by_name';
 const KASPI_BIND='bind_state,bind_error,bind_warning,session_checked_at';
-const KASPI_EXTRA='title,kassa_id,for_couriers';
+const KASPI_EXTRA='title,kassa_id,for_couriers,courier_city_ids,courier_rest';
 
 function kaspiTitle(c){
   const t=String(c&&c.title||'').trim();
@@ -207,6 +207,30 @@ async function kaspiAfterSave(saved){
   setTimeout(()=>{if(typeof orderModal==='function')orderModal(saved.id);},250);
 }
 
+/* Касса курьера-доставщика — по городу из его карточки сотрудника (08.12.2026). То же правило в базе:
+   kaspi_cashier_for_city(город). Город отмечен у кассы — она; иначе касса «остальные города». */
+function kaspiCashierOfCity(cityId){
+  const list=(kaspiRows||[]).filter(c=>c.for_couriers);
+  return (cityId&&list.find(c=>(c.courier_city_ids||[]).includes(cityId)))||list.find(c=>c.courier_rest)||null;
+}
+function kaspiCouriersOf(c){
+  return ((typeof S!=='undefined'&&S.profiles)||[]).filter(p=>p&&p.courier_no!=null&&p.courier_no!==''&&(kaspiCashierOfCity(p.city_id)||{}).id===c.id)
+    .sort((a,b)=>String(a.full_name||'').localeCompare(String(b.full_name||''),'ru'));
+}
+function kaspiCourierBlock(c,dis){
+  const id=Number(c.id), sel=new Set(c.courier_city_ids||[]);
+  const cities=[...((typeof S!=='undefined'&&S.cities)||[])].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru'));
+  const cs=kaspiCouriersOf(c);
+  const names=cs.slice(0,12).map(p=>esc(p.full_name||'—')).join(', ')+(cs.length>12?' и ещё '+(cs.length-12):'');
+  return `<div class="field"><label>Курьеры каких городов выставляют счета через эту кассу</label>
+      <div id="kaspiCities_${id}" style="display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 8px">
+        ${cities.map(x=>`<label style="display:inline-flex;gap:6px;align-items:center;font-weight:400"><input type="checkbox" value="${esc(x.id)}"${sel.has(x.id)?' checked':''}${dis} style="width:auto;min-width:0"> ${esc(x.name||'')}</label>`).join('')||'<span class="hint">Список городов не загружен</span>'}
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="kaspiRest_${id}"${c.courier_rest?' checked':''}${dis} style="width:auto;min-width:0"> Остальные города <span class="hint">— все, которых нет у других касс, и курьеры без города в карточке</span></label>
+      <div class="hint" style="margin-top:8px">Город курьера берётся из его карточки сотрудника. ${(S.profiles||[]).length?`Сейчас курьеров у этой кассы: <b>${cs.length}</b>${cs.length?' — '+names:''}.`:''}</div>
+    </div>`;
+}
+
 function kaspiBindLabel(c){
   const st=c.bind_state||'not_bound';
   if(st==='bound')return 'Привязан';
@@ -251,6 +275,7 @@ function kaspiCard(c){
     <label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="kaspiEnabled_${id}"${c.enabled?' checked':''}${dis}> Принимать платежи</label>
     <label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="kaspiTest_${id}"${c.test_mode?' checked':''}${dis}> Тестовый режим <span class="hint">— в Kaspi не ходит: создаёт фиктивный счёт и даёт кнопку «Симулировать оплату»</span></label>
     ${id>2&&'for_couriers' in c?`<label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="kaspiCour_${id}"${cour?' checked':''}${dis}> Касса курьеров-доставщиков <span class="hint">— менеджерам в карточке заказа не предлагается</span></label>`:''}
+    ${cour&&'courier_city_ids' in c?kaspiCourierBlock(c,dis):''}
     <div class="field" style="margin-top:14px"><label>Статус привязки</label>
       <div><b>${esc(kaspiBindLabel(c))}</b> <span class="hint">(${esc(st)})</span></div></div>
     ${adm?`<div class="kaspi-row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
@@ -280,6 +305,21 @@ function kaspiBindCard(c){
     const kassa=String(($('kaspiKassa_'+id)||{}).value||'');
     if(kassa)row.kassa_id=kassa;
     if($('kaspiCour_'+id))row.for_couriers=!!$('kaspiCour_'+id).checked;
+    if($('kaspiCities_'+id)){
+      // города и «остальные» — только у кассы курьеров; один город — одна касса, «остальные» — тоже одна
+      const picked=[...$('kaspiCities_'+id).querySelectorAll('input:checked')].map(x=>x.value);
+      const rest=!!($('kaspiRest_'+id)&&$('kaspiRest_'+id).checked);
+      const others=(kaspiRows||[]).filter(x=>x.for_couriers&&Number(x.id)!==id);
+      const clash=others.find(x=>(x.courier_city_ids||[]).some(v=>picked.includes(v)));
+      if(clash){
+        const cid=(clash.courier_city_ids||[]).find(v=>picked.includes(v));
+        const cn=((S.cities||[]).find(x=>x.id===cid)||{}).name||'город';
+        sv.disabled=false;toast(cn+' уже отмечен у кассы «'+kaspiTitle(clash)+'» — сначала снимите его там',6000);return;}
+      const restClash=rest&&others.find(x=>x.courier_rest);
+      if(restClash){sv.disabled=false;toast('«Остальные города» уже стоят у кассы «'+kaspiTitle(restClash)+'» — такая касса может быть одна',6000);return;}
+      row.courier_city_ids=row.for_couriers===false?[]:picked;
+      row.courier_rest=row.for_couriers===false?false:rest;
+    }
     if(row.enabled&&!row.cashier_phone){sv.disabled=false;toast('Укажите номер кассира — без него приём не включить');return;}
     if(row.enabled&&!row.test_mode&&st!=='bound'&&!confirm('Выключить тестовый режим без привязанного кассира?\n\nСначала лучше пройти OTP.')){sv.disabled=false;return;}
     const {error}=await sb.from('kaspi_settings').update(row).eq('id',id);
