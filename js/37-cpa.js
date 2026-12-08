@@ -2023,6 +2023,45 @@ async function inbBaseLoad(key){
     document.querySelectorAll('[data-inbbase]').forEach(e=>{e.textContent=e.dataset.inbbasesend?inbBaseSendText(+e.dataset.inbbase||0,_inbBase.n):oaBaseText(+e.dataset.inbbase||0,_inbBase.n,inboundOnToday());});
   }catch(e){console.error('inbBaseLoad',e);if(_inbBase.busy===key)_inbBase.busy='';}
 }
+/* ВОЗВРАТ ДЕНЕГ КЛИЕНТАМ В ШАПКЕ (08.12.2026, просьба владельца: «если есть возврат — пусть выводит сверху „сделан возврат“
+   и сумму»). Возвраты, сделанные СЕГОДНЯ (рабочий день с 04:00; статус курьера «СДЕЛАН ВОЗВРАТ ДЕНЕГ»), отдаёт база —
+   order_refunds_today. В списке «На доставке сегодня» таких заказов нет (у них «Оплачен · Возврат денег»), поэтому
+   карточка считается не по отбору, а отдельно; выбран курьер в фильтре — только его возвраты. Нет возвратов — карточки нет. */
+let _inbRef={at:0,rows:null,busy:false};
+function inbRefundSum(){
+  const rows=_inbRef.rows||[];
+  const pk=typeof inbCourierNoPicked==='function'?inbCourierNoPicked().filter(x=>x!=='-').map(x=>+x):[];
+  const list=pk.length?rows.filter(r=>pk.includes(+r.no)):rows;
+  return {n:list.length,sum:list.reduce((a,r)=>a+(+r.sum||0),0)};
+}
+function inbRefundText(n){const d=n%10,h=n%100;return 'сегодня · '+n+' '+(d===1&&h!==11?'заказ':(d>=2&&d<=4&&(h<12||h>14)?'заказа':'заказов'));}
+function inbRefundPaint(){
+  const x=inbRefundSum();
+  document.querySelectorAll('.inbtop-card.ks-r').forEach(e=>{
+    e.hidden=!(x.sum>0);
+    const b=e.querySelector('[data-inbref]');if(b)b.textContent='\u2212 '+inbTopNum(x.sum);
+    const p=e.querySelector('[data-inbrefn]');if(p)p.textContent=inbRefundText(x.n);
+  });
+  document.querySelectorAll('.inbtop-nv').forEach(w=>{w.style.setProperty('--n',w.querySelectorAll('.inbtop-card:not([hidden])').length);});
+}
+function inbRefundLoad(){
+  if(_inbRef.busy||(_inbRef.rows&&Date.now()-_inbRef.at<60000))return;
+  _inbRef.busy=true;
+  Promise.resolve(sb.rpc('order_refunds_today',{p_src:'cpa'})).then(r=>{
+    _inbRef={at:Date.now(),rows:(r&&!r.error&&Array.isArray(r.data))?r.data:(_inbRef.rows||[]),busy:false};
+    inbRefundPaint();
+  }).catch(e=>{console.warn('order_refunds_today',e);_inbRef.busy=false;_inbRef.at=Date.now();if(!_inbRef.rows)_inbRef.rows=[];});
+}
+function inbRefundCardHtml(){
+  inbRefundLoad();
+  const x=inbRefundSum();
+  return `<div class="inbtop-card ks-r"${x.sum>0?'':' hidden'} title="Возвраты денег клиентам, сделанные сегодня (статус курьера «СДЕЛАН ВОЗВРАТ ДЕНЕГ»). Выбран курьер в фильтре — только его возвраты. Эта сумма вычитается из наличных курьера к сдаче, а ночью проводится расходом в «Движении денежных средств»">
+      <div class="inbtop-h"><i class="inbtop-ic">\u21A9</i><span>Сделан возврат</span></div>
+      <div class="inbtop-val"><b data-inbref>\u2212 ${inbTopNum(x.sum)}</b><em>₸</em></div>
+      <div class="inbtop-bar"><i style="width:100%"></i></div>
+      <div class="inbtop-pct" data-inbrefn>${inbRefundText(x.n)}</div>
+    </div>`;
+}
 function inbTopHtml(o){
   const sum=o.sum||{},all=sum.all,note=sum.note;
   const parts=all?inbTopParts(all):null;
@@ -2044,7 +2083,8 @@ function inbTopHtml(o){
   const oShow=!note&&!!partOf('ks-o')&&partOf('ks-o')[1]>0;
   const mShow=!note&&!!partOf('ks-m')&&partOf('ks-m')[1]>0;     // «Почта» — только когда есть оплаченные почтовые
   const hid=tag=>(tag==='ks-o'&&!oShow)||(tag==='ks-m'&&!mShow);
-  const nCards=cards.filter(c=>!hid(c[0])).length;
+  const refCard=inbRefundCardHtml();
+  const nCards=cards.filter(c=>!hid(c[0])).length+(inbRefundSum().sum>0?1:0);
   const card=(c,i)=>{
     const pr=parts&&(c[0]!=='ks-z'||inbRatesReady())?partOf(c[0]):null;
     return `<div class="inbtop-card ${c[0]}"${hid(c[0])?' hidden':''} title="${esc(note?'Больше '+INB_SUM_MAX.toLocaleString('ru-RU')+' заказов — сузьте фильтр':c[3])}">
@@ -2061,7 +2101,7 @@ function inbTopHtml(o){
         <div class="inbtop-row"><b>${inbTopNum(o.total)}</b></div>
         ${inbBaseLineHtml(o.total)}
       </div>
-      ${cards.map(card).join('')}
+      ${cards.map(card).join('')}${refCard}
     </div>`;
 }
 async function inbSumsLoad(totalCount){
