@@ -504,8 +504,8 @@ function dcabDraw(force){
         <div title="Сумма ставок за статусы, поставленные сегодня"><span>Зарплата</span><b>${dcabMoney(sum.salary)}</b></div>
       </div>
       <div class="dc2-hfoot">${ready
-        ?`<button type="button" class="${dcabF.view==='pay:cash'?'on':''}" data-dcabv="pay:cash" title="Показать заказы, оплаченные наличными сегодня">Наличные <b>${dcabMoney((+sum.cash||0)-(+sum.refund||0))}</b></button><button type="button" class="${dcabF.view==='pay:kaspi'?'on':''}" data-dcabv="pay:kaspi" title="Показать заказы, оплаченные через Kaspi Pay сегодня">Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></button>`
-        :`<span>Наличные <b>${dcabMoney((+sum.cash||0)-(+sum.refund||0))}</b></span><span>Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></span>`}${(+sum.refund||0)>0?`<span class="dc2-refund" title="Наличные к сдаче = собрано по заказам минус возвраты денег клиентам, сделанные сегодня (статус «СДЕЛАН ВОЗВРАТ ДЕНЕГ»)">собрано ${dcabMoney(sum.cash)} · возврат клиентам <b>−${dcabMoney(sum.refund)}</b></span>`:''}</div>
+        ?`<button type="button" class="${dcabF.view==='pay:cash'?'on':''}" data-dcabv="pay:cash" title="Показать заказы, оплаченные наличными сегодня">Наличные <b>${dcabMoney(sum.cash)}</b></button><button type="button" class="${dcabF.view==='pay:kaspi'?'on':''}" data-dcabv="pay:kaspi" title="Показать заказы, оплаченные через Kaspi Pay сегодня">Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></button>`
+        :`<span>Наличные <b>${dcabMoney(sum.cash)}</b></span><span>Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></span>`}${(+sum.refund||0)>0?`<span class="dc2-refund" title="Возвраты денег клиентам, сделанные сегодня (статус «СДЕЛАН ВОЗВРАТ ДЕНЕГ»). К сдаче наличными: ${dcabMoney((+sum.cash||0)-(+sum.refund||0))}"><b>− ${dcabMoney(sum.refund)}</b><span>возврат денег клиенту сделан</span></span>`:''}</div>
     </div>`;
   let body='';
   if(dcabErr&&!dcab)body=`<div class="panel"><div class="empty" style="color:var(--rust)">Не удалось загрузить заказы: ${esc(dcabErr)}<br><br><button class="btn" id="dcabRetry">Повторить</button></div></div>`;
