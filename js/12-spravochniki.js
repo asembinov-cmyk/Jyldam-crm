@@ -230,7 +230,9 @@ function renderPartnersPage(){
       ${barTab?`<button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Jyldam Almaty Baraholka</button>`:''}
       ${cpaTab?`<button data-ptab="cpa" class="${partnersTab==='cpa'?'active':''}">📦 Fullfilment</button>`:''}
     </div>`:''}
+    ${partnersTab!=='cpa'?ptCntBarHtml():''}
     <div id="dirContent"></div>`;
+  if(partnersTab!=='cpa')ptCntBind();
   $('main').querySelectorAll('[data-ptab]').forEach(b=>b.onclick=()=>{partnersTab=b.dataset.ptab;renderPartnersPage();});
   if(partnersTab==='delivery')dirPartners();
   else if(partnersTab==='baraholka'&&(barTab||barOnly))dirPartners(true);
@@ -366,6 +368,49 @@ function redrawDirGrid(cfg){
   if(fk){const el=$('dirContent').querySelector(`.dir-filter[data-fk="${fk}"]`);if(el){el.focus();try{el.setSelectionRange(pos,pos);}catch(e){}}}
 }
 
+/* Число заказов партнёра за период — колонка «Заказов» и фильтр «Заказы созданы с — по» над гридом
+   (просьба владельца 08.12.2026). Считает база (`partner_order_counts`: по partner_id, а без него —
+   по названию отправителя), день по Астане. По умолчанию — с 1-го числа месяца по сегодня. */
+const ptCnt={from:'',to:'',map:null,key:'',busy:false};
+function ptCntOf(p){return (ptCnt.map&&ptCnt.map[p.id])||0;}
+function ptCntBarHtml(){
+  if(!ptCnt.from){ptCnt.to=localToday();ptCnt.from=ptCnt.to.slice(0,8)+'01';}
+  return `<div class="filters" style="align-items:center;gap:8px;margin-bottom:12px">
+    <span style="font-weight:600">Заказы созданы с</span>
+    <input type="date" id="ptCntFrom" value="${esc(ptCnt.from)}" style="max-width:170px">
+    <span>по</span>
+    <input type="date" id="ptCntTo" value="${esc(ptCnt.to)}" style="max-width:170px">
+    <button class="btn ghost sm" id="ptCntToday">Сегодня</button>
+    <button class="btn ghost sm" id="ptCntMonth">Этот месяц</button>
+    <span id="ptCntNote" style="color:var(--muted);font-size:13px"></span></div>`;
+}
+function ptCntBind(){
+  const go=()=>{const f=$('ptCntFrom').value,t=$('ptCntTo').value;
+    if(!f||!t){toast('Укажите обе даты');return;}
+    if(f>t){toast('Дата «с» позже даты «по»');return;}
+    ptCnt.from=f;ptCnt.to=t;ptCntLoad(true);};
+  $('ptCntFrom').onchange=go;$('ptCntTo').onchange=go;
+  $('ptCntToday').onclick=()=>{$('ptCntFrom').value=$('ptCntTo').value=localToday();go();};
+  $('ptCntMonth').onclick=()=>{const t=localToday();$('ptCntFrom').value=t.slice(0,8)+'01';$('ptCntTo').value=t;go();};
+  ptCntLoad(false);
+}
+async function ptCntLoad(force){
+  const key=ptCnt.from+'|'+ptCnt.to;
+  if(!force&&ptCnt.map&&ptCnt.key===key){ptCntNote();return;}
+  if(ptCnt.busy===key)return;
+  ptCnt.busy=key;ptCnt.map=null;
+  if($('ptCntNote'))$('ptCntNote').textContent='считаем…';
+  const {data,error}=await sb.rpc('partner_order_counts',{p_from:ptCnt.from,p_to:ptCnt.to});
+  if(ptCnt.busy!==key)return;
+  ptCnt.busy=false;
+  if(error){console.error('partner_order_counts',error);if($('ptCntNote'))$('ptCntNote').textContent='не удалось посчитать: '+error.message;return;}
+  const m={};(data||[]).forEach(r=>{m[r.partner_id]=+r.n||0;});
+  ptCnt.map=m;ptCnt.key=key;
+  if(S.tab==='partners'&&partnersTab!=='cpa'&&$('dirContent'))dirPartners(partnersTab==='baraholka'||(typeof partnersBarOnly==='function'&&partnersBarOnly()));
+  ptCntNote();
+}
+function ptCntNote(){if($('ptCntNote'))$('ptCntNote').textContent='— столбец «Заказов» в таблице';}
+
 /* Партнёры */
 // Барахолка — это те же партнёры, отмеченные галочкой, а не отдельная таблица:
 // заказ ссылается на партнёра из общего справочника, и вторая таблица заставила бы
@@ -387,6 +432,11 @@ function dirPartners(onlyBar){
       ...(partnerCourierReady()?[{key:'courier',label:'Курьер',filter:'select',
         text:p=>p.courier_id?courierName(p.courier_id):''}]:[]),
       {key:'tpost',label:'S почта',filter:'select',text:p=>p.tariff_post!=null&&p.tariff_post!==''?(+p.tariff_post).toLocaleString('ru-RU')+' ₸':''},
+      // число заказов партнёра за период фильтра над гридом (просьба владельца 08.12.2026)
+      {key:'ocnt',label:'Заказов',filter:'none',sortNum:p=>ptCntOf(p),
+        text:p=>String(ptCntOf(p)),
+        cell:p=>ptCnt.map?`<strong>${ptCntOf(p).toLocaleString('ru-RU')}</strong>`:'<span style="color:var(--muted)">…</span>',
+        total:rows=>ptCnt.map?`<strong>${rows.reduce((a,p)=>a+ptCntOf(p),0).toLocaleString('ru-RU')}</strong>`:''},
       {key:'tcour',label:'S курьер',filter:'select',text:p=>p.tariff_courier!=null&&p.tariff_courier!==''?(+p.tariff_courier).toLocaleString('ru-RU')+' ₸':''},
       // видно сразу, у кого доля менеджера зафиксирована, а у кого считается разницей
       ...(dailyPickupReady()?[{key:'daily',label:'Ежедн. забор',filter:'select',
