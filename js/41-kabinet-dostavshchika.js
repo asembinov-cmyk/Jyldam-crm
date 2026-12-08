@@ -1309,7 +1309,7 @@ function drepDraw(){
    courier_kaspi_state. После оплаты статус курьера сам НЕ меняется — его ставит курьер. */
 const DCAB_KP_FN='courier-kaspi';
 const DCAB_KP_WATCH_MIN=20;         // сколько минут сами спрашиваем Kaspi о свежем счёте
-let dcabKp={map:{},busy:false};
+let dcabKp={map:{},busy:false,term:null};   // term — есть ли у курьера свой рабочий терминал Kaspi (courier_kaspi_has_term)
 let dcabKpBusy='',dcabKpT=null,dcabKpI=0;
 const dcabKpOf=id=>dcabKp.map[id]||null;
 function dcabKpFresh(){const lim=DCAB_KP_WATCH_MIN*60000;return Object.values(dcabKp.map).filter(k=>k&&k.status==='pending'&&Date.now()-Date.parse(k.created_at||0)<lim);}
@@ -1329,9 +1329,13 @@ async function dcabKpLoad(){
   const key=dcabQueryKey();
   dcabKp.busy=true;
   try{
-    const {data,error}=await sb.rpc('courier_kaspi_state',{p_courier_no:dcabIsOffice()?(+dcabF.courier||null):null});
+    const cno=dcabIsOffice()?(+dcabF.courier||null):null;
+    const [st,tm]=await Promise.all([sb.rpc('courier_kaspi_state',{p_courier_no:cno}),sb.rpc('courier_kaspi_has_term',{p_courier_no:cno})]);
+    const {data,error}=st;
     if(error)throw error;
     if(key!==dcabQueryKey())return;
+    const term=tm&&!tm.error?!!tm.data:false;
+    if(term!==dcabKp.term){dcabKp.term=term;dcabKpRepaint();}
     const was=JSON.stringify(dcabKp.map),first=!Object.keys(dcabKp.map).length,map={};
     const old=dcabKp.map;dcabKp.map={};
     (Array.isArray(data)?data:[]).forEach(i=>{if(i&&i.order_id){dcabKp.map[i.order_id]=old[i.order_id]||null;dcabKpPut(i,first||!old[i.order_id]);map[i.order_id]=i;}});
@@ -1360,7 +1364,9 @@ function dcabKpRow(o){
   /* счёт отменён / отклонён / истёк — показываем всегда, даже у закрытого заказа (вопрос владельца 08.12.2026:
      «почему не показан статус оплаты „отменён"»); у открытого заказа рядом — выставить заново */
   const KD={cancelled:'отменён',rejected:'отклонён клиентом или Kaspi',expired:'истёк — не оплачен за сутки'};
-  const again=(+o.amount>0)&&!o.closed;
+  /* кнопка счёта — только когда у курьера в карточке сотрудника есть свой привязанный и включённый терминал
+     (просьба владельца 08.12.2026: «не от привязки к городу, а от наличия терминала в карточке») */
+  const again=(+o.amount>0)&&!o.closed&&dcabKp.term===true;
   if(k&&KD[k.status])
     return `<div class="dc2-kp off"><span><b>Счёт Kaspi на ${dcabMoney(k.amount)}</b> ${KD[k.status]}${k.created_at?' · '+esc(fmtDateTime(k.created_at)):''}</span>${again?`<button type="button" data-dcabkp="open:${o.id}"${busy}>Выставить заново</button>`:''}</div>`;
   if(!again)return '';
