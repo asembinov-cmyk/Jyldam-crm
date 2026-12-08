@@ -30,7 +30,7 @@ const kaspiBound=()=>!!(kaspiCfg&&kaspiCfg.bind_state==='bound');
 const kaspiLiveOk=()=>kaspiChoices().length>0;
 const KASPI_COLS='id,cashier_phone,enabled,test_mode,updated_at,updated_by_name';
 const KASPI_BIND='bind_state,bind_error,bind_warning,session_checked_at';
-const KASPI_EXTRA='title,kassa_id,for_couriers,courier_city_ids,courier_rest';
+const KASPI_EXTRA='title,kassa_id,for_couriers,courier_city_ids,courier_rest,courier_profile_id';
 
 function kaspiTitle(c){
   const t=String(c&&c.title||'').trim();
@@ -210,11 +210,11 @@ async function kaspiAfterSave(saved){
 /* Касса курьера-доставщика — по городу из его карточки сотрудника (08.12.2026). То же правило в базе:
    kaspi_cashier_for_city(город). Город отмечен у кассы — она; иначе касса «остальные города». */
 function kaspiCashierOfCity(cityId){
-  const list=(kaspiRows||[]).filter(c=>c.for_couriers);
+  const list=(kaspiRows||[]).filter(c=>c.for_couriers&&!c.courier_profile_id);
   return (cityId&&list.find(c=>(c.courier_city_ids||[]).includes(cityId)))||list.find(c=>c.courier_rest)||null;
 }
 function kaspiCouriersOf(c){
-  return ((typeof S!=='undefined'&&S.profiles)||[]).filter(p=>p&&p.courier_no!=null&&p.courier_no!==''&&(kaspiCashierOfCity(p.city_id)||{}).id===c.id)
+  return ((typeof S!=='undefined'&&S.profiles)||[]).filter(p=>p&&p.courier_no!=null&&p.courier_no!==''&&!kaspiOwnTerm(p.id)&&(kaspiCashierOfCity(p.city_id)||{}).id===c.id)
     .sort((a,b)=>String(a.full_name||'').localeCompare(String(b.full_name||''),'ru'));
 }
 function kaspiCourierBlock(c,dis){
@@ -229,6 +229,40 @@ function kaspiCourierBlock(c,dis){
       <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="kaspiRest_${id}"${c.courier_rest?' checked':''}${dis} style="width:auto;min-width:0"> Остальные города <span class="hint">— все, которых нет у других касс, и курьеры без города в карточке</span></label>
       <div class="hint" style="margin-top:8px">Город курьера берётся из его карточки сотрудника. ${(S.profiles||[]).length?`Сейчас курьеров у этой кассы: <b>${cs.length}</b>${cs.length?' — '+names:''}.`:''}</div>
     </div>`;
+}
+
+/* СВОЙ ТЕРМИНАЛ У КУРЬЕРА (08.12.2026, просьба владельца: «каждому курьеру в карточку сотрудника воткни терминал
+   Kaspi, такой же как в модуле Kaspi Pay»). Это строка kaspi_settings с courier_profile_id — та же касса, что в
+   «Настройках»: ИП, номер кассира, OTP, тест, «Принимать платежи». Счёт курьера идёт через неё, когда она включена
+   и кассир привязан (kaspi_cashier_for_courier в базе), иначе — через кассу по городу, как раньше. Создаёт строку
+   функция kaspi_courier_terminal_create (только администратор). */
+const kaspiOwnTerm=pid=>(kaspiRows||[]).find(c=>c.courier_profile_id&&c.courier_profile_id===pid)||null;
+const kaspiOwnWorks=c=>!!(c&&c.enabled&&(c.bind_state==='bound'||c.test_mode));
+let _kStaffU=null;
+async function kaspiStaffTerminal(u){
+  _kStaffU=u;const box=$('u_kterm');if(!box)return;
+  await kaspiCfgLoad(true);
+  if(!$('u_kterm')||_kStaffU!==u)return;
+  if(!kaspiRows){box.innerHTML='<div class="hint">Касс Kaspi Pay в базе нет.</div>';return;}
+  const c=kaspiOwnTerm(u.id), city=kaspiCashierOfCity(u.city_id);
+  const cityTxt=city?`кассу по городу «${esc(kaspiTitle(city))}» (№ ${city.id})`:'кассу по городу — но она не назначена';
+  if(!c){
+    box.innerHTML=`<div class="hint" style="margin-bottom:8px">Своего терминала нет — счета этого курьера идут через ${cityTxt}.</div>
+      <button class="btn ghost" type="button" id="u_ktermNew">＋ Создать терминал курьера</button>`;
+    $('u_ktermNew').onclick=async()=>{
+      const b=$('u_ktermNew');b.disabled=true;
+      const {error}=await sb.rpc('kaspi_courier_terminal_create',{p_profile:u.id});
+      if(error){b.disabled=false;toast('Не создан: '+dbErrText(error),7000);return;}
+      toast('Терминал создан — впишите ИП и номер кассира, привяжите кодом из SMS и включите «Принимать платежи»',7000);
+      kaspiStaffTerminal(u);};
+    return;
+  }
+  box.innerHTML=`<div class="hint" style="margin-bottom:8px">${kaspiOwnWorks(c)?'<b style="color:#166534">Счета курьера идут через этот терминал.</b>':`Терминал пока не работает (нужны привязка кассира и «Принимать платежи») — счета идут через ${cityTxt}.`}</div>`+kaspiCard(c);
+  kaspiBindCard(c);
+}
+function kaspiRedraw(){
+  if($('u_kterm')&&_kStaffU)kaspiStaffTerminal(_kStaffU);
+  if(typeof S!=='undefined'&&S.dir==='kaspi'&&$('dirContent')&&$('dirContent').querySelector('[data-kaspi-card]'))renderKaspiSettings();
 }
 
 function kaspiBindLabel(c){
@@ -253,6 +287,7 @@ function kaspiCard(c){
   const adm=isAdmin(), dis=adm?'':' disabled';
   const st=c.bind_state||'not_bound';
   const cour=!!c.for_couriers;
+  const own=c.courier_profile_id?((S.profiles||[]).find(p=>p.id===c.courier_profile_id)||{full_name:'курьер'}):null;
   const warn=String(c.bind_warning||'').trim();
   const err=String(c.bind_error||'').trim();
   const banner=warn
@@ -261,8 +296,8 @@ function kaspiCard(c){
       ?`<div class="hint" style="margin:10px 0;padding:10px 12px;border-radius:10px;background:#f0fdf4;color:#166534"><b>Кассир привязан.</b> ${c.session_checked_at?'Последняя проверка: '+esc(String(c.session_checked_at).replace('T',' ').slice(0,19)):'Сессию можно проверить кнопкой «Тест».'}</div>`
       :'');
   return `<div class="panel" style="padding:18px;max-width:640px" id="${id===1?'partner-kaspi-gateway':'kaspi-card-'+id}" data-kaspi-card="${id}">
-    <h3 style="margin:0 0 6px">Kaspi Pay — ${cour?'касса курьеров-доставщиков':'удалённый счёт'} <span class="hint" style="font-weight:400">· касса № ${id}</span></h3>
-    <p class="hint" style="margin:0 0 14px">${cour?'Касса для счетов, которые выставляют курьеры-доставщики. В карточке заказа у менеджеров она не предлагается. Впишите ИП и номер кассира, привяжите его кодом из SMS и включите «Принимать платежи».':(id===1?'В карточке заказа появляется кнопка «Выставить счёт»: счёт уходит на номер клиента, после оплаты заказ сам становится оплаченным.':'Второй кассир, другой ИП. Привязка первого кассира отсюда не меняется. Счета взаиморасчётов барахолки идут через этого кассира. Обычные взаиморасчёты остаются на первом.')}</p>
+    <h3 style="margin:0 0 6px">Kaspi Pay — ${own?'терминал курьера '+esc(own.full_name||''):cour?'касса курьеров-доставщиков':'удалённый счёт'} <span class="hint" style="font-weight:400">· касса № ${id}</span></h3>
+    <p class="hint" style="margin:0 0 14px">${own?'Свой терминал курьера: его счета Kaspi идут через эту кассу, когда кассир привязан и стоит «Принимать платежи». Иначе — через кассу по городу.':cour?'Касса для счетов, которые выставляют курьеры-доставщики. В карточке заказа у менеджеров она не предлагается. Впишите ИП и номер кассира, привяжите его кодом из SMS и включите «Принимать платежи».':(id===1?'В карточке заказа появляется кнопка «Выставить счёт»: счёт уходит на номер клиента, после оплаты заказ сам становится оплаченным.':'Второй кассир, другой ИП. Привязка первого кассира отсюда не меняется. Счета взаиморасчётов барахолки идут через этого кассира. Обычные взаиморасчёты остаются на первом.')}</p>
     ${banner}
     ${err&&st!=='bound'?`<div class="hint" style="margin:0 0 10px;color:#9a3412">${esc(err)}</div>`:''}
     <div class="field"><label>ИП</label>
@@ -274,8 +309,8 @@ function kaspiCard(c){
       <input type="tel" id="kaspiCashier_${id}" value="${esc(c.cashier_phone||'')}" placeholder="+7 7XX XXX XX XX"${dis}></div>
     <label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="kaspiEnabled_${id}"${c.enabled?' checked':''}${dis}> Принимать платежи</label>
     <label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="kaspiTest_${id}"${c.test_mode?' checked':''}${dis}> Тестовый режим <span class="hint">— в Kaspi не ходит: создаёт фиктивный счёт и даёт кнопку «Симулировать оплату»</span></label>
-    ${id>2&&'for_couriers' in c?`<label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="kaspiCour_${id}"${cour?' checked':''}${dis}> Касса курьеров-доставщиков <span class="hint">— менеджерам в карточке заказа не предлагается</span></label>`:''}
-    ${cour&&'courier_city_ids' in c?kaspiCourierBlock(c,dis):''}
+    ${id>2&&'for_couriers' in c&&!own?`<label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" id="kaspiCour_${id}"${cour?' checked':''}${dis}> Касса курьеров-доставщиков <span class="hint">— менеджерам в карточке заказа не предлагается</span></label>`:''}
+    ${cour&&!own&&'courier_city_ids' in c?kaspiCourierBlock(c,dis):''}
     <div class="field" style="margin-top:14px"><label>Статус привязки</label>
       <div><b>${esc(kaspiBindLabel(c))}</b> <span class="hint">(${esc(st)})</span></div></div>
     ${adm?`<div class="kaspi-row" style="margin-top:12px;flex-wrap:wrap;gap:8px">
@@ -326,7 +361,7 @@ function kaspiBindCard(c){
     sv.disabled=false;
     if(error){toast('Не сохранено: '+dbErrText(error));return;}
     toast('Сохранено');
-    await kaspiCfgLoad(true);renderKaspiSettings();
+    await kaspiCfgLoad(true);kaspiRedraw();
   };
   const otpStart=$('kaspiOtpStart_'+id);
   if(otpStart)otpStart.onclick=async()=>{
@@ -334,9 +369,9 @@ function kaspiBindCard(c){
     const phone=String(($('kaspiCashier_'+id)||{}).value||c.cashier_phone||'');
     const r=await callEdge('kaspi-pay',{action:'bind_start',phone,settings_id:id});
     otpStart.disabled=false;
-    if(!r||r.error){toast(kaspiErr(r),8000);await kaspiCfgLoad(true);renderKaspiSettings();return;}
+    if(!r||r.error){toast(kaspiErr(r),8000);await kaspiCfgLoad(true);kaspiRedraw();return;}
     toast(r.description||'Код отправлен в SMS',5000);
-    await kaspiCfgLoad(true);renderKaspiSettings();
+    await kaspiCfgLoad(true);kaspiRedraw();
   };
   const otpConfirm=$('kaspiOtpConfirm_'+id);
   if(otpConfirm)otpConfirm.onclick=async()=>{
@@ -345,18 +380,18 @@ function kaspiBindCard(c){
     otpConfirm.disabled=true;
     const r=await callEdge('kaspi-pay',{action:'bind_confirm',otp,settings_id:id});
     otpConfirm.disabled=false;
-    if(!r||r.error){toast(kaspiErr(r),8000);await kaspiCfgLoad(true);renderKaspiSettings();return;}
+    if(!r||r.error){toast(kaspiErr(r),8000);await kaspiCfgLoad(true);kaspiRedraw();return;}
     toast('Кассир привязан'+(r.org_name?': '+r.org_name:''),5000);
-    await kaspiCfgLoad(true);renderKaspiSettings();
+    await kaspiCfgLoad(true);kaspiRedraw();
   };
   const testBtn=$('kaspiTestBtn_'+id);
   if(testBtn)testBtn.onclick=async()=>{
     testBtn.disabled=true;
     const r=await callEdge('kaspi-pay',{action:'test',settings_id:id});
     testBtn.disabled=false;
-    if(!r||r.error){toast(kaspiErr(r),8000);await kaspiCfgLoad(true);renderKaspiSettings();return;}
+    if(!r||r.error){toast(kaspiErr(r),8000);await kaspiCfgLoad(true);kaspiRedraw();return;}
     toast(r.message||'Сессия Kaspi активна',5000);
-    await kaspiCfgLoad(true);renderKaspiSettings();
+    await kaspiCfgLoad(true);kaspiRedraw();
   };
   const ub=$('kaspiUnbind_'+id);
   if(ub)ub.onclick=async()=>{
@@ -366,7 +401,7 @@ function kaspiBindCard(c){
     ub.disabled=false;
     if(!r||r.error){toast(kaspiErr(r),8000);return;}
     toast('Сессия сброшена');
-    await kaspiCfgLoad(true);renderKaspiSettings();
+    await kaspiCfgLoad(true);kaspiRedraw();
   };
 }
 
@@ -377,9 +412,9 @@ async function renderKaspiSettings(){
   await kaspiCfgLoad(true);
   if(S.dir!=='kaspi'||!$('dirContent'))return;
   if(!kaspiRows){box.innerHTML='<div class="panel"><div class="empty">Раздел ещё не включён: в базе нет таблицы kaspi_settings (db/72).</div></div>';return;}
-  const nCour=kaspiRows.filter(c=>c.for_couriers).length;
+  const nCour=kaspiRows.filter(c=>c.for_couriers&&!c.courier_profile_id).length, nOwn=kaspiRows.filter(c=>c.courier_profile_id).length;
   box.innerHTML=`<div style="display:flex;flex-direction:column;gap:14px">
-    <div class="hint" style="max-width:640px">Касс Kaspi Pay: <b>${kaspiRows.length}</b>${nCour?` · для курьеров-доставщиков: <b>${nCour}</b>`:''}. У каждой своя привязка кассира: номер, код из SMS, «Тест подключения».</div>
+    <div class="hint" style="max-width:640px">Касс Kaspi Pay: <b>${kaspiRows.length}</b>${nCour?` · для курьеров-доставщиков: <b>${nCour}</b>`:''}${nOwn?` · свои терминалы курьеров: <b>${nOwn}</b> (создаются в карточке сотрудника)`:''}. У каждой своя привязка кассира: номер, код из SMS, «Тест подключения».</div>
     ${kaspiRows.map(kaspiCard).join('')}</div>`;
   kaspiRows.forEach(kaspiBindCard);
 }

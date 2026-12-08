@@ -943,6 +943,7 @@ function staffModal(id){
       ${isAdmin()?staffViewPrefsHtml(u):''}
       <div class="st-sec" id="u_kaspi_sec">Счета Kaspi</div>
       <div class="field full" id="u_kaspi_field"><label>Номер для удалённых счетов Kaspi</label><input id="u_kaspi" inputmode="numeric"><span class="hint">Только для заборщика, доставщика и администратора. Это не телефон входа и не WhatsApp. Номер пишется в карточку курьера или администратора, история хранится на сервере.</span></div>
+      ${isAdmin()&&u.courier_no?`<div class="st-sec">Терминал Kaspi Pay курьера</div><div class="field full" id="u_kterm"><div class="hint">Загружаем…</div></div>`:''}
     </div>`,
     async()=>{
       const roleId=val('u_role');
@@ -1132,6 +1133,7 @@ function staffModal(id){
   // номер Kaspi приходит с сервера взаиморасчётов уже в открытую карточку; если человек успел
   // начать вводить свой — не трогаем
   const kEl=$('u_kaspi');
+  if($('u_kterm')&&typeof kaspiStaffTerminal==='function')kaspiStaffTerminal(u);
   if(kEl&&holderNow&&typeof settlementsKaspiPhone==='function'){
     kEl.dataset.forUser=id;kEl.setAttribute('placeholder','загружаем…');
     settlementsKaspiPhone(holderNow[0],holderNow[1]).then(k=>{
