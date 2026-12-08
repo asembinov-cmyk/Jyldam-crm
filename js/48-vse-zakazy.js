@@ -115,7 +115,7 @@ function oaRowHtml(r,i){
   const cour=r.courier_no&&typeof inbCourierLabel==='function'?inbCourierLabel(r.courier_no):(r.courier_no?'№ '+r.courier_no:'');
   const ct=(typeof fmtLogTime==='function'?fmtLogTime(r.created_at):null)||{};
   // подписи под статусом курьера — те же, что в гридах разделов: когда поставлен, время к статусу, комментарий, нал/Kaspi
-  const cstSub=r.cst&&typeof extraStatusAtHtml==='function'?extraStatusAtHtml('courier',{courier_status_id:r.cst,courier_status_at:r.cst_at,courier_time:r.ctime,courier_note:r.cnote,courier_cash:r.cash,total_price:r.amount}):'';
+  const cstSub=r.cst&&typeof extraStatusAtHtml==='function'?extraStatusAtHtml('courier',{courier_status_id:r.cst,courier_status_at:r.cst_at,courier_time:r.ctime,courier_note:r.cnote,courier_cash:r.cash,total_price:r.amount,_src:r.sec==='cpa'?'cpa':'orders',_id:r.id,code:r.code}):'';
   const post=String(r.post||'').trim(),postAt=post&&r.post_at&&typeof extraStatusAtText==='function'?extraStatusAtText(r.post_at):'';
   const note=String(r.note||'').trim();
   const disc=r.sec==='cpa'&&r.price!=null&&r.amount!=null&&Math.round(+r.price)!==Math.round(+r.amount);
@@ -265,7 +265,7 @@ function oaCanEditSec(sec){
 function oaFrozen(r){return typeof courierStatusFrozen==='function'&&courierStatusFrozen({courier_status_id:r.cst},r.sec==='cpa');}
 function oaCanEdit(r,f){
   if(!OA_ED[f]||!OA_ED[f][r.sec]||!oaCanEditSec(r.sec))return false;
-  if(f==='cst'&&oaFrozen(r))return false;       // оплаченный статус курьера меняют только те, кому положено (правило базы)
+  if(f==='cst'&&oaFrozen(r)&&!(typeof courierStatusOplOnly==='function'&&courierStatusOplOnly({courier_status_id:r.cst},r.sec==='cpa')))return false;       // оплаченный статус курьера меняют только те, кому положено (правило базы)
   return true;
 }
 function oaEd(r,f,inner){return oaCanEdit(r,f)?`<span class="oa-ed" data-oaed="${f}" title="Нажмите, чтобы изменить">${inner}</span>`:inner;}
@@ -277,7 +277,7 @@ async function oaEdOpen(span){
   if(f==='ks'||f==='kz'){
     const fld=f==='ks'?'send_status':'status_kz',cur=r[f]==null?'':String(r[f]),d=typeof ketDict==='function'?ketDict(fld,cur):{};
     opts=(cur===''?'<option value="" selected>— нет —</option>':'')+Object.keys(d).sort((a,b)=>(+a)-(+b)).map(c=>`<option value="${esc(c)}" ${c===cur?'selected':''}>${esc(d[c])}</option>`).join('');
-  }else if(f==='cst')opts=extraStatusOptions('courier',r.cst||'','— нет —');
+  }else if(f==='cst')opts=extraStatusOptions('courier',r.cst||'','— нет —',typeof courierStatusOplOnly==='function'&&courierStatusOplOnly({courier_status_id:r.cst},r.sec==='cpa'));
   else if(f==='chk'||f==='ctl'){
     const kind=f==='chk'?'check':'control',def=extraStatusDefaultId(kind);
     opts=extraStatusOptions(kind,(f==='chk'?r.chk:r.ctl)||def||'','— нет —');

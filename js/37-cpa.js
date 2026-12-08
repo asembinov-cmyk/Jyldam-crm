@@ -450,9 +450,9 @@ function inbCardModal(id){
       ${INB_ORDER_STATUS_ON?`<div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
         ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`
         :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>`:''}
-      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${(ro||(k==='courier'&&courierStatusFrozen(o,true)))
+      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${(ro||(k==='courier'&&courierStatusFrozen(o,true)&&!courierStatusOplOnly(o,true)))
         ?`<b${(!ro&&k==='courier')?` title="${COURIER_ST_LOCK_HINT_CPA}"`:''}>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
-        :`<select id="ic_x${k}">${extraStatusOptions(k,extraStatusEff(k,o)||'')}</select>`}</div>`).join('')}
+        :`<select id="ic_x${k}"${k==='courier'&&courierStatusOplOnly(o,true)?` title="${COURIER_ST_OPL_HINT}"`:''}>${extraStatusOptions(k,extraStatusEff(k,o)||'',null,k==='courier'&&courierStatusOplOnly(o,true))}</select>`}</div>`).join('')}
       ${stRow('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—')}
       ${['send_status','status_kz'].map(f=>{
         // статусы KET меняются и в карточке (как в ячейке грида) — тому, у кого «редактирование»; пустого пункта нет
@@ -2117,6 +2117,7 @@ function inbXCell(kind,o){
   const badge=`<span class="status-badge" style="${extraStatusStyle(st)}">${id?esc(st.name||'—'):'— нет —'}</span>`;
   const at=typeof extraStatusAtHtml==='function'?extraStatusAtHtml(kind,o):'';   // когда поставлен статус курьера
   // статус из набора «ОПЛ Общие» меняют только администратор и администратор логистики (правило в базе)
+  if(kind==='courier'&&inbCanEdit()&&courierStatusOplOnly(o,true))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell inb-lz" data-lz="x:${kind}" title="${COURIER_ST_OPL_HINT}">${badge}</div>${at}</td>`;
   if(kind==='courier'&&inbCanEdit()&&courierStatusFrozen(o,true))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" title="${COURIER_ST_LOCK_HINT_CPA}">${badge}</div>${at}</td>`;
   if(!inbCanEdit())return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div>${at}</td>`;
   return `<td data-label="${label}" class="td-xstatus"><div class="status-cell inb-lz" data-lz="x:${kind}" title="${label}: изменить">${badge}</div>${at}</td>`;
@@ -2142,7 +2143,7 @@ function inbLazyMake(cell){
   }else if(lz.indexOf('x:')===0){
     const kind=lz.slice(2);
     sel.dataset.xkind=kind;sel.title=EXTRA_STATUS_KINDS[kind]+': изменить';
-    sel.innerHTML=extraStatusOptions(kind,extraStatusEff(kind,o)||'');
+    sel.innerHTML=extraStatusOptions(kind,extraStatusEff(kind,o)||'',null,kind==='courier'&&courierStatusOplOnly(o,true));
     sel.onchange=()=>extraStatusSet(sel,'inbound_orders',o,'Заказ CPA '+(o.code||o.external_id||''));
   }else if(lz.indexOf('l:')===0){
     const kind=lz.slice(2);
@@ -2603,7 +2604,7 @@ async function inbBulkStatusApply(ids){
   const changed=new Map();
   /* Статус курьера из набора «ОПЛ Общие» меняют только администратор и администратор логистики: остальным
      такие заказы из запроса исключаются, иначе база отказала бы всей пачке из-за одного заказа. */
-  const lockIds=(what==='courier'&&!courierStatusUnlockerCpa())?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
+  const lockIds=(what==='courier'&&!courierStatusUnlockerCpa()&&!(courierStatusUnlocker()&&!clear&&courierStatusLockedId(v)))?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
   const myOp=(typeof inbIsLogist==='function'&&inbIsLogist())?String((S.me&&(S.me.full_name||S.me.email))||'').trim():'';
   outer:
   for(const job of jobs){

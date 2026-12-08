@@ -689,11 +689,14 @@ function extraStatusEff(kind,row){return (row&&row[EXTRA_STATUS_FIELD[kind]])||e
 // что писать в базу: статус по умолчанию хранится пустым
 function extraStatusNorm(kind,id){return (id&&id===extraStatusDefaultId(kind))?null:(id||null);}
 function extraStatusStyle(s){s=s||{};return `color:${s.color||'var(--muted)'};background:${s.color?(s.color+'1a'):'transparent'};border-color:${s.color||'var(--line)'}`;}
-function extraStatusOptions(kind,selId,empty){
-  const list=extraStatusList(kind);
+function extraStatusOptions(kind,selId,empty,onlyOpl){
+  // onlyOpl — только статусы набора «ОПЛ Общие» и без пустого пункта: так список видит администратор логистики
+  // у оплаченного заказа Fullfilment (08.12.2026) — «ОПЛ…» меняется только на другой «ОПЛ…»
+  let list=extraStatusList(kind);
+  if(onlyOpl)list=list.filter(s=>s.opl_common||s.id===selId);
   // статус, которого в наборе уже нет (перенесли в другой набор), не теряем из списка
   const cur=selId&&!list.some(s=>s.id===selId)?extraStatusObj(selId):null;
-  return `<option value="">${esc(empty||'— нет —')}</option>`+list.concat(cur?[cur]:[])
+  return (onlyOpl?'':`<option value="">${esc(empty||'— нет —')}</option>`)+list.concat(cur?[cur]:[])
     .map(s=>`<option value="${s.id}" ${s.id===selId?'selected':''}>${esc(s.name||'—')}</option>`).join('');
 }
 // ячейка грида: значок, а поверх него невидимый список — как у статуса заказа.
@@ -712,13 +715,20 @@ function extraStatusAtHtml(kind,row){
   const eta=row.courier_status_id&&row.courier_time?String(row.courier_time):'';
   const note=String(row.courier_note||'').trim();
   // «нал/безнал»: сколько курьер взял наличными и сколько осталось на Kaspi Pay (07.12.2026, courier_cash)
+  // Вписать или исправить наличную часть может и офис (08.12.2026): администратор, администратор логистики,
+  // «Статус Проверки», руководитель отдела — нажатием на эту строку (courierCashModal, функция базы courier_cash_set).
   let split='';
-  if(row.courier_status_id&&row.courier_cash!=null&&row.courier_cash!==''){
+  if(row.courier_status_id){
     const stx=extraStatusObj(row.courier_status_id);
     if(stx&&stx.ask_split){
-      const tot=('total_price' in row||'price' in row)?(+(row.total_price!=null?row.total_price:row.price)||0):(typeof orderSum==='function'?(+orderSum(row)||0):0);
-      const c=Math.max(0,Math.min(+row.courier_cash||0,tot));
-      split=`<div class="xst-eta" title="Сколько курьер взял наличными и сколько оплачено через Kaspi Pay">💵 ${esc(Math.round(c).toLocaleString('ru-RU'))} · Kaspi ${esc(Math.round(tot-c).toLocaleString('ru-RU'))}</div>`;
+      const isCpa=row._src?row._src==='cpa':('total_price' in row||'price' in row);
+      const tot=isCpa?(+(row.total_price!=null?row.total_price:row.price)||0):(typeof orderSum==='function'?(+orderSum(row)||0):0);
+      const has=row.courier_cash!=null&&row.courier_cash!=='';
+      const c=has?Math.max(0,Math.min(+row.courier_cash||0,tot)):0;
+      const txt=has?`💵 ${esc(Math.round(c).toLocaleString('ru-RU'))} · Kaspi ${esc(Math.round(tot-c).toLocaleString('ru-RU'))}`:'💵 наличные не вписаны';
+      const rid=row._id||row.id;
+      if(rid&&courierCashCan())split=`<button type="button" class="xst-eta xst-cash${has?'':' is-empty'}" data-cashsplit="${isCpa?'cpa':'orders'}:${esc(rid)}" data-total="${tot}" data-cash="${has?c:''}" data-code="${esc(row.code||row.external_id||'')}" title="Нажмите, чтобы вписать, сколько взято наличными (остаток — Kaspi Pay)">${txt} ✎</button>`;
+      else split=`<div class="xst-eta${has?'':' xst-cash is-empty'}" title="Сколько курьер взял наличными и сколько оплачено через Kaspi Pay">${txt}</div>`;
     }
   }
   return `<div class="xst-at" title="Когда поставлен статус курьера">${esc(t)}</div><div class="xst-eta" title="Время, которое курьер указал к статусу">${eta?'⏰ '+esc(eta):''}</div>${split}${note?`<div class="xst-note" title="Комментарий курьера: ${esc(note)}">💬 ${esc(note)}</div>`:''}`;
@@ -752,6 +762,71 @@ function courierStatusUnlockerOrders(){
 }
 function courierStatusLockedId(id){const s=extraStatusObj(id);return !!(s&&s.kind==='courier'&&s.opl_common);}
 function courierStatusFrozen(row,cpa){return !!row&&courierStatusLockedId(row.courier_status_id)&&!(cpa?courierStatusUnlockerCpa():courierStatusUnlockerOrders());}
+/* Fullfilment: администратор логистики оплаченный статус меняет ТОЛЬКО на другой статус набора «ОПЛ Общие»
+   (располовинен, выезд дважды, дальний…), но не на невыкуп и прочие (просьба владельца 08.12.2026; в базе —
+   courier_status_lock_guard). Для него ячейка открыта, а список — только «ОПЛ…». */
+function courierStatusOplOnly(row,cpa){return !!cpa&&!!row&&courierStatusLockedId(row.courier_status_id)&&!courierStatusUnlockerCpa()&&courierStatusUnlocker();}
+const COURIER_ST_OPL_HINT='Статус курьера: можно сменить только на другой статус «ОПЛ…»';
+/* «НАЛ/БЕЗНАЛ»: сколько взято наличными — вписывают администратор, администратор логистики, «Статус Проверки» и
+   руководитель отдела (просьба владельца 08.12.2026). Строка под статусом курьера нажимается; после постановки
+   такого статуса в ячейке окно открывается само. Пишет функция базы courier_cash_set. */
+function courierCashCan(){return courierStatusUnlocker()||courierStatusUnlockerCpa();}
+function extraStatusSubRefresh(td,row){
+  if(!td)return;
+  [...td.children].forEach(c=>{if(!c.classList.contains('status-cell'))c.remove();});
+  td.insertAdjacentHTML('beforeend',extraStatusAtHtml('courier',row));
+}
+function courierCashModal(src,id,total,cash,code,onDone){
+  total=Math.round(+total||0);
+  const f=n=>Math.round(n).toLocaleString('ru-RU');
+  const ov=showModal('Нал / безнал'+(code?' · заказ '+code:''),`
+    <div class="hint" style="margin-bottom:10px">Сумма заказа: <b>${f(total)} ₸</b>. Впишите, сколько клиент отдал наличными, — остаток считается оплатой через Kaspi Pay.</div>
+    <div class="field"><label>Наличными, ₸</label><input id="ccs_cash" type="text" inputmode="numeric" autocomplete="off" value="${cash===''||cash==null?'':Math.round(+cash)}" placeholder="например 10000"></div>
+    <div class="hint" id="ccs_rest" style="margin-top:8px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn ghost" data-ccs="${total}">Всё наличными</button><button type="button" class="btn ghost" data-ccs="0">Всё Kaspi Pay</button><button type="button" class="btn ghost" data-ccs="${Math.round(total/2)}">Пополам</button></div>`,
+    async()=>{
+      const raw=String($('ccs_cash').value||'').replace(/\s/g,'').replace(',','.');
+      if(raw===''||isNaN(+raw)||+raw<0){toast('Впишите сумму наличными — числом');return false;}
+      if(Math.round(+raw)>total){toast(`Наличными не может быть больше суммы заказа (${f(total)} ₸)`);return false;}
+      let r;try{r=await sb.rpc('courier_cash_set',{p_src:src,p_id:id,p_cash:Math.round(+raw)});}catch(e){r={error:e};}
+      const d=r&&r.data;
+      if(!r||r.error||!d||!d.ok){
+        const er=d&&d.error;
+        toast('Не сохранено: '+(r&&r.error?dbErrText(r.error):er==='forbidden'?'вписать может администратор, администратор логистики, «Статус Проверки» или руководитель отдела'
+          :er==='not_split'?'у заказа уже другой статус курьера — обновите страницу':er==='too_much'?'наличными больше суммы заказа':er==='not_found'?'заказ не найден':'нет ответа сервера'),7000);
+        return false;
+      }
+      toast(`Наличными ${f(d.cash)} ₸ · Kaspi Pay ${f((+d.total||total)-d.cash)} ₸ — сохранено`);
+      if(typeof onDone==='function')onDone(d.cash);
+    },{saveLabel:'Сохранить'});
+  const inp=ov.querySelector('#ccs_cash'),rest=ov.querySelector('#ccs_rest');
+  const paint=()=>{const v=String(inp.value||'').replace(/\s/g,'').replace(',','.');
+    if(v===''||isNaN(+v)){rest.textContent='';return;}
+    const c=Math.round(+v);
+    rest.innerHTML=c>total?'<b style="color:var(--red,#c0392b)">Больше суммы заказа</b>':`Наличными <b>${f(c)} ₸</b> · Kaspi Pay <b>${f(total-c)} ₸</b>`;};
+  inp.oninput=paint;paint();
+  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const b=ov.querySelector('[data-save]');if(b)b.click();}};
+  ov.querySelectorAll('[data-ccs]').forEach(b=>b.onclick=()=>{inp.value=b.dataset.ccs;paint();inp.focus();});
+  return ov;
+}
+// после записи: заказ в памяти, строка под статусом, кассы наверху
+function courierCashApplied(src,id,cash,td){
+  const mem=(src==='cpa'?S.inbound_orders:S.orders)||[],o=mem.find(x=>x.id===id);
+  if(o){o.courier_cash=cash;if(td&&document.body.contains(td))extraStatusSubRefresh(td,o);}
+  if(S.tab==='orders_all'&&typeof oaReload==='function'){oaReload();return;}
+  // кассы наверху («Наличные», «Kaspi Pay», «Без кассы») считаются заново
+  if(src==='cpa'&&S.tab==='ket_orders'&&typeof drawInboundOrders==='function'){try{_inbSum.key='';}catch(e){}drawInboundOrders();}
+  if(src==='orders'&&$('ordersKassa')&&typeof ordersKassaPaint==='function'&&typeof filteredOrders==='function'){try{ordersKassaPaint(filteredOrders());}catch(e){}}
+}
+document.addEventListener('click',e=>{
+  const btn=e.target.closest&&e.target.closest('[data-cashsplit]');
+  if(!btn)return;
+  e.stopPropagation();e.preventDefault();
+  const p=String(btn.dataset.cashsplit||'').split(':'),src=p[0],id=p.slice(1).join(':');
+  if(!id)return;
+  const td=btn.closest('td');
+  courierCashModal(src,id,btn.dataset.total,btn.dataset.cash,btn.dataset.code,cash=>courierCashApplied(src,id,cash,td));
+},true);
 const COURIER_ST_LOCK_HINT='Статус поставлен — изменить его может только администратор, администратор логистики или «Статус Проверки»';
 // Fullfilment: оплаченный статус меняют администратор, «Статус Проверки» и руководитель отдела (07.12.2026)
 const COURIER_ST_LOCK_HINT_CPA='Статус поставлен — изменить его может только администратор, «Статус Проверки» или руководитель отдела Fulfillment';
@@ -778,9 +853,9 @@ async function extraStatusSet(sel,table,row,entityLabel){
   const withCtl=kind==='courier'&&table==='inbound_orders';
   // у заказа Jyldam то же правило (08.12.2026), а статус «ОПЛ…» ставит дату доставки = день доставки
   const withOrd=kind==='courier'&&table==='orders'&&Object.prototype.hasOwnProperty.call(row,'control_status_id');
-  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?('id,courier_status_at,courier_time'+(withCtl?',control_status_id,total_price,date_delivery,carry_days':'')+(withOrd?',control_status_id,deliver_date,carry_days':'')):'id');
+  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?('id,courier_status_at,courier_time,courier_cash'+(withCtl?',control_status_id,total_price,date_delivery,carry_days':'')+(withOrd?',control_status_id,deliver_date,carry_days':'')):'id');
     ok=!r.error&&(r.data||[]).length>0;if(r.error)err=dbErrText(r.error);
-    if(ok&&kind==='courier')at=r.data[0].courier_status_at||null;
+    if(ok&&kind==='courier'){at=r.data[0].courier_status_at||null;row.courier_cash=r.data[0].courier_cash==null?null:r.data[0].courier_cash;}
     if(ok&&withCtl){ctl=r.data[0].control_status_id||null;tot=r.data[0].total_price;row.date_delivery=r.data[0].date_delivery;row.carry_days=r.data[0].carry_days;}
     if(ok&&withOrd){row.control_status_id=r.data[0].control_status_id||null;row.deliver_date=r.data[0].deliver_date||null;row.carry_days=r.data[0].carry_days;}}
   catch(e){err=dbErrText(e);}
@@ -805,6 +880,17 @@ async function extraStatusSet(sel,table,row,entityLabel){
   logAction('status',table,{entity_id:row.id,entity_label:entityLabel,
     changes:[{field,label:EXTRA_STATUS_KINDS[kind],old:extraStatusName(shownOld)||'—',new:extraStatusName(shown)||'—'}]});
   toast(EXTRA_STATUS_KINDS[kind]+' обновлён');
+  if(kind==='courier'){
+    const td=sel.closest('td');
+    extraStatusSubRefresh(td,row);
+    // поставили «нал/безнал» — сразу спрашиваем, сколько наличными (тем, кому это разрешено)
+    const sx=extraStatusObj(next);
+    if(sx&&sx.ask_split&&courierCashCan()&&(row.courier_cash==null||row.courier_cash==='')){
+      const src=table==='orders'?'orders':'cpa';
+      const tot=src==='cpa'?(+(row.total_price!=null?row.total_price:row.price)||0):(typeof orderSum==='function'?(+orderSum(row)||0):0);
+      courierCashModal(src,row.id,tot,'',row.code||row.external_id||'',cash=>courierCashApplied(src,row.id,cash,td));
+    }
+  }
 }
 const AUTO_LOG_TABLES=new Set(['partners','cities','districts','couriers','order_couriers','sales_managers','processors','statuses','order_statuses','delivery_types','courier_cities','post_ips','extra_statuses','profiles','roles','warehouses']);
 // карта таблица→ключ кэша в S (для поиска "до" и подписи)
