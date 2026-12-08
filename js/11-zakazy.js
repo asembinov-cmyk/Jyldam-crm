@@ -2821,14 +2821,18 @@ function printPdfBytes(bytes){
   });
 }
 // бланки для входящих заказов КЕТ (Заказы → Заказы КЕТ)
-async function printInboundMailLabelsPdf(orders){
-  const items=orders.map(o=>({
+// позиции бланка для заказов Fullfilment — их же берёт архив «Реестр Казпочты по ИП» (js/45)
+function inboundMailLabelItems(orders){
+  return orders.map(o=>({
     track:o.track||o.kz_code||'',
     order:{post_ip_id:o.post_ip_id||null},   // данные отправителя на бланке — по ИП заказа
     client:o.client,address:o.address,index:o.index||'',
     phone:typeof inbPhoneOut==='function'?inbPhoneOut(o.phone):'',      // не администратору — последние 4 цифры, как на бланке KET
     amount:inbTotalSum(o)||0,                // «Сумма итого» — её платит получатель
   }));
+}
+async function printInboundMailLabelsPdf(orders){
+  const items=inboundMailLabelItems(orders);
   const bytes=await generateMailLabelsPdf(items);
   if(!bytes)return;
   await openOrDownloadPdf(bytes,'Бланки_KET_почта.pdf');

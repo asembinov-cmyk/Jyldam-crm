@@ -72,7 +72,7 @@ function kpRegFromOrders(rows){
     if(!String(o.track||'').trim()){out.noTrack++;return;}
     out.ok.push({id:o.id,code:o.code,ipId:o.post_ip_id||'',client:o.client||'',index:String(o.index||''),address:o.address||'',
       track:String(o.track||'').trim(),weight:parseWeight(o.weight)||'',sum:Number(orderSum(o))||'',phone:o.phone||'',
-      mgr:(typeof ketAccountForOrder==='function'&&KP_REG_MGR[ketAccountForOrder(o)])||''});
+      mgr:(typeof ketAccountForOrder==='function'&&KP_REG_MGR[ketAccountForOrder(o)])||'',_o:o});
   });
   return out;
 }
@@ -86,7 +86,7 @@ function kpRegFromInbound(rows){
     out.ok.push({id:o.id,code:o.code||o.external_id,ipId:o.post_ip_id||'',client:o.client||'',index:String(o.index||''),address:o.address||'',
       track:String(o.kz_code||'').trim(),weight:w||'',sum:inbTotalSum(o)||'',phone:o.phone||'',
       // номер клиента CPA целиком — только администратору; остальным последние 4 цифры, как в реестре самого KET
-      phoneText:(typeof isAdmin==='function'&&isAdmin())?null:String(o.phone||'').replace(/\D/g,'').slice(-4),mgr:String(o._kpStaff||'')});
+      phoneText:(typeof isAdmin==='function'&&isAdmin())?null:String(o.phone||'').replace(/\D/g,'').slice(-4),mgr:String(o._kpStaff||''),_o:o});
   });
   return out;
 }
@@ -99,6 +99,156 @@ function kpRegSplit(rows){
 function kpRegFileName(ipName,ctg,n){
   const safe=String(ipName||'ИП').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim();
   return `Реестр_Казпочта_${safe}_кат${ctg}_${localToday()}_${n}.xls`;
+}
+
+/* ===================== ОДИН АРХИВ: РЕЕСТРЫ + УПАКОВОЧНЫЙ ЛИСТ + БЛАНКИ (08.12.2026) =====================
+   Просьба владельца: «чтобы всё скачивалось в папке одной и внутри все реестры, а не вразброс», в Excel —
+   шрифт 10, высота строки 13, альбомная ориентация, «ширина 1, высота 6» (вписать в 1 страницу по ширине
+   и 6 по высоте); по той же кнопке — общий реестр товара (упаковочный лист) и почтовые бланки.
+
+   ПАПКУ БРАУЗЕР СОЗДАТЬ НЕ МОЖЕТ — скачивается один архив .zip, внутри папка со всеми файлами
+   (на Mac он распаковывается в папку сам или двойным нажатием).
+
+   ОФОРМЛЕНИЕ .XLS. Библиотека SheetJS пишет в .xls только значения: ни шрифта, ни высоты строк, ни
+   параметров страницы она не умеет. Поэтому готовый файл правится на уровне записей BIFF8 (xlsPrintBytes):
+   в записи шрифта меняется размер, в лист дописываются «высота строки по умолчанию», «вписать в страницы»
+   и запись параметров страницы. Формат остаётся настоящим .xls — тем же, что был. Любой сбой правки —
+   отдаём файл как раньше, без оформления. */
+function xlsPrintBytes(wb,opt){
+  const o=Object.assign({font:10,rowH:13,landscape:true,fitW:1,fitH:6},opt||{});
+  const raw=new Uint8Array(XLSX.write(wb,{bookType:'biff8',type:'array'}));
+  try{
+    const cfb=XLSX.CFB.read(raw,{type:'array'});
+    const e=XLSX.CFB.find(cfb,'Workbook')||XLSX.CFB.find(cfb,'/Workbook');
+    if(!e||!e.content)return raw;
+    const d=e.content instanceof Uint8Array?e.content:new Uint8Array(e.content);
+    const rec=(id,b)=>{const r=new Uint8Array(4+b.length);r[0]=id&255;r[1]=id>>8;r[2]=b.length&255;r[3]=b.length>>8;r.set(b,4);return r;};
+    const tw=Math.round(o.font*20),rh=Math.round(o.rowH*20),fit=o.fitW>0||o.fitH>0;
+    // SETUP: бумага A4, масштаб 100, вписать в fitW × fitH страниц, ориентация (бит 1 = книжная)
+    const sb_=new DataView(new ArrayBuffer(34));
+    sb_.setUint16(0,9,true);sb_.setUint16(2,100,true);sb_.setInt16(4,1,true);
+    sb_.setUint16(6,o.fitW||0,true);sb_.setUint16(8,o.fitH||0,true);
+    sb_.setUint16(10,o.landscape?0x0000:0x0002,true);
+    sb_.setUint16(12,600,true);sb_.setUint16(14,600,true);
+    sb_.setFloat64(16,0.3,true);sb_.setFloat64(24,0.3,true);sb_.setUint16(32,1,true);
+    const setup=new Uint8Array(sb_.buffer);
+    const out=[],bofAt=[],bsAt=[];let p=0,len=0,bof=0,sheet=false,fonts=0,rows=0,setups=0,pos=0,gotRow=false,gotSetup=false;
+    const push=r=>{out.push(r);pos+=r.length;};
+    while(p+4<=d.length){
+      const id=d[p]|(d[p+1]<<8);len=d[p+2]|(d[p+3]<<8);
+      const r=d.slice(p,p+4+len);p+=4+len;
+      if(id===0x0809){bof++;sheet=bof>1;gotRow=false;gotSetup=false;if(sheet)bofAt.push(pos);}
+      if(id===0x0031&&len>=2){r[4]=tw&255;r[5]=tw>>8;fonts++;}          // FONT: высота шрифта в твипах
+      if(id===0x0085)bsAt.push(out.length);                                // BOUNDSHEET — поправим смещение листа
+      if(sheet&&(id===0x0225||id===0x0081||id===0x00A1))continue;          // свои записи поставим сами
+      push(r);
+      if(sheet&&id===0x0080&&!gotRow){                                     // после GUTS
+        push(rec(0x0225,[1,0,rh&255,rh>>8]));                              // DEFAULTROWHEIGHT, «высота задана»
+        push(rec(0x0081,[0xC1,fit?0x05:0x04]));                            // WSBOOL: «вписать в страницы»
+        gotRow=true;rows++;
+      }
+      if(sheet&&id===0x0084&&!gotSetup){push(rec(0x00A1,setup));gotSetup=true;setups++;}   // после VCENTER
+    }
+    if(!fonts||!rows||!setups||rows!==bofAt.length||setups!==bofAt.length)return raw;
+    // листы сдвинулись — в BOUNDSHEET первые 4 байта данных хранят смещение начала листа
+    if(bsAt.length!==bofAt.length)return raw;
+    bsAt.forEach((ix,i)=>{new DataView(out[ix].buffer).setUint32(4,bofAt[i],true);});
+    const nd=new Uint8Array(pos);let q=0;out.forEach(r=>{nd.set(r,q);q+=r.length;});
+    e.content=nd;e.size=nd.length;
+    const res=XLSX.CFB.write(cfb,{type:'array'});
+    const u=res instanceof Uint8Array?res:new Uint8Array(res);
+    return u.length>512?u:raw;
+  }catch(err){console.warn('xls: оформление не применилось, файл отдан как есть',err);return raw;}
+}
+/* АРХИВ .ZIP БЕЗ СЖАТИЯ — свой, на сорок строк: имена файлов русские (флаг UTF-8), а сторонней библиотеки
+   ради одной кнопки грузить незачем. files: [{name, data: Uint8Array}] → Uint8Array. */
+let _kpCrcT=null;
+function kpCrc32(u){
+  if(!_kpCrcT){_kpCrcT=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;_kpCrcT[n]=c>>>0;}}
+  let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=_kpCrcT[(c^u[i])&255]^(c>>>8);
+  return (c^0xFFFFFFFF)>>>0;
+}
+function kpZipStore(files){
+  const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  const t=new Date(),dt=((t.getHours()<<11)|(t.getMinutes()<<5)|(t.getSeconds()>>1))&0xFFFF,
+    dd=(((t.getFullYear()-1980)<<9)|((t.getMonth()+1)<<5)|t.getDate())&0xFFFF;
+  files.forEach(f=>{
+    const nm=enc.encode(f.name),data=f.data instanceof Uint8Array?f.data:new Uint8Array(f.data),crc=kpCrc32(data);
+    const lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0x0800,true);lh.setUint16(8,0,true);
+    lh.setUint16(10,dt,true);lh.setUint16(12,dd,true);lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);
+    lh.setUint32(22,data.length,true);lh.setUint16(26,nm.length,true);lh.setUint16(28,0,true);
+    parts.push(new Uint8Array(lh.buffer),nm,data);
+    const ch=new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0x0800,true);ch.setUint16(10,0,true);
+    ch.setUint16(12,dt,true);ch.setUint16(14,dd,true);ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);
+    ch.setUint32(24,data.length,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);
+    cen.push(new Uint8Array(ch.buffer),nm);
+    off+=30+nm.length+data.length;
+  });
+  const cenLen=cen.reduce((a,x)=>a+x.length,0);
+  const eo=new DataView(new ArrayBuffer(22));
+  eo.setUint32(0,0x06054b50,true);eo.setUint16(8,files.length,true);eo.setUint16(10,files.length,true);
+  eo.setUint32(12,cenLen,true);eo.setUint32(16,off,true);
+  const all=[...parts,...cen,new Uint8Array(eo.buffer)];
+  const res=new Uint8Array(all.reduce((a,x)=>a+x.length,0));let q=0;all.forEach(x=>{res.set(x,q);q+=x.length;});
+  return res;
+}
+function kpSafeName(v){return String(v||'').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim()||'ИП';}
+function kpDownloadBytes(bytes,name,type){
+  const url=URL.createObjectURL(new Blob([bytes],{type:type||'application/octet-stream'}));
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+/* УПАКОВОЧНЫЙ ЛИСТ — ОБЩИЙ РЕЕСТР ТОВАРА по всем заказам, которые идут в реестры: партнёр, товар, сколько
+   штук и в скольких заказах; под каждым партнёром «Итого», в конце «ВСЕГО». Образец — упаковочный лист KET.
+   Fullfilment: состав заказа (товар склада, у непривязанной позиции — тех. название), партнёр — магазин заказа.
+   Jyldam: состав есть не у всех заказов — тогда строка «посылка (состав не указан)», партнёр — отправитель. */
+function kpPackWorkbook(src,rows){
+  const L=typeof _inboundLookups!=='undefined'&&_inboundLookups?_inboundLookups.productById:null;
+  const prod=id=>id?(L?L.get(id):(S.products||[]).find(x=>x.id===id)):null;
+  const by=new Map();let orders=0;
+  const add=(shop,name,qty,oid)=>{
+    shop=String(shop||'').trim()||'Партнёр не определён';
+    const g=by.get(shop)||{orders:new Set(),goods:new Map()};by.set(shop,g);g.orders.add(oid);
+    const x=g.goods.get(name)||{qty:0,orders:new Set()};x.qty+=qty;x.orders.add(oid);g.goods.set(name,x);
+  };
+  rows.forEach(r=>{
+    const o=r._o;if(!o)return;orders++;
+    if(src==='cpa'){
+      const items=typeof inboundItemsFor==='function'?inboundItemsFor(o.id):[];
+      const shop=typeof inboundOrderShopLabel==='function'?inboundOrderShopLabel(o):'';
+      if(!items.length)add(shop,String(o.offer||'').trim()||'товар не указан',1,o.id);
+      items.forEach(it=>{const p=prod(it.product_id);add(shop,(p&&p.name)||it.ket_sku||'?',+it.qty||1,o.id);});
+    }else{
+      const lines=typeof orderGoodsLines==='function'?orderGoodsLines(o):[];
+      const shop=o.sender||((S.partners||[]).find(x=>x.id===o.partner_id)||{}).name||'';
+      if(!lines.length)add(shop,'посылка (состав не указан)',1,o.id);
+      lines.forEach(it=>add(shop,it.name,parseInt(it.qty,10)||1,o.id));
+    }
+  });
+  const d=localToday().split('-').reverse().join('-');
+  const aoa=[['Упаковочный лист — общий реестр товара'],['Дата скачивания',d],['Заказов',orders],[],['Партнёр','Товар','Кол-во','Заказов']];
+  let total=0;
+  [...by.keys()].sort((a,b)=>a.localeCompare(b,'ru')).forEach(shop=>{
+    const g=by.get(shop);let sum=0;
+    [...g.goods.entries()].sort((a,b)=>b[1].qty-a[1].qty||a[0].localeCompare(b[0],'ru')).forEach(([name,x])=>{aoa.push([shop,name,x.qty,x.orders.size]);sum+=x.qty;});
+    aoa.push([shop,'Итого:',sum,g.orders.size]);aoa.push([]);total+=sum;
+  });
+  aoa.push(['ВСЕ','Итого:',total,orders]);
+  const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(aoa);
+  if(typeof xlsxAutoCols==='function')ws['!cols']=xlsxAutoCols(aoa.slice(1),8,60);
+  XLSX.utils.book_append_sheet(wb,ws,'Упаковочный лист');
+  return {wb,partners:by.size,total,orders};
+}
+// почтовые бланки (форма 5) по заказам реестра — теми же функциями, что кнопки печати; null — не собрались
+async function kpLabelsPdf(src,rows){
+  const list=rows.map(r=>r._o).filter(Boolean);
+  if(!list.length||typeof generateMailLabelsPdf!=='function')return null;
+  const items=src==='cpa'?(typeof inboundMailLabelItems==='function'?inboundMailLabelItems(list):null):mailLabelItems(list);
+  if(!items)return null;
+  try{const b=await generateMailLabelsPdf(items);return b?(b instanceof Uint8Array?b:new Uint8Array(b)):null;}
+  catch(e){console.warn('бланки не собрались',e);return null;}
 }
 /* src: 'orders' | 'cpa'. rows — отмеченные заказы раздела. */
 async function kpRegOpen(src,rows){
@@ -138,7 +288,8 @@ async function kpRegOpen(src,rows){
     <div class="field" style="margin-top:14px;max-width:320px"><label>Индекс ОПС места приёма</label><input id="kpr_ops" inputmode="numeric" maxlength="6" value="${esc(ops0)}">
       <span class="hint">Отделение почты, которое принимает посылки по этому реестру.</span></div>
     <div class="hint" style="margin-top:6px">В конце каждого реестра, после заказов, — блок «Реквизиты отправителя»: ИИН, ИИК, банк, БИК, КБе, код отправителя, договор, адрес и телефон ИП из его карточки («Настройки» → «ИП для Почты»).${bankMiss.length?` <b style="color:var(--rust)">У ${bankMiss.length===1?'одного ИП':bankMiss.length+' ИП'} реквизиты заполнены не полностью — см. таблицу.</b>`:''}</div>
-    <div class="hint" style="margin-top:6px">Заказы с суммой идут в реестр категории 4 (наложенный платёж), заказы «по нулю» — отдельным реестром категории 3. Всего файлов: <b>${filesN}</b>. Браузер может один раз спросить разрешение на несколько загрузок.</div>`
+    <div class="hint" style="margin-top:6px">Заказы с суммой идут в реестр категории 4 (наложенный платёж), заказы «по нулю» — отдельным реестром категории 3. Реестров: <b>${filesN}</b>.</div>
+    <div class="hint" style="margin-top:6px"><b>Скачается один архив</b> — внутри папка: реестры по ИП, почтовые бланки (PDF на каждый ИП) и упаковочный лист — общий реестр товара с количеством и партнёром. Листы Excel оформлены для печати: шрифт 10, высота строки 13, альбомная ориентация, 1 страница в ширину и до 6 в высоту.</div>`
     :`<div class="empty" style="padding:18px"><div class="big">В реестр нечего выгружать</div>Среди отмеченных нет почтовых заказов с трек-номером и выбранным ИП.</div>`;
   showModal('Реестр Казпочты по ИП',`
     <p style="color:var(--muted);font-size:13px;margin:0 0 10px">Отмечено заказов: <b>${rows.length}</b>, в реестр идёт: <b>${list.reduce((a,g)=>a+g.rows.length,0)}</b>.</p>
@@ -151,23 +302,36 @@ async function kpRegOpen(src,rows){
       let common=null;
       try{common=typeof loadMailLabelSettings==='function'?await loadMailLabelSettings():null;}catch(e){common=null;}
       let files=0,total=0;
-      const out=[];
+      const out=[],zip=[],warns=[];
+      const stamp=localToday()+'_'+new Date().toTimeString().slice(0,5).replace(':','-');
+      const dir=`Почта_${stamp}/`;
+      toast('Собираем реестры, бланки и упаковочный лист…',30000);
       for(const g of list){
         for(const [ctg,part] of [[4,g.paid],[3,g.zero]]){
           if(!part.length)continue;
           const wb=barRegistryWorkbook(part,{noTotal:true,bank:kpRegBank(g.ip),reg:Object.assign({ctg,ops,sender:kpRegSender(g.ip,common)},kpRegContract(g.ip)||{}),
             // в реестре «по нулю» обе суммы — ноль: получатель на почте ничего не платит
             map:r=>({client:r.client,index:r.index,address:r.address,track:r.track,weight:r.weight,sum:ctg===4?r.sum:0,phone:r.phone,phoneText:r.phoneText,manager:r.mgr||''})});
-          XLSX.writeFile(wb,kpRegFileName(g.ip.name,ctg,part.length),{bookType:'biff8'});
+          zip.push({name:dir+kpRegFileName(g.ip.name,ctg,part.length),data:xlsPrintBytes(wb)});
           files++;total+=part.length;out.push({ip:g.ip.name,ctg,n:part.length});
-          await new Promise(r=>setTimeout(r,450));       // браузеры глотают загрузки, идущие вплотную
         }
+        // бланки — в том же порядке, что строки реестров этого ИП: сначала с наложенным платежом, затем «по нулю»
+        const lrows=[...g.paid,...g.zero];
+        const pdf=await kpLabelsPdf(src,lrows);
+        if(pdf)zip.push({name:`${dir}Бланки_${kpSafeName(g.ip.name)}_${lrows.length}.pdf`,data:pdf});
+        else warns.push(`бланки «${g.ip.name}» не собрались`);
       }
-      logAction('export',src==='cpa'?'inbound_orders':'orders',{entity_label:`Реестр Казпочты по ИП: файлов ${files}, заказов ${total}`,
-        meta:{files,total,ops,ips:out}});
-      toast(`Реестр выгружен: файлов ${files}, заказов ${total}`,5000);
+      let pack=null;
+      try{
+        pack=kpPackWorkbook(src,list.reduce((a,g)=>a.concat(g.rows),[]));
+        zip.push({name:`${dir}Упаковочный_лист_${localToday()}.xls`,data:xlsPrintBytes(pack.wb)});
+      }catch(e){console.warn('упаковочный лист не собрался',e);warns.push('упаковочный лист не собрался');}
+      kpDownloadBytes(kpZipStore(zip),`Почта_${stamp}.zip`,'application/zip');
+      logAction('export',src==='cpa'?'inbound_orders':'orders',{entity_label:`Реестр Казпочты по ИП: реестров ${files}, заказов ${total}`,
+        meta:{files,total,ops,ips:out,zip:zip.length,pack:pack?{partners:pack.partners,qty:pack.total}:null}});
+      toast(`Архив скачан: реестров ${files}, заказов ${total}, файлов в папке ${zip.length}`+(warns.length?' · '+warns.join('; '):''),warns.length?9000:5000);
       return true;
-    }:null,list.length?{mid:true,saveLabel:'Скачать реестр'}:{mid:true,readonly:true});
+    }:null,list.length?{mid:true,saveLabel:'Скачать архив'}:{mid:true,readonly:true});
 }
 // «Заказы»: отмеченные галочками заказы текущего списка
 function ordersKpRegistry(){kpRegOpen('orders',ketSelRows());}
