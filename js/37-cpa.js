@@ -1915,16 +1915,16 @@ function inbRateOf(o){
   const city=inbCourierCityId(cu&&cu.city)||inbCourierCityId(o.city);
   return city?(_inbRates.map.get(o.courier_status_id+'|'+city)||0):0;
 }
-function inbSumOf(rows){let a=0,t=0,c=0,k=0,p=0,z=0,m=0;(rows||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);a+=inbSumA(o);t+=tt;c+=ck[0];k+=ck[1];z+=inbRateOf(o);if(pk||inbPaidSt(o.courier_status_id))p+=tt;else if(inbMailPaid(o)){p+=tt;m+=tt;}});return {a,t,c,k,p,z,m,n:(rows||[]).length};}
+function inbSumOf(rows){let a=0,t=0,c=0,k=0,p=0,z=0,m=0,q=0;(rows||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);a+=inbSumA(o);t+=tt;c+=ck[0];k+=ck[1];z+=inbRateOf(o);if(pk||inbPaidSt(o.courier_status_id)){p+=tt;q++;}else if(inbMailPaid(o)){p+=tt;m+=tt;q++;}});return {a,t,c,k,p,z,m,q,n:(rows||[]).length};}
 function inbSumKey(total){return [typeof _inbLoadGen!=='undefined'?_inbLoadGen:0,total,JSON.stringify(inbFilter),JSON.stringify(inbColFilters||{})].join('|');}
 // строки tfoot и полоса для телефона; all=null — итог по отбору ещё считается (заполнит inbSumsLoad)
 function inbTotalsHtml(rows,allRows,lazy,totalCount,selOn){
   const cols=inbColumnsInOrder(),pg=inbSumOf(rows);
   let all=null,note='';
   if(!lazy)all=inbSumOf(allRows);
-  else if(totalCount<=rows.length)all={a:pg.a,t:pg.t,c:pg.c,k:pg.k,p:pg.p,z:pg.z,m:pg.m,n:pg.n};
+  else if(totalCount<=rows.length)all={a:pg.a,t:pg.t,c:pg.c,k:pg.k,p:pg.p,z:pg.z,m:pg.m,q:pg.q,n:pg.n};
   else if(totalCount>INB_SUM_MAX)note='больше '+INB_SUM_MAX.toLocaleString('ru-RU')+' заказов — сузьте фильтр';
-  else if(_inbSum.key===inbSumKey(totalCount)&&Date.now()-_inbSum.at<INB_SUM_TTL)all={a:_inbSum.a,t:_inbSum.t,c:_inbSum.c||0,k:_inbSum.k||0,p:_inbSum.p||0,z:_inbSum.z||0,m:_inbSum.m||0,n:_inbSum.n};
+  else if(_inbSum.key===inbSumKey(totalCount)&&Date.now()-_inbSum.at<INB_SUM_TTL)all={a:_inbSum.a,t:_inbSum.t,c:_inbSum.c||0,k:_inbSum.k||0,p:_inbSum.p||0,z:_inbSum.z||0,m:_inbSum.m||0,q:_inbSum.q||0,n:_inbSum.n};
   const ia=cols.findIndex(c=>c.key==='amount'),it=cols.findIndex(c=>c.key==='total');
   const first=Math.min(ia<0?1e9:ia,it<0?1e9:it);
   const line=(label,sm,cls,tag,dash)=>{
@@ -1962,7 +1962,15 @@ function inbTopParts(sm){
   if(inbZpOn())out.push(['ks-z',+sm.z||0,pc(+sm.z||0,p),'от кассы']);
   return out;
 }
+/* ОБЩИЙ ВЫКУП В СИНЕЙ КАРТОЧКЕ (08.12.2026, просьба владельца): доля оплаченных заказов среди всех заказов отбора —
+   курьерские с оплаченным статусом курьера, почтовые со «Статусом отправки: Оплачен» (то же правило, что у кассы). */
+function inbBuyText(sm){
+  if(!sm||sm.q==null)return 'выкуп …';
+  const n=+sm.n||0,q=+sm.q||0;
+  return 'выкуп '+(n>0?Math.round(q*100/n):0)+'% · оплачено '+q.toLocaleString('ru-RU')+' из '+n.toLocaleString('ru-RU');
+}
 function inbTopPaint(sm){
+  document.querySelectorAll('[data-inbbuy]').forEach(e=>{e.textContent=inbBuyText(sm);});
   inbTopParts(sm).forEach(([tag,v,pct,of])=>{
     document.querySelectorAll('[data-inbsum="'+tag+'"]').forEach(e=>{e.textContent=inbTopNum(v);});
     document.querySelectorAll('[data-inbbar="'+tag+'"]').forEach(e=>{e.style.width=Math.min(100,pct)+'%';});
@@ -2099,7 +2107,7 @@ function inbTopHtml(o){
         <div class="inbtop-k">${esc(o.label||'Заказов')}</div>
         <div class="inbtop-sub">курьерских ${inbTopNum(o.courier)} · почтовых ${inbTopNum(o.mail)}</div>
         <div class="inbtop-row"><b>${inbTopNum(o.total)}</b></div>
-        ${inbBaseLineHtml(o.total)}
+        ${inbBaseLineHtml(o.total)||(note?'':`<div class="inbtop-sub inbtop-base" data-inbbuy title="Доля оплаченных заказов среди всех заказов отбора">${esc(inbBuyText(all))}</div>`)}
       </div>
       ${cards.map(card).join('')}${refCard}
     </div>`;
@@ -2111,15 +2119,15 @@ async function inbSumsLoad(totalCount){
   try{
     const CH=1000,parts=[];
     for(let a=0;a<totalCount;a+=CH)parts.push([a,Math.min(a+CH-1,totalCount-1)]);
-    let sa=0,st=0,sc=0,sk=0,sp=0,sz=0,sm=0,n=0;
+    let sa=0,st=0,sc=0,sk=0,sp=0,sz=0,sm=0,sq=0,n=0;
     if(inbZpOn())await inbRatesLoad();            // ставки для карточки «ЗП курьера»
     for(let i=0;i<parts.length;i+=6){
       const rs=await Promise.all(parts.slice(i,i+6).map(([a,b])=>inboundApplyServerFilters(
         sb.from('inbound_orders').select(inbSel('price,total_price,courier_status_id,courier_cash,courier_no,city,send_status,delivery_eff')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
-      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);sa+=inbSumA(o);st+=tt;sc+=ck[0];sk+=ck[1];sz+=inbRateOf(o);if(pk||inbPaidSt(o.courier_status_id))sp+=tt;else if(inbMailPaid(o)){sp+=tt;sm+=tt;}n++;});}
+      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);sa+=inbSumA(o);st+=tt;sc+=ck[0];sk+=ck[1];sz+=inbRateOf(o);if(pk||inbPaidSt(o.courier_status_id)){sp+=tt;sq++;}else if(inbMailPaid(o)){sp+=tt;sm+=tt;sq++;}n++;});}
       if(key!==inbSumKey(totalCount))return;         // пока считали, фильтр сменили
     }
-    _inbSum={key,at:Date.now(),a:sa,t:st,c:sc,k:sk,p:sp,z:sz,m:sm,n,busy:''};
+    _inbSum={key,at:Date.now(),a:sa,t:st,c:sc,k:sk,p:sp,z:sz,m:sm,q:sq,n,busy:''};
     inbSumPaint(_inbSum);
   }catch(e){console.error('inbSumsLoad',e);
     document.querySelectorAll('[data-inbsum="all-a"],[data-inbsum="all-t"],[data-inbsum^="ks-"]').forEach(el=>{el.textContent='не посчиталось';});}
@@ -3471,7 +3479,7 @@ function inbPartBarInner(){
       <span class="inbpb-num"><b>${n(total)}</b><em>${plural(total)}</em></span>
       <span class="inbpb-pay"><span>Оплата</span><em>${pct}%</em></span>
       <span class="inbpb-bar"><i style="width:${Math.min(100,pct)}%"></i></span>
-      <span class="inbpb-cells"><span><b>${n(r.courier)}</b><em>курьер</em></span><span><b>${n(r.mail)}</b><em>почта</em></span><span><b>${n(paid)}</b><em>оплачено</em></span></span>
+      <span class="inbpb-cells"><span><b>${n(r.courier)}</b><em>курьер</em></span>${inbFilter.delivery==='courier'?'':`<span><b>${n(r.mail)}</b><em>почта</em></span>`}<span><b>${n(paid)}</b><em>оплачено</em></span></span>
     </button>`;}).join('');
   return `<div class="inbpb-head"><b>Партнёры</b><span>${esc(inbPartBarPeriod())}${st.rows.filtered?' · с учётом фильтров':''} · всего ${n(tot)} · % — доля оплаченных${inbFilter.partner?' · <a href="#" data-inbpb="">снять фильтр партнёра</a>':''}</span></div>
     <div class="inbpb-row">${chips||'<div class="inbpb-note">Заказов за период нет</div>'}</div>`;
