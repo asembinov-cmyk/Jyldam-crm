@@ -4284,6 +4284,39 @@ function orderHistoryInner(o){
    отдаёт ничего — в записях чужие разговоры с клиентом. */
 const OCALL_DIR={in:'входящий',out:'исходящий'};
 const OCALL_STATUS={answered:'',missed:'пропущен',noanswer:'не ответили',busy:'занято',failed:'не прошёл'};
+/* ТОЧНАЯ ПРИЧИНА НЕДОЗВОНА (08.12.2026) — что ответила линия оператора связи на наш вызов:
+   tel_calls.sip_cause / sip_text, их пишет станция (jy-log → мост → tel_call_report). У отменённого
+   вызова это последний ответ сети до отмены: 180 — телефон звонил, 183 — шли гудки или сообщение сети.
+   Показываем только у исходящих без разговора: у входящего это ответ телефона оператора, а не сети. */
+const CALL_SIP_RU={
+  100:'сеть не успела начать вызов',
+  180:'телефон абонента звонил, трубку не взяли',
+  183:'шли гудки или сообщение сети, ответа не было',
+  403:'оператор связи не пропустил вызов',
+  404:'номер не существует',
+  408:'сеть не дождалась ответа абонента',
+  410:'номер больше не обслуживается',
+  480:'абонент недоступен — телефон выключен или вне сети',
+  484:'номер набран не полностью',
+  486:'линия ответила «занято» — абонент разговаривает или сбросил вызов',
+  487:'вызов отменён до ответа',
+  488:'не согласован звук с оператором связи',
+  500:'сбой у оператора связи',
+  502:'сбой у оператора связи',
+  503:'сеть оператора связи недоступна или перегружена',
+  504:'оператор связи не ответил вовремя',
+  600:'абонент занят',
+  603:'абонент отклонил вызов',
+  604:'номер не существует',
+  606:'не согласован звук с оператором связи'
+};
+function callCauseText(c){
+  if(!c||c.status==='answered'||c.direction==='in')return '';
+  const code=+c.sip_cause||0;
+  if(!code||code===200)return '';
+  const t=CALL_SIP_RU[code];
+  return t?t+' (SIP '+code+')':'ответ линии: '+String(c.sip_text||('SIP '+code));
+}
 function ocallDur(s){s=Math.max(0,+s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 function orderCallsRows(o){
   if(o._calls===undefined)return o._callsAsked?ohistRow('📞','Звонки','загружаем…'):'';
@@ -4294,7 +4327,7 @@ function orderCallsRows(o){
     const st=OCALL_STATUS[c.status];
     const parts=[who,esc(fmtDateTime(c.started_at)),OCALL_DIR[c.direction]||''];
     if(c.status==='answered')parts.push(ocallDur(c.talk_sec));
-    const note=[c.kind==='callback'?'через станцию, с мобильного':c.kind==='through'?'курьер через номер компании':c.kind==='tocourier'?'клиент перезвонил — звонок переведён курьеру':'',st||''].filter(Boolean).join(' · ');
+    const note=[c.kind==='callback'?'через станцию, с мобильного':c.kind==='through'?'курьер через номер компании':c.kind==='tocourier'?'клиент перезвонил — звонок переведён курьеру':'',st||'',callCauseText(c)].filter(Boolean).join(' · ');
     const rec=c.has_rec&&typeof telRecBtn==='function'?`<div class="ocall-rec">${telRecBtn(c.id)}</div>`:(c.status==='answered'?'<small>записи нет</small>':'');
     const html=ohistRow('📞',c.direction==='in'?'Звонил клиент':'Звонок клиенту',parts.filter(Boolean).join(' · ')+rec,note);
     // состоявшийся разговор — зелёной строкой (просьба владельца 07.12.2026): среди недозвонов его было не найти

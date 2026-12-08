@@ -13,7 +13,7 @@
 
 const TEL_PER_PAGE = 50;
 const TEL_CALL_COLS = 'id,direction,from_number,to_number,phone10,did,queue,operator_name,order_code,'
-  + 'caller_kind,caller_name,status,started_at,answered_at,ended_at,wait_sec,talk_sec,recording_path,result_code,comment';
+  + 'caller_kind,caller_name,status,started_at,answered_at,ended_at,wait_sec,talk_sec,recording_path,result_code,comment,sip_cause,sip_text';
 
 const TEL_DIR_RU    = {in:'входящий', out:'исходящий', robot:'робот'};
 const TEL_STATUS_RU = {ringing:['звонит','#2563eb'], answered:['отвечен','#16a34a'], missed:['пропущен','#dc2626'],
@@ -270,6 +270,8 @@ function telCallsTableHtml(){
     const st=TEL_STATUS_RU[c.status]||[c.status||'—','#6b7280'];
     const t=fmtLogTime(c.started_at)||{};
     const kind=TEL_KIND_RU[c.caller_kind]||'';
+    // точная причина недозвона — ответ линии оператора связи (callCauseText в js/11)
+    const cause=typeof callCauseText==='function'?callCauseText(c):'';
     const who=c.caller_name?esc(c.caller_name):(kind?`<span class="hint" style="margin:0">${esc(kind)}</span>`:'—');
     const p10=String(c.phone10||'').replace(/\D/g,'');
     const tel=telNumCell(p10,c.direction==='in'?c.from_number:c.to_number);
@@ -280,7 +282,7 @@ function telCallsTableHtml(){
       <td data-label="Кто">${who}${c.caller_name&&kind?`<div class="hint" style="margin:2px 0 0">${esc(kind)}</div>`:''}</td>
       <td data-label="Заказ">${c.order_code?esc(c.order_code)+copyBtn(c.order_code):'—'}</td>
       <td data-label="Оператор">${esc(c.operator_name||(c.queue?'очередь '+c.queue:'—'))}</td>
-      <td data-label="Исход"><span style="color:${st[1]}">${esc(st[0])}</span>${c.result_code?`<div class="hint" style="margin:2px 0 0">${esc(c.result_code)}</div>`:''}</td>
+      <td data-label="Исход"><span style="color:${st[1]}">${esc(st[0])}</span>${c.result_code?`<div class="hint" style="margin:2px 0 0">${esc(c.result_code)}</div>`:''}${cause?`<div class="hint" style="margin:2px 0 0">${esc(cause)}</div>`:''}</td>
       <td data-label="Ждал">${esc(telSec(c.wait_sec))}</td>
       <td data-label="Разговор">${esc(telSec(c.talk_sec))}</td>
       <td data-label="Запись">${c.recording_path?(typeof telRecBtn==='function'?telRecBtn(c.id):'есть'):'—'}</td>
