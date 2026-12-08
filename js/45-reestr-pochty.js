@@ -228,14 +228,15 @@ function kpPackWorkbook(src,rows){
     }
   });
   const d=localToday().split('-').reverse().join('-');
-  const aoa=[['Упаковочный лист — общий реестр товара'],['Дата скачивания',d],['Заказов',orders],[],['Партнёр','Товар','Кол-во','Заказов']];
+  // колонки «Заказов» нет (просьба владельца 08.12.2026) — только партнёр, товар и количество
+  const aoa=[['Упаковочный лист — общий реестр товара'],['Дата скачивания',d],['Заказов',String(orders)],[],['Партнёр','Товар','Кол-во']];
   let total=0;
   [...by.keys()].sort((a,b)=>a.localeCompare(b,'ru')).forEach(shop=>{
     const g=by.get(shop);let sum=0;
-    [...g.goods.entries()].sort((a,b)=>b[1].qty-a[1].qty||a[0].localeCompare(b[0],'ru')).forEach(([name,x])=>{aoa.push([shop,name,x.qty,x.orders.size]);sum+=x.qty;});
-    aoa.push([shop,'Итого:',sum,g.orders.size]);aoa.push([]);total+=sum;
+    [...g.goods.entries()].sort((a,b)=>b[1].qty-a[1].qty||a[0].localeCompare(b[0],'ru')).forEach(([name,x])=>{aoa.push([shop,name,x.qty]);sum+=x.qty;});
+    aoa.push([shop,'Итого:',sum]);aoa.push([]);total+=sum;
   });
-  aoa.push(['ВСЕ','Итого:',total,orders]);
+  aoa.push(['ВСЕ','Итого:',total]);
   const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(aoa);
   if(typeof xlsxAutoCols==='function')ws['!cols']=xlsxAutoCols(aoa.slice(1),8,60);
   XLSX.utils.book_append_sheet(wb,ws,'Упаковочный лист');
@@ -275,19 +276,16 @@ async function kpRegOpen(src,rows){
   if(pack.noTrack)warn.push(`без трек-номера — <b>${pack.noTrack}</b>: сначала присвойте трек`);
   if(noIp)warn.push(`без ИП — <b>${noIp}</b>: сначала «Действие» → «Присвоить ИП»`);
   // реквизиты ИП идут блоком в конце реестра; чего в карточке ИП нет — в реестр не попадёт
-  const bankMiss=list.map(g=>({n:g.ip.name,m:kpRegBankMissing(g.ip)})).filter(x=>x.m.length);
   const body=list.length?`
     <div class="table-scroll"><table class="resp-table"><thead><tr><th>ИП (отправитель)</th><th>Категория 4 · с наложенным платежом</th><th>Категория 3 · по нулю</th><th>Сумма, ₸</th><th>Без веса</th><th>Без индекса</th></tr></thead><tbody>
       ${list.map(g=>{const s=g.paid.reduce((a,r)=>a+(Number(r.sum)||0),0),nw=g.rows.filter(r=>!r.weight).length,ni=g.rows.filter(r=>!/^\d{6}$/.test(r.index)).length;
         const own=kpRegContract(g.ip);
-        const bm=kpRegBankMissing(g.ip);
-        return `<tr><td data-label="ИП"><b>${esc(g.ip.name||'—')}</b>${own?`<div class="hint" style="font-size:12px">свой договор: ${esc(own.dea)}</div>`:''}${bm.length?`<div class="hint" style="font-size:12px;color:var(--rust)">в карточке ИП не заполнено: ${esc(bm.join(', '))}</div>`:''}</td>
+        return `<tr><td data-label="ИП"><b>${esc(g.ip.name||'—')}</b>${own?`<div class="hint" style="font-size:12px">свой договор: ${esc(own.dea)}</div>`:''}</td>
           <td data-label="Категория 4">${g.paid.length||'—'}</td><td data-label="Категория 3">${g.zero.length||'—'}</td><td data-label="Сумма">${n(s)}</td>
           <td data-label="Без веса">${nw?`<span style="color:var(--rust)">${nw}</span>`:'0'}</td><td data-label="Без индекса">${ni?`<span style="color:var(--rust)">${ni}</span>`:'0'}</td></tr>`;}).join('')}
     </tbody></table></div>
     <div class="field" style="margin-top:14px;max-width:320px"><label>Индекс ОПС места приёма</label><input id="kpr_ops" inputmode="numeric" maxlength="6" value="${esc(ops0)}">
       <span class="hint">Отделение почты, которое принимает посылки по этому реестру.</span></div>
-    <div class="hint" style="margin-top:6px">В конце каждого реестра, после заказов, — блок «Реквизиты отправителя»: ИИН, ИИК, банк, БИК, КБе, код отправителя, договор, адрес и телефон ИП из его карточки («Настройки» → «ИП для Почты»).${bankMiss.length?` <b style="color:var(--rust)">У ${bankMiss.length===1?'одного ИП':bankMiss.length+' ИП'} реквизиты заполнены не полностью — см. таблицу.</b>`:''}</div>
     <div class="hint" style="margin-top:6px">Заказы с суммой идут в реестр категории 4 (наложенный платёж), заказы «по нулю» — отдельным реестром категории 3. Реестров: <b>${filesN}</b>.</div>
     <div class="hint" style="margin-top:6px"><b>Скачается один архив</b> — внутри папка: реестры по ИП, почтовые бланки (PDF на каждый ИП) и упаковочный лист — общий реестр товара с количеством и партнёром. Листы Excel оформлены для печати: шрифт 10, высота строки 13, альбомная ориентация, 1 страница в ширину и до 6 в высоту.</div>`
     :`<div class="empty" style="padding:18px"><div class="big">В реестр нечего выгружать</div>Среди отмеченных нет почтовых заказов с трек-номером и выбранным ИП.</div>`;
@@ -309,7 +307,7 @@ async function kpRegOpen(src,rows){
       for(const g of list){
         for(const [ctg,part] of [[4,g.paid],[3,g.zero]]){
           if(!part.length)continue;
-          const wb=barRegistryWorkbook(part,{noTotal:true,bank:kpRegBank(g.ip),reg:Object.assign({ctg,ops,sender:kpRegSender(g.ip,common)},kpRegContract(g.ip)||{}),
+          const wb=barRegistryWorkbook(part,{noTotal:true,reg:Object.assign({ctg,ops,sender:kpRegSender(g.ip,common)},kpRegContract(g.ip)||{}),
             // в реестре «по нулю» обе суммы — ноль: получатель на почте ничего не платит
             map:r=>({client:r.client,index:r.index,address:r.address,track:r.track,weight:r.weight,sum:ctg===4?r.sum:0,phone:r.phone,phoneText:r.phoneText,manager:r.mgr||''})});
           zip.push({name:dir+kpRegFileName(g.ip.name,ctg,part.length),data:xlsPrintBytes(wb)});

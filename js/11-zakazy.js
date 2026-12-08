@@ -3015,14 +3015,17 @@ function barRegistryWorkbook(rows,opts){
   const get=(opts&&opts.map)||(o=>({client:o.client,index:o.index,address:o.address,track:o.track,weight:parseWeight(o.weight),sum:barRegSum(o),phone:o.phone}));
   // Индекс и ШПИ — СТРОКАМИ: у индекса бывает ведущий ноль (021500), числом он
   // превратился бы в 21500 — ровно та беда, которую при загрузке реестра чиним обратно.
+  // числа шапки (направление, вид, категория, регион, всего РПО) — ТЕКСТОМ: в Excel они встают по левому краю,
+  // как название отправителя (просьба владельца 08.12.2026); в реестре самого KET все ячейки тоже текст
+  const T=v=>v==null?'':String(v);
   const aoa=noHead?[cols.slice()]:[
-    ['Направление',R.napravlenie,'','','Номер договора',R.dea],
-    ['Вид РПО',R.vid,'','','Дата договора',R.deaDate],
-    ['Категория РПО',R.ctg,'','','Контрагент',R.kontragent],
+    ['Направление',T(R.napravlenie),'','','Номер договора',R.dea],
+    ['Вид РПО',T(R.vid),'','','Дата договора',R.deaDate],
+    ['Категория РПО',T(R.ctg),'','','Контрагент',R.kontragent],
     ['Отправитель',R.sender,'','','БИН',R.bin],
-    ['Регион назначения',R.region],
-    ['Индекс ОПС места приема',R.ops],
-    ['Всего РПО',rows.length],
+    ['Регион назначения',T(R.region)],
+    ['Индекс ОПС места приема',T(R.ops)],
+    ['Всего РПО',T(rows.length)],
     cols.slice(),
   ];
   let total=0;
@@ -3077,8 +3080,8 @@ async function exportBaraholkaRegistry(rows){
   const paid=rows.filter(o=>Number(orderSum(o))>0),zero=rows.filter(o=>!(Number(orderSum(o))>0));
   // реквизиты ИП, названного в шапке реестра Барахолки («ТОО QP Service (ИП Бэтмен)»), — из справочника «ИП для Почты»
   const barBank=typeof kpRegBankBySender==='function'?kpRegBankBySender(BAR_REG.sender):null;
-  const wbPaid=paid.length?barRegistryWorkbook(paid,{reg:{ctg:4},bank:barBank}):null;
-  const wbZero=zero.length?barRegistryWorkbook(zero,{reg:{ctg:3},bank:barBank,
+  const wbPaid=paid.length?barRegistryWorkbook(paid,{reg:{ctg:4}}):null;
+  const wbZero=zero.length?barRegistryWorkbook(zero,{reg:{ctg:3},
     map:o=>({client:o.client,index:o.index,address:o.address,track:o.track,weight:parseWeight(o.weight),sum:0,phone:o.phone})}):null;
   /* ОДИН АРХИВ, КАК У «РЕЕСТРА КАЗПОЧТЫ ПО ИП» (просьба владельца 08.12.2026: «сделай так же в Барахолке»):
      папка с реестрами (кат. 4 и кат. 3), почтовыми бланками и упаковочным листом — общим реестром товара
