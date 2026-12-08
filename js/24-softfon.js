@@ -101,7 +101,9 @@ function sfWatchCall(s){
   const t0=Date.now();
   const hook=()=>{if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}};
   s.on('connecting',()=>{if(sfSession!==s)return;if(!sfStage)sfStage='mic';if(sfStuck==='mic'){sfStuck='';hook();}});
-  s.on('getusermediafailed',e=>{sfDiag('micfail',{err:String((e&&(e.name||e.message))||e||'').slice(0,80)});});
+  // отказ микрофона: в журнал — и что ответил браузер, и состояние разрешения (denied — запрещён для сайта, prompt — вопрос закрыли)
+  s.on('getusermediafailed',e=>{const err=String((e&&(e.name||e.message))||e||'').slice(0,80);const send=p=>sfDiag('micfail',{err,perm:p});
+    try{navigator.permissions.query({name:'microphone'}).then(r=>send(r.state),()=>send(''));}catch(x){send('');}});
   // какие адреса отдал телефон: свои (host), скрытые именем (mdns), внешние через STUN (srflx)
   const cn={};
   const cands=()=>Object.keys(cn).map(k=>k+':'+cn[k]).join(' ');

@@ -828,6 +828,7 @@ function dcabCallRender(){
       else if(a==='pick'){if(sfSinkWeb){dcabCallPick=!dcabCallPick;dcabCallRender();}else sfPickRoute();}
       else if(a.indexOf('sink:')===0){dcabCallPick=false;sfSinkPick(a.slice(5));dcabCallRender();}
       else if(a==='min')dcabCallMinimize();
+      else if(a==='micask')dcabMicAsk();
     });
     el.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
   }
@@ -844,6 +845,8 @@ function dcabCallRender(){
   const stuck=live&&!talk&&typeof sfStuck==='string'&&sfStuck;
   const warn=stuck==='mic'?'Телефон не даёт микрофон. Если на экране вопрос про микрофон — нажмите «Разрешить». Если вопроса нет: Настройки телефона → Jyldam (или Safari / Chrome) → Микрофон → включить, потом позвоните ещё раз.'
     :stuck==='net'?'Звонок не уходит — слабый интернет или связь с телефонией оборвалась. Нажмите «Завершить» и позвоните ещё раз.':'';
+  // звонок сорвался из-за микрофона — на экране шаги, как его разрешить, и кнопка проверки (08.12.2026)
+  const micHelp=!live&&dcabCallInfo.mic?dcabMicHelpHtml(dcabCallInfo.micTried):'';
   const fbOn=DCAB_CALL_FALLBACK&&!!dcabCallInfo.id&&(!!stuck||(!live&&dcabCallInfo.failed));
   const fb=fbOn?`<a class="dc2-call-fb" href="tel:${dcabDial()}" data-dcabcall="${dcabCallInfo.id}:${dcabCallInfo.w||1}">${DC.phone} Позвонить обычным звонком</a>`:'';
   // список устройств вывода, как их называет сам телефон
@@ -857,6 +860,7 @@ function dcabCallRender(){
       ${where}
       ${pick}
       ${warn?`<div class="dc2-call-warn">${warn}</div>`:''}
+      ${micHelp}
       ${fb}
       ${live&&!sfNativeCalls&&!warn?'<div class="dc2-call-hint">Не сворачивайте приложение и не гасите экран — разговор прервётся</div>':''}
     </div>
@@ -867,6 +871,56 @@ function dcabCallRender(){
       <button type="button" class="dc2-cbtn end" data-dccall="end"><i>${DC.hang}</i>${live?'Завершить':'Закрыть'}</button>
     </div>`;
 }
+/* МИКРОФОН ЗАПРЕЩЁН (жалоба владельца 08.12.2026, снимок с телефона курьера: «браузер не дал доступ к
+   микрофону», двадцать попыток подряд). Сайт сам включить микрофон не может — это делает человек в
+   настройках. Поэтому экран не закрывается, на нём шаги для ЕГО телефона (Chrome на Android, Safari
+   или приложение на iPhone) и кнопка «Проверить микрофон»: она спрашивает микрофон ещё раз — если
+   вопрос просто закрыли, браузер задаст его снова; разрешили — звонок набирается сам. */
+function dcabMicDevice(){
+  const ua=navigator.userAgent||'';
+  if(/JyldamApp/i.test(ua))return 'app';
+  if(/Android/i.test(ua))return 'android';
+  if(/iPhone|iPad|iPod/i.test(ua))return 'ios';
+  return 'pc';
+}
+function dcabMicHelpHtml(tried){
+  const steps={
+    android:['Нажмите значок слева от адреса сайта — вверху экрана','«Разрешения» → «Микрофон» → «Разрешить»','Нажмите «Проверить микрофон» ниже'],
+    ios:['Нажмите «аА» слева от адреса сайта','«Настройки веб-сайта» → «Микрофон» → «Разрешить»','Нажмите «Проверить микрофон» ниже'],
+    app:['Откройте «Настройки» телефона → Jyldam','Включите «Микрофон»','Вернитесь сюда и нажмите «Проверить микрофон»'],
+    pc:['Нажмите значок слева от адреса сайта','«Микрофон» → «Разрешить»','Нажмите «Проверить микрофон» ниже'],
+  };
+  const extra={
+    android:'Нет такого пункта? Настройки телефона → Приложения → Chrome → Разрешения → Микрофон → «Разрешить».',
+    ios:'Не помогло? Настройки телефона → Приложения → Safari → Микрофон → «Разрешить».',
+    app:'',pc:'',
+  };
+  const d=dcabMicDevice();
+  return `<div class="dc2-call-help">
+      <b>Как разрешить микрофон</b>
+      <ol>${steps[d].map(s=>`<li>${s}</li>`).join('')}</ol>
+      ${extra[d]?`<small>${extra[d]}</small>`:''}
+      ${tried?'<em>Микрофон всё ещё запрещён — сделайте шаги выше и нажмите ещё раз.</em>':''}
+      <button type="button" class="dc2-call-fb" data-dccall="micask">${DC.mic} Проверить микрофон</button>
+    </div>`;
+}
+let dcabMicBusy=false;
+async function dcabMicAsk(){
+  if(dcabMicBusy||!dcabCallInfo)return;
+  dcabMicBusy=true;
+  let ok=false,err='';
+  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>{try{t.stop();}catch(x){}});ok=true;}
+  catch(e){err=String((e&&(e.name||e.message))||e||'').slice(0,60);}
+  dcabMicBusy=false;
+  if(typeof sfDiag==='function')sfDiag('micask',{ok,err,dev:dcabMicDevice()});
+  if(!dcabCallInfo)return;
+  if(ok){
+    const id=dcabCallInfo.id,w=dcabCallInfo.w||1;
+    dcabCallClose();
+    toast('Микрофон разрешён — звоним',2500);
+    if(id)dcabVoipCall({dataset:{dcabvoip:id+':'+w}});
+  }else{dcabCallInfo.micTried=true;dcabCallRender();}
+}
 // зовёт телефон CRM при каждой смене состояния звонка
 window.sfHook=function(){
   if(!dcabCallOn||!dcabCallInfo)return;
@@ -875,11 +929,12 @@ window.sfHook=function(){
       dcabCallInfo.ended=sfNote||'Звонок завершён';
       // сорвался не по нашей кнопке «Завершить» — экран держим дольше и оставляем запасной звонок
       dcabCallInfo.failed=!!sfNote&&!/отменён/.test(sfNote);
+      dcabCallInfo.mic=/микрофон/i.test(sfNote||'');
       if(dcabCallMin&&!dcabCallInfo.failed){toast(dcabCallInfo.ended,sfNote?5000:2500);dcabCallClose();return;}   // свёрнут — плашку убираем, итог тостом
       if(dcabCallMin){dcabCallMin=false;const mini=$('dcabCallMini');if(mini)mini.remove();dcabLock();}
       dcabCallRender();
       clearTimeout(dcabCallCloseT);
-      dcabCallCloseT=setTimeout(dcabCallClose,dcabCallInfo.failed?(DCAB_CALL_FALLBACK?20000:8000):sfNote?4000:1300);
+      if(!dcabCallInfo.mic)dcabCallCloseT=setTimeout(dcabCallClose,dcabCallInfo.failed?(DCAB_CALL_FALLBACK?20000:8000):sfNote?4000:1300);   // с подсказкой про микрофон экран ждёт «Закрыть»
     }
     return;
   }
