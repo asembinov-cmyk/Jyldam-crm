@@ -141,6 +141,7 @@ function renderCourierCab(){
     const a=document.activeElement;if(a&&a.matches&&a.matches('#dcabQ,#dcabShQ'))return;
     dcabLoad(true);
   },DCAB_FRESH_MS);
+  dcabAlarmStart();
   dcabDraw();
   if(dcabIsOffice()&&dcabCouriers===null){dcabLoadCouriers().then(()=>{if(S.tab==='mydelivery'){dcabDraw(true);dcabLoad();}});return;}
   dcabLoad();
@@ -1065,7 +1066,7 @@ function dcabTimeStep(el,id,v){
       <div class="dc2-tmq">${quick.map(([t,l])=>`<button type="button" data-dctmq="${t}" class="${t===cur?'on':''}"><b>${t}</b><span>${l}</span></button>`).join('')}</div>
       <label class="dc2-tmi"><span>Своё время</span><input type="time" id="dcabTm" value="${esc(cur)}" step="300"></label>
     </div>
-    <div class="dc2-shf"><button type="button" class="go" data-dctm="ok">Сохранить</button><button type="button" data-dctm="skip">Без времени</button><button type="button" data-dcsh="close">Отмена</button></div>
+    <div class="dc2-shf"><button type="button" class="go" data-dctm="ok">Сохранить</button><button type="button" data-dcsh="close">Отмена</button></div>
   </div>`;
   const i=el.querySelector('#dcabTm');
   if(i)i.oninput=()=>el.querySelectorAll('[data-dctmq]').forEach(x=>x.classList.toggle('on',x.dataset.dctmq===i.value));
@@ -1465,4 +1466,81 @@ async function dcabKpCancel(id){
     else if(r.invoice&&r.invoice.status!=='paid'&&r.invoice.status!=='pending')toast('Счёт уже закрыт');
   }else toast((r&&r.error)||'Счёт не отменён',7000);
   dcabKpRepaint();
+}
+
+
+/* БУДИЛЬНИК ПО ЗАКАЗУ (09.12.2026, просьба владельца: «заказу нужно перезвонить, а курьер по человеческому фактору
+   не прозвонил; или клиент ждёт в определённое время, а курьер не успевает»). У статусов «ОЖИДАЕТ» и «ПЕРЕЗВОНИТЬ»
+   (отметка «Спрашивать время») время теперь обязательно. Когда оно приходит:
+   — курьеру: здесь, в кабинете, окно на весь экран со звуком и вибрацией (и push-уведомление с сервера, если они
+     у него включены — задание courier-alarm раз в минуту, функция courier_alarm_tick);
+   — через 10 минут, если статус и время те же, — администратору логистики заказа и городскому администратору
+     (js/52-budilnik.js и push).
+   Проверка в кабинете — раз в 20 секунд, по уже загруженным заказам; один раз на заказ и время (память — в браузере). */
+let dcabAlarmT=null,dcabAlarmCur=null,dcabAlarmAudio=null;
+function dcabAlarmSeenKey(o){return 'dcabAlarm:'+localToday()+':'+o.id+':'+o.ctime;}
+function dcabAlarmDue(){
+  if(!dcab||!dcabIsCourier())return null;
+  const now=new Date(typeof nowMs==='function'?nowMs():Date.now());
+  const nowMin=now.getHours()*60+now.getMinutes();
+  for(const o of (dcab.orders||[])){
+    const st=dcabSt(o.status_id);if(!st||!st.ask_time||!o.today)continue;
+    const m=/^(\d\d):(\d\d)$/.exec(String(o.ctime||''));if(!m)continue;
+    const due=(+m[1])*60+(+m[2]);
+    if(due>nowMin||nowMin-due>180)continue;
+    try{if(localStorage.getItem(dcabAlarmSeenKey(o)))continue;}catch(e){}
+    return o;
+  }
+  return null;
+}
+function dcabAlarmStart(){
+  if(dcabAlarmT)return;
+  dcabAlarmT=setInterval(()=>{if(!dcabAlarmCur){const o=dcabAlarmDue();if(o)dcabAlarmShow(o);}},20000);
+  setTimeout(()=>{if(!dcabAlarmCur){const o=dcabAlarmDue();if(o)dcabAlarmShow(o);}},3000);
+}
+function dcabAlarmSound(on){
+  try{
+    if(!on){if(dcabAlarmAudio){clearInterval(dcabAlarmAudio.t);dcabAlarmAudio.ctx.close();dcabAlarmAudio=null;}return;}
+    if(dcabAlarmAudio)return;
+    const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+    const ctx=new Ctx();let n=0;
+    const beep=()=>{if(++n>40){dcabAlarmSound(false);return;}
+      [0,0.25].forEach(d=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;o.connect(g);g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.0001,ctx.currentTime+d);g.gain.exponentialRampToValueAtTime(0.4,ctx.currentTime+d+0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+d+0.18);o.start(ctx.currentTime+d);o.stop(ctx.currentTime+d+0.2);});
+      try{navigator.vibrate&&navigator.vibrate([300,150,300]);}catch(e){}};
+    beep();dcabAlarmAudio={ctx,t:setInterval(beep,1500)};
+  }catch(e){}
+}
+function dcabAlarmClose(o){
+  dcabAlarmSound(false);
+  if(o){try{localStorage.setItem(dcabAlarmSeenKey(o),'1');}catch(e){}}
+  const el=document.getElementById('dcabAlarm');if(el)el.remove();
+  dcabAlarmCur=null;
+}
+function dcabAlarmShow(o){
+  dcabAlarmCur=o;
+  const st=dcabSt(o.status_id)||{};
+  const what=/перезвон/i.test(st.name||'')?'Перезвоните клиенту':'Клиент ждёт';
+  let el=document.getElementById('dcabAlarm');if(!el){el=document.createElement('div');el.id='dcabAlarm';el.className='dc2-alarm';document.body.appendChild(el);}
+  el.innerHTML=`<div class="dc2-alarm-in" role="alertdialog" aria-label="Будильник">
+    <div class="dc2-alarm-ico">⏰</div>
+    <div class="dc2-alarm-t">${esc(o.ctime)} · ${esc(st.name||'')}</div>
+    <div class="dc2-alarm-w">${esc(what)}</div>
+    <div class="dc2-alarm-s">Заказ #${esc(o.code||'')}${o.client?' · '+esc(o.client):''}${o.address?'<br>'+esc(o.address):''}</div>
+    <div class="dc2-alarm-b">
+      <button type="button" class="go" data-dal="open">Открыть заказ</button>
+      <button type="button" data-dal="move">Перенести время</button>
+      <button type="button" data-dal="ok">Понятно</button>
+    </div>
+    <div class="dc2-alarm-h">Не успеваете — перенесите время, чтобы клиент не ждал. Через 10 минут без изменений будильник получит администратор.</div>
+  </div>`;
+  el.onclick=e=>{
+    const b=e.target.closest('[data-dal]');if(!b)return;
+    const a=b.dataset.dal;dcabAlarmClose(o);
+    if(S.tab!=='mydelivery'){S.tab='mydelivery';if(typeof render==='function')render();}
+    if(a==='open'&&typeof dcabOvOpen==='function')dcabOvOpen({kind:'order',id:o.id});
+    if(a==='move'&&typeof dcabSheetOpen==='function')dcabSheetOpen(o.id);
+  };
+  dcabAlarmSound(true);
 }

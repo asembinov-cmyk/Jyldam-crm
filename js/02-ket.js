@@ -994,6 +994,7 @@ async function enterApp(){
   // Кнопка телефона — только у операторов (раздел 15 в CLAUDE.md). Файл js/24 подключён
   // ниже, поэтому зовём по имени с проверкой: к этому моменту он уже загружен.
   try{ if(!_imp&&typeof sfBoot==='function')sfBoot(); }catch(e){ console.error('sfBoot',e); }
+  try{ if(typeof alarmBoot==='function')alarmBoot(); }catch(e){ console.error('alarmBoot',e); }
   try{ if(typeof impBanner==='function')impBanner(); }catch(e){}
 }
 

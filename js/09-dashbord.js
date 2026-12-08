@@ -70,7 +70,9 @@ async function aiBcDetector(){
 }
 async function aiBcZxing(){
   if(!window.ZXing){
-    try{await loadScriptOnce('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js');}catch(e){return null;}
+    // предел 12 с: без него подвисшая загрузка библиотеки держала бы и чтение, и всё, что его ждёт (09.12.2026)
+    try{await Promise.race([loadScriptOnce('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'),
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error('zxing timeout')),12000))]);}catch(e){return null;}
   }
   return window.ZXing||null;
 }
@@ -94,7 +96,7 @@ async function aiBarcodesFromBlob(blob,force,quick){
     const reader=new Z.MultiFormatReader();
     const big=Math.max(bmp.width,bmp.height);
     // масштабы: как есть, вдвое мельче (шум телефона мешает) и до ~2000 px (мелкий код на большом фото)
-    const scales=[1];if(big>1400)scales.push(1000/big);if(big<1600)scales.push(Math.min(2,2000/big));
+    const scales=[1];if(big>1400)scales.push(1000/big);if(big<1600&&!quick)scales.push(Math.min(2,2000/big));
     // quick — при загрузке фото с телефона: без нарезки на полосы, чтобы фото без штрих-кода не задерживало загрузку
     const crops=quick?[null]:[null,[0,.5],[.25,.75],[.5,1]];
     for(const crop of crops)for(const sc of scales)for(const rot of [0,1]){
@@ -145,6 +147,23 @@ async function barTrackFromUpload(order,files){
     try{if(typeof logAction==='function')logAction('update','orders',{entity_id:order.id,entity_label:'Заказ '+(order.code||'')+': трек '+tr+' со штрих-кода на фото'});}catch(e){}
     return tr;
   }catch(e){console.warn('barTrackFromUpload',e);return '';}
+}
+/* ТРЕК СО ШТРИХ-КОДА — ПОСЛЕ ЗАГРУЗКИ, ПО ОДНОМУ (09.12.2026, жалоба «грузят фото, а фото не все загружаются»).
+   Раньше штрих-код читался ВНУТРИ загрузки каждого фото: на iPhone разбор снимка тяжёлый (ZXing на главном потоке),
+   а библиотека качалась без предела времени — пачка вставала на «Загружено 12/30…», и остальные фото не уходили.
+   Теперь загрузка не ждёт чтения: фото уходят все, потом заказы Барахолки без трека читаются по одному,
+   с пределом 15 с на заказ и паузой между ними. pairs — [{order, file}]. Возвращает число вставленных треков. */
+async function barTracksAfterUpload(pairs,onStep){
+  let n=0;const list=(pairs||[]).filter(p=>p&&p.order&&p.file&&typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(p.order)&&!String(p.order.track||'').trim());
+  for(let i=0;i<list.length;i++){
+    if(onStep)try{onStep(i+1,list.length);}catch(e){}
+    try{
+      const tr=await Promise.race([barTrackFromUpload(list[i].order,[list[i].file]),new Promise(r=>setTimeout(()=>r(''),15000))]);
+      if(tr)n++;
+    }catch(e){}
+    await new Promise(r=>setTimeout(r,120));
+  }
+  return n;
 }
 async function aiRecognizeFromPhoto(o){
   const note=$('oAiNote');const btn=$('oAiRecognize');

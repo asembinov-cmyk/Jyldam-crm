@@ -731,7 +731,19 @@ function extraStatusAtHtml(kind,row){
       else split=`<div class="xst-eta${has?'':' xst-cash is-empty'}" title="Сколько курьер взял наличными и сколько оплачено через Kaspi Pay">${txt}</div>`;
     }
   }
-  return `<div class="xst-at" title="Когда поставлен статус курьера">${esc(t)}</div><div class="xst-eta" title="Время, которое курьер указал к статусу">${eta?'⏰ '+esc(eta):''}</div>${split}${note?`<div class="xst-note" title="Комментарий курьера: ${esc(note)}">💬 ${esc(note)}</div>`:''}`;
+  // будильник (09.12.2026): время к статусу «ОЖИДАЕТ» / «ПЕРЕЗВОНИТЬ» — красным, когда прошло; офис ставит и меняет его нажатием
+  let etaHtml=`<div class="xst-eta" title="Время, которое курьер указал к статусу">${eta?'⏰ '+esc(eta):''}</div>`;
+  {const stt=row.courier_status_id?extraStatusObj(row.courier_status_id):null;
+   if(stt&&stt.ask_time){
+     const isCpa2=row._src?row._src==='cpa':('total_price' in row||'price' in row);
+     const late=!!eta&&typeof courierAlarmLate==='function'&&courierAlarmLate(row);
+     const rid=row._id||row.id;
+     const txt=eta?('⏰ '+esc(eta)+(late?' · просрочено':'')):'⏰ время не задано';
+     etaHtml=(rid&&typeof courierTimeCan==='function'&&courierTimeCan(isCpa2?'cpa':'orders'))
+       ?`<button type="button" class="xst-eta xst-time${late?' is-late':''}${eta?'':' is-empty'}" data-ctimeset="${isCpa2?'cpa':'orders'}:${esc(rid)}" data-ctime="${esc(eta)}" data-code="${esc(row.code||row.external_id||'')}" title="Будильник: когда звонить или когда клиент ждёт. Нажмите, чтобы поставить или перенести время">${txt} ✎</button>`
+       :`<div class="xst-eta${late?' is-late':''}">${txt}</div>`;
+   }}
+  return `<div class="xst-at" title="Когда поставлен статус курьера">${esc(t)}</div>${etaHtml}${split}${note?`<div class="xst-note" title="Комментарий курьера: ${esc(note)}">💬 ${esc(note)}</div>`:''}`;
 }
 /* СТАТУС КУРЬЕРА ИЗ НАБОРА «ОПЛ Общие» ПОСЛЕ ПОСТАНОВКИ МЕНЯЮТ ТОЛЬКО АДМИНИСТРАТОР И «АДМИНИСТРАТОР ЛОГИСТИКИ…»
    (решение владельца 06.12.2026). Главное правило — в базе (триггер courier_status_lock_guard на orders и
@@ -883,6 +895,9 @@ async function extraStatusSet(sel,table,row,entityLabel){
   if(kind==='courier'){
     const td=sel.closest('td');
     extraStatusSubRefresh(td,row);
+    // поставили «ОЖИДАЕТ» / «ПЕРЕЗВОНИТЬ» — сразу спрашиваем время будильника (js/52)
+    {const sa=extraStatusObj(next);if(sa&&sa.ask_time&&typeof courierTimeModal==='function'&&typeof courierTimeCan==='function'&&courierTimeCan(table==='orders'?'orders':'cpa'))
+      courierTimeModal(table==='orders'?'orders':'cpa',row,'',()=>extraStatusSubRefresh(td,row));}
     // поставили «нал/безнал» — сразу спрашиваем, сколько наличными (тем, кому это разрешено)
     const sx=extraStatusObj(next);
     if(sx&&sx.ask_split&&courierCashCan()&&(row.courier_cash==null||row.courier_cash==='')){

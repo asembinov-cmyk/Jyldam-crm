@@ -1043,9 +1043,10 @@ function bindPhotoBlock(root,rec,redraw,table){
       // требует фото). Паузу между уведомлениями держит сервер, здесь просто сообщаем факт.
       if(table==='orders'&&ok&&typeof pushFillQueue==='function')pushFillQueue(ok);
       // Барахолка: трек сразу со штрих-кода загруженного фото (js/09)
+      // читаем ПОСЛЕ сохранения фото и не дольше 15 с — загрузку это уже не держит
       if(table==='orders'&&ok&&typeof barTrackFromUpload==='function'){
-        const tr=await barTrackFromUpload(rec,sent);
-        if(tr){toast('Трек-номер '+tr+' прочитан со штрих-кода и вписан в заказ',4000);if(redraw)redraw();}
+        const tr=await Promise.race([barTrackFromUpload(rec,sent),new Promise(r=>setTimeout(()=>r(''),15000))]);
+        if(tr){toast('Трек-номер '+(rec.track||'')+' прочитан со штрих-кода и вписан в заказ',4000);if(redraw)redraw();}
       }}
   });
   root.querySelectorAll('[data-pdelphoto]').forEach(btn=>btn.onclick=async e=>{

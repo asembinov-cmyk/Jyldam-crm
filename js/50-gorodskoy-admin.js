@@ -106,6 +106,7 @@ function renderCityCab(){
   if(!gcabCan()){main.innerHTML='<div class="panel"><div class="empty">Раздел открыт городскому администратору, администратору и руководителю отдела.</div></div>';return;}
   if(!gcabF.month)gcabF.month=gcMonthNow();
   gcabDraw();
+  if(gcabF.mode==='tomorrow'){gctLoad();return;}
   gcabLoad();
   if(gcabF.cur)gcabDetLoad();
 }
@@ -141,12 +142,12 @@ function gcabBarHtml(){
   const ym=gcabF.month||gcMonthNow();const [yy,mm]=ym.split('-').map(Number);
   const chip=(k,t)=>`<button type="button" class="gc-chip${gcabF.preset===k?' on':''}" data-gcp="${k}">${t}</button>`;
   const [a,b]=gcabRange();
-  const period=month
+  const period=gcabF.mode==='tomorrow'?'':month
     ?`<div class="gc-month"><button type="button" class="gc-chip" id="gcPrev" aria-label="Предыдущий месяц">‹</button><b>${GCAB_MONTHS[mm-1]} ${yy}</b><button type="button" class="gc-chip" id="gcNext" aria-label="Следующий месяц" ${ym>=gcMonthNow()?'disabled':''}>›</button></div>`
     :`<div class="gc-chips">${chip('today','Сегодня')}${chip('yesterday','Вчера')}${chip('month','Этот месяц')}${chip('custom','Свои даты')}</div>
       ${gcabF.preset==='custom'?`<div class="gc-dates"><input type="date" id="gcFrom" value="${esc(a)}" max="${localToday()}"><span>—</span><input type="date" id="gcTo" value="${esc(b)}" max="${localToday()}"></div>`:''}`;
   return `<div class="gc-bar">
-    <div class="gc-seg"><button type="button" class="${month?'':'on'}" data-gcmode="period">За период</button><button type="button" class="${month?'on':''}" data-gcmode="month">ЗП за месяц</button></div>
+    <div class="gc-seg"><button type="button" class="${month||gcabF.mode==='tomorrow'?'':'on'}" data-gcmode="period">За период</button><button type="button" class="${month?'on':''}" data-gcmode="month">ЗП за месяц</button><button type="button" class="${gcabF.mode==='tomorrow'?'on':''}" data-gcmode="tomorrow">Заказы на завтра</button></div>
     ${period}
     <button type="button" class="gc-chip gc-refresh" id="gcRefresh" title="Обновить">⟳</button>
   </div>`;
@@ -163,10 +164,11 @@ function gcabBarBind(root,redo){
   if($('gcNext'))$('gcNext').onclick=()=>{const ym=gcabF.month||gcMonthNow();if(ym>=gcMonthNow())return;gcabF.month=gcMonthShift(ym,1);redo();};
   if($('gcRefresh'))$('gcRefresh').onclick=()=>{gcabLoad(true);if(gcabF.cur)gcabDetLoad(true);};
 }
-const gcRedo=()=>{gcabDraw();gcabLoad();if(gcabF.cur)gcabDetLoad();};
+const gcRedo=()=>{gcabDraw();if(gcabF.mode==='tomorrow'){gctLoad();return;}gcabLoad();if(gcabF.cur)gcabDetLoad();};
 
 function gcabDraw(){
   const main=$('main');if(!main||!gcabOn())return;
+  if(gcabF.mode==='tomorrow'){gctDraw();return;}
   if(gcabF.cur){gcabDetDraw();return;}
   const month=gcabF.mode==='month';
   const rows=gcabRows();
@@ -349,4 +351,104 @@ function gcabNobuyExcel(){
   const [a,b]=gcabRange();
   XLSX.writeFile(wb,`Невыкуп_курьер_${d.no}_${a}${a===b?'':'_'+b}.xlsx`);
   if(typeof logAction==='function')logAction('export','orders',{entity_label:`Невыкуп курьера № ${d.no} за ${gcabPeriodText()}: ${d.nobuy.length}`,meta:{courier_no:d.no,count:d.nobuy.length,from:a,to:b}});
+}
+
+
+/* ---------- «ЗАКАЗЫ НА ЗАВТРА» (09.12.2026) ----------
+   Просьба владельца: реестры курьерской доставки качают в 18:00 — пусть городской администратор видит заказы
+   на завтра своих городов и скачивает реестр сам. Отдельного модуля нет — третья кнопка этого же экрана.
+   Заказы отдаёт база (city_tomorrow_orders): Fullfilment, курьерская, «Отправлен · На доставку», дата доставки —
+   выбранный день (по умолчанию завтра); город заказа — один из городов администратора или курьер из его города.
+   Реестр — тот же архив, что «Выгрузка реестра курьерской доставки» в Fullfilment (inbCourierRegistry, js/45):
+   накладные QP Express, реестр заказов, реестр товара. Телефонов клиентов в нём нет. */
+let gct=null,gctErr='',gctBusy=false,gctKey='',gctAt=0,gctGen=0,gctDay='',gctCur='';
+function gctDayVal(){return gctDay||localDaysAgo(-1);}
+async function gctLoad(force){
+  const day=gctDayVal();
+  if(gctBusy&&gctKey===day)return;
+  if(!force&&gct&&gctKey===day&&Date.now()-gctAt<GCAB_FRESH_MS)return;
+  const gen=++gctGen;gctBusy=true;gctErr='';
+  if(gctKey!==day)gct=null;
+  gctKey=day;
+  try{
+    if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
+    const {data,error}=await sb.rpc('city_tomorrow_orders',{p_day:day});
+    if(gen!==gctGen)return;
+    if(error)throw error;
+    gct=data||null;gctAt=Date.now();
+  }catch(e){if(gen!==gctGen)return;gctErr=dbErrText(e);gct=null;}
+  gctBusy=false;
+  if(gcabOn()&&gcabF.mode==='tomorrow')gctDraw();
+}
+function gctCourName(o){
+  const n=String(o.courier_no||'').trim();if(!n)return '';
+  return typeof inbCourierLabel==='function'?String(inbCourierLabel(n)||('№ '+n)):'№ '+n;
+}
+function gctRows(){
+  const all=(gct&&gct.orders)||[];
+  if(!gctCur)return all;
+  return all.filter(o=>gctCur==='-'?!String(o.courier_no||'').trim():(typeof inbCourierKey==='function'?inbCourierKey(o.courier_no)===inbCourierKey(gctCur):String(o.courier_no)===gctCur));
+}
+// для архива нужны товары и партнёры склада — у роли их может не быть в памяти
+async function gctEnsureLookups(){
+  try{
+    if(!(S.products||[]).length){const r=await dbList('products',{order:'name',select:PRODUCT_LIST_COLS});if(r&&r.length)S.products=r;}
+    if(!(S.warehouse_partners||[]).length){const {data}=await sb.from('warehouse_partners').select('*').order('name');if(data)S.warehouse_partners=data;}
+  }catch(e){console.warn('gctEnsureLookups',e);}
+}
+async function gctDownload(btn){
+  const rows=gctRows();
+  if(!rows.length){toast('Нет заказов для реестра');return;}
+  if(typeof inbCourierRegistry!=='function'){toast('Выгрузка ещё загружается — обновите страницу');return;}
+  const t=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Собираем архив…';}
+  try{await gctEnsureLookups();await inbCourierRegistry(rows);}
+  finally{if(btn){btn.disabled=false;btn.textContent=t;}}
+}
+function gctDraw(){
+  const main=$('main');if(!main)return;
+  const all=(gct&&gct.orders)||[];
+  const rows=gctRows();
+  const day=gctDayVal();
+  const sumOf=o=>+(o.total_price!=null?o.total_price:o.price)||0;
+  const head=moduleHead({title:'Курьеры города',sub:esc(gct&&!gct.error?(gct.all?'все города':(gct.cities||[]).join(', ')):''),
+    hero:{k:'Заказов на '+fmtDate(day),v:String(all.length)},
+    stats:[{v:gcMoney(all.reduce((a,o)=>a+sumOf(o),0)),k:'на сумму'},
+      {v:String(new Set(all.map(o=>String(o.courier_no||'').trim()).filter(Boolean)).size),k:'курьеров'},
+      {v:String(all.filter(o=>!String(o.courier_no||'').trim()).length),k:'без курьера'}]});
+  let body='';
+  if(gctErr)body=`<div class="empty" style="color:var(--rust)">Не удалось загрузить: ${esc(gctErr)}<br><br><button class="btn" id="gctRetry">Повторить</button></div>`;
+  else if(!gct)body='<div class="empty">Загружаем заказы…</div>';
+  else if(gct.error==='no_cities')body='<div class="empty">Вам ещё не назначены города. Их ставит администратор в вашей карточке сотрудника.</div>';
+  else if(gct.error)body='<div class="empty">Нет доступа.</div>';
+  else{
+    const groups=new Map();all.forEach(o=>{const k=String(o.courier_no||'').trim();const key=k?(typeof inbCourierKey==='function'?inbCourierKey(k):k):'-';
+      if(!groups.has(key))groups.set(key,{no:k,n:0});groups.get(key).n++;});
+    const chips=`<div class="gc-chips gc-cities"><button type="button" class="gc-chip${!gctCur?' on':''}" data-gctc="">Все курьеры <i>${all.length}</i></button>${
+      [...groups.entries()].filter(([k])=>k!=='-').sort((a,b)=>gctCourName({courier_no:a[1].no}).localeCompare(gctCourName({courier_no:b[1].no}),'ru')).map(([k,g])=>
+        `<button type="button" class="gc-chip${gctCur&&gctCur!=='-'&&(typeof inbCourierKey==='function'?inbCourierKey(gctCur):gctCur)===k?' on':''}" data-gctc="${esc(g.no)}">${esc(gctCourName({courier_no:g.no}))} <i>${g.n}</i></button>`).join('')}${
+      groups.has('-')?`<button type="button" class="gc-chip${gctCur==='-'?' on':''}" data-gctc="-">Без курьера <i>${groups.get('-').n}</i></button>`:''}</div>`;
+    const tr=(o,i)=>`<tr><td data-label="№">${i+1}</td><td data-label="ID"><b>${esc(o.code||'')}</b>${o.external_id?`<span class="gc-sub">${esc(o.external_id)}</span>`:''}</td>
+      <td data-label="Клиент">${esc(o.client||'—')}</td><td data-label="Адрес">${esc(o.address||'—')}<span class="gc-sub">${esc(o.city||o.ket_delivery||'')}</span></td>
+      <td data-label="Сумма итого"><b>${gcMoney(sumOf(o))}</b></td><td data-label="Курьер">${esc(gctCourName(o))||'<span class="gc-b bad">не назначен</span>'}</td>
+      <td data-label="Комментарий">${esc(o.comment||'')}</td></tr>`;
+    body=`<div class="gc-bar" style="margin-top:4px">
+        <div class="gc-dates"><span>Доставка на</span><input type="date" id="gctDay" value="${esc(day)}"></div>
+        <button type="button" class="gc-chip${day===localDaysAgo(-1)?' on':''}" id="gctTom">Завтра</button>
+        <button type="button" class="gc-chip${day===localToday()?' on':''}" id="gctTod">Сегодня</button>
+        <button type="button" class="btn" id="gctDl" ${rows.length?'':'disabled'}>⬇ Скачать реестр${gctCur?' курьера':''} (${rows.length})</button>
+      </div>
+      ${all.length?chips:''}
+      ${rows.length?`<div class="table-scroll"><table class="resp-table gc-table"><thead><tr><th>№</th><th>ID</th><th>Клиент</th><th>Адрес</th><th>Сумма итого</th><th>Курьер</th><th>Комментарий</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>`
+        :`<div class="empty">На ${esc(fmtDate(day))} курьерских заказов «Отправлен · На доставку» в ваших городах нет.</div>`}
+      <div class="hint gc-hint">Fullfilment, курьерская доставка, статус отправки «Отправлен», статус посылки «На доставку», дата доставки — выбранный день. Архив: накладные QP Express, реестр заказов и реестр товара — тот же, что выгружают в Fullfilment. Выбран курьер — в архиве только его заказы.</div>`;
+  }
+  main.innerHTML=`<div class="gc-head">${head}</div><div class="panel gc-panel">${gcabBarHtml()}${body}</div>`;
+  gcabBarBind(main,gcRedo);
+  if($('gcRefresh'))$('gcRefresh').onclick=()=>gctLoad(true);
+  if($('gctRetry'))$('gctRetry').onclick=()=>gctLoad(true);
+  if($('gctDay'))$('gctDay').onchange=e=>{gctDay=e.target.value||'';gctCur='';gctDraw();gctLoad();};
+  if($('gctTom'))$('gctTom').onclick=()=>{gctDay='';gctCur='';gctDraw();gctLoad();};
+  if($('gctTod'))$('gctTod').onclick=()=>{gctDay=localToday();gctCur='';gctDraw();gctLoad();};
+  if($('gctDl'))$('gctDl').onclick=e=>gctDownload(e.currentTarget);
+  main.querySelectorAll('[data-gctc]').forEach(b=>b.onclick=()=>{gctCur=b.dataset.gctc;gctDraw();});
 }

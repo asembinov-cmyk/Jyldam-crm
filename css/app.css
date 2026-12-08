@@ -4735,3 +4735,38 @@ td.td-kps{white-space:nowrap}
 .inbtop-card.ks-r .inbtop-val b,.inbtop-card.ks-r .inbtop-val em{color:#B42318}
 .inbtop-card.ks-r .inbtop-ic{background:#FEE4E2;color:#B42318}
 .inbtop-card.ks-r .inbtop-bar i{background:#F97066}
+
+/* ===== БУДИЛЬНИК ПО ЗАКАЗУ (09.12.2026): курьеру — на весь экран, офису — кнопка «⏰ N» и список ===== */
+.dc2-alarm{position:fixed;inset:0;z-index:4000;background:rgba(17,24,39,.72);display:flex;align-items:center;justify-content:center;padding:16px}
+.dc2-alarm-in{background:#fff;border-radius:22px;max-width:420px;width:100%;padding:24px 20px 18px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);animation:dcAlarmIn .25s ease}
+@keyframes dcAlarmIn{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+.dc2-alarm-ico{font-size:54px;line-height:1;animation:dcAlarmShake 1s infinite}
+@keyframes dcAlarmShake{0%,100%{transform:rotate(0)}20%{transform:rotate(-14deg)}40%{transform:rotate(14deg)}60%{transform:rotate(-8deg)}80%{transform:rotate(8deg)}}
+.dc2-alarm-t{font-size:30px;font-weight:800;margin-top:8px;color:#C0392B}
+.dc2-alarm-w{font-size:19px;font-weight:700;margin-top:4px}
+.dc2-alarm-s{font-size:14px;color:#4b5563;margin-top:8px;line-height:1.4}
+.dc2-alarm-b{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.dc2-alarm-b button{min-height:48px;border-radius:12px;border:1px solid #d1d5db;background:#f9fafb;font-size:16px;font-weight:600;cursor:pointer}
+.dc2-alarm-b button.go{background:#2B4793;border-color:#2B4793;color:#fff}
+.dc2-alarm-h{font-size:12px;color:#6b7280;margin-top:12px;line-height:1.4}
+.xst-time{display:block;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.xst-time.is-empty{color:#9ca3af}
+.xst-eta.is-late,.xst-time.is-late{color:#C0392B;font-weight:700}
+.ctm-q{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.ctm-q .btn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;height:auto}
+.ctm-q .btn span{font-size:11px;color:var(--muted,#6b7280);font-weight:400}
+@media(max-width:560px){.ctm-q{grid-template-columns:repeat(2,1fr)}}
+.alarm-fab{position:fixed;left:16px;bottom:16px;z-index:3500}
+.alarm-btn{background:#C0392B;color:#fff;border:0;border-radius:999px;padding:10px 16px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 6px 20px rgba(192,57,43,.4);animation:alarmPulse 1.6s infinite}
+@keyframes alarmPulse{0%,100%{box-shadow:0 6px 20px rgba(192,57,43,.4)}50%{box-shadow:0 6px 28px rgba(192,57,43,.75)}}
+.alarm-pan{position:absolute;left:0;bottom:56px;width:min(400px,calc(100vw - 32px));max-height:min(70vh,560px);display:flex;flex-direction:column;background:#fff;border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.25);overflow:hidden}
+.alarm-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:12px 40px 10px 14px;border-bottom:1px solid #eef0f4;position:relative}
+.alarm-h span{flex-basis:100%;font-size:12px;color:#6b7280}
+.alarm-x{position:absolute;right:8px;top:6px;border:0;background:none;font-size:22px;cursor:pointer;color:#6b7280}
+.alarm-list{overflow:auto;padding:6px 10px 10px}
+.alarm-it{border:1px solid #eef0f4;border-radius:12px;padding:10px;margin-top:8px}
+.alarm-t{font-size:14px}
+.alarm-late{color:#C0392B;font-weight:700;font-size:12px}
+.alarm-s{font-size:13px;color:#4b5563;margin-top:3px}
+.alarm-b{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.alarm-b .btn{padding:6px 10px;font-size:13px;height:auto;min-height:34px}
