@@ -3077,14 +3077,37 @@ async function exportBaraholkaRegistry(rows){
   const paid=rows.filter(o=>Number(orderSum(o))>0),zero=rows.filter(o=>!(Number(orderSum(o))>0));
   // реквизиты ИП, названного в шапке реестра Барахолки («ТОО QP Service (ИП Бэтмен)»), — из справочника «ИП для Почты»
   const barBank=typeof kpRegBankBySender==='function'?kpRegBankBySender(BAR_REG.sender):null;
-  if(paid.length){
-    XLSX.writeFile(barRegistryWorkbook(paid,{reg:{ctg:4},bank:barBank}),`Реестр_Барахолка_кат4_${localToday()}.xls`,{bookType:'biff8'});
+  const wbPaid=paid.length?barRegistryWorkbook(paid,{reg:{ctg:4},bank:barBank}):null;
+  const wbZero=zero.length?barRegistryWorkbook(zero,{reg:{ctg:3},bank:barBank,
+    map:o=>({client:o.client,index:o.index,address:o.address,track:o.track,weight:parseWeight(o.weight),sum:0,phone:o.phone})}):null;
+  /* ОДИН АРХИВ, КАК У «РЕЕСТРА КАЗПОЧТЫ ПО ИП» (просьба владельца 08.12.2026: «сделай так же в Барахолке»):
+     папка с реестрами (кат. 4 и кат. 3), почтовыми бланками и упаковочным листом — общим реестром товара
+     по партнёрам; листы Excel оформлены для печати (шрифт 10, строка 13, альбомная, 1 × 6 страниц).
+     Помощники — в js/45-reestr-pochty.js; если они не загрузились, реестры скачиваются по-старому, файлами. */
+  if(typeof kpZipStore==='function'&&typeof xlsPrintBytes==='function'){
+    const stamp=localToday()+'_'+new Date().toTimeString().slice(0,5).replace(':','-');
+    const dir=`Барахолка_${stamp}/`,zip=[],warns=[];
+    toast('Собираем реестры, бланки и упаковочный лист…',60000);
+    if(wbPaid)zip.push({name:`${dir}Реестр_Барахолка_кат4_${localToday()}_${paid.length}.xls`,data:xlsPrintBytes(wbPaid)});
+    if(wbZero)zip.push({name:`${dir}Реестр_Барахолка_кат3_${localToday()}_${zero.length}.xls`,data:xlsPrintBytes(wbZero)});
+    // бланки — в порядке строк реестров: сначала с наложенным платежом, затем «по нулю»
+    const lrows=[...paid,...zero].map(o=>({_o:o}));
+    const pdf=typeof kpLabelsPdf==='function'?await kpLabelsPdf('orders',lrows):null;
+    if(pdf)zip.push({name:`${dir}Бланки_Барахолка_${lrows.length}.pdf`,data:pdf});
+    else warns.push('бланки не собрались');
+    try{
+      const pack=kpPackWorkbook('orders',lrows);
+      zip.push({name:`${dir}Упаковочный_лист_${localToday()}.xls`,data:xlsPrintBytes(pack.wb)});
+    }catch(e){console.warn('упаковочный лист не собрался',e);warns.push('упаковочный лист не собрался');}
+    kpDownloadBytes(kpZipStore(zip),`Барахолка_${stamp}.zip`,'application/zip');
+    toast(`Архив скачан: заказов ${rows.length} — с наложенным платежом (кат. 4) ${paid.length}, по нулю (кат. 3) ${zero.length}; файлов в папке ${zip.length}`
+      +(warns.length?' · '+warns.join('; '):''),warns.length?9000:6000);
+    return;
   }
-  if(zero.length){
-    if(paid.length)await new Promise(r=>setTimeout(r,450));   // браузеры глотают загрузки, идущие вплотную
-    XLSX.writeFile(barRegistryWorkbook(zero,{reg:{ctg:3},bank:barBank,
-      map:o=>({client:o.client,index:o.index,address:o.address,track:o.track,weight:parseWeight(o.weight),sum:0,phone:o.phone})}),
-      `Реестр_Барахолка_кат3_${localToday()}.xls`,{bookType:'biff8'});
+  if(wbPaid)XLSX.writeFile(wbPaid,`Реестр_Барахолка_кат4_${localToday()}.xls`,{bookType:'biff8'});
+  if(wbZero){
+    if(wbPaid)await new Promise(r=>setTimeout(r,450));   // браузеры глотают загрузки, идущие вплотную
+    XLSX.writeFile(wbZero,`Реестр_Барахолка_кат3_${localToday()}.xls`,{bookType:'biff8'});
   }
   toast(paid.length&&zero.length?`Выгружено два реестра: с наложенным платежом (кат. 4) — ${paid.length}, по нулю (кат. 3) — ${zero.length}`
     :`Выгружено в реестр заказов: ${rows.length} · категория ${paid.length?4:3}`,6000);
@@ -3140,7 +3163,7 @@ async function exportOrdersToExcel(){
     const added=await ordersRefreshCreatedRange(of.createFrom,of.createTo);
     const fresh=filteredOrders();
     if(!fresh.length){toast('Нет заказов для выгрузки');return;}
-    exportBaraholkaRegistry(fresh);
+    await exportBaraholkaRegistry(fresh);
     if(added>0){
       toast(`В список добавилось ${added} — их завели, пока вкладка была открыта`,7000);
       renderOrders(ordersMode);
