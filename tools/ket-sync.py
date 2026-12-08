@@ -360,7 +360,7 @@ def push(cfg, force_test=False, echo=False):
     by = {}
     for r in rows:
         by.setdefault(str(r["ext"]), []).append(r)
-    rep, cnt = [], {"ok": 0, "same": 0, "skip": 0, "test": 0, "err": 0}
+    rep, cnt = [], {"ok": 0, "same": 0, "skip": 0, "test": 0, "err": 0, "rej": 0}
     for ext, lst in by.items():
         if ext not in cur:
             for r in lst:
@@ -392,7 +392,21 @@ def push(cfg, force_test=False, echo=False):
                 cnt["test"] += 1
             continue
         rc, _, err = mysql("UPDATE staff_order SET %s WHERE id = %d LIMIT 1" % (", ".join(sets), int(ext)))
+        # суммы перечитываем: база KET у части заказов запись принимает, а сумму оставляет прежней
+        back = None
+        if rc == 0 and any(r["field"] in ("price", "total_price") for r, _ in todo):
+            try:
+                back = ket_current([ext]).get(ext)
+            except Exception:
+                back = None
         for r, text in todo:
+            if rc == 0 and back is not None and r["field"] in ("price", "total_price"):
+                got = (back.get(r["field"]) or "").strip()
+                if not (is_num(got) and is_num(str(r.get("value") or "")) and abs(float(got) - float(r["value"])) < 0.005):
+                    rep.append({"id": r["id"], "final": True, "result":
+                                "KET не принял: записали %s, а в базе KET осталось %s" % (r.get("value"), got or "пусто")})
+                    cnt["rej"] += 1
+                    continue
             if rc == 0:
                 rep.append({"id": r["id"], "result": "передано: " + text, "final": True})
                 cnt["ok"] += 1
@@ -412,8 +426,9 @@ def push(cfg, force_test=False, echo=False):
     note.update(cnt)
     for i in range(0, len(rep), 500):
         rpc("ket_push_report", {"p_key": cfg["key"], "p_rows": rep[i:i + 500], "p_note": note})
-    log("обратно в KET: строк %d — записано %d, без изменений %d, не передано %d, ждут %d, ошибок %d%s" % (
+    log("обратно в KET: строк %d — записано %d, без изменений %d, не передано %d, ждут %d, ошибок %d%s%s" % (
         len(rows), cnt["ok"], cnt["same"], cnt["skip"], cnt["test"], cnt["err"],
+        (", KET не принял сумму: %d" % cnt["rej"]) if cnt["rej"] else "",
         "" if writable else " (права записи нет)"))
 
 
