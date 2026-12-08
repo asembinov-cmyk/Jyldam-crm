@@ -197,7 +197,7 @@ async function telOpsLoad(){
   telOpsErr='';
   try{
     const {data,error}=await sb.from('tel_operators')
-      .select('user_id,extension,queues,status,status_changed_at,webrtc_enabled,seen_at').order('extension',{ascending:true});
+      .select('user_id,extension,queues,status,status_changed_at,webrtc_enabled,seen_at,dial_off').order('extension',{ascending:true});
     if(error)throw error;
     await telStaffLoad();
     telOps=data||[];
@@ -473,7 +473,7 @@ function telOpsListHtml(){
           :'<div class="hint" style="margin:2px 0 0">на линию ещё не выходил(а)</div>');
       return `<tr>
         <td data-label="Внутр. номер"><b>${esc(o.extension)}</b></td>
-        <td data-label="Сотрудник">${esc(telUserName(o.user_id))}</td>
+        <td data-label="Сотрудник">${esc(telUserName(o.user_id))}${o.dial_off?'<div class="hint" style="margin:2px 0 0">обзвон выключен</div>':''}</td>
         <td data-label="Должность">${telUserPos(o.user_id)?esc(telUserPos(o.user_id)):'<span class="hint">—</span>'}</td>
         <td data-label="Очереди">${esc((o.queues||[]).join(', ')||'—')}</td>
         <td data-label="Звонки в браузере">${o.webrtc_enabled?'да':'нет'}</td>
@@ -531,6 +531,7 @@ function telOpModal(userId){
       <input id="telOpQueues" value="${esc(cur?(cur.queues||[]).join(', '):'')}" placeholder="например: logist, manager">
       <div class="hint">Через запятую. Названия очередей появятся, когда настроим сервер, — пока можно оставить пустым.</div></div>
     <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="telOpWeb" ${!cur||cur.webrtc_enabled?'checked':''}> Принимает звонки прямо в CRM <span class="pom-paidhint">(в браузере, без отдельного телефона)</span></label>
+    <label class="pom-paid" style="margin-top:8px"><input type="checkbox" id="telOpDialOff" ${cur&&cur.dial_off?'checked':''}> Не получает звонки обзвона <span class="pom-paidhint">(предиктивный обзвон этому оператору не звонит; свои звонки клиентам работают)</span></label>
     ${cur&&telOpCan('delete')?'<div class="field"><button class="btn ghost" id="telOpDel" type="button" style="color:#dc2626">Убрать из операторов</button></div>':''}`;
   const ov=showModal(cur?'Оператор':'Новый оператор',body,async()=>{
     const uid=cur?cur.user_id:$('telOpUser').value;
@@ -542,7 +543,8 @@ function telOpModal(userId){
     const clash=(telOps||[]).find(o=>String(o.extension)===ext&&o.user_id!==uid);
     if(clash){toast('Номер '+ext+' уже у сотрудника: '+telUserName(clash.user_id),5000);return false;}
     const queues=String($('telOpQueues').value||'').split(',').map(s=>s.trim()).filter(Boolean);
-    const row={extension:ext,queues,webrtc_enabled:$('telOpWeb').checked};
+    // dial_off (08.12.2026): оператор роли обзвона, которому обзвон не нужен, — станция его не берёт (cpa_dial_station).
+    const row={extension:ext,queues,webrtc_enabled:$('telOpWeb').checked,dial_off:!!($('telOpDialOff')&&$('telOpDialOff').checked)};
     const res=cur
       ? await sb.from('tel_operators').update(row).eq('user_id',uid)
       : await sb.from('tel_operators').insert(Object.assign({user_id:uid},row));
