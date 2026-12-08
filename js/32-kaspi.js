@@ -284,7 +284,8 @@ function kaspiKassaOptions(c){
 
 function kaspiCard(c){
   const id=Number(c.id)||1;
-  const adm=isAdmin(), dis=adm?'':' disabled';
+  // Терминал курьера правит и администратор логистики (kaspi_term_can_manage в базе, проверка в kaspi-pay).
+  const adm=isAdmin()||(!!c.courier_profile_id&&typeof courierStatusUnlocker==='function'&&courierStatusUnlocker()), dis=adm?'':' disabled';
   const st=c.bind_state||'not_bound';
   const cour=!!c.for_couriers;
   const own=c.courier_profile_id?((S.profiles||[]).find(p=>p.id===c.courier_profile_id)||{full_name:'курьер'}):null;
