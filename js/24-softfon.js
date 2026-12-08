@@ -170,6 +170,23 @@ function sfDiag(ev,d){
   })();
 }
 document.addEventListener('visibilitychange',()=>{if(sfCourier&&sfSession)sfDiag(document.hidden?'hidden':'visible',{call:sfCall,dur:sfCall==='talk'?sfDur():''});});
+/* ЭКРАН НЕ ГАСНЕТ, ПОКА ИДЁТ ЗВОНОК КУРЬЕРА (08.12.2026). Жалоба курьеров: «чуть поговорил — отрубает».
+   По журналу: через 10–25 секунд разговора страница уходила в фон (телефон сам гасил экран — его
+   никто не трогает), и через несколько секунд звонок обрывался: в браузере и в сборках без фонового
+   звука разговор живёт, только пока страница на экране. Держим экран включённым (Screen Wake Lock).
+   Блокировка снимается сама, когда страница уходит в фон, — при возврате берём её заново. */
+let sfWake=null;
+async function sfWakeOn(){
+  if(sfWake||!navigator.wakeLock||!navigator.wakeLock.request){if(!navigator.wakeLock)sfDiag('wake',{ok:false,why:'нет в браузере'});return;}
+  try{
+    const w=await navigator.wakeLock.request('screen');
+    if(!sfSession){try{w.release();}catch(e){}return;}
+    sfWake=w;w.addEventListener('release',()=>{if(sfWake===w)sfWake=null;});
+    sfDiag('wake',{ok:true});
+  }catch(e){sfDiag('wake',{ok:false,why:String((e&&e.name)||e).slice(0,40)});}
+}
+function sfWakeOff(){const w=sfWake;sfWake=null;if(w){try{w.release();}catch(e){}}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sfCourier&&sfSession&&!sfWake)sfWakeOn();});
 let sfRouteStep=0;                // шаг автоматической попытки увести звук в трубку после соединения
 
 /* ВЫВОД ЗВУКА ВЫБИРАЕТ СТРАНИЦА (03.12.2026). Первый живой звонок показал: разговор ведёт
@@ -438,6 +455,7 @@ function sfDialOrder(id,which,label){
     });
   }catch(e){sfCall='';sfNote='Не удалось начать звонок';if(sfNativeCalls)sfNativeSend('callEnd',{failed:true});sfRender();return false;}
   sfBindSession(s);
+  sfWakeOn();
   sfWatchCall(s);
   sfAttachAudio(s.connection);
   sfEarlyAudio();
@@ -697,6 +715,7 @@ function sfBindSession(s){
     const wasTalk=sfCall==='talk';
     sfSession=null;sfCall='';sfProg=false;sfStuck='';sfStage='';clearTimeout(sfWatchT);
     if(sfCourier)sfDiag('end',{talk:wasTalk,cause:String((e&&e.cause)||''),dur:wasTalk?sfDur():''});
+    sfWakeOff();
     if(sfCourier&&sfNativeCalls)sfNativeSend('callEnd',{failed:!wasTalk});
     const cause=e&&e.cause;
     // После обычного разговора причину не пишем: «завершён» и так видно.

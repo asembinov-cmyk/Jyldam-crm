@@ -4648,3 +4648,9 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .dc2-call-help .dc2-call-fb{width:100%;max-width:none;border:0;cursor:pointer;font-family:inherit;margin-top:12px}
 .dc2-call:has(.dc2-call-help){padding-top:calc(28px + env(safe-area-inset-top,0px));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 .dc2-call:has(.dc2-call-help) .dc2-call-ava{display:none}
+
+/* Заслонка экрана звонка курьера: закрывает кнопки от случайных нажатий щекой (js/41, dcabGuard*) */
+.dc2-call-guard{position:fixed;inset:0;z-index:9750;background:#05070f;color:#fff;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;touch-action:none;-webkit-user-select:none;user-select:none}
+.dc2-call-guard.on{display:flex}
+.dc2-call-guard b{display:block;font-size:20px;font-weight:700;margin-bottom:10px;opacity:.9}
+.dc2-call-guard span{font-size:14px;line-height:1.5;opacity:.55}

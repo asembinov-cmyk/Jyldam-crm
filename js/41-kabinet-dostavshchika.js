@@ -776,6 +776,7 @@ function dcabVoipCall(btn){
 function dcabCallClose(){
   clearTimeout(dcabCallCloseT);
   dcabCallOn=false;dcabCallMin=false;dcabCallInfo=null;
+  dcabGuardOff();
   const el=$('dcabCall');if(el)el.remove();
   const mini=$('dcabCallMini');if(mini)mini.remove();
   if(!dcabOv&&!dcabSheet)dcabUnlock();
@@ -793,9 +794,42 @@ function dcabCallRestore(){
   const mini=$('dcabCallMini');if(mini)mini.remove();
   dcabLock();dcabCallRender();
 }
+/* ЗАЩИТА ОТ СЛУЧАЙНЫХ НАЖАТИЙ ВО ВРЕМЯ РАЗГОВОРА (08.12.2026). Экран во время звонка теперь не гаснет
+   (sfWakeOn в js/24), а датчика приближения у страницы нет: телефон у уха — щека жмёт «Завершить» или
+   «Микрофон». Поэтому через несколько секунд разговора без касаний экран закрывается тёмной заслонкой;
+   открыть кнопки — два быстрых нажатия. В сборке приложения с датчиком приближения заслонки нет. */
+const DCAB_GUARD_MS=5000;
+let dcabGuardT=null,dcabGuardTap=0;
+function dcabGuardEl(){
+  let g=$('dcabGuard');
+  if(!g){
+    g=document.createElement('div');g.id='dcabGuard';g.className='dc2-call-guard';
+    g.innerHTML='<div><b>Идёт разговор</b><span>Экран закрыт от случайных нажатий.<br>Нажмите дважды, чтобы открыть кнопки.</span></div>';
+    const tap=e=>{
+      e.preventDefault();e.stopPropagation();
+      const now=Date.now();
+      if(now-dcabGuardTap<450){dcabGuardTap=0;dcabGuardHide();dcabGuardArm();}else dcabGuardTap=now;
+    };
+    g.addEventListener('pointerdown',tap);
+    g.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+    document.body.appendChild(g);
+  }
+  return g;
+}
+function dcabGuardHide(){const g=$('dcabGuard');if(g)g.classList.remove('on');}
+function dcabGuardOff(){clearTimeout(dcabGuardT);dcabGuardT=null;const g=$('dcabGuard');if(g)g.remove();}
+function dcabGuardArm(){
+  clearTimeout(dcabGuardT);
+  dcabGuardT=setTimeout(()=>{
+    if(sfCall==='talk'&&dcabCallOn&&!dcabCallMin&&!sfNativeCalls&&!dcabCallPick)dcabGuardEl().classList.add('on');
+  },DCAB_GUARD_MS);
+}
 function dcabCallRender(){
   if(!dcabCallOn||!dcabCallInfo)return;
   const talk=sfCall==='talk',live=!!sfCall;
+  // заслонка — только в разговоре, на полном экране звонка и без датчика приближения
+  if(talk&&!dcabCallMin&&!sfNativeCalls){if(!dcabGuardT&&!($('dcabGuard')&&$('dcabGuard').classList.contains('on')))dcabGuardArm();}
+  else dcabGuardOff();
   // свёрнут: только плашка наверху
   if(dcabCallMin){
     let m=$('dcabCallMini');
@@ -820,6 +854,7 @@ function dcabCallRender(){
         clearTimeout(dcabCallCloseT);dcabCallCloseT=setTimeout(dcabCallClose,600);
         return;
       }
+      if(sfCall==='talk')dcabGuardArm();   // любое нажатие на экране звонка отодвигает заслонку
       const b=e.target.closest('[data-dccall]');if(!b)return;
       const a=b.dataset.dccall;
       if(a==='end'){if(sfSession)sfHangup();else dcabCallClose();}
@@ -862,7 +897,7 @@ function dcabCallRender(){
       ${warn?`<div class="dc2-call-warn">${warn}</div>`:''}
       ${micHelp}
       ${fb}
-      ${live&&!sfNativeCalls&&!warn?'<div class="dc2-call-hint">Не сворачивайте приложение и не гасите экран — разговор прервётся</div>':''}
+      ${live&&!sfNativeCalls&&!warn?'<div class="dc2-call-hint">Не сворачивайте приложение и не нажимайте кнопку блокировки — разговор прервётся. Экран сам не погаснет.</div>':''}
     </div>
     <div class="dc2-call-btns">
       ${talk?`<button type="button" class="dc2-cbtn${sfMuted?' on':''}" data-dccall="mute"><i>${sfMuted?DC.micoff:DC.mic}</i>${sfMuted?'Микрофон выключен':'Микрофон'}</button>`:''}
