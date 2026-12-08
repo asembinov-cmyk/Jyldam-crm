@@ -1910,6 +1910,8 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if($('inbExportXlsx'))$('inbExportXlsx').onclick=async()=>{if(typeof inbActClose==='function')inbActClose();exportInboundToExcel(await inboundActionList());};
   // «Выгрузка реестра курьерской доставки» (08.12.2026): архив-папка — накладные, реестр заказов, реестр товара (js/45)
   if($('inbCourierReg'))$('inbCourierReg').onclick=async()=>{if(typeof inbActClose==='function')inbActClose();inbCourierRegistry(await inboundActionList());};
+  // «Провести в „Движение денежных средств“» (08.12.2026, js/51) — только администратор
+  if($('inbActFin'))$('inbActFin').onclick=()=>{if(typeof inbActClose==='function')inbActClose();finPostFromInbound(inboundActionList);};
   if($('inbPrintWaybills'))$('inbPrintWaybills').onclick=async()=>{
     const courierOnly=(await inboundActionList()).filter(o=>inboundDeliveryType(o)==='courier');
     if(!courierOnly.length){toast(inbSelected.size?'Среди отмеченных нет курьерских заказов':'Нет курьерских заказов по текущим фильтрам');return;}

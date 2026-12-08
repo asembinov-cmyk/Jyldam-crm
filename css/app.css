@@ -4683,3 +4683,14 @@ button.xst-cash.is-empty{border-color:#e7a79f;background:#fdf1ef}
 /* Fullfilment: колонка «Адрес» рядом с районом — до трёх строк, целиком во всплывающей подписи (08.12.2026) */
 .inb2 #inboundTable td.td-addr{white-space:normal}
 .inb-addr{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;line-height:1.3;word-break:break-word}
+
+/* Окно «Провести в „Движение денежных средств“» (js/51, 08.12.2026) */
+.finpost-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.finpost-sum>div{background:#F3F5FB;border-radius:12px;padding:10px 12px;min-width:0}
+.finpost-sum>div span{display:block;font-size:11.5px;color:#6B7280;margin-bottom:2px}
+.finpost-sum>div b{font-size:18px;white-space:nowrap}
+.finpost-sum>div.acc{background:#2B4793;color:#fff}
+.finpost-sum>div.acc span{color:rgba(255,255,255,.8)}
+.finpost-need{background:#FFF6E5;border:1px solid #F5C97A;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.4}
+.finpost-skip{margin-top:12px;font-size:13px;color:#4B5563;line-height:1.5}
+@media(max-width:760px){.finpost-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}

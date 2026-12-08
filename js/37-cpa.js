@@ -128,6 +128,7 @@ function inbActHtml(){
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActCourier">🚚 Назначить номер курьера</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActDelDate">📅 Изменить дату доставки</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActPay">💰 Проставить дату оплаты</button>':''}
+        ${(typeof finPostCan==='function'&&finPostCan())?'<button type="button" class="act-item" id="inbActFin" title="Только администратор. Оплаченные заказы — в «Движение денежных средств»: почтовые со статусом отправки «Оплачен» и курьерские со статусом курьера «ОПЛ…». Отмеченные галочками, а без отметок — все по фильтрам">🏦 Провести в «Движение денежных средств»</button>':''}
         ${inbCanDelete()?'<button type="button" class="act-item act-danger" id="inbActDel">🗑 Удалить выделенные</button>':''}
       </span></span>`;
 }

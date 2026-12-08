@@ -1571,6 +1571,7 @@ function renderOrders(mode){
             ${isStaff()?'<button type="button" class="act-item" id="ordersCopyIds" title="ID отмеченных заказов — в буфер, каждый с новой строки">📋 Скопировать ID заказов</button>':''}
             ${(canOrder('create')&&isStaff())?'<button type="button" class="act-item" id="kazpostAssignSel">📮 Присвоить трек-номер</button>':''}
             ${(canOrder('edit')&&isStaff())?'<button type="button" class="act-item" id="ordersAssignIp">🏷 Присвоить ИП</button>':''}
+            ${(typeof finPostCan==='function'&&finPostCan()&&isStaff())?'<button type="button" class="act-item" id="ordersFinPost" title="Только администратор. Оплаченные заказы — в «Движение денежных средств»: курьерские со статусом курьера «ОПЛ…», почтовые со статусом отправки «Оплачен», в Барахолке — «Успешно вручено адресату». Отмеченные галочками, а без отметок — весь список по фильтрам">🏦 Провести в «Движение денежных средств»</button>':''}
             ${(canOrder('edit')&&isStaff()&&!bar&&orderCourierNoReady())?'<button type="button" class="act-item" id="ordersAssignCourier">🚚 Назначить курьера</button>':''}
             ${(canOrder('edit')&&isStaff()&&!bar)?'<button type="button" class="act-item" id="ordersBulkEdit">🧰 Массовые изменения</button>':''}
             ${(canOrder('edit')&&isStaff()&&!bar)?'<button type="button" class="act-item" id="ordersBulkStatus">🔁 Изменить статус</button>':''}
@@ -1714,6 +1715,7 @@ function renderOrders(mode){
   if($('ordersDelDate'))$('ordersDelDate').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersDeliveryDateModal();};
   if($('ordersBulkStatus'))$('ordersBulkStatus').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersBulkStatusModal();};
   if($('ordersBulkEdit'))$('ordersBulkEdit').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersBulkEditModal();};
+  if($('ordersFinPost'))$('ordersFinPost').onclick=()=>{if(actMenu)actMenu.style.display='none';finPostFromOrders();};
   if($('ordersKpReg'))$('ordersKpReg').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersKpRegistry();};
   if($('kazpostAssignSel'))$('kazpostAssignSel').onclick=async()=>{
     if(actMenu){actMenu.style.display='none';if(actBtn)actBtn.classList.remove('active');}   // кнопка теперь в меню «Действие»
