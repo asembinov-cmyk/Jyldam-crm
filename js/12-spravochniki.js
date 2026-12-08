@@ -1091,6 +1091,11 @@ function extraStatusModal(id){
       <option value="">— обычная —</option>
       <option value="green" ${s.tone==='green'?'selected':''}>Зелёная — уходит в конец списка</option>
       <option value="red" ${s.tone==='red'?'selected':''}>Красная</option></select></div>`:''}
+    ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'refund'))?`<div class="field"><label>Возврат денег клиенту</label><select id="xs_refund">
+      <option value="">— нет —</option>
+      <option value="todo" ${s.refund==='todo'?'selected':''}>Нужно сделать возврат — заказ перестаёт считаться выкупом</option>
+      <option value="done" ${s.refund==='done'?'selected':''}>Возврат сделан — сумма вычитается из выкупа в «Движении денежных средств»</option></select>
+      <span class="hint">Статус посылки «Возврат денег» у оплаченного заказа сам ставит статус «нужно сделать возврат».</span></div>`:''}
     ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'ask_time'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_asktime" ${s.ask_time?'checked':''}> Спрашивать время <span class="pom-paidhint">(курьер, выбирая этот статус, указывает время — к которому ждёт клиент или когда перезвонить; оно видно в списке заказов под статусом курьера)</span></label>`:''}
     ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'zero_sum'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_zerosum" ${s.zero_sum?'checked':''}> Сумма заказа становится 0 <span class="pom-paidhint">(клиент заплатил партнёру картой: при этом статусе «Сумма итого» заказа Fullfilment сразу становится 0, при снятии статуса возвращается прежняя)</span></label>`:''}
     ${(S.extraStatuses||[]).some(x=>Object.prototype.hasOwnProperty.call(x,'ask_split'))?`<label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="xs_asksplit" ${s.ask_split?'checked':''}> Спрашивать, сколько наличными <span class="pom-paidhint">(смешанная оплата: курьер, выбирая этот статус, вписывает наличную часть — она идёт в кассу «Наличные», остаток суммы заказа — в «Kaspi Pay»)</span></label>`:''}
@@ -1113,6 +1118,7 @@ function extraStatusModal(id){
       if($('xs_asktime'))row.ask_time=!!$('xs_asktime').checked;
       if($('xs_asksplit'))row.ask_split=!!$('xs_asksplit').checked;
       if($('xs_zerosum'))row.zero_sum=!!$('xs_zerosum').checked;
+      if($('xs_refund'))row.refund=val('xs_refund')||null;
       if($('xs_nobuy'))row.nobuy=!!$('xs_nobuy').checked;
       if($('xs_oplc'))row.opl_common=!!$('xs_oplc').checked;
       if($('xs_nextday'))row.next_day=!!$('xs_nextday').checked;
