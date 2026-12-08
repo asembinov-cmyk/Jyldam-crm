@@ -1418,7 +1418,7 @@ const INB_COLUMNS=[
   // где отличается, число выделено (просьба владельца 05.12.2026)
   {key:'total',label:'Сумма итого',text:o=>{const a=o.total_price!=null?o.total_price:o.price;return a!=null?String(a):'';},
     cell:o=>{const a=o.total_price!=null?o.total_price:o.price;const d=a!=null&&o.price!=null&&+a!==+o.price;
-      return `<td data-label="Сумма итого"${d?` title="Сумма ${Math.round(+o.price).toLocaleString('ru-RU')} ₸, итого ${Math.round(+a).toLocaleString('ru-RU')} ₸"`:''}>${a!=null?(d?'<b>':'')+Math.round(+a).toLocaleString('ru-RU')+(d?'</b>':''):'—'}</td>`;}},
+      return `<td data-label="Сумма итого"${d?` title="Сумма ${Math.round(+o.price).toLocaleString('ru-RU')} ₸, итого ${Math.round(+a).toLocaleString('ru-RU')} ₸"`:''}>${a!=null?(d?'<b class="sum-diff">':'')+Math.round(+a).toLocaleString('ru-RU')+(d?'</b>':''):'—'}</td>`;}},
   // комментарий пишется прямо в ячейке (07.12.2026): нажали — поле, Enter или уход из поля сохраняет (inbCommentEdit, js/37)
   {key:'comment',label:'Комментарий',text:o=>o.comment||'',cell:o=>{
     const ed=typeof inbCanEdit==='function'&&inbCanEdit();
@@ -1757,7 +1757,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
         // меню строки (открыть заказ, удалить) — inbRowMenu в js/37-cpa.js
         // статус курьера с зелёной отметкой (ОПЛ…, ВЫЕЗД ДВАЖДЫ…) — заказ доставлен: строка зелёная целиком
         const _cs=o.courier_status_id&&(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
-        return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}${_cs&&_cs.tone==='green'?' inb-done':''}" style="cursor:pointer">
+        return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}${_cs&&_cs.tone==='green'?' inb-done':''}${String(o.send_status==null?'':o.send_status)==='5'?' inb-paid':''}" style="cursor:pointer">
           ${selOn?`<td class="inb-chk" onclick="event.stopPropagation()"><input type="checkbox" class="inbChk" data-inbchk="${o.id}" ${inbSelected.has(o.id)?'checked':''}></td>`:''}
           ${inbColumnsInOrder().map(c=>c.cell(o)).join('').replace(/>—<\/td>/g,' data-e="1">—</td>')}
           <td data-label="" class="cell-actions inb-rowact"><button type="button" class="inb-more" data-inbmore="${o.id}" data-candel="${admin?1:''}" title="Действия с заказом">⋯</button></td>

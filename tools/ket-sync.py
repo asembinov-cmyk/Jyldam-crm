@@ -514,7 +514,11 @@ def run(dry=False):
 # Своё состояние (state-orders.json), чтобы не путаться с заказами «CPA трафика».
 # =====================================================================
 ORD_FIELDS = ["staff_id", "send_status", "status_kz", "status_cur", "stcur_date", "kz_curier", "date_delivery",
-              "kz_code", "status_mail_reset", "status_mail_reset_date"]
+              "kz_code", "status_mail_reset", "status_mail_reset_date", "status_check", "control_status"]
+# СТАТУС ПРОВЕРКИ И КОНТРОЛЯ заказов Jyldam (08.12.2026): status_check -> orders.check_status_id,
+# control_status -> orders.control_status_id. В отпечаток строки входят, только когда не пусты
+# (и контроль не «на проверке»): иначе после обновления скрипта «изменились» бы все заказы.
+ORD_XST = ("status_check", "control_status")
 # ТРЕК И «СТАТУС ПОЧТЫ» (07.12.2026): kz_code -> наш «Трек-код» (только когда у нас трека нет), status_mail_reset
 # и его дата -> orders.post_status, post_status_at. В отпечаток строки трек и статус почты входят, только когда
 # не пусты, дата — не входит: иначе после обновления скрипта «изменились» бы все заказы.
@@ -537,10 +541,15 @@ def run_orders(cfg, dry=False):
     # только заказы, которые в KET числятся за нашими аккаунтами
     rows = dict((i, r) for i, r in rows.items() if not staff or r.get("staff_id") in staff)
     def sg(r):
-        s = "|".join(r.get(k, "") for k in ORD_FIELDS if k != "date_delivery" and k not in ORD_LATE and k not in ORD_NOSIG)
+        s = "|".join(r.get(k, "") for k in ORD_FIELDS
+                     if k != "date_delivery" and k not in ORD_LATE and k not in ORD_NOSIG and k not in ORD_XST)
         for k in ORD_LATE:
             if r.get(k):
                 s += "|" + k + "=" + r[k]
+        for k in ORD_XST:
+            v = (r.get(k) or "").strip()
+            if v and v.lower() != u"на проверке":
+                s += "|" + k + "=" + v
         if r.get("date_delivery") and r.get("send_status") in ORD_ACTIVE:
             s += "|dd=" + r["date_delivery"][:10]
         return s

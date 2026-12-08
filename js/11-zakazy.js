@@ -1,5 +1,5 @@
 /* ================= МОДУЛЬ: ЗАКАЗЫ ================= */
-let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',kpost:'',delivery:'',partnerQ:'',partners:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',payFrom:'',payTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
+let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',kpost:'',xcheck:'',xcontrol:'',size:'',delivery:'',partnerQ:'',partners:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',payFrom:'',payTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
@@ -86,6 +86,9 @@ function ordersStatusColLabel(c){
   if(c==='pickup')return ORDER_STATUS_COL_LABEL.pickup;
   if(c==='cstatus')return EXTRA_STATUS_KINDS.courier;
   if(c==='cno')return 'Курьер';
+  if(c==='xcheck')return EXTRA_STATUS_KINDS.check;
+  if(c==='xcontrol')return EXTRA_STATUS_KINDS.control;
+  if(c==='chist')return 'История звонка';
   if(c==='ksend')return 'Статус отправки';
   if(c==='kkz')return 'Статус посылки';
   if(c==='kpost')return 'Статус почты';
@@ -107,7 +110,10 @@ function ordersStatusColsAll(){
   const out2=orderKetStatusReady()?out.concat((orderPostStatusReady()&&ordersMode!=='courier')?['ksend','kkz','kpost']:['ksend','kkz']):out;
   const o2=orderCourierStatusReady()?out2.concat(['cstatus']):out2;
   // «Курьер» (05.12.2026, db/136) — курьер-доставщик заказа, как в «CPA трафике»; в Барахолке его нет
-  return orderCourierNoReady()?o2.concat(['cno']):o2;
+  const o3=orderCourierNoReady()?o2.concat(['cno']):o2;
+  // «Статус проверки» и «Статус контроля» (08.12.2026, db/164) — как в Fullfilment; «История звонка» — кнопка «Просмотр»
+  const o4=orderXStatusReady()?o3.concat(['xcheck','xcontrol']):o3;
+  return isStaff()?o4.concat(['chist']):o4;
 }
 /* КУРЬЕР-ДОСТАВЩИК В «ЗАКАЗАХ» (просьба владельца 05.12.2026: «в заказы добавь номер курьера, такую же логику
    как СРА, чтобы она могла присваивать заказы на этих курьеров через действие»). В заказ пишется НОМЕР курьера
@@ -147,6 +153,73 @@ function ordersOnTodaySet(on){const t=localToday();
     if(!ordersMode)of.delivery=ordersCourierDeliveryId();}
   else{of.ksend='';of.kkz='';of.delFrom='';of.delTo='';if(!ordersMode)of.delivery='';of.createFrom=t;of.createTo=t;}
   ketSelected.clear();ketSelectAll=false;renderOrders(ordersMode);}
+/* «СТАТУС ПРОВЕРКИ» И «СТАТУС КОНТРОЛЯ» В «ЗАКАЗАХ» JYLDAM (просьба владельца 08.12.2026: «с теми же функциями,
+   как на фулфилменте», db/164). Поля orders.check_status_id / control_status_id, справочник тот же (extra_statuses).
+   Пустое поле — «В работе»; ночью в 04:00 оба сбрасываются (контроль «Утверждено» у оплаченного заказа остаётся);
+   смена статуса курьера возвращает контроль в «В работе»; правка сотрудника уходит в KET (orders_ket_push). */
+function orderXStatusReady(){return (S.orders||[]).some(o=>o&&Object.prototype.hasOwnProperty.call(o,'check_status_id'));}
+function orderXCell(kind,o){
+  const label=EXTRA_STATUS_KINDS[kind],id=extraStatusEff(kind,o)||'';
+  const s=extraStatusObj(id)||{};
+  const badge=`<span class="status-badge" style="${extraStatusStyle(s)}">${id?esc(s.name||'—'):'— нет —'}</span>`;
+  if(!(isStaff()&&canOrder('edit')))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div></td>`;
+  return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" data-ocstatus="${o.id}" data-xkind="${kind}" title="${label}: изменить">${extraStatusOptions(kind,id)}</select></div></td>`;
+}
+/* «ИСТОРИЯ ЗВОНКА» В «ЗАКАЗАХ» JYLDAM (просьба владельца 08.12.2026: «как в фулфилменте»). Кнопка «Просмотр» в строке:
+   все звонки клиенту заказа по журналу станции (tel_calls_for_order_all — по номеру клиента, без ограничения по дате
+   заказа) с записями, прозвон за сегодня и боковая карточка заказа. Истории смены статусов у заказов Jyldam нет —
+   показываем нынешний статус курьера и когда он поставлен. */
+function orderCallHistCell(o){
+  return `<td data-label="История звонка" class="td-chist" onclick="event.stopPropagation()">${o.phone?`<button type="button" class="btn sm ghost" data-ochist="${o.id}">Просмотр</button>`:'—'}</td>`;
+}
+async function ordersCallHistModal(o){
+  if(!o)return;
+  const sideRow=(k,v)=>`<div class="inb-chs-row"><span>${k}</span><b>${v}</b></div>`;
+  const city=isCourierDelivery(o.delivery_id)?courierCityName(o.courier_city_id):(o.city_id?cityName(o.city_id):'');
+  const sum=orderSum(o);
+  const xs=id=>{const s=extraStatusObj(id);return s?`<span class="status-badge ro" style="${extraStatusStyle(s)}">${esc(s.name||'—')}</span>`:'<span class="muted">— нет —</span>';};
+  showInfo('История звонков',`<div class="inb-ch-grid">
+    <div class="inb-ch-main">
+      <div class="inb-ch-top"><span>${o.phone?esc(phoneDisplay(o.phone)):'номера нет'}</span></div>
+      <div class="ohist inb-ch" id="ordCH">${ohistRow('📞','Звонки','загружаем…')}</div>
+    </div>
+    <aside class="inb-ch-side">
+      <h4>Заказ</h4>
+      ${sideRow('ID заказа',o.code?`<span class="id-copy"><span class="idc-t">${esc(o.code)}</span>${copyBtn(o.code,'Скопировать ID заказа')}</span>`:'—')}
+      ${sideRow('Трек-код',o.track?`<span class="id-copy"><span class="idc-t">${esc(o.track)}</span>${copyBtn(o.track,'Скопировать трек-код')}</span>`:'—')}
+      ${sideRow('ФИО',esc(o.client||'—'))}
+      ${sideRow('Адрес',esc(o.address||'—'))}
+      ${sideRow('Цена',esc(Math.round(sum||0).toLocaleString('ru-RU')+' ₸')+(o.paid_by_sender?' <span class="muted" style="font-size:12px;font-weight:400">· оплачено отправителем</span>':''))}
+      ${sideRow('Город',esc(city||'—'))}
+      ${sideRow('Отправитель',esc(o.sender||'—'))}
+      ${sideRow('Тип доставки',esc(o.delivery_id?deliveryName(o.delivery_id):'—'))}
+      ${sideRow('Прозвон сегодня','<span id="ordCHToday">…</span>')}
+      ${typeof inbCallCourierHtml==='function'?sideRow('Курьер',inbCallCourierHtml(o.courier_no)):''}
+    </aside></div>`,{mid:true});
+  const box=$('ordCH');
+  let calls=null;
+  try{const c=await sb.rpc('tel_calls_for_order_all',{p_id:o.id});calls=c.error?null:(c.data||[]);}catch(e){}
+  if(!box||!box.isConnected)return;      // окно успели закрыть
+  const rows=[];
+  const st=(calls!==null&&typeof inbCallTodayStats==='function')?inbCallTodayStats(o,calls):null;
+  if(st){
+    rows.push('<h4 class="inbc-h">Прозвон за сегодня</h4>');
+    rows.push(st.total
+      ?ohistRow('📊','Звонков клиенту',`<b>${st.total}</b> · дозвон ${st.ok}`,st.by.map(x=>`${esc(x.name)} — <b>${x.n}</b>`).join(' · '))
+      :ohistRow('📊','Звонков клиенту','0','сегодня этому клиенту не звонили'));
+  }
+  rows.push(`<h4 class="inbc-h">Звонки клиенту${calls&&calls.length?' · '+calls.length:''}</h4>`);
+  rows.push(calls===null?ohistRow('📞','Звонки','—','журнал звонков недоступен')
+    :(calls.length?orderCallsRows({_calls:calls,_callsAsked:true}):ohistRow('📞','Звонки','—','этому клиенту через станцию не звонили')));
+  rows.push('<h4 class="inbc-h">Статусы сейчас</h4>');
+  rows.push(ohistRow('🚚',EXTRA_STATUS_KINDS.courier,xs(o.courier_status_id),o.courier_status_id&&o.courier_status_at?'поставлен '+esc(extraStatusAtText(o.courier_status_at)):''));
+  if(orderXStatusReady()){
+    rows.push(ohistRow('🔎',EXTRA_STATUS_KINDS.check,xs(extraStatusEff('check',o))));
+    rows.push(ohistRow('✅',EXTRA_STATUS_KINDS.control,xs(extraStatusEff('control',o))));
+  }
+  box.innerHTML=rows.join('');
+  const td=$('ordCHToday');if(td)td.innerHTML=st?`<b>${st.total}</b>${st.total?` <span class="muted" style="font-weight:400">(дозвон ${st.ok})</span>`:''}`:'—';
+}
 function orderKetStatusReady(){return (S.orders||[]).some(o=>o&&Object.prototype.hasOwnProperty.call(o,'ket_send_status'));}
 function orderPostStatusReady(){return (S.orders||[]).some(o=>o&&Object.prototype.hasOwnProperty.call(o,'post_status'));}
 function orderPostStatusHtml(o){
@@ -209,6 +282,7 @@ async function orderKetStatusSet(sel,o,kind){
   if(!row){toast(label+': не сохранено — '+(err||(r&&r.error?dbErrText(r.error):'нет прав или заказ удалён')),6000);sel.value=old;return;}
   Object.assign(o,row);
   const b=sel.parentElement.querySelector('.status-badge');if(b)b.outerHTML=orderKetBadge(o,kind);
+  const _tr=sel.closest('tr');if(_tr)_tr.classList.toggle('order-row-paid',orderRowPaid(o));
   logAction('update','orders',{entity_id:o.id,entity_label:orderLabel(o),changes:[{field,label,old:nm(old),new:nm(next)}]});
   toast(label+': '+nm(next)+' · уйдёт и в KET');
 }
@@ -222,8 +296,9 @@ function ordersBulkStatusModal(){
   const kinds=[];
   if(orderKetStatusReady())kinds.push(['kz','Статус посылки'],['send','Статус отправки']);
   if(orderCourierStatusReady())kinds.push(['courier','Статус курьера']);
+  if(orderXStatusReady())kinds.push(['check',EXTRA_STATUS_KINDS.check],['control',EXTRA_STATUS_KINDS.control]);
   if(!kinds.length){toast('Статусы ещё не загрузились — обновите страницу');return;}
-  const opts=w=>w==='courier'?extraStatusOptions('courier','','— выберите статус —'):('<option value="">— выберите статус —</option>'+orderKetOptions(w,'x').replace(/ selected/g,''));
+  const opts=w=>(w==='courier'||w==='check'||w==='control')?extraStatusOptions(w,'','— выберите статус —'):('<option value="">— выберите статус —</option>'+orderKetOptions(w,'x').replace(/ selected/g,''));
   const ov=showModal('Изменить статус',`
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${rows.length}</b>, из них уже в KET: <b>${inKet}</b>.</p>
     <div class="field"><label>Какой статус меняем</label><select id="ordBsWhat">${kinds.map(k=>`<option value="${k[0]}">${k[1]}</option>`).join('')}</select></div>
@@ -231,25 +306,27 @@ function ordersBulkStatusModal(){
       <div class="hint" id="ordBsHint" style="margin:6px 0 0"></div></div>`,
     ()=>ordersBulkStatusApply(rows),{mid:true});
   const what=ov.querySelector('#ordBsWhat'),val=ov.querySelector('#ordBsVal'),hint=ov.querySelector('#ordBsHint');
-  const paint=()=>{hint.textContent=what.value==='courier'?'Статус встанет всем отмеченным заказам и уйдёт в KET. Заказы со статусом «ОПЛ…» меняет только администратор и администратор логистики.'
+  const paint=()=>{hint.textContent=(what.value==='check'||what.value==='control')?'Статус встанет всем отмеченным заказам; у заказов, которые уже в KET, он уйдёт и туда. Ночью в 04:00 статусы проверки и контроля возвращаются в «В работе» (контроль «Утверждено» у оплаченных заказов остаётся).':what.value==='courier'?'Статус встанет всем отмеченным заказам и уйдёт в KET. Заказы со статусом «ОПЛ…» меняет только администратор и администратор логистики.'
     :'Статус встанет всем отмеченным заказам. У заказов, которые уже в KET ('+inKet+'), он уйдёт туда в течение минуты; у остальных — вместе с заказом, когда его отправят в KET.';};
   what.onchange=()=>{val.innerHTML=opts(what.value);paint();};paint();
 }
 async function ordersBulkStatusApply(rows){
   const what=$('ordBsWhat').value,v=String($('ordBsVal').value||'');
   if(!v){toast('Выберите статус');return false;}
-  const isKet=what!=='courier',field=what==='send'?'ket_send_status':what==='kz'?'ket_status_kz':'courier_status_id';
-  const label=what==='send'?'Статус отправки':what==='kz'?'Статус посылки':'Статус курьера';
+  const isX=what==='check'||what==='control';
+  const isKet=what==='send'||what==='kz',field=what==='send'?'ket_send_status':what==='kz'?'ket_status_kz':isX?EXTRA_STATUS_FIELD[what]:'courier_status_id';
+  const label=what==='send'?'Статус отправки':what==='kz'?'Статус посылки':isX?EXTRA_STATUS_KINDS[what]:'Статус курьера';
+  const val=isX?extraStatusNorm(what,v):v;      // «В работе» хранится пустым
   const name=isKet?(what==='send'?ketSendLabel(v):ketKzLabel(v)):extraStatusName(v);
-  const lockIds=(!isKet&&!courierStatusUnlockerOrders())?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
-  const ids=rows.filter(o=>String(o[field]==null?'':o[field])!==v).map(o=>o.id);
+  const lockIds=(what==='courier'&&!courierStatusUnlockerOrders())?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
+  const ids=rows.filter(o=>isX?((o[field]||null)!==val):(String(o[field]==null?'':o[field])!==v)).map(o=>o.id);
   if(!ids.length){toast('У всех отмеченных заказов этот статус уже стоит');return false;}
   let done=0,fail='';const got=new Map();
   for(let i=0;i<ids.length;i+=200){
-    let q=sb.from('orders').update({[field]:v}).in('id',ids.slice(i,i+200));
+    let q=sb.from('orders').update({[field]:val}).in('id',ids.slice(i,i+200));
     if(lockIds.length)q=q.or('courier_status_id.is.null,courier_status_id.not.in.('+lockIds.join(',')+')');
     let r;
-    try{r=await q.select('id,ket_send_status,ket_status_kz,courier_status_id,courier_status_at,courier_time');}
+    try{r=await q.select('id,ket_send_status,ket_status_kz,courier_status_id,courier_status_at,courier_time,deliver_date'+(orderXStatusReady()?',check_status_id,control_status_id':''));}
     catch(e){fail=dbErrText(e);break;}
     if(r.error){fail=dbErrText(r.error);break;}
     (r.data||[]).forEach(x=>got.set(x.id,x));
@@ -260,7 +337,7 @@ async function ordersBulkStatusApply(rows){
   drawOrders();
   if(fail){showInfo('Статус изменён не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
   const skipped=ids.length-done;
-  toast(done?`${label} «${name}»: ${done}`+(skipped>0?` · не изменено ${skipped} (${isKet?'':'статус «ОПЛ…» меняет только администратор или администратор логистики, '}заказ удалён или нет прав)`:''):'Ни один заказ не изменён — '+(isKet?'отмеченных заказов ещё нет в KET':'нет прав или статус закрыт для изменения'),skipped>0||!done?7000:undefined);
+  toast(done?`${label} «${name}»: ${done}`+(skipped>0?` · не изменено ${skipped} (${what==='courier'?'статус «ОПЛ…» меняет только администратор или администратор логистики, ':''}заказ удалён или нет прав)`:''):'Ни один заказ не изменён — '+(isKet?'отмеченных заказов ещё нет в KET':isX?'нет прав или заказ удалён':'нет прав или статус закрыт для изменения'),skipped>0||!done?7000:undefined);
   return true;
 }
 /* «МАССОВЫЕ ИЗМЕНЕНИЯ» (просьба администратора логистики Jyldam 07.12.2026): отмеченным заказам одним окном ставятся
@@ -306,14 +383,16 @@ async function ordersBulkEditApply(rows){
   // доставленный заказ: статус курьера и дату меняют только администратор и администратор логистики
   const guard=('deliver_date' in patch)||('courier_status_id' in patch);
   let pool=rows.filter(o=>!courOnly||(o.delivery_id&&isCourierDelivery(o.delivery_id)));
-  const frozen=guard?pool.filter(o=>courierStatusFrozen(o)).length:0;
-  if(guard)pool=pool.filter(o=>!courierStatusFrozen(o));
+  // у оплаченного заказа («ОПЛ…») дата доставки — день, когда его доставили: массово её не меняет никто (08.12.2026)
+  const frozenOf=o=>('deliver_date' in patch)?courierStatusLockedId(o.courier_status_id):courierStatusFrozen(o);
+  const frozen=guard?pool.filter(frozenOf).length:0;
+  if(guard)pool=pool.filter(o=>!frozenOf(o));
   const ids=pool.map(o=>o.id);
-  if(!ids.length){toast(frozen?'Отмеченные заказы уже доставлены — их меняет только администратор или администратор логистики':(courOnly?'Среди отмеченных нет курьерских заказов':'Нет заказов для изменения'),6000);return false;}
+  if(!ids.length){toast(frozen?(('deliver_date' in patch)?'Отмеченные заказы уже доставлены («ОПЛ…») — дата доставки у них массово не меняется':'Отмеченные заказы уже доставлены — их меняет только администратор или администратор логистики'):(courOnly?'Среди отмеченных нет курьерских заказов':'Нет заказов для изменения'),6000);return false;}
   let done=0,fail='';const got=new Map();
   for(let i=0;i<ids.length;i+=200){
     let r;
-    try{r=await sb.from('orders').update(patch).in('id',ids.slice(i,i+200)).select('id,ket_send_status,ket_status_kz,deliver_date,courier_no,courier_status_id,courier_status_at,courier_time');}
+    try{r=await sb.from('orders').update(patch).in('id',ids.slice(i,i+200)).select('id,ket_send_status,ket_status_kz,deliver_date,courier_no,courier_status_id,courier_status_at,courier_time'+(orderXStatusReady()?',check_status_id,control_status_id':''));}
     catch(e){fail=dbErrText(e);break;}
     if(r.error){fail=dbErrText(r.error);break;}
     (r.data||[]).forEach(x=>got.set(x.id,x));
@@ -510,9 +589,10 @@ function ordersDeliveryDateModal(){
       if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){toast('Выберите дату');return false;}
       const courOnly=$('ordDelCourOnly').checked;
       // доставленный заказ (статус курьера из набора «ОПЛ Общие») двигает только администратор и администратор логистики
-      const frozen=rows.filter(o=>courierStatusFrozen(o)).length;
-      const ids=rows.filter(o=>(!courOnly||(o.delivery_id&&isCourierDelivery(o.delivery_id)))&&!courierStatusFrozen(o)&&String(o.deliver_date||'').slice(0,10)!==d).map(o=>o.id);
-      if(!ids.length&&frozen){toast('Отмеченные заказы уже доставлены — их дату меняет только администратор или администратор логистики',6000);return false;}
+      // (08.12.2026) у оплаченного заказа дата доставки — день, когда его доставили: массово её не меняет никто
+      const frozen=rows.filter(o=>courierStatusLockedId(o.courier_status_id)).length;
+      const ids=rows.filter(o=>(!courOnly||(o.delivery_id&&isCourierDelivery(o.delivery_id)))&&!courierStatusLockedId(o.courier_status_id)&&String(o.deliver_date||'').slice(0,10)!==d).map(o=>o.id);
+      if(!ids.length&&frozen){toast('Отмеченные заказы уже доставлены («ОПЛ…») — дата доставки у них равна дню доставки и массово не меняется',6000);return false;}
       if(!ids.length){toast(courOnly&&!cour?'Среди отмеченных нет курьерских заказов':'У отмеченных заказов эта дата уже стоит');return false;}
       let done=0,fail='';
       const got=new Set();
@@ -528,7 +608,7 @@ function ordersDeliveryDateModal(){
       if(done)logAction('update','orders',{entity_label:`Дата доставки ${fmtDate(d)} — заказов ${done}`,meta:{count:done,deliver_date:d}});
       drawOrders();
       if(fail){showInfo('Дата изменена не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
-      toast(done?`Дата доставки ${fmtDate(d)} — заказов: ${done}`+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён');
+      toast(done?`Дата доставки ${fmtDate(d)} — заказов: ${done}`+(frozen?` · пропущено доставленных («ОПЛ…»): ${frozen}`:'')+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён');
       return true;
     },{mid:true});
   document.querySelectorAll('[data-oddset]').forEach(b=>b.onclick=()=>{const i=$('ordDelDate');if(i)i.value=b.dataset.oddset;});
@@ -620,6 +700,7 @@ function orderStatusCells(o,cols,barGrid,pkMap){
   return ordersStatusColsAll().map(c=>c==='pickup'?orderPickupStatusCell(o,pkMap)
     :c==='cstatus'?extraStatusCell('courier',o,'data-ocstatus',canOrder('edit'))
     :c==='cno'?orderCourierNoCell(o)
+    :c==='xcheck'?orderXCell('check',o):c==='xcontrol'?orderXCell('control',o):c==='chist'?orderCallHistCell(o)
     :c==='ksend'?orderKetStatusCell(o,'send'):c==='kkz'?orderKetStatusCell(o,'kz'):c==='kpost'?orderPostStatusCell(o)
     :(own[cols.indexOf(c)]||'')).join('');
 }
@@ -663,7 +744,10 @@ function orderCardStatusesInner(d,statusId,deliveryId,bar){
   // статусы KET (только показ): заказ ушёл в KET под нашим аккаунтом, статусы приходят оттуда
   const ketRow=k=>{const t=orderKetStatusText(d,k);return t?esc(t):'<span class="ocst-na">— нет —</span>';};
   const ketHtml=(orderKetStatusReady()&&d&&String(d.ket_id||'').trim())?row('Статус отправки (KET)',ketRow('send'))+row('Статус посылки (KET)',ketRow('kz'))+(d.post_status?row('Статус почты (KET)',orderPostStatusHtml(d)):''):'';
-  return row(ORDER_STATUS_COL_LABEL[''],own)+row(ORDER_STATUS_COL_LABEL.pickup,pk)+ketHtml+row(EXTRA_STATUS_KINDS.courier,csHtml)+cnoHtml;
+  // статус проверки и статус контроля (08.12.2026): только показ — меняются в гриде
+  const xRow=k=>{const s=extraStatusObj(extraStatusEff(k,d));return s?`<span class="status-badge ro" style="${extraStatusStyle(s)}">${esc(s.name||'—')}</span>`:'<span class="ocst-na">— нет —</span>';};
+  const xHtml=orderXStatusReady()?row(EXTRA_STATUS_KINDS.check,xRow('check'))+row(EXTRA_STATUS_KINDS.control,xRow('control')):'';
+  return row(ORDER_STATUS_COL_LABEL[''],own)+row(ORDER_STATUS_COL_LABEL.pickup,pk)+ketHtml+row(EXTRA_STATUS_KINDS.courier,csHtml)+xHtml+cnoHtml;
 }
 function orderCardStatusesHtml(d,bar){
   if(!d||!d.id)return '';
@@ -1334,7 +1418,7 @@ function activeOrdersFilterCount(){
   let n=0;
   // createFrom/createTo не считаем: это фильтр дня, он стоит по умолчанию на сегодня и
   // переключается отдельными кнопками «Сегодня» / «Все даты» — на виду и без того.
-  ['status','pickStatus','cstatus','cno','ksend','kkz','kpost','delivery','partners','sales','creator','processor','missing','pickupCity','destCity',
+  ['status','pickStatus','cstatus','cno','ksend','kkz','kpost','xcheck','xcontrol','size','delivery','partners','sales','creator','processor','missing','pickupCity','destCity',
    'paidBySender','payer'].forEach(k=>{if(of[k])n++;});
   if(of.q)n++;
   if(of.pickFrom||of.pickTo||of.delFrom||of.delTo||of.payFrom||of.payTo)n++;
@@ -1507,6 +1591,7 @@ function renderOrders(mode){
           ?`<button type="button" id="ofkkz" class="of-pick${ofPicked('kkz').length?' on':''}" title="Статус посылки в KET: можно отметить несколько">${esc(ordersKetPickLabel('kz'))}</button>`
           :c==='kpost'
           ?ordersPickBtn('kpost')
+          :c==='xcheck'?ordersPickBtn('xcheck'):c==='xcontrol'?ordersPickBtn('xcontrol'):c==='chist'?''
           :c==='cno'
           ?`<button type="button" id="ofcno" class="of-pick${ofPicked('cno').length?' on':''}" title="Курьер-доставщик: можно отметить нескольких">${esc(ordersCnoPickLabel())}</button>`
           :c==='cstatus'
@@ -1516,6 +1601,7 @@ function renderOrders(mode){
         ${isStaff()?ordersPickBtn('partner'):''}
         ${bar?'':ordersPickBtn('pickupCity')}
         ${bar?'':ordersPickBtn('destCity')}
+        ${bar?'':ordersPickBtn('size')}
         ${bar?ordersPickBtn('creator'):ordersPickBtn('sales')}
         ${ordersPickBtn('missing')}
         ${ordersPickBtn('paid')}
@@ -2075,6 +2161,7 @@ function ordersScopedList(){
    СБРАСЫВАЕТСЯ: оставленное в памяти значение продолжало бы отсекать заказы, а поля, которым
    его видно, на экране уже нет. [ключ, id элементов, поля состояния of] */
 const ORDERS_HIDE_MAP={status:[['ofstatus'],['status']],pickStatus:[['ofpickstatus'],['pickStatus']],cstatus:[['ofcstatus'],['cstatus']],cno:[['ofcno'],['cno']],ksend:[['ofksend'],['ksend']],kkz:[['ofkkz'],['kkz']],
+  xcheck:[['ofxcheck'],['xcheck']],xcontrol:[['ofxcontrol'],['xcontrol']],size:[['ofsize'],['size']],
   delivery:[['ofdelivery'],['delivery']],partner:[['ofpartner'],['partnerQ','partners']],pickupCity:[['ofpickupcity'],['pickupCity']],
   destCity:[['ofdestcity'],['destCity']],manager:[['ofsales','ofcreator'],['sales','creator']],missing:[['ofmissing'],['missing']],
   paid:[['ofpaid'],['paidBySender']],payer:[['ofpayer'],['payer']],pickDates:[['ofpickfrom'],['pickFrom','pickTo']],delDates:[['ofdelfrom'],['delFrom','delTo']],payDates:[['ofpayfrom'],['payFrom','payTo']]};
@@ -2151,11 +2238,28 @@ function ordersPickDefs(){
         const l=Object.keys(cnt).sort((a,b)=>a.localeCompare(b,'ru')).map(n=>({id:n,name:n,n:cnt[n]}));
         if(none)l.push({id:'-',name:'нет статуса почты',html:'<i>— нет статуса почты —</i>',n:none});
         return l;}},
+    // статус проверки и статус контроля (08.12.2026): пустое поле заказа — «В работе»
+    xcheck:{id:'ofxcheck',f:'xcheck',t:EXTRA_STATUS_KINDS.check,hint:'Отметьте один или несколько статусов проверки. «В работе» — и заказы без статуса',
+      list:()=>ordersXPickList('check')},
+    xcontrol:{id:'ofxcontrol',f:'xcontrol',t:EXTRA_STATUS_KINDS.control,hint:'Отметьте один или несколько статусов контроля. «В работе» — и заказы без статуса',
+      list:()=>ordersXPickList('control')},
+    // размер пакета заказа (S / M / L)
+    size:{id:'ofsize',f:'size',t:'Размер пакета',all:'Размер пакета: все',
+      list:()=>{const sc=ordersScopedList(),cnt={};let none=0;
+        sc.forEach(o=>{const n=String(o.size||'').trim().toUpperCase();if(n)cnt[n]=(cnt[n]||0)+1;else none++;});
+        const l=['S','M','L'].concat(Object.keys(cnt).filter(k=>!['S','M','L'].includes(k)).sort()).map(n=>({id:n,name:n,n:cnt[n]||0}));
+        l.push({id:'-',name:'не указан',html:'<i>— не указан —</i>',n:none});
+        return l;}},
     paid:{id:'ofpaid',f:'paidBySender',t:'Оплата',
       list:()=>[{id:'yes',name:'Оплачено отправителем'},{id:'no',name:'Не оплачено отправителем'}]},
     payer:{id:'ofpayer',f:'payer',t:'Кто оплачивает',
       list:()=>[{id:'partner_self',name:'Платит партнёр по своим условиям'},{id:'pickup_gold',name:'Курьер получил на свой Kaspi Gold'},{id:'recipient',name:'Получатель'}]}
   };
+}
+function ordersXPickList(kind){
+  const l=extraStatusList(kind).map(s=>({id:s.id,name:s.name||'—'}));
+  if(!extraStatusDefaultId(kind))l.push({id:'-none',name:'без статуса',html:'<i>— без статуса —</i>'});
+  return l;
 }
 function ordersPickLabel(k){
   const d=ordersPickDefs()[k];if(!d)return '';
@@ -2207,6 +2311,8 @@ function filteredOrders(){
   const cNoK=cNo.map(cnoKey);
   const kSend=bar0?[]:ofPicked('ksend'),kKz=bar0?[]:ofPicked('kkz');   // коды KET; «-none» — статуса нет
   const kPost=(bar0||ordersMode==='courier')?[]:ofPicked('kpost');     // названия статуса почты; «-» — нет
+  const xChk=bar0?[]:ofPicked('xcheck'),xCtl=bar0?[]:ofPicked('xcontrol');   // статус проверки / контроля; пусто = «В работе»
+  const fSize=bar0?[]:ofPicked('size');       // размер пакета; «-» — не указан
   return ordersDateScopedList().filter(o=>{
     if(stAct.length&&!stAct.includes(o.status_id))return false;
     if(pickSt.length&&!pickSt.includes(orderPickupStatusId(o,pkMapF)))return false;
@@ -2215,6 +2321,9 @@ function filteredOrders(){
     if(kSend.length){const _v=o.ket_send_status==null?'':String(o.ket_send_status);if(!(_v===''?kSend.includes('-none'):kSend.includes(_v)))return false;}
     if(kKz.length){const _v=o.ket_status_kz==null?'':String(o.ket_status_kz);if(!(_v===''?kKz.includes('-none'):kKz.includes(_v)))return false;}
     if(kPost.length){const _v=String(o.post_status||'').trim();if(!(_v===''?kPost.includes('-'):kPost.includes(_v)))return false;}
+    if(xChk.length&&!xChk.includes(extraStatusEff('check',o)||'-none'))return false;
+    if(xCtl.length&&!xCtl.includes(extraStatusEff('control',o)||'-none'))return false;
+    if(fSize.length){const _z=String(o.size||'').trim().toUpperCase();if(!(_z?fSize.includes(_z):fSize.includes('-')))return false;}
     if(fDel.length&&!fDel.includes(o.delivery_id))return false;
     // Партнёр: по части названия, без учёта регистра. Сверяем с тем же названием,
     // что показано в гриде (своё поле заказа, а если пусто — отправитель): у заказов,
@@ -2312,6 +2421,9 @@ function ordersSortVal(o,col){
     case 'kkz':return o.ket_status_kz==null||o.ket_status_kz===''?'':String(ketKzLabel(o.ket_status_kz));
     case 'kpost':return String(o.post_status||'');
     case 'cstatus':return xs(o.courier_status_id);
+    case 'xcheck':return xs(extraStatusEff('check',o));
+    case 'xcontrol':return xs(extraStatusEff('control',o));
+    case 'size':{const r={S:1,M:2,L:3}[String(o.size||'').toUpperCase()];return r||null;}      // S → M → L, без размера — в конце
     case 'cno':return typeof inbCourierName==='function'?inbCourierName(o.courier_no):String(o.courier_no||'');
   }
   return '';
@@ -3198,6 +3310,7 @@ async function exportOrdersToExcel(){
       'Откуда забрали (физ. лицо)':o.fizlico_pickup_address||'',
       'Статус':o.status_id?((orderStatusObj(o.status_id)||{}).name||''):'',
       'Статус курьера':extraStatusName(o.courier_status_id),
+      ...(orderXStatusReady()&&ordersMode!=='baraholka'?{'Статус проверки':extraStatusName(extraStatusEff('check',o)),'Статус контроля':extraStatusName(extraStatusEff('control',o))}:{}),
       'Курьер':orderCourierText(o.courier_no),
       'Статус отправки (KET)':orderKetStatusText(o,'send'),
       'Статус посылки (KET)':orderKetStatusText(o,'kz'),
@@ -3509,9 +3622,9 @@ function drawOrders(){
   const pkMap=new Map((S.pickups||[]).map(p=>[p.id,p]));
   const sortCls=col=>'fin-th fin-sortable'+(ordersSort.col===col?(ordersSort.dir===1?' fin-sort-asc':' fin-sort-desc'):'');
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
-    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th>`}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>
+    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th>`}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>${barGrid?'':`<th class="${sortCls('size')}" data-osort="size">Размер пакета</th>`}
     <th class="${sortCls('delivery')}" data-osort="delivery">Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?`<th class="${sortCls('city')}" data-osort="city">Город</th>`:''}<th class="${sortCls('address')}" data-osort="address">Адрес</th>${staff?`<th class="${sortCls('sum')}" data-osort="sum">Стоимость</th><th class="${sortCls('payer')}" data-osort="payer">Кто платит</th>`:''}<th class="${sortCls('track')}" data-osort="track">Трек-код</th>${barGrid?`<th class="${sortCls('postip')}" data-osort="postip">ИП для Почты</th>`:''}
-    ${ordersStatusColsAll().map(c=>`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
+    ${ordersStatusColsAll().map(c=>c==='chist'?`<th>${ordersStatusColLabel(c)}</th>`:`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
       const ph=pickupPhotos(o);
       const photoCell=ph.length
@@ -3519,7 +3632,7 @@ function drawOrders(){
         : (orderChatTag(o)||'<span style="color:var(--line)">—</span>');
       // ЗЕЛЁНАЯ СТРОКА — статус курьера с зелёной отметкой (все «ОПЛ…»), как в «CPA трафике» (просьба владельца 05.12.2026)
       const _ocs=o.courier_status_id&&(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
-      return `<tr data-orow="${o.id}" style="cursor:pointer" class="${o.via_integration?'order-row-api':''}${_ocs&&_ocs.tone==='green'?' order-row-done':''}" title="${o.via_integration?'Пришёл от партнёра напрямую через API-интеграцию':''}">
+      return `<tr data-orow="${o.id}" style="cursor:pointer" class="${o.via_integration?'order-row-api':''}${_ocs&&_ocs.tone==='green'?' order-row-done':''}${orderRowPaid(o)?' order-row-paid':''}" title="${o.via_integration?'Пришёл от партнёра напрямую через API-интеграцию':''}">
       <td data-label="№" class="ord-n">${startIdx+i+1}</td>
       ${staff?`<td data-label="" onclick="event.stopPropagation()"><input type="checkbox" class="ketChk" data-ketchk="${o.id}" ${ketSelected.has(o.id)?'checked':''} ${o.ket_id?'title="Уже отправлен в KET"':''}></td>`:''}
       ${noPhoto?'':`<td data-label="Фото">${photoCell}</td>`}
@@ -3536,7 +3649,7 @@ function drawOrders(){
       ${barGrid?'':`<td data-label="Дата доставки">${o.deliver_date?esc(fmtDate(o.deliver_date)):'—'}${carryNoteHtml(o)}</td>`}
       <td data-label="Отправитель">${esc(o.sender)||'—'}</td>${barGrid?'':`<td data-label="Состав" class="${orderGoodsText(o)?'has-goods':''}">${orderGoodsText(o)?`<span class="order-goods">${esc(orderGoodsText(o))}</span>`:'—'}</td>`}${pickupCourierCol?`<td data-label="Курьер заборщик">${esc(orderPickupCourierName(o)||'—')}</td>`:''}<td data-label="ФИО клиента">${esc(o.client)||'—'}</td>
       <td data-label="Телефон">${o.phone?phoneLink(o.phone)+ordersCallBtn(o):'—'}</td>
-      <td data-label="Вес">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</td>
+      <td data-label="Вес">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</td>${barGrid?'':`<td data-label="Размер пакета" class="td-size${o.size?'':' st-na'}">${o.size?`<span class="size-chip">${esc(String(o.size).toUpperCase())}</span>`:'—'}</td>`}
       <td data-label="Тип доставки">${o.delivery_id?esc(deliveryName(o.delivery_id)):'—'}</td>
       ${(ordersMode!=='mail'&&!barGrid)?`<td data-label="Город">${isCourierDelivery(o.delivery_id)?esc(courierCityName(o.courier_city_id)):(o.city_id?esc(cityName(o.city_id)):'—')}</td>`:''}
       <td data-label="Адрес">${esc(o.address)||'—'}</td>
@@ -3580,8 +3693,15 @@ function drawOrders(){
   });
   ordersCourierBind(el);     // курьер-доставщик: ленивый список в ячейке
   // статус курьера — свой справочник и своё поле заказа (js/01-yadro.js, extraStatusSet)
-  el.querySelectorAll('[data-ocstatus]').forEach(sel=>sel.onchange=()=>{
-    const o=S.orders.find(x=>x.id===sel.dataset.ocstatus);if(o)extraStatusSet(sel,'orders',o,orderLabel(o));});
+  // статус проверки и статус контроля — те же списки (data-xkind), то же сохранение
+  el.querySelectorAll('[data-ocstatus]').forEach(sel=>sel.onchange=async()=>{
+    const o=S.orders.find(x=>x.id===sel.dataset.ocstatus);if(!o)return;
+    const was=[o.control_status_id||null,String(o.deliver_date||'')];
+    await extraStatusSet(sel,'orders',o,orderLabel(o));
+    // смена статуса курьера: база возвращает контроль в «В работе», а у «ОПЛ…» ставит дату доставки = день доставки
+    if(sel.dataset.xkind==='courier'&&((o.control_status_id||null)!==was[0]||String(o.deliver_date||'')!==was[1]))drawOrders();
+  });
+  el.querySelectorAll('[data-ochist]').forEach(b=>b.onclick=e=>{e.stopPropagation();ordersCallHistModal(S.orders.find(x=>x.id===b.dataset.ochist));});
   el.querySelectorAll('[data-ostatus]').forEach(sel=>sel.onchange=async()=>{
     const o=S.orders.find(x=>x.id===sel.dataset.ostatus);if(!o)return;
     const oldS=o.status_id;
@@ -5401,6 +5521,9 @@ function orderGoodsLines(o){
      inbCalledHas / inbCalledAdd в js/37, хранится в браузере сотрудника на день).
    Звонок привязывается к заказу (data-callorder) и попадает в его «Историю». Курьеру кнопка в таблице не
    рисуется — у него свои карточки. */
+/* РОЗОВАЯ СТРОКА — «Статус отправки» переведён в «Оплачен» (просьба владельца 08.12.2026). Код KET «Оплачен» — 5.
+   Розовый сильнее зелёного («ОПЛ…» у курьера): видно, какие доставленные заказы уже закрыты оплатой. */
+function orderRowPaid(o){return !!o&&ordersMode!=='baraholka'&&String(o.ket_send_status==null?'':o.ket_send_status)==='5';}
 function ordersCallBtn(o){
   if(!isStaff()||typeof callAvailable!=='function'||!callAvailable())return '';
   const d=typeof phoneStored==='function'?phoneStored(String(o.phone||'')):'';

@@ -4654,3 +4654,22 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .dc2-call-guard.on{display:flex}
 .dc2-call-guard b{display:block;font-size:20px;font-weight:700;margin-bottom:10px;opacity:.9}
 .dc2-call-guard span{font-size:14px;line-height:1.5;opacity:.55}
+
+/* ── 08.12.2026: «Сумма итого» отличается от «Суммы» — число подкрашено (Fullfilment и «Все заказы») ── */
+.sum-diff{display:inline-block;color:#B45309;background:#FFF1D6;border-radius:6px;padding:1px 7px;font-weight:700}
+/* ── 08.12.2026: розовая строка — «Статус отправки» переведён в «Оплачен». Розовый сильнее зелёного («ОПЛ…») ── */
+.inb2 #inboundTable tbody tr.inb-paid td{background:#FBE1EC}
+.inb2 #inboundTable tbody tr.inb-paid:hover td{background:#F8D3E2}
+.inb2 #inboundTable tbody tr.inb-paid.is-sel td{background:#F3C6D9}
+#orderTable tbody tr.order-row-paid td{background:#FBE1EC!important}
+#orderTable tbody tr.order-row-paid:hover td{background:#F8D3E2!important}
+.oa-table tbody tr.oa-paid td{background:#FBE1EC}
+.oa-table tbody tr.oa-paid:hover td{background:#F8D3E2}
+@media (max-width:760px){
+  #inboundTable tbody tr.inb-paid{background:#FBE1EC}
+  #orderTable tbody tr.order-row-paid{background:#FBE1EC}#orderTable tbody tr.order-row-paid td{background:transparent!important}
+  .oa-table tbody tr.oa-paid{background:#FBE1EC}
+}
+/* ── 08.12.2026: «Заказы» Jyldam — размер пакета и «История звонка» ── */
+.orders-tbl td.td-size .size-chip{display:inline-block;min-width:26px;text-align:center;font-weight:700;border:1px solid var(--line);border-radius:7px;padding:2px 7px;background:#fff}
+.orders-tbl td.td-chist{white-space:nowrap}

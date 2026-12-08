@@ -370,7 +370,7 @@ async function userPrefsLoad(){
    получателя». Вернуть на экран — true. */
 const INB_ORDER_STATUS_ON=false;
 const VIEW_FILTERS={
-  orders:[['status','Статус заказа'],['pickStatus','Статус заборщика'],['cstatus','Статус курьера'],['cno','Курьер'],['ksend','Статус отправки (KET)'],['kkz','Статус посылки (KET)'],['delivery','Тип доставки'],
+  orders:[['status','Статус заказа'],['pickStatus','Статус заборщика'],['cstatus','Статус курьера'],['cno','Курьер'],['ksend','Статус отправки (KET)'],['kkz','Статус посылки (KET)'],['xcheck','Статус проверки'],['xcontrol','Статус контроля'],['size','Размер пакета'],['delivery','Тип доставки'],
     ['partner','Партнёр'],['pickupCity','Город забора'],['destCity','Город получения'],['manager','Менеджер'],
     ['missing','Заполненность'],['paid','Оплата'],['payer','Кто оплачивает'],['pickDates','Даты забора'],['delDates','Даты доставки'],['payDates','Даты оплаты']],
   cpa:[['partner','Партнёр'],['delivery','Тип доставки'],['orderStatus','Статус заказа'],['sendStatus','Статус отправки'],['kzStatus','Статус посылки'],['courierStatus','Статус курьера'],['ketCity','Город доставки'],
@@ -776,10 +776,13 @@ async function extraStatusSet(sel,table,row,entityLabel){
   let at=null,ctl,tot;
   // у заказа Fullfilment смена статуса курьера возвращает статус контроля в «В работе» (правило базы, 07.12.2026)
   const withCtl=kind==='courier'&&table==='inbound_orders';
-  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?('id,courier_status_at,courier_time'+(withCtl?',control_status_id,total_price':'')):'id');
+  // у заказа Jyldam то же правило (08.12.2026), а статус «ОПЛ…» ставит дату доставки = день доставки
+  const withOrd=kind==='courier'&&table==='orders'&&Object.prototype.hasOwnProperty.call(row,'control_status_id');
+  try{const r=await sb.from(table).update({[field]:next}).eq('id',row.id).select(kind==='courier'?('id,courier_status_at,courier_time'+(withCtl?',control_status_id,total_price,date_delivery,carry_days':'')+(withOrd?',control_status_id,deliver_date,carry_days':'')):'id');
     ok=!r.error&&(r.data||[]).length>0;if(r.error)err=dbErrText(r.error);
     if(ok&&kind==='courier')at=r.data[0].courier_status_at||null;
-    if(ok&&withCtl){ctl=r.data[0].control_status_id||null;tot=r.data[0].total_price;}}
+    if(ok&&withCtl){ctl=r.data[0].control_status_id||null;tot=r.data[0].total_price;row.date_delivery=r.data[0].date_delivery;row.carry_days=r.data[0].carry_days;}
+    if(ok&&withOrd){row.control_status_id=r.data[0].control_status_id||null;row.deliver_date=r.data[0].deliver_date||null;row.carry_days=r.data[0].carry_days;}}
   catch(e){err=dbErrText(e);}
   sel.disabled=false;
   if(!ok){sel.value=old||'';toast(EXTRA_STATUS_KINDS[kind]+' не сохранён'+(err?': '+err:' — нет прав или запись удалена'));return;}

@@ -2232,6 +2232,8 @@ async function inbKetCellChange(sel,o,field){
   if(v){v.textContent=nm(String(o[field]));v.classList.remove('is-empty');}
   const changes=[{field,label,old:nm(old),new:nm(String(o[field]))}];
   const tr=sel.closest('tr');
+  // розовая строка — «Статус отправки: Оплачен» (08.12.2026)
+  if(tr)tr.classList.toggle('inb-paid',String(o.send_status==null?'':o.send_status)==='5');
   // «На доставку» ставит статус курьера «УТОЧНИТЬ» (правило базы delivery_utochnit_auto) — показываем сразу
   if('courier_status_id' in row&&(row.courier_status_id||null)!==(o.courier_status_id||null))inbCourierStApply(o,row,tr);
   // база могла сменить наш статус заказа — показываем его в соседней ячейке без перерисовки таблицы

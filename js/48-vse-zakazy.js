@@ -119,7 +119,7 @@ function oaRowHtml(r,i){
   const post=String(r.post||'').trim(),postAt=post&&r.post_at&&typeof extraStatusAtText==='function'?extraStatusAtText(r.post_at):'';
   const note=String(r.note||'').trim();
   const disc=r.sec==='cpa'&&r.price!=null&&r.amount!=null&&Math.round(+r.price)!==Math.round(+r.amount);
-  return `<tr class="oa-row oa-${r.sec}${oaCstGreen(r)?' oa-done':''}" data-oaid="${esc(r.id)}" data-oasec="${esc(r.sec)}">
+  return `<tr class="oa-row oa-${r.sec}${oaCstGreen(r)?' oa-done':''}${String(r.ks==null?'':r.ks)==='5'?' oa-paid':''}" data-oaid="${esc(r.id)}" data-oasec="${esc(r.sec)}">
     <td class="oa-ck" data-label="Отметить"><input type="checkbox" data-oack="${esc(r.id)}" ${oaSel.has(r.id)?'checked':''} aria-label="Отметить заказ"></td>
     <td data-label="№">${(oaPage-1)*oaPer+i+1}</td>
     <td data-label="Раздел"><span class="oa-sec oa-sec-${r.sec}">${esc(OA_SEC[r.sec]||r.sec)}</span></td>
@@ -141,7 +141,7 @@ function oaRowHtml(r,i){
     <td data-label="Статус контроля">${oaEd(r,'ctl',oaTag(oaXSt(r,'control')))}</td>
     <td data-label="Курьер">${oaEd(r,'cno',cour?esc(cour):'<span class="oa-na">—</span>')}</td>
     <td data-label="Админ логистики">${esc(r.adm||'—')}${r.oper?`<small class="cell-time">оператор ${esc(r.oper)}</small>`:''}</td>
-    <td data-label="Сумма">${r.paid?'<span class="wh-cat">оплачено отправителем</span>':(r.amount!=null?Math.round(r.amount).toLocaleString('ru-RU')+' ₸':'—')}${disc?`<small class="cell-time">без скидки ${Math.round(+r.price).toLocaleString('ru-RU')}</small>`:''}</td>
+    <td data-label="Сумма">${r.paid?'<span class="wh-cat">оплачено отправителем</span>':(r.amount!=null?(disc?'<b class="sum-diff">':'')+Math.round(r.amount).toLocaleString('ru-RU')+' ₸'+(disc?'</b>':''):'—')}${disc?`<small class="cell-time">без скидки ${Math.round(+r.price).toLocaleString('ru-RU')}</small>`:''}</td>
     <td data-label="Дата оплаты">${oaDay(r.pay)}</td>
     <td data-label="Трек">${r.track?`<span class="id-copy">${esc(r.track)}${typeof copyBtn==='function'?copyBtn(r.track):''}</span>`:'—'}</td>
     <td data-label="Комментарий">${note?`<span class="oa-note" title="${esc(note)}">${esc(note)}</span>`:'—'}</td>
