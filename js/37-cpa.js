@@ -2116,7 +2116,7 @@ async function inbSumsLoad(totalCount){
     await kpPaidLoad('cpa');                      // оплаченные счета Kaspi            // ставки для карточки «ЗП курьера»
     for(let i=0;i<parts.length;i+=6){
       const rs=await Promise.all(parts.slice(i,i+6).map(([a,b])=>inboundApplyServerFilters(
-        sb.from('inbound_orders').select(inbSel('price,total_price,courier_status_id,courier_cash,courier_no,city,send_status,delivery_eff')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
+        sb.from('inbound_orders').select(inbSel('id,date_delivery,price,total_price,courier_status_id,courier_cash,courier_no,city,send_status,delivery_eff')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
       for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{sa+=inbSumA(o);sz+=inbRateOf(o);acc.push(o);n++;});}
       if(key!==inbSumKey(totalCount))return;         // пока считали, фильтр сменили
     }
