@@ -161,10 +161,27 @@ function renderCourierCab(){
 const dcabBottom=o=>!!(o.closed||o.tone==='green');
 function dcabOrderKey(){return 'dcabOrder:'+((dcab&&dcab.courier_no)||'');}
 function dcabOrderGet(){try{const v=JSON.parse(localStorage.getItem(dcabOrderKey())||'[]');return Array.isArray(v)?v:[];}catch(e){return [];}}
+/* ПОРЯДОК СПИСКА (просьба владельца 08.12.2026: «группируй статусы, чтобы все вместе рядом, и по времени, что стояли»).
+   Заказы идут группами по статусу курьера — в том же порядке, что плитки над списком; внутри статуса сначала заказы
+   со временем («ОЖИДАЕТ 15:30», «ПЕРЕЗВОНИТЬ 16:00») от раннего к позднему, за ними остальные в порядке, который курьер
+   выставил перетаскиванием. Зелёные и закрытые по-прежнему в конце — тоже по статусам. */
+function dcabStRanks(){
+  const list=(S.extraStatuses||[]).filter(s=>s.kind==='courier');
+  const up=s=>String(s.name||'').trim().toUpperCase();
+  const m=new Map();let n=0;
+  DCAB_ST_TILES.forEach(([nm])=>{const s=list.find(x=>up(x)===nm);if(s&&!m.has(s.id))m.set(s.id,n++);});
+  list.forEach(s=>{if(!m.has(s.id))m.set(s.id,n++);});
+  return m;
+}
+const dcabTimeKey=o=>{const x=/^(\d\d):(\d\d)$/.exec(String((o&&o.ctime)||''));return x?(+x[1])*60+(+x[2]):9999;};
 function dcabSorted(all){
-  const saved=dcabOrderGet();if(!saved.length)return all;
+  const saved=dcabOrderGet();
   const idx=new Map(saved.map((id,i)=>[id,i]));
-  return all.map((o,i)=>({o,i})).sort((a,b)=>(dcabBottom(a.o)-dcabBottom(b.o))
+  const rk=dcabStRanks();
+  const rank=o=>o.status_id?(rk.has(o.status_id)?rk.get(o.status_id):9998):9999;   // «без статуса» — последней группой, как плитка
+  return (all||[]).map((o,i)=>({o,i})).sort((a,b)=>(dcabBottom(a.o)-dcabBottom(b.o))
+    ||(rank(a.o)-rank(b.o))
+    ||(dcabTimeKey(a.o)-dcabTimeKey(b.o))
     ||((idx.has(a.o.id)?idx.get(a.o.id):1e6+a.i)-(idx.has(b.o.id)?idx.get(b.o.id):1e6+b.i))).map(x=>x.o);
 }
 // Сохранить порядок по тому, как карточки стоят на экране. При поиске или отборе на экране только
@@ -259,7 +276,7 @@ function dcabBindDrag(box){
    курьера появляются плиткой, только когда у курьера есть заказы с ними (в справочнике их больше сорока), в порядке
    справочника. Заказы без статуса — плитка «Без статуса». Закреплённые ищутся ПО НАЗВАНИЮ: переименуют — плитка
    станет обычной. Повторное нажатие на выбранную плитку возвращает «Все». */
-const DCAB_ST_TILES=[['УТОЧНИТЬ','Уточнить'],['ВЫЕХАЛ','Выехал'],['ОЖИДАЕТ','Ожидает'],['НД','НД']];
+const DCAB_ST_TILES=[['УТОЧНИТЬ','Уточнить'],['ВЫЕХАЛ','Выехал'],['ОЖИДАЕТ','Ожидает'],['ПЕРЕЗВОНИТЬ','Перезвонить'],['НД','НД']];
 function dcabStatusTiles(all){
   const list=(S.extraStatuses||[]).filter(s=>s.kind==='courier');
   const cnt=new Map();let none=0;
@@ -445,7 +462,15 @@ function dcabCard(o){
   </div>`;
 }
 function dcabListHtml(rows,total){
-  return rows.length?rows.map(dcabCard).join('')
+  // заголовок перед каждой группой статуса — когда групп в списке больше одной
+  const gk=o=>(dcabBottom(o)?'b':'a')+':'+(o.status_id||'-');
+  const groups=new Map();rows.forEach(o=>groups.set(gk(o),(groups.get(gk(o))||0)+1));
+  let last=null;
+  const item=o=>{const k=gk(o);let h='';
+    if(groups.size>1&&k!==last){last=k;
+      h=`<div class="dc2-grp" style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i><b>${esc(dcabStName(o))}</b><span>${groups.get(k)}</span></div>`;}
+    return h+dcabCard(o);};
+  return rows.length?rows.map(item).join('')
     :`<div class="dc2-empty">${total?'По этому отбору заказов нет.':'Заказов в работе нет. Заказ появляется здесь, когда ему в «CPA трафике» вписан ваш номер курьера.'}</div>`;
 }
 

@@ -4629,3 +4629,11 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
   .fin2-chip{font-size:13px;padding:4px 12px}
   .fin2-chip b{font-size:15px}
 }
+
+/* Кабинет доставщика: заголовок группы статуса в списке заказов (08.12.2026) */
+.dc2-grp{grid-column:1/-1;display:flex;align-items:center;gap:8px;margin:10px 2px -4px;font-size:13px;font-weight:800;letter-spacing:.03em;color:#1B2440;text-transform:uppercase}
+.dc2-grp:first-child{margin-top:0}
+.dc2-grp i{width:9px;height:9px;border-radius:50%;background:var(--c,#8a94a6);flex:none}
+.dc2-grp span{font-size:12px;font-weight:700;color:#6B7488;background:#E9EDF5;border-radius:20px;padding:2px 9px}
+.dc2-grp em{font-style:normal;font-weight:600;font-size:11.5px;color:#8A93A6;text-transform:none;letter-spacing:0;margin-left:auto}
+.dcab-list.dcab-dragging .dc2-grp{opacity:.45}
