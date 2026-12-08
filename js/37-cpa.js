@@ -1870,15 +1870,54 @@ const inbSumA=o=>+(o.price!=null?o.price:o.total_price)||0, inbSumT=o=>+(o.total
 const inbSumFmt=n=>Math.round(+n||0).toLocaleString('ru-RU')+' ₸';
 /* наличная и Kaspi-часть заказа: по виду кассы статуса курьера, а у статуса «нал/безнал» (ask_split) — по сумме,
    которую вписал курьер (courier_cash): она идёт в наличные, остаток — в Kaspi Pay. Не вписал — «без кассы». */
-function inbCashKaspi(o,tt){
+function inbCashKaspi(o,tt,src){
   const pk=inbPayKindOf(o.courier_status_id);
   if(pk==='cash')return [tt,0];
-  if(pk==='kaspi')return [0,tt];
+  if(pk==='kaspi')return src&&kpWait(o,src)?[0,0,tt]:[0,tt];
   if(o.courier_cash!=null&&o.courier_cash!==''){
     const st=(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
     if(st&&st.ask_split){const c=Math.max(0,Math.min(+o.courier_cash||0,tt));return [c,tt-c];}
   }
   return [0,0];
+}
+/* KASPI PAY В КАССУ — ТОЛЬКО КОГДА СЧЁТ ОПЛАЧЕН (просьба владельца 08.12.2026). Заказ со статусом курьера с кассой
+   «Kaspi Pay» (ОПЛ PAY и другие) и днём доставки с KPAY_SINCE идёт в карточку «Kaspi Pay» и в кассу выкупа, только
+   когда по нему есть ОПЛАЧЕННЫЙ счёт Kaspi (из карточки заказа или из кабинета курьера); до оплаты — «ждёт оплаты».
+   Оплаченные счета отдаёт функция базы kaspi_paid_orders (помним минуту). То же правило — в orders_all_list. */
+const KPAY_SINCE='2026-12-08';
+const _kpPaid={cpa:{set:null,at:0,busy:null},orders:{set:null,at:0,busy:null}};
+function kpPaidReady(src){const x=_kpPaid[src];return !!(x&&x.set&&Date.now()-x.at<60000);}
+function kpPaidLoad(src){
+  const x=_kpPaid[src];if(!x)return Promise.resolve(false);
+  if(kpPaidReady(src))return Promise.resolve(true);
+  if(x.busy)return x.busy;
+  x.busy=(async()=>{
+    try{const {data,error}=await sb.rpc('kaspi_paid_orders',{p_src:src,p_since:'2026-12-01T00:00:00+05:00'});
+      if(error||!Array.isArray(data))return false;
+      x.set=new Set(data.map(r=>typeof r==='string'?r:(r&&(r.kaspi_paid_orders||r.id))).filter(Boolean));x.at=Date.now();return true;}
+    catch(e){return false;}finally{x.busy=null;}
+  })();
+  return x.busy;
+}
+function kpDayOf(o,src){
+  const d=String((src==='cpa'?o.date_delivery:o.deliver_date)||'').slice(0,10);
+  return /^[12]\d{3}-\d\d-\d\d$/.test(d)&&d!=='0000-00-00'?d:'0000';
+}
+// заказ ждёт оплаты счёта Kaspi: статус «Kaspi Pay», день доставки с KPAY_SINCE, оплаченного счёта нет
+function kpWait(o,src){
+  if(!o||inbPayKindOf(o.courier_status_id)!=='kaspi')return false;
+  if(kpDayOf(o,src)<KPAY_SINCE)return false;
+  const x=_kpPaid[src];return !(x&&x.set&&x.set.has(o.id));
+}
+/* суммы кассы по заказам: c — наличные, k — Kaspi Pay (только оплаченные счета), m — почта, w — Kaspi ждёт оплаты,
+   u — «без кассы» (выкуп без вида кассы), p — касса выкупа = наличные + Kaspi Pay + почта */
+function kassaAcc(rows,src,amt){
+  let t=0,c=0,k=0,m=0,w=0,old=0;
+  (rows||[]).forEach(o=>{const tt=+amt(o)||0,pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt,src);
+    t+=tt;c+=ck[0];k+=ck[1];w+=ck[2]||0;
+    if(pk||inbPaidSt(o.courier_status_id))old+=tt;
+    else if(src==='cpa'?inbMailPaid(o):false){old+=tt;m+=tt;}});
+  return {t,c,k,m,w,u:Math.max(0,old-c-k-m-(w)),p:c+k+m};
 }
 /* «ЗП КУРЬЕРА» В ШАПКЕ (просьба владельца 07.12.2026: «когда админ фильтруется по курьеру и ОПЛ Общие — сверху
    сколько у него общей кассы, нал, пей и ЗП»). Карточка появляется, когда в фильтре выбран курьер. ЗП — сумма ставок
@@ -1915,16 +1954,16 @@ function inbRateOf(o){
   const city=inbCourierCityId(cu&&cu.city)||inbCourierCityId(o.city);
   return city?(_inbRates.map.get(o.courier_status_id+'|'+city)||0):0;
 }
-function inbSumOf(rows){let a=0,t=0,c=0,k=0,p=0,z=0,m=0;(rows||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);a+=inbSumA(o);t+=tt;c+=ck[0];k+=ck[1];z+=inbRateOf(o);if(pk||inbPaidSt(o.courier_status_id))p+=tt;else if(inbMailPaid(o)){p+=tt;m+=tt;}});return {a,t,c,k,p,z,m,n:(rows||[]).length};}
+function inbSumOf(rows){let a=0,z=0;(rows||[]).forEach(o=>{a+=inbSumA(o);z+=inbRateOf(o);});const q=kassaAcc(rows,'cpa',inbSumT);return Object.assign(q,{a,z,n:(rows||[]).length});}
 function inbSumKey(total){return [typeof _inbLoadGen!=='undefined'?_inbLoadGen:0,total,JSON.stringify(inbFilter),JSON.stringify(inbColFilters||{})].join('|');}
 // строки tfoot и полоса для телефона; all=null — итог по отбору ещё считается (заполнит inbSumsLoad)
 function inbTotalsHtml(rows,allRows,lazy,totalCount,selOn){
   const cols=inbColumnsInOrder(),pg=inbSumOf(rows);
   let all=null,note='';
   if(!lazy)all=inbSumOf(allRows);
-  else if(totalCount<=rows.length)all={a:pg.a,t:pg.t,c:pg.c,k:pg.k,p:pg.p,z:pg.z,m:pg.m,n:pg.n};
+  else if(totalCount<=rows.length)all=Object.assign({},pg);
   else if(totalCount>INB_SUM_MAX)note='больше '+INB_SUM_MAX.toLocaleString('ru-RU')+' заказов — сузьте фильтр';
-  else if(_inbSum.key===inbSumKey(totalCount)&&Date.now()-_inbSum.at<INB_SUM_TTL)all={a:_inbSum.a,t:_inbSum.t,c:_inbSum.c||0,k:_inbSum.k||0,p:_inbSum.p||0,z:_inbSum.z||0,m:_inbSum.m||0,n:_inbSum.n};
+  else if(_inbSum.key===inbSumKey(totalCount)&&Date.now()-_inbSum.at<INB_SUM_TTL)all={a:_inbSum.a,t:_inbSum.t,c:_inbSum.c||0,k:_inbSum.k||0,p:_inbSum.p||0,z:_inbSum.z||0,m:_inbSum.m||0,w:_inbSum.w||0,u:_inbSum.u||0,n:_inbSum.n};
   const ia=cols.findIndex(c=>c.key==='amount'),it=cols.findIndex(c=>c.key==='total');
   const first=Math.min(ia<0?1e9:ia,it<0?1e9:it);
   const line=(label,sm,cls,tag,dash)=>{
@@ -1955,10 +1994,10 @@ function inbSumPaint(sm){
    отбору (те же суммы, что «Итого по отбору»), видно всем, кому открыт раздел. */
 function inbTopNum(n){return Math.round(+n||0).toLocaleString('ru-RU');}
 function inbTopParts(sm){
-  const p=+sm.p||0,c=+sm.c||0,k=+sm.k||0,m=+sm.m||0,o=Math.max(0,p-c-k-m),t=+sm.t||0;
+  const c=+sm.c||0,k=+sm.k||0,m=+sm.m||0,p=c+k+m,o=+sm.u||0,w=+sm.w||0,t=+sm.t||0;
   const pc=(x,of)=>of>0?Math.round(x/of*100):0;
   // порядок и число строк — как у карточек в inbTopHtml
-  const out=[['ks-t',p,pc(p,t),'от суммы'],['ks-c',c,pc(c,p),'кассы'],['ks-k',k,pc(k,p),'кассы'],['ks-m',m,pc(m,p),'кассы'],['ks-o',o,pc(o,p),'кассы']];
+  const out=[['ks-t',p,pc(p,t),'от суммы'],['ks-c',c,pc(c,p),'кассы'],['ks-k',k,pc(k,p),'кассы'+(w>0?' · ждёт оплаты '+inbTopNum(w)+' ₸':'')],['ks-m',m,pc(m,p),'кассы'],['ks-o',o,pc(o,t),'от суммы, в кассу не входит']];
   if(inbZpOn())out.push(['ks-z',+sm.z||0,pc(+sm.z||0,p),'от кассы']);
   return out;
 }
@@ -2026,9 +2065,10 @@ async function inbBaseLoad(key){
 function inbTopHtml(o){
   const sum=o.sum||{},all=sum.all,note=sum.note;
   const parts=all?inbTopParts(all):null;
-  const cards=[['ks-t','Касса выкупа','₸','«Сумма итого» оплаченных заказов отбора: курьерские — с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»), почтовые — со «Статусом отправки» «Оплачен»'],
+  if(!kpPaidReady('cpa'))kpPaidLoad('cpa').then(ok=>{if(ok&&S.tab==='ket_orders'&&document.querySelector('.inbtop')){_inbSum.key='';drawInboundOrders();}});
+  const cards=[['ks-t','Касса выкупа','₸','Наличные + Kaspi Pay (только оплаченные счета) + почта: «Сумма итого» оплаченных заказов отбора'],
     ['ks-c','Наличные','₸','Статусы курьера с кассой «наличные»'],
-    ['ks-k','Kaspi Pay','K','Статусы курьера с кассой «Kaspi Pay»'],
+    ['ks-k','Kaspi Pay','K','Статусы курьера с кассой «Kaspi Pay» — только заказы с оплаченным счётом Kaspi (с 08.12.2026)'],
     ['ks-m','Почта','✉','Почтовые заказы со «Статусом отправки» «Оплачен» — оплата через почту'],
     ['ks-o','Без кассы','—','Выкуп со статусом, у которого вид кассы не задан: «нал/безнал», где курьер не вписал, сколько наличными. Заказы «карта партнёр» идут с суммой 0 и сюда не входят']];
   const zp=inbZpOn();
@@ -2071,15 +2111,17 @@ async function inbSumsLoad(totalCount){
   try{
     const CH=1000,parts=[];
     for(let a=0;a<totalCount;a+=CH)parts.push([a,Math.min(a+CH-1,totalCount-1)]);
-    let sa=0,st=0,sc=0,sk=0,sp=0,sz=0,sm=0,n=0;
-    if(inbZpOn())await inbRatesLoad();            // ставки для карточки «ЗП курьера»
+    let sa=0,sz=0,n=0;const acc=[];
+    if(inbZpOn())await inbRatesLoad();
+    await kpPaidLoad('cpa');                      // оплаченные счета Kaspi            // ставки для карточки «ЗП курьера»
     for(let i=0;i<parts.length;i+=6){
       const rs=await Promise.all(parts.slice(i,i+6).map(([a,b])=>inboundApplyServerFilters(
         sb.from('inbound_orders').select(inbSel('price,total_price,courier_status_id,courier_cash,courier_no,city,send_status,delivery_eff')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
-      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{const tt=inbSumT(o),pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);sa+=inbSumA(o);st+=tt;sc+=ck[0];sk+=ck[1];sz+=inbRateOf(o);if(pk||inbPaidSt(o.courier_status_id))sp+=tt;else if(inbMailPaid(o)){sp+=tt;sm+=tt;}n++;});}
+      for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{sa+=inbSumA(o);sz+=inbRateOf(o);acc.push(o);n++;});}
       if(key!==inbSumKey(totalCount))return;         // пока считали, фильтр сменили
     }
-    _inbSum={key,at:Date.now(),a:sa,t:st,c:sc,k:sk,p:sp,z:sz,m:sm,n,busy:''};
+    const q=kassaAcc(acc,'cpa',inbSumT);
+    _inbSum=Object.assign({key,at:Date.now(),a:sa,z:sz,n,busy:''},q);
     inbSumPaint(_inbSum);
   }catch(e){console.error('inbSumsLoad',e);
     document.querySelectorAll('[data-inbsum="all-a"],[data-inbsum="all-t"],[data-inbsum^="ks-"]').forEach(el=>{el.textContent='не посчиталось';});}
