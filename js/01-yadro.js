@@ -2081,16 +2081,21 @@ document.addEventListener('visibilitychange',()=>{
 /* Перенос (08.12.2026, db/157): робот переносит заказ «ПЕРЕНОС» на сегодня, а прежний день доставки
    кладёт в carry_days. Отбор по дате доставки берёт и эти дни — иначе в «доставке за вчера»
    перенесённые заказы пропадали и процент выкупа завышался. */
+/* Прежний день считается только когда он УЖЕ ПРОШЁЛ (08.12.2026, жалоба владельца): заказ, который сегодня
+   перенесли на завтра, из сегодняшнего списка «Доставка: сегодня» уходит сразу, а завтра виден во «Вчера»
+   с подписью «перенос с …». Иначе админ переносит дату, а заказ остаётся в работе на сегодня. */
+function carryToday(){return typeof localToday==='function'?localToday():new Date().toISOString().slice(0,10);}
 function carryDayList(from,to){
   if(!from||!to||from>to)return [];
-  const out=[];const d=new Date(from+'T00:00:00');
+  const out=[];const d=new Date(from+'T00:00:00');const today=carryToday();
   for(let i=0;i<92;i++){const v=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-    if(v>to)break;out.push(v);d.setDate(d.getDate()+1);}
+    if(v>to)break;if(v<today)out.push(v);d.setDate(d.getDate()+1);}
   return out;
 }
 function carryDayHit(o,from,to){
   const a=o&&o.carry_days;if(!a||!a.length||(!from&&!to))return false;
-  return a.some(x=>{x=String(x).slice(0,10);return (!from||x>=from)&&(!to||x<=to);});
+  const today=carryToday();
+  return a.some(x=>{x=String(x).slice(0,10);return x<today&&(!from||x>=from)&&(!to||x<=to);});
 }
 function carryNoteHtml(o){
   const a=o&&o.carry_days;if(!a||!a.length)return '';
