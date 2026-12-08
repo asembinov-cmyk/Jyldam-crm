@@ -115,10 +115,8 @@ function inbActHtml(){
       <span class="act-menu" id="inbActMenu" style="display:none">
         <button type="button" class="act-item" id="inbExportXlsx">⬇ Выгрузить Excel</button>
         <button type="button" class="act-item" id="inbActNobuy" title="Заказы со статусом курьера из набора «Невыкуп курьера»: отмеченные галочками, а без отметок — все по текущим фильтрам. С товаром, без телефона клиента">📄 Реестр невыкупленных заказов</button>
-        <button type="button" class="act-item" id="inbPrintWaybills">🖨 Накладные (курьер)</button>
         ${typeof inbCourierRegistry==='function'?'<button type="button" class="act-item" id="inbCourierReg" title="Один архив-папка по курьерским заказам: накладные QP Express, реестр заказов и реестр товара. Отмеченные галочками, а без отметок — все по текущим фильтрам">🚚 Выгрузка реестра курьерской доставки</button>':''}
-        <button type="button" class="act-item" id="inbPrintLabels">🖨 Печать бланков (почта)</button>
-        <span class="act-note">Выгрузка и печать — по отмеченным заказам, а без отметок — по всему списку.</span>
+        <span class="act-note">Выгрузка — по отмеченным заказам, а без отметок — по всему списку.</span>
         ${sel?'<button type="button" class="act-item" id="inbActCopyExt" title="Внутренние ID всех отмеченных заказов — в буфер, каждый с новой строки">📋 Скопировать внутренние ID</button>':''}
         ${wa.map(b=>`<button type="button" class="act-item" data-inbwa="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
