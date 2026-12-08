@@ -2164,12 +2164,18 @@ function closeTopModal(){const ovs=document.querySelectorAll('.overlay');if(ovs.
 // есть, поэтому он доживал до загрузки остальных файлов и работал.
 function bootApp(){
 (async()=>{
-  // страховка: если что-то пойдёт не так, сплэш всё равно уйдёт максимум через 12 сек
-  setTimeout(()=>{const s=$('splash');if(s&&!s.classList.contains('hide'))hideSplash();},12000);
+  // страховка: если что-то пойдёт не так, сплэш всё равно уйдёт максимум через 12 сек.
+  // Под сплэшем лежит ЭКРАН ВХОДА: если сохранённый вход к этому времени ещё проверяется
+  // (сервер или сеть отвечают медленно), человек видел форму входа при живой сессии и вводил
+  // пароль заново. Теперь экран входа в этом случае говорит, что вход ещё проверяется.
+  _bootPending=true;_bootT0=Date.now();
+  setTimeout(()=>{const s=$('splash');if(s&&!s.classList.contains('hide'))hideSplash();
+    if(_bootPending&&!_appEntered&&!_loginBusy&&!$('loginErr').textContent)loginMsg(BOOT_NOTE,true);},12000);
   // кабинет партнёра по QR-ссылке: ?p=НОМЕР
   const urlp=new URLSearchParams(location.search);
   const partnerCode=urlp.get('p');
   if(partnerCode){
+    _bootPending=false;
     // сразу прячем логин-экран, чтобы он не мелькал, пока грузится кабинет
     const ls=$('loginScreen');if(ls)ls.style.display='none';
     const as=$('appShell');if(as)as.style.display='none';
@@ -2177,17 +2183,23 @@ function bootApp(){
   }
   try{
     const {data}=await sb.auth.getSession();
+    if(_loginBusy||_appEntered)return;   // пока проверяли, человек уже входит сам (js/02, doLogin)
     if(data&&data.session){
       // В приложении сначала PIN-код или Face ID (js/36); без PIN возвращается сразу.
       if(typeof appLockBoot==='function'){try{await appLockBoot(data.session);}catch(e){console.warn('lock',e);}}
-      await loadMe(data.session);
+      await loadMe(data.session,{boot:true});
+      if(_loginBusy||_appEntered)return;
       // Карточку могли удалить, пока человек оставался со старой сессией: без этой
       // проверки он просто продолжал бы работать до истечения токена.
       if(S.meMissing){await signOutNoProfile();showLogin();const e2=$('loginErr');if(e2)e2.textContent=NO_PROFILE_MSG;}
-      else{if(typeof appLockRemember==='function')appLockRemember();await enterApp();if(typeof appLockOffer==='function')appLockOffer();}
+      else{if(typeof appLockRemember==='function')appLockRemember();
+        const bootMs=Date.now()-_bootT0;
+        if(bootMs>12000)logAction('login_slow','auth',{entity_label:S.me.full_name||S.me.email,meta:{ms:bootMs,boot:true}});
+        await enterApp();if(typeof appLockOffer==='function')appLockOffer();}
     }
     else showLogin();
-  }catch(e){console.error('init',e);showLogin();}
+  }catch(e){console.error('init',e);if(!_loginBusy&&!_appEntered)showLogin();}
+  finally{_bootPending=false;const e3=$('loginErr');if(e3&&e3.textContent===BOOT_NOTE)loginMsg('');}
 })();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootApp);

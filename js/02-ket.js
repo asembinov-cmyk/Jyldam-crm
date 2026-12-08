@@ -525,8 +525,10 @@ function mergeBarWorkPerms(){
 /* Партнёры только Барахолки: галочка есть, а роль сама справочник партнёров не открывает. */
 function partnersBarOnly(){return !isAdminBase()&&worksBaraholka()&&!roleGrants('partners');}
 
-async function loadMe(session){
+async function loadMe(session,opts){
   const {data,error}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
+  // восстановление входа при запуске опоздало — человек уже входит сам (или вошёл): не мешаем
+  if(opts&&opts.boot&&(_loginBusy||_appEntered))return;
   // КАРТОЧКИ СОТРУДНИКА НЕТ — ЭТО НЕ «ВХОД С ОБЫЧНЫМИ ПРАВАМИ».
   //
   // Запасной вариант ниже выдаёт role:'manager', а это defaultPerms('staff'): полный доступ
@@ -554,41 +556,101 @@ async function signOutNoProfile(){
   try{await sb.auth.signOut({scope:'local'});}catch(e){console.error('signOut',e);}
 }
 
+/* ── ВХОД НЕ ДОЛЖЕН ВИСЕТЬ МОЛЧА (08.12.2026) ──
+   Сотрудник прислал видео: кнопка стоит на «Входим…» и не меняется. По журналам сервера его
+   запрос с паролем до сервера не дошёл вовсе (дошла только предварительная проверка браузера),
+   а у signInWithPassword в библиотеке предела ожидания нет — кнопка ждала бы вечно. Сбоев на
+   сервере в те минуты не было, у остальных вход шёл; что держало запрос на том ноутбуке,
+   снаружи установить нельзя. Поэтому:
+     · первая попытка ждёт LOGIN_TRY_MS; нет ответа — вторая, новым запросом, ждём любую из двух;
+     · не ответила ни одна — смотрим, нет ли в этом браузере уже готового входа ЭТОГО ЖЕ
+       сотрудника (другая вкладка, или запрос дошёл, а ответ потерялся), и входим по нему;
+     · иначе — понятное сообщение и рабочая кнопка, а не вечное «Входим…»;
+     · всё, что идёт после пароля (карточка сотрудника, запись в журнал), тоже с пределом.
+   Медленный вход записывается в журнал действий (login_slow) — чтобы следующий случай
+   разбирать по цифрам, а не по видео. */
+const LOGIN_TRY_MS=10000,LOGIN_WAIT_MS=25000,LOADME_WAIT_MS=30000;
+const BOOT_NOTE='Проверяем сохранённый вход — сервер отвечает медленно. Подождите немного или войдите заново.';
+let _loginBusy=false,_appEntered=false,_bootPending=false,_bootT0=0;
+function authWait(p,ms){return new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('auth-timeout')),ms);
+  Promise.resolve(p).then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});}
+function loginMsg(text,info){const el=$('loginErr');if(!el)return;el.textContent=text||'';el.style.color=info?'#5b6478':'';}
+// есть ли связь с сервером входа: короткий запрос без входа, не дольше 5 секунд
+async function authHealth(){
+  const ac=typeof AbortController==='function'?new AbortController():null;
+  const t=setTimeout(()=>{try{if(ac)ac.abort();}catch(e){}},5000);
+  try{const r=await fetch(SUPABASE_URL+'/auth/v1/health',{headers:{apikey:SUPABASE_ANON},cache:'no-store',signal:ac?ac.signal:undefined});return !!r.ok;}
+  catch(e){return false;}finally{clearTimeout(t);}
+}
+async function signInPatient(email,password){
+  const first=sb.auth.signInWithPassword({email,password});first.catch(()=>{});
+  try{return {res:await authWait(first,LOGIN_TRY_MS),tries:1};}
+  catch(e){if(!(e&&e.message==='auth-timeout'))throw e;}
+  const second=sb.auth.signInWithPassword({email,password});second.catch(()=>{});
+  return {res:await authWait(Promise.race([first,second]),LOGIN_WAIT_MS-LOGIN_TRY_MS),tries:2};
+}
 async function doLogin(){
-  let login=$('email').value.trim();const password=$('password').value,errEl=$('loginErr');
-  errEl.textContent='';
-  if(!login||!password){errEl.textContent='Введите логин и пароль.';return;}
+  if(_loginBusy)return;   // Enter в поле пароля во время входа второй вход не начинает
+  let login=$('email').value.trim();const password=$('password').value;
+  loginMsg('');
+  if(!login||!password){loginMsg('Введите логин и пароль.');return;}
   // если введён телефон (не email) — превращаем в технический email
   let email=login;
   if(!login.includes('@')){
     const digits=login.replace(/\D/g,'').replace(/^[78](?=\d{10}$)/,'').slice(-10);
     if(digits.length===10) email=digits+'@jyldam.local';
   }
-  const btn=$('loginBtn');btn.disabled=true;btn.textContent='Входим…';
-  const {data,error}=await sb.auth.signInWithPassword({email,password});
-  btn.disabled=false;btn.textContent='Войти';
-  if(error){
-    if(/invalid login/i.test(error.message))errEl.textContent='Неверный логин или пароль.';
-    else if(/not confirmed/i.test(error.message))errEl.textContent='Аккаунт не подтверждён в Supabase.';
-    else if(/disabled/i.test(error.message))errEl.textContent='Вход по email отключён в Supabase.';
-    else errEl.textContent='Ошибка: '+error.message;
-    return;
-  }
-  await loadMe(data.session);
-  if(S.meMissing){
-    await signOutNoProfile();
-    errEl.textContent=NO_PROFILE_MSG;
-    return;
-  }
-  // логин последнего вошедшего — подставим на экране входа (пароль не храним никогда)
-  try{localStorage.setItem('lastLogin',login);}catch(e){}
-  // в приложении: PIN-код для быстрого входа, если на этом телефоне он ещё не задан (js/36)
-  if(typeof appLockAfterLogin==='function'){try{await appLockAfterLogin();}catch(e){console.warn('pin',e);}}
-  await logAction('login','auth',{entity_label:S.me.full_name||S.me.email});
-  // вход с адресом и страной — для «Настройки» → «Входы сотрудников» (js/40). Ждём запись:
-  // следом enterApp пишет «открыл CRM», и база не задвоит его, только если вход уже записан.
-  if(typeof loginNote==='function'){try{await loginNote('login');}catch(e){}}
-  await enterApp();
+  const btn=$('loginBtn');
+  _loginBusy=true;btn.disabled=true;btn.textContent='Входим…';
+  const t0=Date.now();let tries=1,viaSaved=false;
+  try{
+    let data=null,error=null;
+    try{
+      const r=await signInPatient(email,password);
+      tries=r.tries;data=r.res&&r.res.data;error=r.res&&r.res.error;
+    }catch(e){
+      console.warn('signIn',e);tries=2;
+      let ses=null;
+      try{const g=await authWait(sb.auth.getSession(),4000);ses=g&&g.data&&g.data.session;}catch(_){}
+      if(ses&&ses.user&&String(ses.user.email||'').toLowerCase()===email.toLowerCase()){data={session:ses};viaSaved=true;}
+      else{
+        const ok=await authHealth();
+        loginMsg(ok
+          ?'Вход не ответил за '+Math.round(LOGIN_WAIT_MS/1000)+' секунд, хотя связь с сервером есть. Нажмите «Войти» ещё раз. Если повторится — закройте остальные вкладки CRM и обновите страницу (Ctrl+F5).'
+          :'Нет связи с сервером. Проверьте интернет и нажмите «Войти» ещё раз.');
+        return;
+      }
+    }
+    if(error){
+      const m=String(error.message||'');
+      if(/invalid login/i.test(m))loginMsg('Неверный логин или пароль.');
+      else if(/not confirmed/i.test(m))loginMsg('Аккаунт не подтверждён в Supabase.');
+      else if(/disabled/i.test(m))loginMsg('Вход по email отключён в Supabase.');
+      else if(/failed to fetch|networkerror|load failed|network request/i.test(m))loginMsg('Нет связи с сервером. Проверьте интернет и нажмите «Войти» ещё раз.');
+      else loginMsg('Ошибка: '+m);
+      return;
+    }
+    if(!data||!data.session){loginMsg('Вход не удался — нажмите «Войти» ещё раз.');return;}
+    try{await authWait(loadMe(data.session),LOADME_WAIT_MS);}
+    catch(e){console.warn('loadMe',e);loginMsg('Пароль принят, но сервер не отдаёт данные сотрудника. Проверьте интернет и нажмите «Войти» ещё раз.');return;}
+    if(S.meMissing){
+      await signOutNoProfile();
+      loginMsg(NO_PROFILE_MSG);
+      return;
+    }
+    // логин последнего вошедшего — подставим на экране входа (пароль не храним никогда)
+    try{localStorage.setItem('lastLogin',login);}catch(e){}
+    // в приложении: PIN-код для быстрого входа, если на этом телефоне он ещё не задан (js/36)
+    if(typeof appLockAfterLogin==='function'){try{await appLockAfterLogin();}catch(e){console.warn('pin',e);}}
+    const who=S.me.full_name||S.me.email;
+    try{await authWait(logAction('login','auth',{entity_label:who}),6000);}catch(e){}
+    const ms=Date.now()-t0;
+    if(tries>1||viaSaved||ms>8000)logAction('login_slow','auth',{entity_label:who,meta:{ms,tries,via_saved:viaSaved}});
+    // вход с адресом и страной — для «Настройки» → «Входы сотрудников» (js/40). Ждём запись:
+    // следом enterApp пишет «открыл CRM», и база не задвоит его, только если вход уже записан.
+    if(typeof loginNote==='function'){try{await authWait(loginNote('login'),6000);}catch(e){}}
+    await enterApp();
+  }finally{_loginBusy=false;btn.disabled=false;btn.textContent='Войти';}
 }
 async function doLogout(){if(typeof impActive==='function'&&impActive()){await impReturn();return;}try{if(typeof sfShutdown==='function')sfShutdown();}catch(e){}await logAction('logout','auth',{entity_label:(S.me&&(S.me.full_name||S.me.email))||''});if(_autoRefreshTimer){clearInterval(_autoRefreshTimer);_autoRefreshTimer=null;}await sb.auth.signOut({scope:'local'});S.me=null;clearNav();$('email').value='';_emailPrevRaw='';$('password').value='';showLogin();
   /* ПОСЛЕ ВЫХОДА СТРАНИЦА ПЕРЕЗАГРУЖАЕТСЯ (25.11.2026). В памяти вкладки остаётся всё от
@@ -850,6 +912,7 @@ async function refreshForTab(tab){
 }
 
 async function enterApp(){
+  _appEntered=true;
   // «открыл CRM» с уже выполненным входом — база сама пишет это не чаще раза в полчаса
   const _imp=typeof impActive==='function'&&impActive();
   if(!_imp&&typeof loginNote==='function')loginNote('open');
