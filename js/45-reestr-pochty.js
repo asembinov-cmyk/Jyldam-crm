@@ -96,10 +96,16 @@ function kpRegFromInbound(rows){
 function kpRegSplit(rows){
   return {paid:rows.filter(r=>Number(r.sum)>0),zero:rows.filter(r=>!(Number(r.sum)>0))};
 }
-function kpRegFileName(ipName,ctg,n){
+function kpRegFileName(ipName,ctg,n,tm){
   const safe=String(ipName||'ИП').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim();
-  return `Реестр_Казпочта_${safe}_кат${ctg}_${localToday()}_${n}.xls`;
+  return `Реестр_Казпочта_${safe}_кат${ctg}_${localToday()}_${tm?tm+'_':''}${n}.xls`;
 }
+/* ИМЕНА ФАЙЛОВ В АРХИВАХ НЕ ПОВТОРЯЮТСЯ (08.12.2026). Excel не открывает одновременно две книги с одинаковым
+   именем, даже из разных папок: выгрузили реестр курьерской доставки по двум городам — в обеих папках лежал
+   «Реестр_товара_<дата>.xls», и второй файл не открывался. Поэтому в имени каждого файла стоит время выгрузки
+   с секундами (kpTime), а папка и архив названы датой и тем же временем (kpStamp). */
+function kpTime(){return new Date().toTimeString().slice(0,8).replace(/:/g,'-');}
+function kpStamp(tm){return localToday()+'_'+(tm||kpTime());}
 
 /* ===================== ОДИН АРХИВ: РЕЕСТРЫ + УПАКОВОЧНЫЙ ЛИСТ + БЛАНКИ (08.12.2026) =====================
    Просьба владельца: «чтобы всё скачивалось в папке одной и внутри все реестры, а не вразброс», в Excel —
@@ -301,7 +307,7 @@ async function kpRegOpen(src,rows){
       try{common=typeof loadMailLabelSettings==='function'?await loadMailLabelSettings():null;}catch(e){common=null;}
       let files=0,total=0;
       const out=[],zip=[],warns=[];
-      const stamp=localToday()+'_'+new Date().toTimeString().slice(0,5).replace(':','-');
+      const tm=kpTime(),stamp=kpStamp(tm);
       const dir=`Почта_${stamp}/`;
       toast('Собираем реестры, бланки и упаковочный лист…',30000);
       for(const g of list){
@@ -310,19 +316,19 @@ async function kpRegOpen(src,rows){
           const wb=barRegistryWorkbook(part,{noTotal:true,reg:Object.assign({ctg,ops,sender:kpRegSender(g.ip,common)},kpRegContract(g.ip)||{}),
             // в реестре «по нулю» обе суммы — ноль: получатель на почте ничего не платит
             map:r=>({client:r.client,index:r.index,address:r.address,track:r.track,weight:r.weight,sum:ctg===4?r.sum:0,phone:r.phone,phoneText:r.phoneText,manager:r.mgr||''})});
-          zip.push({name:dir+kpRegFileName(g.ip.name,ctg,part.length),data:xlsPrintBytes(wb)});
+          zip.push({name:dir+kpRegFileName(g.ip.name,ctg,part.length,tm),data:xlsPrintBytes(wb)});
           files++;total+=part.length;out.push({ip:g.ip.name,ctg,n:part.length});
         }
         // бланки — в том же порядке, что строки реестров этого ИП: сначала с наложенным платежом, затем «по нулю»
         const lrows=[...g.paid,...g.zero];
         const pdf=await kpLabelsPdf(src,lrows);
-        if(pdf)zip.push({name:`${dir}Бланки_${kpSafeName(g.ip.name)}_${lrows.length}.pdf`,data:pdf});
+        if(pdf)zip.push({name:`${dir}Бланки_${kpSafeName(g.ip.name)}_${tm}_${lrows.length}.pdf`,data:pdf});
         else warns.push(`бланки «${g.ip.name}» не собрались`);
       }
       let pack=null;
       try{
         pack=kpPackWorkbook(src,list.reduce((a,g)=>a.concat(g.rows),[]));
-        zip.push({name:`${dir}Упаковочный_лист_${localToday()}.xls`,data:xlsPrintBytes(pack.wb)});
+        zip.push({name:`${dir}Упаковочный_лист_${stamp}.xls`,data:xlsPrintBytes(pack.wb)});
       }catch(e){console.warn('упаковочный лист не собрался',e);warns.push('упаковочный лист не собрался');}
       kpDownloadBytes(kpZipStore(zip),`Почта_${stamp}.zip`,'application/zip');
       logAction('export',src==='cpa'?'inbound_orders':'orders',{entity_label:`Реестр Казпочты по ИП: реестров ${files}, заказов ${total}`,
@@ -412,25 +418,28 @@ async function inbCourierRegistry(all){
     const courOf=o=>typeof inbCourierLabel==='function'?String(inbCourierLabel(o.courier_no)||''):String(o.courier_no||'');
     const pos=new Map(cour.map((o,i)=>[o.id,i]));
     const list=[...cour].sort((a,b)=>cityOf(a).localeCompare(cityOf(b),'ru')||courOf(a).localeCompare(courOf(b),'ru')||(pos.get(a.id)-pos.get(b.id)));
-    const stamp=localToday()+'_'+new Date().toTimeString().slice(0,5).replace(':','-');
-    const dir=`Курьерская_доставка_${stamp}/`;
+    const tm=kpTime(),stamp=kpStamp(tm);
+    // один город в выгрузке — его название стоит в имени папки и файлов: по имени видно, чей это реестр
+    const cityNames=[...new Set(list.map(o=>String(o.city||o.ket_delivery||'').trim()).filter(Boolean))];
+    const tag=cityNames.length===1?kpSafeName(cityNames[0]).replace(/\s+/g,'_')+'_':'';
+    const dir=`Курьерская_доставка_${tag}${stamp}/`;
     const zip=[],warns=[];
     let regCols=0,pack=null;
     try{const reg=inbCourierRegWorkbook(list);regCols=reg.cols;
-      zip.push({name:`${dir}Реестр_заказов_${localToday()}_${list.length}.xls`,data:xlsPrintBytes(reg.wb,{fitW:1,fitH:0})});}
+      zip.push({name:`${dir}Реестр_заказов_${tag}${stamp}_${list.length}.xls`,data:xlsPrintBytes(reg.wb,{fitW:1,fitH:0})});}
     catch(e){console.warn('реестр заказов не собрался',e);warns.push('реестр заказов не собрался');}
     try{pack=kpPackWorkbook('cpa',list.map(o=>({_o:o})));
-      zip.push({name:`${dir}Реестр_товара_${localToday()}.xls`,data:xlsPrintBytes(pack.wb)});}
+      zip.push({name:`${dir}Реестр_товара_${tag}${stamp}.xls`,data:xlsPrintBytes(pack.wb)});}
     catch(e){console.warn('реестр товара не собрался',e);warns.push('реестр товара не собрался');}
     try{
       const items=await inboundWaybillItems(list);
       const b=await generateQpWaybillsPdf(items);
-      if(b)zip.push({name:`${dir}Накладные_QP_Express_${list.length}.pdf`,data:b instanceof Uint8Array?b:new Uint8Array(b)});
+      if(b)zip.push({name:`${dir}Накладные_QP_Express_${tag}${stamp}_${list.length}.pdf`,data:b instanceof Uint8Array?b:new Uint8Array(b)});
       else warns.push('накладные не собрались');
     }catch(e){console.warn('накладные не собрались',e);warns.push('накладные не собрались');}
     if(!zip.length){toast('Не удалось собрать ни одного файла — попробуйте ещё раз',7000);return;}
     if(!itemsOk)warns.push('состав части заказов прочитать не удалось — товар у них пустой');
-    kpDownloadBytes(kpZipStore(zip),`Курьерская_доставка_${stamp}.zip`,'application/zip');
+    kpDownloadBytes(kpZipStore(zip),`Курьерская_доставка_${tag}${stamp}.zip`,'application/zip');
     logAction('export','inbound_orders',{entity_label:`Реестр курьерской доставки: заказов ${list.length}, файлов ${zip.length}`,
       meta:{orders:list.length,files:zip.length,cols:regCols,goods:pack?{partners:pack.partners,qty:pack.total}:null,from:picked?'selected':'filters'}});
     const skippedN=src.length-cour.length;

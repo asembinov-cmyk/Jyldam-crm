@@ -3234,19 +3234,19 @@ async function exportBaraholkaRegistry(rows){
      по партнёрам; листы Excel оформлены для печати (шрифт 10, строка 13, альбомная, 1 × 6 страниц).
      Помощники — в js/45-reestr-pochty.js; если они не загрузились, реестры скачиваются по-старому, файлами. */
   if(typeof kpZipStore==='function'&&typeof xlsPrintBytes==='function'){
-    const stamp=localToday()+'_'+new Date().toTimeString().slice(0,5).replace(':','-');
+    const tm=typeof kpTime==='function'?kpTime():new Date().toTimeString().slice(0,8).replace(/:/g,'-'),stamp=localToday()+'_'+tm;   // время с секундами — в имени каждого файла: Excel не открывает две книги с одним именем
     const dir=`Барахолка_${stamp}/`,zip=[],warns=[];
     toast('Собираем реестры, бланки и упаковочный лист…',60000);
-    if(wbPaid)zip.push({name:`${dir}Реестр_Барахолка_кат4_${localToday()}_${paid.length}.xls`,data:xlsPrintBytes(wbPaid)});
-    if(wbZero)zip.push({name:`${dir}Реестр_Барахолка_кат3_${localToday()}_${zero.length}.xls`,data:xlsPrintBytes(wbZero)});
+    if(wbPaid)zip.push({name:`${dir}Реестр_Барахолка_кат4_${stamp}_${paid.length}.xls`,data:xlsPrintBytes(wbPaid)});
+    if(wbZero)zip.push({name:`${dir}Реестр_Барахолка_кат3_${stamp}_${zero.length}.xls`,data:xlsPrintBytes(wbZero)});
     // бланки — в порядке строк реестров: сначала с наложенным платежом, затем «по нулю»
     const lrows=[...paid,...zero].map(o=>({_o:o}));
     const pdf=typeof kpLabelsPdf==='function'?await kpLabelsPdf('orders',lrows):null;
-    if(pdf)zip.push({name:`${dir}Бланки_Барахолка_${lrows.length}.pdf`,data:pdf});
+    if(pdf)zip.push({name:`${dir}Бланки_Барахолка_${stamp}_${lrows.length}.pdf`,data:pdf});
     else warns.push('бланки не собрались');
     try{
       const pack=kpPackWorkbook('orders',lrows);
-      zip.push({name:`${dir}Упаковочный_лист_${localToday()}.xls`,data:xlsPrintBytes(pack.wb)});
+      zip.push({name:`${dir}Упаковочный_лист_${stamp}.xls`,data:xlsPrintBytes(pack.wb)});
     }catch(e){console.warn('упаковочный лист не собрался',e);warns.push('упаковочный лист не собрался');}
     kpDownloadBytes(kpZipStore(zip),`Барахолка_${stamp}.zip`,'application/zip');
     toast(`Архив скачан: заказов ${rows.length} — с наложенным платежом (кат. 4) ${paid.length}, по нулю (кат. 3) ${zero.length}; файлов в папке ${zip.length}`
