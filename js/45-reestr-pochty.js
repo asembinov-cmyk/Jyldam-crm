@@ -365,35 +365,31 @@ async function inbKpRegistry(){
 const INB_CR_MAX=2000;
 let _inbCrBusy=false;
 function inbCourierRegWorkbook(list){
-  const skip={call:1,call_hist:1};
-  const cols=inbColumnsInOrder().filter(c=>!skip[c.key]&&typeof c.text==='function');
-  const numKeys={amount:1,total:1,weight:1,calls_total:1,calls_today:1};
+  // Колонки — по списку владельца (08.12.2026, после первой выгрузки): внутренний ID, клиент, адрес, район города,
+  // сумма итого, комментарий, товар. Остальные колонки грида в реестр не идут. Порядок — как у сотрудника в гриде.
+  const keep={code:1,client:1,district:1,total:1,comment:1};
+  const cols=inbColumnsInOrder().filter(c=>keep[c.key]&&typeof c.text==='function');
   const num=v=>{if(v===''||v==null)return '';const n=Number(String(v).replace(',','.'));return isNaN(n)?String(v):n;};
   const val=(c,o)=>{
-    if(c.key==='external_id')return o.external_id==null?'':String(o.external_id);
-    if(c.key==='created_at')return o.created_at?fmtDateTime(o.created_at):'';
     let v='';try{v=c.text(o);}catch(e){v='';}
-    return numKeys[c.key]?num(v):String(v==null?'':v);
+    return c.key==='total'?num(v):String(v==null?'':v);
   };
-  const L=typeof _inboundLookups!=='undefined'&&_inboundLookups?_inboundLookups.productById:null;
-  const qtyOf=o=>inboundItemsFor(o.id).reduce((a,it)=>a+(+it.qty||1),0);
   const goodsOf=o=>{const t=typeof inbGoodsText==='function'?inbGoodsText(o):'';return t||String(o.offer||'').trim();};
-  // «Адрес» ставим сразу после «Клиента», «Товар» и «Кол-во товаров» — в конец
+  // «Адрес» ставим сразу после «Клиента», «Товар» — в конец
   const ci=cols.findIndex(c=>c.key==='client');
   const head=['№'],get=[];
   cols.forEach((c,i)=>{head.push(c.label);get.push(o=>val(c,o));
     if(i===ci){head.push('Адрес');get.push(o=>String(o.address||''));}});
   if(ci<0){head.push('Адрес');get.push(o=>String(o.address||''));}
-  head.push('Товар','Кол-во товаров');get.push(goodsOf,o=>qtyOf(o)||'');
+  head.push('Товар');get.push(goodsOf);
   const aoa=[head];
   list.forEach((o,i)=>aoa.push([i+1].concat(get.map(f=>f(o)))));
-  // итог под суммами
+  // итог под суммой
   const foot=head.map(()=>'');foot[0]='Итого';foot[1]=list.length;
-  [['Сумма',o=>+(o.price!=null?o.price:o.total_price)||0],['Сумма итого',o=>+(typeof inbTotalSum==='function'?inbTotalSum(o):o.total_price)||0],['Кол-во товаров',qtyOf]]
-    .forEach(([lb,f])=>{const ix=head.indexOf(lb);if(ix>1)foot[ix]=list.reduce((a,o)=>a+f(o),0);});
+  {const ix=head.indexOf('Сумма итого');if(ix>1)foot[ix]=list.reduce((a,o)=>a+(+(typeof inbTotalSum==='function'?inbTotalSum(o):o.total_price)||0),0);}
   aoa.push([]);aoa.push(foot);
   const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(aoa);
-  if(typeof xlsxAutoCols==='function')ws['!cols']=xlsxAutoCols(aoa,6,48);
+  if(typeof xlsxAutoCols==='function')ws['!cols']=xlsxAutoCols(aoa,6,60);
   XLSX.utils.book_append_sheet(wb,ws,'Реестр заказов');
   return {wb,cols:head.length};
 }

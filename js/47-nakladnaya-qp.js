@@ -99,20 +99,21 @@ async function generateQpWaybillsPdf(items){
     textR(it.courier?'№'+it.courier:'—',RX,148.1,F.xb,15.4,'ink',90);
 
     // ---------- сведения ----------
-    const rowsInfo=[['Курьерская служба',QPW.service],['Покупатель',it.client||'—'],['Примечание',it.note||'—']];
+    const rowsInfo=[['Курьерская служба',QPW.service],['Покупатель',it.client||'—']];   // «Примечание» убрано по просьбе владельца 08.12.2026
     rowsInfo.forEach((r,i)=>{const t=184.8+i*22.35;text(r[0],LX,t,F.reg,10.3,'grey');textFit(r[1],144.1,t,F.semi,10.3,RX-144.1,'ink',8);});
 
     // ---------- таблица ----------
-    const TX0=32.3,TX1=563.5,CX=[32.3,129.4,390.8,458.2,563.5],TH0=252.6,TH1=276.8;
+    const TX0=32.3,TX1=563.5,CX=[32.3,129.4,390.8,458.2,563.5],TH0=230.2,TH1=254.4;   // таблица поднята на строку: «Примечания» над ней больше нет
     const lines=(it.lines&&it.lines.length)?it.lines:[{name:'—',qty:''}];
     const rowH=Math.max(11,Math.min(22.4,330/lines.length));           // длинный состав — строки ниже, чтобы бланк уместился
     const fs=Math.max(6.5,10.3*rowH/22.4);
     const TB=TH1+rowH*lines.length;
     page.drawRectangle({x:TX0,y:Y(TH1),width:TX1-TX0,height:TH1-TH0,color:C('navy')});
-    spaced('№ ЗАКАЗА',CX[0]+10,267.2,F.semi,8.8,'peach2',0.3);
-    {const f=fit(it.shop?'ТОВАР ('+String(it.shop).toUpperCase()+')':'ТОВАР',F.semi,8.8,CX[2]-CX[1]-20,6);page.drawText(f.s,{x:CX[1]+10.3,y:Y(267.2),size:f.z,font:F.semi,color:C('peach2')});}
-    spaced('КОЛ-ВО',CX[3]-10.6,267.2,F.semi,8.8,'peach2',0.3,true);
-    spaced('СУММА',CX[4]-10.7,267.2,F.semi,8.8,'peach2',0.3,true);
+    const HB=TH1-9.6;   // базовая линия подписей шапки таблицы
+    spaced('№ ЗАКАЗА',CX[0]+10,HB,F.semi,8.8,'peach2',0.3);
+    spaced('ТОВАР',CX[1]+10.3,HB,F.semi,8.8,'peach2',0.3);   // имени партнёра в шапке нет (просьба владельца 08.12.2026)
+    spaced('КОЛ-ВО',CX[3]-10.6,HB,F.semi,8.8,'peach2',0.3,true);
+    spaced('СУММА',CX[4]-10.7,HB,F.semi,8.8,'peach2',0.3,true);
     page.drawRectangle({x:TX0,y:Y(TB),width:TX1-TX0,height:TB-TH1,borderColor:C('line'),borderWidth:0.75});
     [1,2,3].forEach(i=>vline(CX[i],TH1,TB));
     lines.forEach((ln,i)=>{
