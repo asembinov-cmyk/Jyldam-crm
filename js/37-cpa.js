@@ -1338,6 +1338,47 @@ function inbXStatusPop(th,kind){
     }});
 }
 
+/* ---------- «Район города»: выборка по нажатию на заголовок колонки (просьба владельца 08.12.2026) ----------
+   То же окно с галочками: города слева, районы справа, у каждого района — число заказов с учётом остальных фильтров.
+   Выбор лежит в inbFilter.districts (id районов, '-none' — район не указан), отбирает база. */
+function inbDistrictFilterPop(th){
+  const cityOf=d=>{const c=(S.cities||[]).find(x=>x.id===d.city_id);return c?(c.name||'—'):'Город не указан';};
+  const list=[...(S.districts||[])].map(d=>({id:d.id,name:(d.name||'—')+' · '+cityOf(d),group:cityOf(d),
+      html:`${esc(d.name||'—')} <span class="inb-pp-city">· ${esc(cityOf(d))}</span>`}))
+    .sort((a,b)=>a.group.localeCompare(b.group,'ru')||a.name.localeCompare(b.name,'ru'));
+  const cc={};list.forEach(x=>{cc[x.group]=(cc[x.group]||0)+1;});
+  const top=['Астана','Алматы'],ord=k=>top.indexOf(k)<0?9:top.indexOf(k);
+  const cities=Object.keys(cc).sort((a,b)=>ord(a)-ord(b)||a.localeCompare(b,'ru'));
+  const groups=cities.length>1?[{key:'',label:'Все города',count:list.length},...cities.map(k=>({key:k,label:k,count:cc[k]}))]:null;
+  list.push({id:'-none',name:'район не указан',html:'<i>— район не указан —</i>'});
+  inbPickPop(th,{list,groups,width:380,counts:()=>inbDistrictCounts(list),countLabel:'Районов с заказами',picked:inbDistrictPicked(),placeholder:'Поиск по районам…',
+    hint:'Отметьте один или несколько районов — покажутся заказы любого из них',
+    empty:'Районов нет — заведите их в «Настройках» → «Районы»',
+    apply:async ids=>{
+      inbFilter.districts=ids.slice();
+      delete inbColFilters.district;          // прежний поиск по тексту в этой колонке больше не действует
+      await inboundApplyFilterChange();drawInboundOrders();
+    }});
+}
+// сколько заказов в каждом районе — с учётом остальных фильтров, но без самого фильтра района
+async function inbDistrictCounts(list){
+  const sv=inbFilter.districts,svc=inbColFilters.district;let qs;
+  inbFilter.districts=[];delete inbColFilters.district;
+  const filtered=inboundHasActiveFilters()||Object.keys(inbColFilters).some(k=>String(inbColFilters[k]||'').trim());
+  try{
+    qs=list.map(x=>{
+      const q=inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}));
+      return x.id==='-none'?q.is('district_id',null):q.eq('district_id',x.id);
+    });
+  }finally{inbFilter.districts=sv;if(svc!=null)inbColFilters.district=svc;}
+  const map={};
+  for(let i=0;i<qs.length;i+=4){
+    const res=await Promise.all(qs.slice(i,i+4));
+    res.forEach((r,j)=>{if(r.error)throw r.error;map[list[i+j].id]=r.count||0;});
+  }
+  return {map,filtered};
+}
+
 /* «Статус почты» (post_status из KET) — список с галочками по нажатию на заголовок колонки. Значений три,
    их задаёт KET; если придёт новое, оно видно в гриде, а в список попадёт после добавления сюда. */
 const INB_POST_STATUSES=['Принятие на почте','Возврат по системе','Принятие на складе'];
@@ -3273,7 +3314,48 @@ function inbPartBarOther(){
   }finally{inbFilter.partner=sv.p;inbFilter.dateFrom=sv.df;inbFilter.dateTo=sv.dt;if(sv.sh!=null)inbColFilters.shop=sv.sh;}
 }
 let _inbPbBase={key:null,rows:null};
+/* КАРТОЧКИ ПАРТНЁРОВ СЧИТАЮТСЯ ОДНИМ ПРОХОДОМ ПО ЗАКАЗАМ (08.12.2026, жалоба владельца: «когда фильтруешь по столбцам,
+   грид лагает»). Раньше после КАЖДОЙ смены фильтра уходило до восьми запросов-счётчиков на партнёра — больше сотни
+   запросов, по шесть разом; они занимали все соединения браузера, и следующая страница или следующий фильтр ждали
+   в очереди. Теперь: один счётчик «сколько заказов по отбору» и чтение четырёх коротких полей кусками по тысяче
+   (по четыре запроса разом — два соединения остаются списку). Партнёр заказа — по номеру у KET (raw.staff_id): так
+   определяются все заказы (проверено за 40 дней); номер ни за кем не записан — «Партнёр не определён».
+   Больше INB_PB_ROWS_MAX заказов в отборе — прежний путь счётчиками. */
+const INB_PB_ROWS_MAX=40000;
+async function inbPartBarByRows(){
+  const k0=inbPartBar.key;
+  const noPartner=f=>{const sv={p:inbFilter.partner,sh:inbColFilters.shop};inbFilter.partner='';delete inbColFilters.shop;
+    try{return f();}finally{inbFilter.partner=sv.p;if(sv.sh!=null)inbColFilters.shop=sv.sh;}};
+  const c=await noPartner(()=>inboundApplyServerFilters(sb.from('inbound_orders').select('id',{count:'exact',head:true})));
+  if(c.error)throw c.error;
+  const total=c.count||0;
+  if(total>INB_PB_ROWS_MAX)return null;
+  const byStaff=new Map();
+  (S.warehouse_partners||[]).forEach(w=>String(w.ket_staff_ids||'').split(/[^0-9]+/).filter(Boolean).forEach(n=>{if(!byStaff.has(n))byStaff.set(n,w.id);}));
+  const paid=new Set(inbPaidCourierIds());
+  const acc=new Map();const get=id=>{if(!acc.has(id))acc.set(id,{t:0,m:0,p:0});return acc.get(id);};
+  const CH=1000,parts=[];
+  for(let a=0;a<total;a+=CH)parts.push([a,Math.min(a+CH-1,total-1)]);
+  for(let i=0;i<parts.length;i+=4){
+    if(inbPartBar.key!==k0)return [];          // фильтр сменили — дальше считать незачем
+    const rs=await Promise.all(parts.slice(i,i+4).map(([a,b])=>noPartner(()=>inboundApplyServerFilters(
+      sb.from('inbound_orders').select('sid:raw->>staff_id,delivery_eff,courier_status_id,send_status')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
+    for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{
+      const x=get(byStaff.get(String(o.sid||''))||''),mail=o.delivery_eff==='mail';
+      x.t++;if(mail)x.m++;
+      if(paid.has(o.courier_status_id)||(mail&&String(o.send_status)===INB_MAIL_PAID_SEND))x.p++;
+    });}
+  }
+  const wp=new Map((S.warehouse_partners||[]).map(x=>[x.id,x]));
+  const rows=[...acc.entries()].map(([id,a])=>({partner_id:id||null,name:id?((wp.get(id)||{}).name||'—'):null,total:a.t,courier:a.t-a.m,mail:a.m,paid:a.p}));
+  // выбранный в фильтре партнёр остаётся на экране и с нулём — иначе с него не снять отбор
+  inbPartnerPicked().forEach(id=>{if(!rows.some(r=>r.partner_id===id)&&wp.has(id))rows.push({partner_id:id,name:wp.get(id).name||'—',total:0,courier:0,mail:0,paid:0});});
+  rows.sort((a,b)=>(a.partner_id?0:1)-(b.partner_id?0:1)||b.total-a.total);
+  rows.filtered=true;
+  return rows;
+}
 async function inbPartBarFiltered(baseKey){
+  {const fast=await inbPartBarByRows();if(fast)return fast;}
   if(_inbPbBase.key!==baseKey||!_inbPbBase.rows){
     const [gte,lt]=baseKey.split('|');
     const {data,error}=await sb.rpc('inb_partner_breakdown',{p_from:gte||null,p_to:lt||null});

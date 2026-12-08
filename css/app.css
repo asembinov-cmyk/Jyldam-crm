@@ -4679,3 +4679,7 @@ button.xst-cash{display:block;margin:2px 0 0;padding:1px 6px;border:1px dashed #
 button.xst-cash:hover{background:#e4ebff}
 .xst-cash.is-empty{color:#c0392b}
 button.xst-cash.is-empty{border-color:#e7a79f;background:#fdf1ef}
+
+/* Fullfilment: колонка «Адрес» рядом с районом — до трёх строк, целиком во всплывающей подписи (08.12.2026) */
+.inb2 #inboundTable td.td-addr{white-space:normal}
+.inb-addr{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;line-height:1.3;word-break:break-word}

@@ -2615,6 +2615,27 @@ function barcodePngBytes(code,height){
 // штрих-код на бланке — 58×30 мм, тот же размер, что и на этикетке 100×150:
 // так просил владелец, и в миллиметрах это и проверяется
 const A4_BC_W=58*72/25.4, A4_BC_H=30*72/25.4;
+// Товар на бланке: первая строка стоит правее подписи «Товар:» и короче остальных. Раскладываем по словам в заданные
+// ширины строк; не поместилось — пробуем шрифт помельче, а если и так не влезло, последняя строка кончается «…»
+// (сжимать весь хвост в одну строку нельзя — выходит нечитаемо мелко).
+function mailLabelGoodsLines(text,font,sizes,widths){
+  const words=String(text||'').split(' ').filter(Boolean);
+  for(let si=0;si<sizes.length;si++){
+    const size=sizes[si],lines=[];let i=0;
+    for(let li=0;li<widths.length&&i<words.length;li++){
+      let line='';
+      for(;i<words.length;i++){const t=line?line+' '+words[i]:words[i];if(line&&font.widthOfTextAtSize(t,size)>widths[li])break;line=t;}
+      lines.push(line);
+    }
+    if(i>=words.length)return {size,lines};
+    if(si===sizes.length-1){
+      let last=lines[lines.length-1]+' …';const w=widths[lines.length-1];
+      while(last.length>2&&font.widthOfTextAtSize(last,size)>w){const t=last.replace(/\s*…$/,''),k=t.lastIndexOf(' ');last=(k>0?t.slice(0,k):t.slice(0,-2)).replace(/[\s,]+$/,'')+' …';}
+      lines[lines.length-1]=last;return {size,lines};
+    }
+  }
+  return {size:sizes[0],lines:[]};
+}
 async function generateMailLabelsPdf(items){
   await ensurePdfLib();
   if(!window.PDFLib){toast('Библиотека PDF не загрузилась — проверьте интернет и обновите страницу');return null;}
@@ -2660,6 +2681,11 @@ async function generateMailLabelsPdf(items){
     drawFitText(page,(it.phone||'').replace(/^\+/,''),468,yOf(477),175,font,10);
     // 6) индекс ПОЛУЧАТЕЛЯ (внизу справа) — из карточки заказа, а не из настроек отправителя
     drawFitText(page,it.index||'',560,yOf(507),100,font,11);
+    // 6а) ТОВАР ЗАКАЗА — как в карточке («Название ×2, …»), между штрих-кодом и «Кому» (просьба владельца 08.12.2026)
+    {const g=String(it.goods||'').replace(/\s+/g,' ').trim();
+      if(g){page.drawText('Товар:',{x:404,y:yOf(327),size:9,font:fontBold});
+        const gl=mailLabelGoodsLines(g,font,[9,8,7.5],[255,291,291]);
+        gl.lines.forEach((ln,k)=>drawFitText(page,ln,k?404:440,yOf(327+k*10.5),k?291:255,font,gl.size));}}
     // 7) НОМЕР ШПИ и штрих-код — правая колонка, вокруг поля «№ ШПИ».
     // Координаты сняты из самого шаблона, а не на глаз: подпись «№ ШПИ» стоит на 511/219,
     // подписи штамп-квадрата — на 273 и 283. Номер ставим над подписью, код — под штампом,
@@ -2712,6 +2738,7 @@ function mailLabelItems(orders){
       ?(typeof phoneDisplay==='function'?phoneDisplay(o.phone):o.phone):''),
     amount:orderSum(o),
     weight:o.weight,   // на этикетке 100×150 есть поле «Вес»
+    goods:typeof orderGoodsText==='function'?(orderGoodsText(o)||''):'',   // состав заказа, если он есть
   }));
 }
 // ================= ЭТИКЕТКА 100×150 ММ ДЛЯ ТЕРМОПРИНТЕРА =================
@@ -2941,6 +2968,7 @@ function inboundMailLabelItems(orders){
     client:o.client,address:o.address,index:o.index||'',
     phone:typeof inbPhoneOut==='function'?inbPhoneOut(o.phone):'',      // не администратору — последние 4 цифры, как на бланке KET
     amount:inbTotalSum(o)||0,                // «Сумма итого» — её платит получатель
+    goods:(typeof inbGoodsText==='function'?inbGoodsText(o):'')||String(o.offer||'').trim(),   // товар — как в карточке заказа
   }));
 }
 async function printInboundMailLabelsPdf(orders){
