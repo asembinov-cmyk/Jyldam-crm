@@ -2286,10 +2286,13 @@ function ordersCompare(a,b){
   return (b.created_at||'').localeCompare(a.created_at||'');
 }
 // значение заказа для сортировки по колонке грида
+// название «ИП для Почты» заказа — колонка грида Барахолки (08.12.2026)
+function orderPostIpName(o){const ip=o&&o.post_ip_id?(S.post_ips||[]).find(x=>x.id===o.post_ip_id):null;return ip?String(ip.name||''):'';}
 function ordersSortVal(o,col){
   const xs=id=>{const s=id&&(S.extraStatuses||[]).find(x=>x.id===id);return s?String(s.name||''):'';};
   switch(col){
     case 'sender':return o.sender||'';
+    case 'postip':return orderPostIpName(o);
     case 'courier':return orderPickupCourierName(o);
     case 'id':return String(o.code||'');
     case 'pickdate':return String(o.pickup_date||'');
@@ -3477,7 +3480,7 @@ function drawOrders(){
   const sortCls=col=>'fin-th fin-sortable'+(ordersSort.col===col?(ordersSort.dir===1?' fin-sort-asc':' fin-sort-desc'):'');
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
     <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th>`}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>
-    <th class="${sortCls('delivery')}" data-osort="delivery">Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?`<th class="${sortCls('city')}" data-osort="city">Город</th>`:''}<th class="${sortCls('address')}" data-osort="address">Адрес</th>${staff?`<th class="${sortCls('sum')}" data-osort="sum">Стоимость</th><th class="${sortCls('payer')}" data-osort="payer">Кто платит</th>`:''}<th class="${sortCls('track')}" data-osort="track">Трек-код</th>
+    <th class="${sortCls('delivery')}" data-osort="delivery">Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?`<th class="${sortCls('city')}" data-osort="city">Город</th>`:''}<th class="${sortCls('address')}" data-osort="address">Адрес</th>${staff?`<th class="${sortCls('sum')}" data-osort="sum">Стоимость</th><th class="${sortCls('payer')}" data-osort="payer">Кто платит</th>`:''}<th class="${sortCls('track')}" data-osort="track">Трек-код</th>${barGrid?`<th class="${sortCls('postip')}" data-osort="postip">ИП для Почты</th>`:''}
     ${ordersStatusColsAll().map(c=>`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
       const ph=pickupPhotos(o);
@@ -3511,7 +3514,7 @@ function drawOrders(){
       <td data-label="Трек-код">${o.track?esc(o.track)+copyBtn(o.track):'—'}${
         (o.ket_last_error&&!(o.ket_id&&String(o.ket_id)!=='0'))
           ? `<small class="cell-time" style="color:var(--rust)" title="${esc(o.ket_last_error)}">KET: ${esc(String(o.ket_last_error).slice(0,60))}</small>`
-          : ''}</td>
+          : ''}</td>${barGrid?`<td data-label="ИП для Почты">${esc(orderPostIpName(o))||'—'}</td>`:''}
       ${orderStatusCells(o,stCols,barGrid,pkMap)}
       <td data-label="" class="cell-actions"><div class="row-actions">
         ${canOrder('delete')?`<button class="btn sm danger" data-odel="${o.id}">Удалить</button>`:''}
