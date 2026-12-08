@@ -3030,11 +3030,12 @@ async function generateWaybillsPdf(items){
 }
 /* КУРЬЕРСКИЙ БЛАНК CPA — «Товарная накладная QP Express» по образцу владельца (05.12.2026, js/47-nakladnaya-qp.js).
    Прежняя накладная (generateWaybillsPdf выше) оставлена в коде, но из CPA больше не вызывается. */
-async function printInboundWaybillsPdf(orders){
+// данные накладных QP Express по заказам Fullfilment (их берут печать накладных и архив курьерской доставки, js/45)
+async function inboundWaybillItems(orders){
   if(typeof inbEnsureItems==='function')await inbEnsureItems(orders);   // состав заказов не с этой страницы
   refreshInboundLookups();
   if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
-  const items=orders.map(o=>{
+  return orders.map(o=>{
     const lines=inboundItemsFor(o.id).map(it=>{
       const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;
       return {name:p?p.name:(it.ket_sku||'?'),qty:it.qty};
@@ -3056,6 +3057,9 @@ async function printInboundWaybillsPdf(orders){
       certUrl:cert?String(cert.cert_url).trim():'',
     };
   });
+}
+async function printInboundWaybillsPdf(orders){
+  const items=await inboundWaybillItems(orders);
   const bytes=await generateQpWaybillsPdf(items);
   if(!bytes)return;
   await openOrDownloadPdf(bytes,'Накладные_QP_Express.pdf');

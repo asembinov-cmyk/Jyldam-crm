@@ -351,3 +351,93 @@ async function inbKpRegistry(){
   }catch(e){console.warn('реестр: номер менеджера KET не прочитан',e);}
   kpRegOpen('cpa',rows);
 }
+
+/* ===================== «ВЫГРУЗКА РЕЕСТРА КУРЬЕРСКОЙ ДОСТАВКИ» — Fullfilment (08.12.2026) =====================
+   Просьба владельца: по заказам «Курьерская · Отправлен · На доставку · доставка завтра» он отправляет реестр на
+   курьерскую доставку — нужна одна кнопка, которая отдаёт папку: накладные (QP Express, те же, что печатает
+   «Накладные (курьер)»), реестр заказов и реестр товара «как у почты».
+   · Берутся ОТМЕЧЕННЫЕ заказы, а без отметок — все по текущим фильтрам; в архив идут только курьерские.
+   · Реестр заказов — пока ВСЕ колонки грида в порядке сотрудника (владелец после первой выгрузки скажет, что
+     убрать) плюс «Адрес» и «Товар» с количеством: отдельной колонкой в гриде их нет, а без них реестр курьеру
+     бесполезен. Телефона клиента в реестре нет — его нет и в гриде.
+   · Порядок строк и накладных один: город доставки → курьер → как в списке.
+   · Реестр товара — тот же упаковочный лист, что у почты (kpPackWorkbook): партнёр, товар, количество. */
+const INB_CR_MAX=2000;
+let _inbCrBusy=false;
+function inbCourierRegWorkbook(list){
+  const skip={call:1,call_hist:1};
+  const cols=inbColumnsInOrder().filter(c=>!skip[c.key]&&typeof c.text==='function');
+  const numKeys={amount:1,total:1,weight:1,calls_total:1,calls_today:1};
+  const num=v=>{if(v===''||v==null)return '';const n=Number(String(v).replace(',','.'));return isNaN(n)?String(v):n;};
+  const val=(c,o)=>{
+    if(c.key==='external_id')return o.external_id==null?'':String(o.external_id);
+    if(c.key==='created_at')return o.created_at?fmtDateTime(o.created_at):'';
+    let v='';try{v=c.text(o);}catch(e){v='';}
+    return numKeys[c.key]?num(v):String(v==null?'':v);
+  };
+  const L=typeof _inboundLookups!=='undefined'&&_inboundLookups?_inboundLookups.productById:null;
+  const qtyOf=o=>inboundItemsFor(o.id).reduce((a,it)=>a+(+it.qty||1),0);
+  const goodsOf=o=>{const t=typeof inbGoodsText==='function'?inbGoodsText(o):'';return t||String(o.offer||'').trim();};
+  // «Адрес» ставим сразу после «Клиента», «Товар» и «Кол-во товаров» — в конец
+  const ci=cols.findIndex(c=>c.key==='client');
+  const head=['№'],get=[];
+  cols.forEach((c,i)=>{head.push(c.label);get.push(o=>val(c,o));
+    if(i===ci){head.push('Адрес');get.push(o=>String(o.address||''));}});
+  if(ci<0){head.push('Адрес');get.push(o=>String(o.address||''));}
+  head.push('Товар','Кол-во товаров');get.push(goodsOf,o=>qtyOf(o)||'');
+  const aoa=[head];
+  list.forEach((o,i)=>aoa.push([i+1].concat(get.map(f=>f(o)))));
+  // итог под суммами
+  const foot=head.map(()=>'');foot[0]='Итого';foot[1]=list.length;
+  [['Сумма',o=>+(o.price!=null?o.price:o.total_price)||0],['Сумма итого',o=>+(typeof inbTotalSum==='function'?inbTotalSum(o):o.total_price)||0],['Кол-во товаров',qtyOf]]
+    .forEach(([lb,f])=>{const ix=head.indexOf(lb);if(ix>1)foot[ix]=list.reduce((a,o)=>a+f(o),0);});
+  aoa.push([]);aoa.push(foot);
+  const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(aoa);
+  if(typeof xlsxAutoCols==='function')ws['!cols']=xlsxAutoCols(aoa,6,48);
+  XLSX.utils.book_append_sheet(wb,ws,'Реестр заказов');
+  return {wb,cols:head.length};
+}
+async function inbCourierRegistry(all){
+  if(_inbCrBusy)return;
+  if(typeof XLSX==='undefined'){toast('Библиотека Excel ещё загружается — нажмите ещё раз через пару секунд');return;}
+  const picked=typeof inbSelected!=='undefined'&&inbSelected.size>0;
+  const src=all||[];
+  const cour=src.filter(o=>inboundDeliveryType(o)==='courier');
+  if(!cour.length){toast(picked?'Среди отмеченных нет курьерских заказов':'Нет курьерских заказов по текущим фильтрам');return;}
+  if(cour.length>INB_CR_MAX){showInfo('Слишком много заказов',`<div class="hint">В выгрузку попало бы <b>${cour.length}</b> курьерских заказов — на каждый делается накладная, и такой архив браузер не соберёт. Сузьте фильтры (статусы, дата доставки) или отметьте нужные заказы галочками. За раз — не больше ${INB_CR_MAX}.</div>`);return;}
+  _inbCrBusy=true;
+  toast(`Собираем накладные, реестр заказов и реестр товара: ${cour.length}…`,40000);
+  try{
+    let itemsOk=true;
+    try{itemsOk=typeof inbEnsureItems==='function'?await inbEnsureItems(cour):true;}catch(e){itemsOk=false;}
+    if(typeof refreshInboundLookups==='function')refreshInboundLookups();
+    if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
+    const cityOf=o=>String(o.ket_delivery||o.city||'');
+    const courOf=o=>typeof inbCourierLabel==='function'?String(inbCourierLabel(o.courier_no)||''):String(o.courier_no||'');
+    const pos=new Map(cour.map((o,i)=>[o.id,i]));
+    const list=[...cour].sort((a,b)=>cityOf(a).localeCompare(cityOf(b),'ru')||courOf(a).localeCompare(courOf(b),'ru')||(pos.get(a.id)-pos.get(b.id)));
+    const stamp=localToday()+'_'+new Date().toTimeString().slice(0,5).replace(':','-');
+    const dir=`Курьерская_доставка_${stamp}/`;
+    const zip=[],warns=[];
+    let regCols=0,pack=null;
+    try{const reg=inbCourierRegWorkbook(list);regCols=reg.cols;
+      zip.push({name:`${dir}Реестр_заказов_${localToday()}_${list.length}.xls`,data:xlsPrintBytes(reg.wb,{fitW:1,fitH:0})});}
+    catch(e){console.warn('реестр заказов не собрался',e);warns.push('реестр заказов не собрался');}
+    try{pack=kpPackWorkbook('cpa',list.map(o=>({_o:o})));
+      zip.push({name:`${dir}Реестр_товара_${localToday()}.xls`,data:xlsPrintBytes(pack.wb)});}
+    catch(e){console.warn('реестр товара не собрался',e);warns.push('реестр товара не собрался');}
+    try{
+      const items=await inboundWaybillItems(list);
+      const b=await generateQpWaybillsPdf(items);
+      if(b)zip.push({name:`${dir}Накладные_QP_Express_${list.length}.pdf`,data:b instanceof Uint8Array?b:new Uint8Array(b)});
+      else warns.push('накладные не собрались');
+    }catch(e){console.warn('накладные не собрались',e);warns.push('накладные не собрались');}
+    if(!zip.length){toast('Не удалось собрать ни одного файла — попробуйте ещё раз',7000);return;}
+    if(!itemsOk)warns.push('состав части заказов прочитать не удалось — товар у них пустой');
+    kpDownloadBytes(kpZipStore(zip),`Курьерская_доставка_${stamp}.zip`,'application/zip');
+    logAction('export','inbound_orders',{entity_label:`Реестр курьерской доставки: заказов ${list.length}, файлов ${zip.length}`,
+      meta:{orders:list.length,files:zip.length,cols:regCols,goods:pack?{partners:pack.partners,qty:pack.total}:null,from:picked?'selected':'filters'}});
+    const skippedN=src.length-cour.length;
+    toast(`Архив скачан: курьерских заказов ${list.length}, файлов в папке ${zip.length}`+(skippedN?` · не курьерских пропущено: ${skippedN}`:'')+(warns.length?' · '+warns.join('; '):''),warns.length||skippedN?9000:5000);
+  }finally{_inbCrBusy=false;}
+}
