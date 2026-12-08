@@ -2165,12 +2165,20 @@ function closeTopModal(){const ovs=document.querySelectorAll('.overlay');if(ovs.
 function bootApp(){
 (async()=>{
   // страховка: если что-то пойдёт не так, сплэш всё равно уйдёт максимум через 12 сек.
-  // Под сплэшем лежит ЭКРАН ВХОДА: если сохранённый вход к этому времени ещё проверяется
-  // (сервер или сеть отвечают медленно), человек видел форму входа при живой сессии и вводил
-  // пароль заново. Теперь экран входа в этом случае говорит, что вход ещё проверяется.
-  _bootPending=true;_bootT0=Date.now();
-  setTimeout(()=>{const s=$('splash');if(s&&!s.classList.contains('hide'))hideSplash();
+  // Под сплэшем лежит ЭКРАН ВХОДА. Если в браузере вход СОХРАНЁН, а сервер отвечает медленно
+  // (запросы на слабой сети застревают на 20–70 секунд — так было у сотрудника 08.12.2026),
+  // человек видел форму входа при живой сессии и считал, что его «выкинуло». Теперь при
+  // сохранённом входе форма не показывается: заставка говорит, что идёт подключение, а чтение
+  // карточки сотрудника повторяется (bootLoadMe). Форма появляется, только когда входа в
+  // браузере нет или сервер молчит дольше минуты.
+  _bootPending=true;_bootT0=Date.now();_bootStage='session';
+  try{_bootHasSession=!!localStorage.getItem('sb-'+new URL(SUPABASE_URL).hostname.split('.')[0]+'-auth-token');}catch(e){_bootHasSession=false;}
+  setTimeout(()=>{const s=$('splash');_bootLate=true;
+    if(_bootPending&&_bootHasSession&&(_bootStage==='session'||_bootStage==='me')&&!_appEntered&&!_loginBusy){bootSplashNote(1);return;}
+    if(s&&!s.classList.contains('hide'))hideSplash();
     if(_bootPending&&!_appEntered&&!_loginBusy&&!$('loginErr').textContent)loginMsg(BOOT_NOTE,true);},12000);
+  // сервер молчит больше минуты: форму входа всё-таки показываем — с объяснением
+  setTimeout(()=>{if(_bootPending&&(_bootStage==='session'||_bootStage==='me')&&!_appEntered&&!_loginBusy)bootGiveUp();},BOOT_GIVEUP_MS);
   // кабинет партнёра по QR-ссылке: ?p=НОМЕР
   const urlp=new URLSearchParams(location.search);
   const partnerCode=urlp.get('p');
@@ -2186,20 +2194,24 @@ function bootApp(){
     if(_loginBusy||_appEntered)return;   // пока проверяли, человек уже входит сам (js/02, doLogin)
     if(data&&data.session){
       // В приложении сначала PIN-код или Face ID (js/36); без PIN возвращается сразу.
+      _bootStage='lock';
       if(typeof appLockBoot==='function'){try{await appLockBoot(data.session);}catch(e){console.warn('lock',e);}}
-      await loadMe(data.session,{boot:true});
+      _bootHasSession=true;_bootStage='me';
+      const meTries=await bootLoadMe(data.session);
       if(_loginBusy||_appEntered)return;
       // Карточку могли удалить, пока человек оставался со старой сессией: без этой
       // проверки он просто продолжал бы работать до истечения токена.
       if(S.meMissing){await signOutNoProfile();showLogin();const e2=$('loginErr');if(e2)e2.textContent=NO_PROFILE_MSG;}
       else{if(typeof appLockRemember==='function')appLockRemember();
-        const bootMs=Date.now()-_bootT0;
-        if(bootMs>12000)logAction('login_slow','auth',{entity_label:S.me.full_name||S.me.email,meta:{ms:bootMs,boot:true}});
+        const bootMs=Date.now()-_bootT0;_bootStage='app';
+        if(bootMs>12000||meTries>1)logAction('login_slow','auth',{entity_label:S.me.full_name||S.me.email,meta:{ms:bootMs,boot:true,tries:meTries}});
+        // заставка держалась дольше обычного — дальше пусть видно само приложение («Загружаем данные…»)
+        if(_bootLate)hideSplash();
         await enterApp();if(typeof appLockOffer==='function')appLockOffer();}
     }
     else showLogin();
   }catch(e){console.error('init',e);if(!_loginBusy&&!_appEntered)showLogin();}
-  finally{_bootPending=false;const e3=$('loginErr');if(e3&&e3.textContent===BOOT_NOTE)loginMsg('');}
+  finally{_bootPending=false;const e3=$('loginErr');if(e3&&(e3.textContent===BOOT_NOTE||(_appEntered&&e3.textContent===BOOT_FAIL)))loginMsg('');}
 })();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bootApp);

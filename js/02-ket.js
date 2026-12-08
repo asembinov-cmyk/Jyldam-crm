@@ -572,6 +572,40 @@ async function signOutNoProfile(){
 const LOGIN_TRY_MS=10000,LOGIN_WAIT_MS=25000,LOADME_WAIT_MS=30000;
 const BOOT_NOTE='Проверяем сохранённый вход — сервер отвечает медленно. Подождите немного или войдите заново.';
 let _loginBusy=false,_appEntered=false,_bootPending=false,_bootT0=0;
+/* ── ЗАПУСК ПРИ СОХРАНЁННОМ ВХОДЕ (08.12.2026) ──
+   По журналам сервера у части людей (слабая сеть: ноутбук сотрудника, телефоны курьеров) запрос
+   «застревает»: сервер ответил, а браузер ответа не получил, и ждёт 20–70 секунд. Если это
+   случалось при запуске, человек видел форму входа при живом входе. Поэтому чтение карточки
+   сотрудника идёт с пределом и повторяется — новый запрос часто проходит, когда старый висит. */
+const BOOT_TRY_MS=10000,BOOT_TRIES=5,BOOT_GIVEUP_MS=65000;
+const BOOT_FAIL='Сервер не отвечает уже больше минуты — похоже, на этом устройстве пропала связь. Вход сохранён: как только связь появится, CRM откроется сама (или обновите страницу). Пароль вводить не нужно.';
+let _bootHasSession=false,_bootStage='',_bootLate=false;
+function bootSplashNote(n){
+  const s=$('splash');if(!s||s.classList.contains('hide'))return;
+  const t=s.querySelector('.sp-title'),u=s.querySelector('.sp-sub'),w=s.querySelector('.sp-wait');
+  if(t)t.textContent='Подключаемся к серверу…';
+  if(u)u.textContent='Вход сохранён — пароль вводить не нужно. Связь с сервером медленная'+(n>1?', пробуем ещё раз ('+n+').':'.');
+  if(w)w.textContent='Пожалуйста, подождите';
+}
+function bootGiveUp(){
+  if(_appEntered||_loginBusy)return;
+  showLogin();
+  if(!$('loginErr').textContent||$('loginErr').textContent===BOOT_NOTE)loginMsg(BOOT_FAIL,true);
+}
+// читает карточку сотрудника при запуске; возвращает число попыток
+async function bootLoadMe(session){
+  let tries=0;
+  for(;;){
+    tries++;
+    const p=loadMe(session,{boot:true});
+    if(tries<=BOOT_TRIES){
+      try{await authWait(p,tries===1?12000:BOOT_TRY_MS);return tries;}
+      catch(e){if(!(e&&e.message==='auth-timeout'))throw e;p.catch(()=>{});}
+      if(_loginBusy||_appEntered)return tries;
+      bootSplashNote(tries+1);
+    }else{bootGiveUp();await p;return tries;}
+  }
+}
 function authWait(p,ms){return new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('auth-timeout')),ms);
   Promise.resolve(p).then(v=>{clearTimeout(t);res(v);},e=>{clearTimeout(t);rej(e);});});}
 function loginMsg(text,info){const el=$('loginErr');if(!el)return;el.textContent=text||'';el.style.color=info?'#5b6478':'';}
