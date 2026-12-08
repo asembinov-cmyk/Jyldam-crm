@@ -4694,3 +4694,28 @@ button.xst-cash.is-empty{border-color:#e7a79f;background:#fdf1ef}
 .finpost-need{background:#FFF6E5;border:1px solid #F5C97A;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:13px;line-height:1.4}
 .finpost-skip{margin-top:12px;font-size:13px;color:#4B5563;line-height:1.5}
 @media(max-width:760px){.finpost-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* счёт Kaspi Pay в кабинете курьера (js/41, dcabKp*) */
+.dc2-kpb{border-color:#F6C9C4;background:#FFF6F5;color:#B9271B}
+.dc2-kpb:hover{background:#FFECEA}
+.dc2-kpi{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;background:#F14635;color:#fff;font-style:normal;font-weight:800;font-size:14px;line-height:1}
+.dc2-kp{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;border-radius:13px;font-size:14px;line-height:1.3}
+.dc2-kp span{flex:1 1 150px;min-width:0}
+.dc2-kp.wait{background:#FFF7E6;color:#7A4B00;border:1px solid #F5D79A}
+.dc2-kp.paid{background:#E8F7EE;color:#1E6B3C;border:1px solid #BFE5CD}
+.dc2-kp .dc2-i{flex:0 0 auto;width:20px;height:20px;stroke-width:2.6}
+.dc2-kp button{flex:0 0 auto;min-height:40px;padding:0 13px;border:1px solid #E0C48A;border-radius:10px;background:#fff;font:inherit;font-size:13.5px;font-weight:700;color:#7A4B00;cursor:pointer}
+.dc2-kp button.rm{border-color:#EDC2BC;color:#C0392B}
+.dc2-kp button:disabled{opacity:.5;cursor:default}
+.dc2-kpo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.dc2-kpo button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;min-height:70px;padding:8px 12px;border:1.5px solid #E1E6F0;border-radius:13px;background:#fff;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.dc2-kpo button b{font-size:15px;font-weight:800;line-height:1.2}
+.dc2-kpo button span{font-size:12px;line-height:1.25;color:#6b7488}
+.dc2-kpo button.on{border-color:var(--rust);background:var(--rust);color:#fff}
+.dc2-kpo button.on span{color:rgba(255,255,255,.9)}
+.dc2-kpo button:disabled{opacity:.5;cursor:default}
+.dc2-kpin{display:flex;flex-direction:column;gap:6px;font-size:13.5px;font-weight:600;color:#33405a}
+.dc2-kpin[hidden]{display:none}
+.dc2-kpin input{width:100%;box-sizing:border-box;height:52px;padding:0 14px;border:1.5px solid #E1E6F0;border-radius:13px;font:inherit;font-size:20px;font-weight:700;letter-spacing:.02em;background:#fff;color:var(--ink)}
+.dc2-kperr{padding:10px 12px;border-radius:12px;background:#FDECEC;color:#A32020;font-size:14px;line-height:1.35}
+.dc2-kperr[hidden]{display:none}

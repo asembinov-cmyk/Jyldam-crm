@@ -105,7 +105,7 @@ async function dcabLoad(force){
     if(gen!==dcabGen)return;                      // пока ждали, началась более свежая загрузка
     if(error)throw error;
     if(key!==dcabQueryKey())dcabAgain=true;       // пока грузили, выбрали другого курьера
-    else{dcab=data||null;dcabKey=key;dcabAt=Date.now();}
+    else{dcab=data||null;dcabKey=key;dcabAt=Date.now();dcabKpLoad();}
   }catch(e){
     if(gen!==dcabGen)return;
     dcabErr=/abort/i.test(String(e&&(e.name||e.message)||''))?'нет ответа от сервера':dbErrText(e);
@@ -456,6 +456,7 @@ function dcabCard(o){
     ${o.goods?`<div class="dc2-goods"><b>Состав:</b> ${esc(o.goods)}</div>`:''}
     ${when||o.comment?`<div class="dc2-meta">${when?`<span>🗓 доставка ${esc(when)}</span>`:''}${o.comment?`<span>💬 ${esc(o.comment)}</span>`:''}</div>`:''}
     <div class="dc2-acts">${dcabCallBtns(o)}<button type="button" class="dc2-btn" data-gis="${esc(dcabPlaceGis(o))}" ${place?'':'disabled'}>${DC.map} Маршрут</button></div>
+    ${dcabKpRow(o)}
     ${dcabNoteLine(o)}
     <div class="dc2-strow">${dcabStBtn(o)}${dcabNoteBtn(o)}</div>
     ${o.can_edit?'':'<div class="dc2-lock">Статус поставлен — изменить его может только администратор или администратор логистики</div>'}
@@ -574,6 +575,7 @@ function dcabBindList(list){
     const t=e.target;
     const voip=t.closest('[data-dcabvoip]');if(voip){dcabVoipCall(voip);return;}
     const call=t.closest('[data-dcabcall]');if(call){dcabCall(call);return;}           // ссылку не отменяем: набор открывает сам телефон
+    const kp=t.closest('[data-dcabkp]');if(kp){dcabKpAct(kp);return;}
     const gis=t.closest('[data-gis]');if(gis){e.preventDefault();if(gis.dataset.gis)open2gis(gis.dataset.gis);return;}
     const pick=t.closest('[data-dcabpick]');if(pick){dcabSheetOpen(pick.dataset.dcabpick,'all');return;}
     const nt=t.closest('[data-dcabnote]');if(nt){dcabNoteOpen(nt.dataset.dcabnote);return;}
@@ -628,6 +630,7 @@ function dcabOvRender(){
       if(t===el||t.closest('[data-dcov="back"]')){dcabOvClose();return;}
       const voip=t.closest('[data-dcabvoip]');if(voip){dcabVoipCall(voip);return;}
       const call=t.closest('[data-dcabcall]');if(call){dcabCall(call);return;}
+      const kp=t.closest('[data-dcabkp]');if(kp){dcabKpAct(kp);return;}
       const gis=t.closest('[data-gis]');if(gis){e.preventDefault();if(gis.dataset.gis)open2gis(gis.dataset.gis);return;}
       const pick=t.closest('[data-dcabpick]');if(pick){dcabSheetOpen(pick.dataset.dcabpick,pick.dataset.mode||'all');return;}
       const nt=t.closest('[data-dcabnote]');if(nt){dcabNoteOpen(nt.dataset.dcabnote);return;}
@@ -658,7 +661,7 @@ function dcabOrderHtml(o){
       <div class="dc2-orow"><span class="dc2-pill" style="--c:${dcabColor(dcabSt(o.status_id))}"><i></i>${esc(dcabStName(o))}${o.ctime?' · '+esc(o.ctime):''}${dcabSplitText(o)?' · '+esc(dcabSplitText(o)):''}</span>
         <span class="dc2-big">${dcabMoney(o.amount)}<small>ЗП ${dcabMoney(o.rate||0)}</small></span></div>
       <div class="dc2-box"><div class="dc2-lbl">Клиент</div><div class="dc2-oname">${esc(o.client||'Без имени')}</div>
-        <div class="dc2-acts">${dcabCallBtns(o,true)}${wa}</div></div>
+        <div class="dc2-acts">${dcabCallBtns(o,true)}${wa}</div>${dcabKpRow(o)}</div>
       <div class="dc2-box"><div class="dc2-lbl">Адрес</div>
         <div class="dc2-addr full${place?'':' none'}">${DC.pin}<span>${esc(place||'адрес не указан')}</span></div>
         ${when?`<div class="dc2-meta"><span>🗓 доставка ${esc(when)}</span></div>`:''}
@@ -1294,4 +1297,158 @@ function drepDraw(){
   if($('drepNext'))$('drepNext').onclick=()=>{if(ym>=drepMonthNow())return;drepMonth=drepShift(ym,1);drep=null;drepDraw();drepLoad(true);};
   if($('drepRetry'))$('drepRetry').onclick=()=>drepLoad(true);
   if($('dcabCourier'))$('dcabCourier').onchange=e=>{dcabF.courier=e.target.value;drep=null;dcab=null;drepDraw();drepLoad(true);};
+}
+
+/* СЧЁТ KASPI PAY ИЗ КАБИНЕТА КУРЬЕРА (просьба владельца 08.12.2026): под кнопками «Позвонить / Маршрут» —
+   «Выставить счёт Kaspi Pay». Нажатие открывает лист с выбором: на номер из заказа (сам номер курьеру НЕ
+   показывается — его берёт сервер по заказу) либо на другой номер, который курьер впишет. Сумма счёта —
+   сумма заказа. Выставляет и проверяет счёт Edge Function courier-kaspi; касса — по городу курьера
+   (kaspi_cashier_for_city). Счета лежат в courier_kaspi_invoices (db/167), в кабинет их отдаёт
+   courier_kaspi_state. После оплаты статус курьера сам НЕ меняется — его ставит курьер. */
+const DCAB_KP_FN='courier-kaspi';
+const DCAB_KP_WATCH_MIN=20;         // сколько минут сами спрашиваем Kaspi о свежем счёте
+let dcabKp={map:{},busy:false};
+let dcabKpBusy='',dcabKpT=null,dcabKpI=0;
+const dcabKpOf=id=>dcabKp.map[id]||null;
+function dcabKpFresh(){const lim=DCAB_KP_WATCH_MIN*60000;return Object.values(dcabKp.map).filter(k=>k&&k.status==='pending'&&Date.now()-Date.parse(k.created_at||0)<lim);}
+function dcabKpRepaint(){if(S.tab==='mydelivery'&&!_dcabDrag&&!(dcabSheet&&dcabSheet.mode!=='kaspi'))dcabDraw(true);}
+function dcabKpPut(inv,quiet){
+  if(!inv||!inv.order_id)return;
+  const was=dcabKpOf(inv.order_id);
+  dcabKp.map[inv.order_id]=inv;
+  if(inv.status==='paid'&&(!was||was.status!=='paid')&&!quiet){
+    const o=dcabOrderOf(inv.order_id);
+    toast('✅ Счёт Kaspi на '+dcabMoney(inv.amount)+(o?' по заказу #'+(o.code||''):'')+' оплачен',7000);
+    try{if(navigator.vibrate)navigator.vibrate([60,60,120]);}catch(e){}
+  }
+}
+async function dcabKpLoad(){
+  if(dcabKp.busy)return;
+  const key=dcabQueryKey();
+  dcabKp.busy=true;
+  try{
+    const {data,error}=await sb.rpc('courier_kaspi_state',{p_courier_no:dcabIsOffice()?(+dcabF.courier||null):null});
+    if(error)throw error;
+    if(key!==dcabQueryKey())return;
+    const was=JSON.stringify(dcabKp.map),first=!Object.keys(dcabKp.map).length,map={};
+    const old=dcabKp.map;dcabKp.map={};
+    (Array.isArray(data)?data:[]).forEach(i=>{if(i&&i.order_id){dcabKp.map[i.order_id]=old[i.order_id]||null;dcabKpPut(i,first||!old[i.order_id]);map[i.order_id]=i;}});
+    dcabKp.map=map;
+    if(was!==JSON.stringify(map))dcabKpRepaint();
+    if(dcabKpFresh().length)dcabKpWatch();
+  }catch(e){console.warn('courier_kaspi_state',e);}
+  finally{dcabKp.busy=false;}
+}
+// пока есть свежий неоплаченный счёт и кабинет на экране — раз в 8 секунд спрашиваем Kaspi сами
+function dcabKpWatch(){
+  if(dcabKpT)return;
+  dcabKpT=setInterval(async()=>{
+    const fresh=dcabKpFresh();
+    if(!fresh.length||S.tab!=='mydelivery'){clearInterval(dcabKpT);dcabKpT=null;return;}
+    if(document.hidden||dcabKpBusy)return;
+    await dcabKpCheck(fresh[(dcabKpI++)%fresh.length].order_id,true);
+  },8000);
+}
+function dcabKpRow(o){
+  const k=dcabKpOf(o.id),busy=dcabKpBusy===o.id?' disabled':'';
+  if(k&&k.status==='pending')
+    return `<div class="dc2-kp wait"><span><b>Счёт Kaspi на ${dcabMoney(k.amount)}</b> выставлен${k.own_phone?' на другой номер':''} — ждёт оплаты</span><button type="button" data-dcabkp="check:${o.id}"${busy}>Проверить</button><button type="button" class="rm" data-dcabkp="cancel:${o.id}"${busy}>Отменить</button></div>`;
+  if(k&&k.status==='paid')
+    return `<div class="dc2-kp paid">${DC.check}<span><b>Счёт Kaspi на ${dcabMoney(k.amount)} оплачен</b>${k.paid_at?' · '+esc(fmtDateTime(k.paid_at)):''}</span></div>`;
+  if(!(+o.amount>0)||o.closed)return '';
+  return `<button type="button" class="dc2-btn wide dc2-kpb" data-dcabkp="open:${o.id}"><i class="dc2-kpi">K</i> Выставить счёт Kaspi Pay</button>`;
+}
+function dcabKpAct(btn){
+  const [act,id]=String(btn.dataset.dcabkp||'').split(':');
+  if(!id||btn.disabled)return;
+  if(act==='open')dcabKpOpen(id);
+  else if(act==='check')dcabKpCheck(id,false);
+  else if(act==='cancel')dcabKpCancel(id);
+}
+function dcabKpPhoneOk(v){let d=String(v||'').replace(/\D/g,'');if(d.length===11&&(d[0]==='7'||d[0]==='8'))d=d.slice(1);return d.length===10&&d[0]==='7'?d:'';}
+function dcabKpOpen(id){
+  const o=dcabOrderOf(id);if(!o)return;
+  const hasPh=dcabIsOffice()?!!phoneStored(o.phone):!!o.has_phone;
+  dcabSheet={id,mode:'kaspi',q:'',own:!hasPh};
+  let el=$('dcabSheet');if(el)el.remove();
+  el=document.createElement('div');el.id='dcabSheet';el.className='dc2-sh';document.body.appendChild(el);
+  dcabLock();
+  el.addEventListener('touchmove',e=>{if(e.target===el)e.preventDefault();},{passive:false});
+  const money=dcabMoney(o.amount);
+  el.innerHTML=`<div class="dc2-shp" role="dialog" aria-label="Счёт Kaspi Pay">
+    <div class="dc2-shh"><div class="dc2-grab"></div><h3>Счёт Kaspi Pay · заказ #${esc(o.code||'')}</h3>
+      <p>${esc(o.client||'')}${o.client?' · ':''}сумма счёта <b>${money}</b></p></div>
+    <div class="dc2-tm">
+      <div class="dc2-kpo">
+        <button type="button" data-dckp="order"${hasPh?'':' disabled'}><b>На номер из заказа</b><span>${hasPh?'номер клиента не показывается':'в заказе номера нет'}</span></button>
+        <button type="button" data-dckp="own"><b>На другой номер</b><span>впишите номер Kaspi клиента</span></button>
+      </div>
+      <label class="dc2-kpin" id="dcabKpIn"><span>Номер, на который выставить счёт</span><input id="dcabKpPh" type="tel" inputmode="tel" autocomplete="off" placeholder="8 7XX XXX XX XX" maxlength="18"></label>
+      <div class="dc2-kperr" id="dcabKpErr" hidden></div>
+    </div>
+    <div class="dc2-shf"><button type="button" class="go" data-dckp="send">Выставить счёт на ${money}</button><button type="button" data-dcsh="close">Отмена</button></div>
+  </div>`;
+  const paint=()=>{
+    const own=!!(dcabSheet&&dcabSheet.own);
+    el.querySelector('[data-dckp="order"]').classList.toggle('on',!own);
+    el.querySelector('[data-dckp="own"]').classList.toggle('on',own);
+    el.querySelector('#dcabKpIn').hidden=!own;
+  };
+  const err=msg=>{const b=el.querySelector('#dcabKpErr');b.textContent=msg||'';b.hidden=!msg;};
+  paint();
+  el.addEventListener('click',async e=>{
+    const t=e.target;
+    if(t===el||t.closest('[data-dcsh="close"]')){if(dcabKpBusy!==id)dcabSheetClose();return;}
+    const b=t.closest('[data-dckp]');if(!b||b.disabled||!dcabSheet)return;
+    const k=b.dataset.dckp;
+    if(k==='order'||k==='own'){dcabSheet.own=k==='own';err('');paint();if(dcabSheet.own)setTimeout(()=>{try{el.querySelector('#dcabKpPh').focus();}catch(x){}},60);return;}
+    if(k!=='send'||dcabKpBusy)return;
+    let phone=null;
+    if(dcabSheet.own){phone=dcabKpPhoneOk(el.querySelector('#dcabKpPh').value);if(!phone){err('Номер неверный: нужен казахстанский мобильный, например 8 701 123 45 67');return;}}
+    dcabKpBusy=id;b.disabled=true;const label=b.textContent;b.textContent='Выставляем счёт…';err('');
+    let r;
+    try{r=await callEdge(DCAB_KP_FN,phone?{action:'bill',order_id:id,phone}:{action:'bill',order_id:id});}catch(x){r={error:String(x&&x.message||x)};}
+    dcabKpBusy='';
+    if(r&&r.ok&&r.invoice){
+      dcabKpPut(r.invoice,true);dcabSheetClose();dcabKpRepaint();dcabKpWatch();
+      toast('Счёт на '+dcabMoney(r.invoice.amount)+' выставлен — клиент увидит его в приложении Kaspi',6000);
+      return;
+    }
+    if(r&&r.pending){dcabSheetClose();toast(r.error||'Счёт уже выставлен',6000);dcabKpLoad();return;}
+    b.disabled=false;b.textContent=label;
+    if(r&&r.need_phone&&dcabSheet){dcabSheet.own=true;paint();}
+    err((r&&r.error)||'Счёт не выставлен — попробуйте ещё раз');
+  });
+}
+async function dcabKpCheck(id,quiet){
+  if(dcabKpBusy)return;
+  dcabKpBusy=id;if(!quiet)dcabKpRepaint();
+  let r;
+  try{r=await callEdge(DCAB_KP_FN,{action:'check',order_id:id});}catch(e){r={error:String(e&&e.message||e)};}
+  dcabKpBusy='';
+  const was=dcabKpOf(id);
+  if(r&&r.ok){
+    if(r.invoice)dcabKpPut(r.invoice,false);
+    else if(was&&was.status==='pending')delete dcabKp.map[id];
+    const st=r.invoice&&r.invoice.status;
+    if(!quiet&&st==='pending')toast('Счёт пока не оплачен');
+    if(st&&st!=='pending'&&st!=='paid')toast('Счёт Kaspi закрыт без оплаты'+(st==='cancelled'?' (отменён)':st==='expired'?' (истёк)':' (клиент отклонил)'),6000);
+    if(!quiet||!was||!r.invoice||was.status!==r.invoice.status)dcabKpRepaint();
+  }else{
+    if(!quiet){toast((r&&r.error)||'Не удалось проверить счёт',6000);dcabKpRepaint();}
+  }
+}
+async function dcabKpCancel(id){
+  const k=dcabKpOf(id);if(!k||dcabKpBusy)return;
+  if(!confirm('Отменить счёт Kaspi на '+dcabMoney(k.amount)+'?'))return;
+  dcabKpBusy=id;dcabKpRepaint();
+  let r;
+  try{r=await callEdge(DCAB_KP_FN,{action:'cancel',order_id:id});}catch(e){r={error:String(e&&e.message||e)};}
+  dcabKpBusy='';
+  if(r&&r.ok){
+    if(r.invoice)dcabKpPut(r.invoice,false);else delete dcabKp.map[id];
+    if(r.cancelled)toast('Счёт отменён');
+    else if(r.invoice&&r.invoice.status!=='paid'&&r.invoice.status!=='pending')toast('Счёт уже закрыт');
+  }else toast((r&&r.error)||'Счёт не отменён',7000);
+  dcabKpRepaint();
 }
