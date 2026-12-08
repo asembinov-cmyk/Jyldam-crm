@@ -4703,6 +4703,8 @@ button.xst-cash.is-empty{border-color:#e7a79f;background:#fdf1ef}
 .dc2-kp span{flex:1 1 150px;min-width:0}
 .dc2-kp.wait{background:#FFF7E6;color:#7A4B00;border:1px solid #F5D79A}
 .dc2-kp.paid{background:#E8F7EE;color:#1E6B3C;border:1px solid #BFE5CD}
+.dc2-kp.off{background:#FDECEC;color:#991B1B;border:1px solid #F4C7C3}
+.dc2-kp.off button{border-color:#EDC2BC;color:#991B1B}
 .dc2-kp .dc2-i{flex:0 0 auto;width:20px;height:20px;stroke-width:2.6}
 .dc2-kp button{flex:0 0 auto;min-height:40px;padding:0 13px;border:1px solid #E0C48A;border-radius:10px;background:#fff;font:inherit;font-size:13.5px;font-weight:700;color:#7A4B00;cursor:pointer}
 .dc2-kp button.rm{border-color:#EDC2BC;color:#C0392B}

@@ -1355,7 +1355,13 @@ function dcabKpRow(o){
     return `<div class="dc2-kp wait"><span><b>Счёт Kaspi на ${dcabMoney(k.amount)}</b> выставлен${k.own_phone?' на другой номер':''} — ждёт оплаты</span><button type="button" data-dcabkp="check:${o.id}"${busy}>Проверить</button><button type="button" class="rm" data-dcabkp="cancel:${o.id}"${busy}>Отменить</button></div>`;
   if(k&&k.status==='paid')
     return `<div class="dc2-kp paid">${DC.check}<span><b>Счёт Kaspi на ${dcabMoney(k.amount)} оплачен</b>${k.paid_at?' · '+esc(fmtDateTime(k.paid_at)):''}</span></div>`;
-  if(!(+o.amount>0)||o.closed)return '';
+  /* счёт отменён / отклонён / истёк — показываем всегда, даже у закрытого заказа (вопрос владельца 08.12.2026:
+     «почему не показан статус оплаты „отменён"»); у открытого заказа рядом — выставить заново */
+  const KD={cancelled:'отменён',rejected:'отклонён клиентом или Kaspi',expired:'истёк — не оплачен за сутки'};
+  const again=(+o.amount>0)&&!o.closed;
+  if(k&&KD[k.status])
+    return `<div class="dc2-kp off"><span><b>Счёт Kaspi на ${dcabMoney(k.amount)}</b> ${KD[k.status]}${k.created_at?' · '+esc(fmtDateTime(k.created_at)):''}</span>${again?`<button type="button" data-dcabkp="open:${o.id}"${busy}>Выставить заново</button>`:''}</div>`;
+  if(!again)return '';
   return `<button type="button" class="dc2-btn wide dc2-kpb" data-dcabkp="open:${o.id}"><i class="dc2-kpi">K</i> Выставить счёт Kaspi Pay</button>`;
 }
 function dcabKpAct(btn){
