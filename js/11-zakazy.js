@@ -1,5 +1,5 @@
 /* ================= МОДУЛЬ: ЗАКАЗЫ ================= */
-let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',kpost:'',xcheck:'',xcontrol:'',size:'',delivery:'',partnerQ:'',partners:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',payFrom:'',payTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
+let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',kpost:'',kps:'',xcheck:'',xcontrol:'',size:'',delivery:'',partnerQ:'',partners:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',payFrom:'',payTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
@@ -89,7 +89,7 @@ function ordersStatusColLabel(c){
   if(c==='xcheck')return EXTRA_STATUS_KINDS.check;
   if(c==='xcontrol')return EXTRA_STATUS_KINDS.control;
   if(c==='chist')return 'История звонка';
-  if(c==='kps')return 'Kaspi Pay';
+  if(c==='kps')return 'Статус оплаты Pay';
   if(c==='ksend')return 'Статус отправки';
   if(c==='kkz')return 'Статус посылки';
   if(c==='kpost')return 'Статус почты';
@@ -1420,7 +1420,7 @@ function activeOrdersFilterCount(){
   let n=0;
   // createFrom/createTo не считаем: это фильтр дня, он стоит по умолчанию на сегодня и
   // переключается отдельными кнопками «Сегодня» / «Все даты» — на виду и без того.
-  ['status','pickStatus','cstatus','cno','ksend','kkz','kpost','xcheck','xcontrol','size','delivery','partners','sales','creator','processor','missing','pickupCity','destCity',
+  ['status','pickStatus','cstatus','cno','ksend','kkz','kpost','kps','xcheck','xcontrol','size','delivery','partners','sales','creator','processor','missing','pickupCity','destCity',
    'paidBySender','payer'].forEach(k=>{if(of[k])n++;});
   if(of.q)n++;
   if(of.pickFrom||of.pickTo||of.delFrom||of.delTo||of.payFrom||of.payTo)n++;
@@ -1594,7 +1594,7 @@ function renderOrders(mode){
           ?`<button type="button" id="ofkkz" class="of-pick${ofPicked('kkz').length?' on':''}" title="Статус посылки в KET: можно отметить несколько">${esc(ordersKetPickLabel('kz'))}</button>`
           :c==='kpost'
           ?ordersPickBtn('kpost')
-          :c==='xcheck'?ordersPickBtn('xcheck'):c==='xcontrol'?ordersPickBtn('xcontrol'):(c==='chist'||c==='kps')?''
+          :c==='xcheck'?ordersPickBtn('xcheck'):c==='xcontrol'?ordersPickBtn('xcontrol'):c==='kps'?ordersPickBtn('kps'):c==='chist'?''
           :c==='cno'
           ?`<button type="button" id="ofcno" class="of-pick${ofPicked('cno').length?' on':''}" title="Курьер-доставщик: можно отметить нескольких">${esc(ordersCnoPickLabel())}</button>`
           :c==='cstatus'
@@ -2236,6 +2236,9 @@ function ordersPickDefs(){
       list:()=>[{id:'ready',name:'✅ Готовы: склад + вес'},{id:'client',name:'Нет ФИО клиента'},{id:'phone',name:'Нет телефона'},
         {id:'track',name:'Нет трек-кода'},{id:'index',name:'Нет индекса'},{id:'weight',name:'Нет веса'},{id:'unsorted',name:'Не принятые складом'}]},
     // «Статус почты» из KET: варианты собираются из самих заказов раздела
+    // статус оплаты Pay — последний счёт Kaspi по заказу (js/32, kaspi_inv_status_all), 08.12.2026
+    kps:{id:'ofkps',f:'kps',t:'Статус оплаты Pay',hint:'Статус последнего счёта Kaspi Pay по заказу',
+      list:()=>(typeof KPS_FILTER!=='undefined'?KPS_FILTER:[]).map(([id,name])=>({id,name}))},
     kpost:{id:'ofkpost',f:'kpost',t:'Статус почты',hint:'Что почта сделала с отправлением — по данным KET',
       list:()=>{const sc=ordersScopedList(),cnt={};let none=0;
         sc.forEach(o=>{const n=String(o.post_status||'').trim();if(n)cnt[n]=(cnt[n]||0)+1;else none++;});
@@ -2317,6 +2320,8 @@ function filteredOrders(){
   const kPost=(bar0||ordersMode==='courier')?[]:ofPicked('kpost');     // названия статуса почты; «-» — нет
   const xChk=bar0?[]:ofPicked('xcheck'),xCtl=bar0?[]:ofPicked('xcontrol');   // статус проверки / контроля; пусто = «В работе»
   const fSize=bar0?[]:ofPicked('size');       // размер пакета; «-» — не указан
+  const fKps=ofPicked('kps');                 // статус оплаты Pay; карта статусов — js/32
+  if(fKps.length&&typeof kpsAllReady==='function'&&!kpsAllReady('orders'))kpsAllLoad('orders').then(ok=>{if(ok&&$('orderTable'))drawOrders();});
   return ordersDateScopedList().filter(o=>{
     if(stAct.length&&!stAct.includes(o.status_id))return false;
     if(pickSt.length&&!pickSt.includes(orderPickupStatusId(o,pkMapF)))return false;
@@ -2327,6 +2332,7 @@ function filteredOrders(){
     if(kPost.length){const _v=String(o.post_status||'').trim();if(!(_v===''?kPost.includes('-'):kPost.includes(_v)))return false;}
     if(xChk.length&&!xChk.includes(extraStatusEff('check',o)||'-none'))return false;
     if(xCtl.length&&!xCtl.includes(extraStatusEff('control',o)||'-none'))return false;
+    if(fKps.length&&!fKps.includes(kpsStatusOf('orders',o.id)||'none'))return false;
     if(fSize.length){const _z=String(o.size||'').trim().toUpperCase();if(!(_z?fSize.includes(_z):fSize.includes('-')))return false;}
     if(fDel.length&&!fDel.includes(o.delivery_id))return false;
     // Партнёр: по части названия, без учёта регистра. Сверяем с тем же названием,

@@ -174,7 +174,7 @@ function inbHeroLabel(){
 }
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
 // есть ли активный поиск/фильтр — при них нужен полный набор данных, постраничная подгрузка отключается
-function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||inbFilter.courierStatus||String(inbFilter.courierNo||'').trim()||inbPartnerExtList().length||(inbFilter.cities&&inbFilter.cities.length)||(inbFilter.ketTypes&&inbFilter.ketTypes.length)||(inbFilter.admins&&inbFilter.admins.length)||inbXPicked('check').length||inbXPicked('control').length||inbPostPicked().length||inbDistrictPicked().length);}
+function inboundHasActiveFilters(){return !!(inbFilter.q||inbFilter.partner||inbFilter.delivery||inbFilter.status||inbFilter.callStatus||inbFilter.statusKz||inbFilter.orderStatus||inbFilter.orderStatusPost||inbFilter.dateFrom||inbFilter.dateTo||inbFilter.delFrom||inbFilter.delTo||inbFilter.payFrom||inbFilter.payTo||inbFilter.courierStatus||String(inbFilter.courierNo||'').trim()||inbPartnerExtList().length||(inbFilter.cities&&inbFilter.cities.length)||(inbFilter.ketTypes&&inbFilter.ketTypes.length)||(inbFilter.admins&&inbFilter.admins.length)||inbXPicked('check').length||inbXPicked('control').length||inbPostPicked().length||inbDistrictPicked().length||!!inbFilter.kps);}
 // если активен ТОЛЬКО диапазон дат (без остальных фильтров) — можно обойтись быстрым серверным
 // запросом по этому диапазону, не выкачивая всю историю целиком. Остальные фильтры (поиск,
 // партнёр, статусы) требуют полной загрузки для локального сопоставления.
@@ -458,6 +458,8 @@ function inboundApplyServerFilters(q){
       else if(none)q=q.is('post_status',null);
       else q=q.in('post_status',pk);
     }}
+  // статус оплаты Pay (счёт Kaspi) — js/32, карта статусов загружена до запроса
+  if(typeof inbKpsPicked==='function'){const kp=inbKpsPicked();if(kp.length)q=kpsServerQ(q,kp);}
   // статус курьера и номер курьера — фильтры над таблицей (db/93)
   {const cs=inbCourierStPicked();
     if(cs.length){
@@ -599,6 +601,7 @@ function inboundQueryDateBounds(){
 let _inboundCounts={total:0,courier:0,mail:0,unmatched:0}; // точные счётчики с сервера (для карточек статистики и пагинации в быстром режиме)
 let _inboundPageCache=new Map(); // page → {orders,items}, чтобы не перезапрашивать уже открытую страницу
 async function loadInboundCounts(gen){
+  if(inbFilter.kps&&typeof kpsAllLoad==='function')await kpsAllLoad('cpa');
   // счётчики считаем по тем же условиям, что и сам список — иначе «Всего» не сойдётся
   const build=()=>inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}));
   try{
@@ -621,6 +624,7 @@ async function loadInboundAllTimeTotal(){
 // активен ТОЛЬКО фильтр по дате — не нужно из-за него выкачивать всю историю целиком.
 async function loadInboundPage(page){
   if(_inboundPageCache.has(page))return _inboundPageCache.get(page);
+  if(inbFilter.kps&&typeof kpsAllLoad==='function')await kpsAllLoad('cpa');
   const gen=_inbLoadGen;
   const from=(page-1)*inbPerPage,to=from+inbPerPage-1;
   try{
@@ -812,7 +816,7 @@ function inbIsLogist(){
    сохранённое. */
 const INB_STATE_TTL_MS=12*3600*1000;
 const INB_STATE_ARR=['cities','admins','ketTypes','xcontrol','xcheck','postStatus','districts'];
-const INB_STATE_STR=['q','partner','delivery','status','callStatus','statusKz','orderStatus','orderStatusPost','dateFrom','dateTo','delFrom','delTo','payFrom','payTo','courierStatus','courierNo','partnerExt'];
+const INB_STATE_STR=['q','partner','delivery','status','callStatus','statusKz','orderStatus','orderStatusPost','dateFrom','dateTo','delFrom','delTo','payFrom','payTo','courierStatus','courierNo','partnerExt','kps'];
 const INB_STATE_DATES=['dateFrom','dateTo','delFrom','delTo','payFrom','payTo'];
 let _inbStateReady=false;
 function inbStateKey(){return S.me&&S.me.id?'inbFilters:'+S.me.id:'';}
@@ -946,7 +950,7 @@ function inbDeliveryQ(q,type){
   return q.eq('delivery_eff',type==='mail'?'mail':'courier');
 }
 function inboundDeliveryLabel(o){return inboundDeliveryType(o)==='mail'?'Почтовая':'Курьерская';}
-let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',cities:[],admins:[]};
+let inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',kps:'',cities:[],admins:[]};
 let inbPage=1;      // текущая страница пагинации заказов КЕТ
 let inbPerPage=50;  // заказов КЕТ на страницу
 const inbSelected=new Set(); // id выбранных заказов КЕТ (для массовых действий, живёт между страницами)
@@ -969,6 +973,7 @@ function filteredInbound(){
     if(inbFilter.cities&&inbFilter.cities.length&&!inbFilter.cities.includes(String(o.city||'').trim().toLowerCase()))return false;
     if(inbFilter.ketTypes&&inbFilter.ketTypes.length&&!inbFilter.ketTypes.includes(String(o.ket_delivery||'').trim().toUpperCase()))return false;
     if(inbFilter.courierStatus&&!inbCourierStPicked().includes(o.courier_status_id||'-none'))return false;
+    {const kp=typeof inbKpsPicked==='function'?inbKpsPicked():[];if(kp.length&&!kp.includes(kpsStatusOf('cpa',o.id)||'none'))return false;}
     for(const kind of ['check','control']){const pk=inbXPicked(kind);if(pk.length&&!pk.includes(extraStatusEff(kind,o)||'-none'))return false;}
     {const pk=inbPostPicked();if(pk.length&&!pk.includes(o.post_status||'-none'))return false;}
     {const pk=inbDistrictPicked();if(pk.length&&!pk.includes(o.district_id||'-none'))return false;}
@@ -1505,8 +1510,8 @@ const INB_COLUMNS=[
     cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'today'):'<td data-label="Звонков сегодня">—</td>'},
   // все звонки клиенту и статус курьера за сегодня — окно по кнопке (inbCallHistModal в js/37-cpa.js)
   // последний счёт Kaspi Pay по заказу (кабинет курьера) — js/32-kaspi.js, kpsCell/kpsLoad (08.12.2026)
-  {key:'kaspi',label:'Kaspi Pay',text:o=>typeof kpsText==='function'?kpsText('cpa',o):'',
-    cell:o=>typeof kpsCell==='function'?kpsCell('cpa',o):'<td data-label="Kaspi Pay">—</td>'},
+  {key:'kaspi',label:'Статус оплаты Pay',text:o=>typeof kpsText==='function'?kpsText('cpa',o):'',
+    cell:o=>typeof kpsCell==='function'?kpsCell('cpa',o):'<td data-label="Статус оплаты Pay">—</td>'},
   {key:'call_hist',label:'История звонка',text:()=>'',
     cell:o=>`<td data-label="История звонка"><button type="button" class="btn sm ghost inb-chbtn" data-inbcallhist="${o.id}">Просмотр</button></td>`},
   {key:'logistics_operator',label:'Оператор логистики',text:o=>o.logistics_operator||'',cell:o=>typeof inbLogiCell==='function'?inbLogiCell('operator',o):`<td data-label="Оператор логистики">${esc(o.logistics_operator||'—')}</td>`},
@@ -1785,6 +1790,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
         <button type="button" id="inbketcity" class="inbf-pick${((inbFilter.ketTypes||[]).length||inbColFilters.ket_delivery)?' on':''}" title="Город доставки (тип доставки KET): можно отметить несколько">${esc(typeof inbKetCityLabel==='function'?inbKetCityLabel():'Город доставки: все')}</button>
         <button type="button" id="inbcourierstatus" class="inbf-pick${inbCourierStPicked().length?' on':''}" title="Статус курьера (справочник в «Настройках»): можно отметить несколько">${esc(typeof inbCourierStLabel==='function'?inbCourierStLabel():'Статус курьера: все')}</button>
         <button type="button" id="inbcourierno" class="inbf-pick${inbCourierNoPicked().length?' on':''}" title="Курьеры: можно отметить несколько — покажутся все их заказы за любые даты">${esc(typeof inbCourierNoLabel==='function'?inbCourierNoLabel():'Курьер: все')}</button>
+        <button type="button" id="inbkps" class="inbf-pick${inbFilter.kps?' on':''}" title="Статус оплаты Pay — последний счёт Kaspi по заказу: можно отметить несколько">${esc(typeof kpsFilterLabel==='function'?kpsFilterLabel(inbKpsPicked()):'Статус оплаты Pay: все')}</button>
         <button type="button" id="inbadmin" class="inbf-pick${(inbFilter.admins||[]).length?' on':''}" title="Админ логистики: можно отметить несколько">${esc(typeof inbAdminFilterLabel==='function'?inbAdminFilterLabel():'Админ логистики: все')}</button>
         <input id="inbpartnerext" class="inb-fpe${inbPartnerExtList().length?' on':''}" placeholder="Внешний ID партнёра" title="Внешний ID заказа у партнёра: можно несколько через пробел или запятую. Ищет по всем датам, применяется по Enter" value="${esc(inbFilter.partnerExt||'')}">
       </div>
@@ -1971,6 +1977,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   // номер курьера — по Enter или уходу из поля, а не на каждую цифру: каждое изменение это запрос к базе
   if($('inbketcity'))$('inbketcity').onclick=e=>{e.stopPropagation();if(typeof inbKetTypeFilterPop==='function')inbKetTypeFilterPop(e.currentTarget);};
   if($('inbadmin'))$('inbadmin').onclick=e=>{e.stopPropagation();if(typeof inbAdminFilterPop==='function')inbAdminFilterPop(e.currentTarget);};
+  if($('inbkps'))$('inbkps').onclick=e=>{e.stopPropagation();if(typeof inbKpsPop==='function')inbKpsPop(e.currentTarget);};
   if($('inbcourierno'))$('inbcourierno').onclick=e=>{e.stopPropagation();if(typeof inbCourierNoPop==='function')inbCourierNoPop(e.currentTarget);};
   if($('inbpartnerext')){const pe=$('inbpartnerext');
     pe.onpaste=()=>setTimeout(()=>{pe.value=pe.value.replace(/[\r\n\t]+/g,' ');},0);
@@ -2010,7 +2017,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     else Object.assign(inbFilter,{delivery:'',status:'',statusKz:'',delFrom:'',delTo:''});
     redraw();};
   if($('inbclear'))$('inbclear').onclick=async()=>{
-    inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',cities:[],admins:[]};
+    inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',kps:'',cities:[],admins:[]};
     inbColFilters={};inbPage=1;inbSelectAll=false;
     if(typeof inbBulkLeave==='function')inbBulkLeave();
     // всё, что ещё грузится по прежним фильтрам, с этого момента устарело и в память не попадёт

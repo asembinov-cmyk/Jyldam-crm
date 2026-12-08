@@ -405,7 +405,7 @@ function kpsHtml(src,o){
     v.kind==='courier'?('курьер'+(v.by_name?' '+v.by_name:'')):'из карточки',v.test?'тест':'',v.cnt>1?'счетов: '+v.cnt:''].filter(Boolean).join(' · ');
   return `<span class="kps-badge" style="color:${st[1]};background:${st[2]}">${esc(st[0])}</span><div class="kps-sub">${esc(sub)}</div>`;
 }
-function kpsCell(src,o){return `<td data-label="Kaspi Pay" class="td-kps" data-kps="${src}:${o.id}">${kpsHtml(src,o)}</td>`;}
+function kpsCell(src,o){return `<td data-label="Статус оплаты Pay" class="td-kps" data-kps="${src}:${o.id}">${kpsHtml(src,o)}</td>`;}
 async function kpsLoad(src,root){
   if(!root||_kpsBusy[src])return;
   const cells=[...root.querySelectorAll('[data-kps^="'+src+':"]')];if(!cells.length)return;
@@ -424,4 +424,50 @@ async function kpsLoad(src,root){
     finally{_kpsBusy[src]=false;}
   }
   document.querySelectorAll('[data-kps^="'+src+':"]').forEach(td=>{const id=td.dataset.kps.slice(src.length+1);td.innerHTML=kpsHtml(src,{id});});
+}
+
+/* ФИЛЬТР «СТАТУС ОПЛАТЫ PAY» (просьба владельца 08.12.2026). Статус последнего счёта Kaspi по каждому заказу
+   раздела отдаёт функция базы kaspi_inv_status_all(src) — только заказы, по которым счёт был (их сотни);
+   у остальных статус «Не выставлен». Помним минуту. Значения фильтра: none, pending, paid, cancelled, rejected
+   (rejected включает и истёкшие). Fullfilment — inbFilter.kps, «Заказы» Jyldam — of.kps, через запятую. */
+const KPS_FILTER=[['none','Не выставлен'],['pending','Счёт выставлен'],['paid','Оплачен'],['cancelled','Счёт отменён'],['rejected','Отклонён / истёк']];
+const _kpsAll={cpa:{map:null,at:0,busy:null},orders:{map:null,at:0,busy:null}};
+function kpsAllReady(src){const x=_kpsAll[src];return !!(x&&x.map);}
+function kpsAllLoad(src){
+  const x=_kpsAll[src];if(!x)return Promise.resolve(false);
+  if(x.map&&Date.now()-x.at<60000)return Promise.resolve(true);
+  if(x.busy)return x.busy;
+  x.busy=(async()=>{
+    try{const {data,error}=await sb.rpc('kaspi_inv_status_all',{p_src:src});
+      if(error||!Array.isArray(data))return false;
+      const m=new Map();data.forEach(r=>{if(r&&r.order_id)m.set(r.order_id,r.status==='expired'?'rejected':(r.status||''));});
+      x.map=m;x.at=Date.now();return true;}
+    catch(e){return false;}finally{x.busy=null;}
+  })();
+  return x.busy;
+}
+function kpsStatusOf(src,id){const x=_kpsAll[src];if(!x||!x.map)return null;return x.map.get(id)||'none';}
+function kpsFilterLabel(picked){
+  if(!picked.length)return 'Статус оплаты Pay: все';
+  const nm=picked.map(k=>(KPS_FILTER.find(x=>x[0]===k)||[k,k])[1]);
+  return picked.length===1?'Статус оплаты Pay: '+nm[0]:'Статус оплаты Pay: '+picked.length+' — '+nm.join(', ');
+}
+// условие запроса для Fullfilment (карта уже загружена — kpsAllLoad зовут до запроса)
+function kpsServerQ(q,picked){
+  if(!picked.length)return q;
+  const x=_kpsAll.cpa,m=x&&x.map?x.map:new Map();
+  const ids=[...m.entries()].filter(([,s])=>picked.includes(s)).map(([id])=>id);
+  const all=[...m.keys()];
+  if(picked.includes('none')){
+    if(!all.length)return q;
+    return ids.length?q.or('id.in.('+ids.join(',')+'),id.not.in.('+all.join(',')+')'):q.not('id','in','('+all.join(',')+')');
+  }
+  return q.in('id',ids.length?ids:['00000000-0000-0000-0000-000000000000']);
+}
+function inbKpsPicked(){return String((typeof inbFilter!=='undefined'&&inbFilter.kps)||'').split(',').map(x=>x.trim()).filter(Boolean);}
+async function inbKpsPop(btn){
+  await kpsAllLoad('cpa');
+  inbPickPop(btn,{list:KPS_FILTER.map(([id,name])=>({id,name})),picked:inbKpsPicked(),placeholder:'Поиск…',
+    hint:'Статус последнего счёта Kaspi Pay по заказу. Можно отметить несколько',
+    apply:async ids=>{inbFilter.kps=ids.join(',');await kpsAllLoad('cpa');await inboundApplyFilterChange();drawInboundOrders();}});
 }
