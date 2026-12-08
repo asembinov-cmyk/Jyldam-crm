@@ -383,3 +383,45 @@ async function renderKaspiSettings(){
     ${kaspiRows.map(kaspiCard).join('')}</div>`;
   kaspiRows.forEach(kaspiBindCard);
 }
+
+/* СТАТУС СЧЁТА KASPI PAY В ГРИДАХ (просьба владельца 08.12.2026: «в заказах в гриде выведи информацию по статусу
+   оплаты Kaspi — выставить счёт, счёт выставлен, оплачен»). Колонка «Kaspi Pay» в «Заказах» Jyldam (и Барахолке)
+   и в Fullfilment. Берётся последний счёт по заказу из ОБЕИХ таблиц — kaspi_invoices (счёт из карточки заказа) и
+   courier_kaspi_invoices (кабинет курьера); оплаченный главнее более свежего. Таблицу курьерских счетов браузер не
+   читает — функция базы kaspi_inv_state(src, ids) отдаёт только статус, сумму, время и кто выставил, без номера.
+   Грузится после отрисовки по строкам страницы, помнится минуту. */
+const KPS_TTL=60000,_kps=new Map(),_kpsBusy={};
+const KPS_ST={pending:['Счёт выставлен','#92400E','#FEF3C7'],paid:['Оплачен','#166534','#DCFCE7'],
+  cancelled:['Счёт отменён','#475569','#F1F5F9'],rejected:['Отклонён / истёк','#991B1B','#FEE2E2'],expired:['Истёк','#991B1B','#FEE2E2']};
+function kpsOf(src,o){const v=_kps.get(src+':'+o.id);return v&&Date.now()-v.at<KPS_TTL*5?v:null;}
+function kpsText(src,o){const v=kpsOf(src,o);if(!v)return '';if(!v.status)return 'Не выставлен';
+  return (KPS_ST[v.status]||[v.status])[0]+(v.amount?' · '+Math.round(v.amount)+' ₸':'');}
+function kpsHtml(src,o){
+  const v=kpsOf(src,o);if(!v)return '<span class="muted">…</span>';
+  if(!v.status)return '<span class="kps-badge kps-none">Не выставлен</span>';
+  const st=KPS_ST[v.status]||[v.status,'#475569','#F1F5F9'];
+  const t=v.status==='paid'&&v.paid_at?v.paid_at:v.created_at;
+  const sub=[v.amount?Math.round(v.amount).toLocaleString('ru-RU')+' ₸':'',t?fmtDateTime(t):'',
+    v.kind==='courier'?('курьер'+(v.by_name?' '+v.by_name:'')):'из карточки',v.test?'тест':'',v.cnt>1?'счетов: '+v.cnt:''].filter(Boolean).join(' · ');
+  return `<span class="kps-badge" style="color:${st[1]};background:${st[2]}">${esc(st[0])}</span><div class="kps-sub">${esc(sub)}</div>`;
+}
+function kpsCell(src,o){return `<td data-label="Kaspi Pay" class="td-kps" data-kps="${src}:${o.id}">${kpsHtml(src,o)}</td>`;}
+async function kpsLoad(src,root){
+  if(!root||_kpsBusy[src])return;
+  const cells=[...root.querySelectorAll('[data-kps^="'+src+':"]')];if(!cells.length)return;
+  const now=Date.now(),need=[...new Set(cells.map(td=>td.dataset.kps.slice(src.length+1)))].filter(id=>{const v=_kps.get(src+':'+id);return !v||now-v.at>KPS_TTL;});
+  if(need.length){
+    _kpsBusy[src]=true;
+    try{
+      for(let i=0;i<need.length;i+=500){
+        const part=need.slice(i,i+500);
+        const {data,error}=await sb.rpc('kaspi_inv_state',{p_src:src,p_ids:part});
+        if(error)throw error;
+        part.forEach(id=>_kps.set(src+':'+id,{status:null,at:now}));
+        (data||[]).forEach(r=>_kps.set(src+':'+r.order_id,{...r,amount:+r.amount||0,at:now}));
+      }
+    }catch(e){need.forEach(id=>{if(!_kps.has(src+':'+id))_kps.set(src+':'+id,{status:null,at:now});});}
+    finally{_kpsBusy[src]=false;}
+  }
+  document.querySelectorAll('[data-kps^="'+src+':"]').forEach(td=>{const id=td.dataset.kps.slice(src.length+1);td.innerHTML=kpsHtml(src,{id});});
+}

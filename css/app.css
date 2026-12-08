@@ -4719,3 +4719,8 @@ button.xst-cash.is-empty{border-color:#e7a79f;background:#fdf1ef}
 .dc2-kpin input{width:100%;box-sizing:border-box;height:52px;padding:0 14px;border:1.5px solid #E1E6F0;border-radius:13px;font:inherit;font-size:20px;font-weight:700;letter-spacing:.02em;background:#fff;color:var(--ink)}
 .dc2-kperr{padding:10px 12px;border-radius:12px;background:#FDECEC;color:#A32020;font-size:14px;line-height:1.35}
 .dc2-kperr[hidden]{display:none}
+/* «Kaspi Pay» в гридах (08.12.2026, kpsCell в js/32) */
+td.td-kps{white-space:nowrap}
+.kps-badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.3}
+.kps-badge.kps-none{color:#64748B;background:#F1F5F9;font-weight:500}
+.kps-sub{font-size:11px;color:#64748B;margin-top:3px;white-space:normal;max-width:220px}

@@ -89,6 +89,7 @@ function ordersStatusColLabel(c){
   if(c==='xcheck')return EXTRA_STATUS_KINDS.check;
   if(c==='xcontrol')return EXTRA_STATUS_KINDS.control;
   if(c==='chist')return 'История звонка';
+  if(c==='kps')return 'Kaspi Pay';
   if(c==='ksend')return 'Статус отправки';
   if(c==='kkz')return 'Статус посылки';
   if(c==='kpost')return 'Статус почты';
@@ -99,7 +100,7 @@ function ordersStatusFilterKind(){return ordersMode==='courier'?'courier':(order
 // все колонки статусов раздела по порядку, вместе с колонкой заборщика
 function ordersStatusColsAll(){
   const cols=ordersStatusCols();
-  if(ordersMode==='baraholka')return cols;
+  if(ordersMode==='baraholka')return isStaff()?cols.concat(['kps']):cols;
   const i=cols.indexOf('post');
   const out=i<0?cols.concat(['pickup']):cols.slice(0,i).concat(['pickup'],cols.slice(i));
   // «Статус курьера» (02.12.2026, db/93) — последней из колонок статусов; в Барахолке её нет
@@ -113,7 +114,8 @@ function ordersStatusColsAll(){
   const o3=orderCourierNoReady()?o2.concat(['cno']):o2;
   // «Статус проверки» и «Статус контроля» (08.12.2026, db/164) — как в Fullfilment; «История звонка» — кнопка «Просмотр»
   const o4=orderXStatusReady()?o3.concat(['xcheck','xcontrol']):o3;
-  return isStaff()?o4.concat(['chist']):o4;
+  // «Kaspi Pay» (08.12.2026) — последний счёт Kaspi по заказу (из карточки менеджера или кабинета курьера), js/32
+  return isStaff()?o4.concat(['kps','chist']):o4;
 }
 /* КУРЬЕР-ДОСТАВЩИК В «ЗАКАЗАХ» (просьба владельца 05.12.2026: «в заказы добавь номер курьера, такую же логику
    как СРА, чтобы она могла присваивать заказы на этих курьеров через действие»). В заказ пишется НОМЕР курьера
@@ -700,7 +702,7 @@ function orderStatusCells(o,cols,barGrid,pkMap){
   return ordersStatusColsAll().map(c=>c==='pickup'?orderPickupStatusCell(o,pkMap)
     :c==='cstatus'?extraStatusCell('courier',o,'data-ocstatus',canOrder('edit'))
     :c==='cno'?orderCourierNoCell(o)
-    :c==='xcheck'?orderXCell('check',o):c==='xcontrol'?orderXCell('control',o):c==='chist'?orderCallHistCell(o)
+    :c==='xcheck'?orderXCell('check',o):c==='xcontrol'?orderXCell('control',o):c==='chist'?orderCallHistCell(o):c==='kps'?kpsCell('orders',o)
     :c==='ksend'?orderKetStatusCell(o,'send'):c==='kkz'?orderKetStatusCell(o,'kz'):c==='kpost'?orderPostStatusCell(o)
     :(own[cols.indexOf(c)]||'')).join('');
 }
@@ -1592,7 +1594,7 @@ function renderOrders(mode){
           ?`<button type="button" id="ofkkz" class="of-pick${ofPicked('kkz').length?' on':''}" title="Статус посылки в KET: можно отметить несколько">${esc(ordersKetPickLabel('kz'))}</button>`
           :c==='kpost'
           ?ordersPickBtn('kpost')
-          :c==='xcheck'?ordersPickBtn('xcheck'):c==='xcontrol'?ordersPickBtn('xcontrol'):c==='chist'?''
+          :c==='xcheck'?ordersPickBtn('xcheck'):c==='xcontrol'?ordersPickBtn('xcontrol'):(c==='chist'||c==='kps')?''
           :c==='cno'
           ?`<button type="button" id="ofcno" class="of-pick${ofPicked('cno').length?' on':''}" title="Курьер-доставщик: можно отметить нескольких">${esc(ordersCnoPickLabel())}</button>`
           :c==='cstatus'
@@ -3658,7 +3660,7 @@ function drawOrders(){
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
     <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th>`}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>${barGrid?'':`<th class="${sortCls('size')}" data-osort="size">Размер пакета</th>`}
     <th class="${sortCls('delivery')}" data-osort="delivery">Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?`<th class="${sortCls('city')}" data-osort="city">Город</th>`:''}<th class="${sortCls('address')}" data-osort="address">Адрес</th>${staff?`<th class="${sortCls('sum')}" data-osort="sum">Стоимость</th><th class="${sortCls('payer')}" data-osort="payer">Кто платит</th>`:''}<th class="${sortCls('track')}" data-osort="track">Трек-код</th>${barGrid?`<th class="${sortCls('postip')}" data-osort="postip">ИП для Почты</th>`:''}
-    ${ordersStatusColsAll().map(c=>c==='chist'?`<th>${ordersStatusColLabel(c)}</th>`:`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
+    ${ordersStatusColsAll().map(c=>(c==='chist'||c==='kps')?`<th>${ordersStatusColLabel(c)}</th>`:`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
       const ph=pickupPhotos(o);
       const photoCell=ph.length
@@ -3726,6 +3728,7 @@ function drawOrders(){
     orderModal(tr.dataset.orow,!canOrder('edit'));
   });
   ordersCourierBind(el);     // курьер-доставщик: ленивый список в ячейке
+  if(typeof kpsLoad==='function')kpsLoad('orders',el);   // статус счёта Kaspi — js/32
   // статус курьера — свой справочник и своё поле заказа (js/01-yadro.js, extraStatusSet)
   // статус проверки и статус контроля — те же списки (data-xkind), то же сохранение
   el.querySelectorAll('[data-ocstatus]').forEach(sel=>sel.onchange=async()=>{

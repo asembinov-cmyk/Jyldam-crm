@@ -212,7 +212,7 @@ const INB_ID_COLS={
 const INB_NUM_COLS={amount:1,total:1};
 const INB_DAY_COLS={created_at:'created_at',sent_city:'sent_to_city_at',pay_date:'pay_date'};
 // колонки, по которым поиска в заголовке нет: значение считается в браузере, база по нему не отберёт
-const INB_NOFILTER_COLS={weight:1,calls_total:1,calls_today:1,call:1,call_hist:1};
+const INB_NOFILTER_COLS={kaspi:1,weight:1,calls_total:1,calls_today:1,call:1,call_hist:1};
 function inbNumLike(v){const t=String(v==null?'':v).replace(/[\s\u00a0₸]/g,'').replace(',','.');if(!t||!/^\d+(\.\d+)?$/.test(t))return null;return +t;}
 // «08.12.2026», «08.12» (год — текущий) или «2026-12-08» → «2026-12-08»; иначе пусто
 function inbDayLike(v){
@@ -1504,6 +1504,9 @@ const INB_COLUMNS=[
   {key:'calls_today',label:'Звонков сегодня',text:o=>typeof inbCallsText==='function'?inbCallsText(o,'today'):'',
     cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'today'):'<td data-label="Звонков сегодня">—</td>'},
   // все звонки клиенту и статус курьера за сегодня — окно по кнопке (inbCallHistModal в js/37-cpa.js)
+  // последний счёт Kaspi Pay по заказу (кабинет курьера) — js/32-kaspi.js, kpsCell/kpsLoad (08.12.2026)
+  {key:'kaspi',label:'Kaspi Pay',text:o=>typeof kpsText==='function'?kpsText('cpa',o):'',
+    cell:o=>typeof kpsCell==='function'?kpsCell('cpa',o):'<td data-label="Kaspi Pay">—</td>'},
   {key:'call_hist',label:'История звонка',text:()=>'',
     cell:o=>`<td data-label="История звонка"><button type="button" class="btn sm ghost inb-chbtn" data-inbcallhist="${o.id}">Просмотр</button></td>`},
   {key:'logistics_operator',label:'Оператор логистики',text:o=>o.logistics_operator||'',cell:o=>typeof inbLogiCell==='function'?inbLogiCell('operator',o):`<td data-label="Оператор логистики">${esc(o.logistics_operator||'—')}</td>`},
@@ -1822,6 +1825,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if(typeof cdBind==='function')cdBind();
   if(typeof inbHiddenDom==='function')inbHiddenDom();
   if(typeof inbCallsLoad==='function')inbCallsLoad();
+  if(typeof kpsLoad==='function')kpsLoad('cpa',$('inboundTable'));
   if(_sum.need&&typeof inbSumsLoad==='function')inbSumsLoad(totalCount);
   ketHiddenLoad();
   $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{
@@ -2053,7 +2057,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     th.onclick=()=>{
       if(_inbDidDrag){_inbDidDrag=false;return;}
       // у этих колонок поиска по столбцу нет: даты отбираются фильтром над таблицей
-      if(['call','call_hist','pay_date','sent_city'].includes(th.dataset.colkey))return;
+      if(['call','call_hist','kaspi','pay_date','sent_city'].includes(th.dataset.colkey))return;
       openInboundColFilter(th,th.dataset.colkey);
     };
     // ручка изменения ширины — тянем мышкой вправо/влево, как в Excel
