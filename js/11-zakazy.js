@@ -4420,6 +4420,8 @@ function orderModal(id,readonly){
   // Раздел карточки нужен ПРЯМО ЗДЕСЬ: у менеджера Барахолки прав на заказы заборов нет,
   // и без этого его карточка открывалась бы только на просмотр (см. canOrder).
   const cardBar=isBaraholkaOrder(o)||isBaraholkaOrder(d);
+  // новый заказ Барахолки: «ИП для Почты» по умолчанию (то же ставит база — триггер orders_bar_post_ip)
+  if(!o&&cardBar&&!d.post_ip_id){const _bip=(S.post_ips||[]).find(x=>x.bar_default);if(_bip)d.post_ip_id=_bip.id;}
   const ro=readonly||!(canOrder('edit',cardBar)||myClaimed);const dis=ro?'disabled':'';
   // Сохранение карточки держим в переменной: им пользуется не только кнопка «Сохранить»,
   // но и «Получить трек» с «Отправить в KET». И трек, и отправка читают заказ на сервере
@@ -4439,8 +4441,10 @@ function orderModal(id,readonly){
   const cardNoPhoto=cardBar&&!(o&&typeof pickupPhotos==='function'&&pickupPhotos(o).length);
   /* ЧЕГО В КАРТОЧКЕ БАРАХОЛКИ НЕТ (просьба владельца 21.10.2026, со скриншотом):
      город забора — там всегда Алматы и ставится сам; размер пакета — надбавок за размер у
-     этой ветки нет; тип доставки — она вся почтовая; ИП для Почты — при создании не нужен;
+     этой ветки нет; тип доставки — она вся почтовая;
      дата оплаты — внутри карточки не нужна.
+     «ИП для Почты» с 08.12.2026 в карточке Барахолки ВИДЕН (просьба владельца): новому заказу
+     ставится ИП по умолчанию (post_ips.bar_default — ИП Бэтмен), то же правило стоит в базе.
 
      ПРЯЧЕМ СТИЛЕМ, А НЕ ВЫРЕЗАЕМ ИЗ РАЗМЕТКИ: сохранение читает эти поля по id
      (`val('o_delivery')` и прочие), и без них карточка перестала бы сохраняться вовсе —
@@ -4513,7 +4517,7 @@ function orderModal(id,readonly){
       </div>
       <div class="field"${barHide}><label>Дата оплаты</label><input type="date" id="o_pay" value="${esc(d.pay_date||'')}" ${dis}></div>
       <div class="field courier-only" style="${isCourierDelivery(d.delivery_id)?'':'display:none'}"><label>Дата доставки</label><input type="date" id="o_deliver" min="${localToday()}" value="${esc(d.deliver_date||'')}" ${dis}></div>
-      <div class="field full mail-only" style="${(cardBar||isCourierDelivery(d.delivery_id))?'display:none':''}"><label>ИП для Почты</label><select id="o_ip" ${dis}><option value="">—</option>${S.post_ips.map(s=>`<option value="${s.id}" ${d.post_ip_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
+      <div class="field full mail-only" style="${isCourierDelivery(d.delivery_id)?'display:none':''}"><label>ИП для Почты</label><select id="o_ip" ${dis}><option value="">—</option>${S.post_ips.map(s=>`<option value="${s.id}" ${d.post_ip_id===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
       ${orderCardStatusesHtml(o,cardBar)}
       ${orderHistoryHtml(o)}
       ${(o&&o.id)?`<div class="field full" id="o_goods_field"><label>Состав</label><div id="o_goods">${orderGoodsText(o)?`<span class="order-goods">${esc(orderGoodsText(o))}</span>`:'Загрузка состава…'}</div>${ro?'':'<button type="button" class="btn ghost sm" id="o_goods_edit" style="margin-top:8px">Принять товары</button>'}</div>`:''}
@@ -5216,10 +5220,7 @@ function orderModal(id,readonly){
       const courier=isCourierDelivery($('o_delivery').value);
       document.querySelectorAll('.mail-only').forEach(el=>el.style.display=courier?'none':'');
       document.querySelectorAll('.courier-only').forEach(el=>el.style.display=courier?'':'none');
-      /* «ИП для Почты» — почтовое поле, и общий переключатель выше снова показал бы его у
-         Барахолки, где его просили убрать. Прячем обратно ПОСЛЕ него, а не вместо: порядок
-         тут и есть всё дело. */
-      if(cardBar&&$('o_ip')){const f=$('o_ip').closest('.field');if(f)f.style.display='none';}
+      // «ИП для Почты» с 08.12.2026 виден и в карточке Барахолки (просьба владельца) — отдельно не прячем
     };
     const applyDeliveryPrice=()=>{
       const price=deliveryTariffPrice(findPartner()||(($('o_paidorder')&&$('o_paidorder').checked)?{}:null),$('o_delivery').value,($('o_size')||{}).value,val('o_weight'),typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(d));
