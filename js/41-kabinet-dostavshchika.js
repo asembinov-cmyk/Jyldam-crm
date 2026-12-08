@@ -505,7 +505,7 @@ function dcabDraw(force){
       </div>
       <div class="dc2-hfoot">${ready
         ?`<button type="button" class="${dcabF.view==='pay:cash'?'on':''}" data-dcabv="pay:cash" title="Показать заказы, оплаченные наличными сегодня">Наличные <b>${dcabMoney(sum.cash)}</b></button><button type="button" class="${dcabF.view==='pay:kaspi'?'on':''}" data-dcabv="pay:kaspi" title="Показать заказы, оплаченные через Kaspi Pay сегодня">Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></button>`
-        :`<span>Наличные <b>${dcabMoney(sum.cash)}</b></span><span>Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></span>`}</div>
+        :`<span>Наличные <b>${dcabMoney(sum.cash)}</b></span><span>Kaspi Pay <b>${dcabMoney(sum.kaspi)}</b></span>`}${(+sum.refund||0)>0?`<span class="dc2-refund" title="Возвраты денег клиентам, сделанные сегодня (статус «СДЕЛАН ВОЗВРАТ ДЕНЕГ»): эта сумма вычитается из наличных к сдаче">Возврат клиентам <b>−${dcabMoney(sum.refund)}</b></span>`:''}</div>
     </div>`;
   let body='';
   if(dcabErr&&!dcab)body=`<div class="panel"><div class="empty" style="color:var(--rust)">Не удалось загрузить заказы: ${esc(dcabErr)}<br><br><button class="btn" id="dcabRetry">Повторить</button></div></div>`;
@@ -703,7 +703,9 @@ function dcabSumHtml(){
       </div>
       ${warn?`<div class="dc2-warn">${DC.warn}<div>${esc(warn)} Поставьте итоговый статус перед завершением.<button type="button" data-dcov="showopen">Показать заказы</button></div></div>`:''}
       <div class="dc2-box" style="gap:0"><div class="dc2-lbl" style="margin-bottom:10px">Касса</div>
-        <div class="dc2-kline"><span>Сдать наличными<small>в кассу компании</small></span><b>${dcabMoney(sum.cash)}</b></div>
+        ${(+sum.refund||0)>0?`<div class="dc2-kline"><span>Наличные по заказам<small>собрано сегодня</small></span><b>${dcabMoney(sum.cash)}</b></div>
+        <div class="dc2-kline"><span>Возврат денег клиентам<small>${+sum.refund_n||0} ${dcabPl(+sum.refund_n||0,['заказ','заказа','заказов'])} · выдано из наличных</small></span><b style="color:#B42318">−${dcabMoney(sum.refund)}</b></div>`:''}
+        <div class="dc2-kline"><span>Сдать наличными<small>в кассу компании</small></span><b>${dcabMoney((+sum.cash||0)-(+sum.refund||0))}</b></div>
         <div class="dc2-kline"><span>Kaspi Pay<small>поступает на счёт</small></span><b>${dcabMoney(sum.kaspi)}</b></div>
         <div class="dc2-kline g"><span>Ваша зарплата<small>за сегодня</small></span><b>${dcabMoney(sum.salary)}</b></div>
       </div>

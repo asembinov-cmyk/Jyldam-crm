@@ -4726,3 +4726,7 @@ td.td-kps{white-space:nowrap}
 .kps-badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.3}
 .kps-badge.kps-none{color:#64748B;background:#F1F5F9;font-weight:500}
 .kps-sub{font-size:11px;color:#64748B;margin-top:3px;white-space:normal;max-width:220px}
+
+/* кабинет доставщика: возврат денег клиентам в плашке (08.12.2026) */
+.dc2-hfoot .dc2-refund{flex:1 1 100%;display:flex;justify-content:space-between;gap:8px;padding:2px 2px 0;opacity:1}
+.dc2-hfoot .dc2-refund b{color:#FFD9D4}
