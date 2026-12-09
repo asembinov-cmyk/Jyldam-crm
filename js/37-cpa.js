@@ -490,7 +490,7 @@ function inbCardModal(id){
   const title='Заказ CPA '+(o.code||o.external_id||'');
   const ov=ro?showInfo(title,body,{wide:true}):showModal(title,body,()=>inbCardSave(o),{wide:true});
   inbPhoneBind();
-  if(typeof cdCardAttach==='function')cdCardAttach(ov,o);
+  // «Итог звонка» убран 09.12.2026: заказ закрывается в очереди обзвона при «Сохранить» (inbDialClose)
   // тип доставки: пока его не выбрали руками, он следует за индексом (есть индекс — почтовая)
   const idx=ov.querySelector('#ic_index'),dk=ov.querySelector('#ic_dkind');
   let dkTouched=!!o.delivery_kind;
@@ -545,6 +545,15 @@ function inbCardModal(id){
   if(mb)mb.onclick=()=>{ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();inboundMatchModal(id);};
   const rs=ov.querySelector('#ic_reset');
   if(rs)rs.onclick=async ev=>{ev.preventDefault();if(await inbCardReset(o)){ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();inbCardModal(id);}};
+}
+/* ЗАКАЗ ЗАКРЫВАЕТСЯ В ОЧЕРЕДИ ОБЗВОНА ПРИ «СОХРАНИТЬ» (09.12.2026, решение владельца): блок «Итог звонка»
+   из карточки убран, его работу делает сохранение. Функция базы cpa_dial_close закрывает строки очереди этого
+   заказа (состояние done, итог — нынешний статус посылки и дата доставки) и только у тех, кому открыт обзвон
+   (руководитель, администратор, оператор обзвона); остальным — ноль, без ошибки. Сбой сохранению не мешает. */
+async function inbDialClose(o){
+  if(!o||!o.id)return 0;
+  if(!((typeof cdCan==='function'&&cdCan())||(typeof cdIsOperator==='function'&&cdIsOperator())||(typeof inbIsLogist==='function'&&inbIsLogist())))return 0;
+  try{const {data,error}=await sb.rpc('cpa_dial_close',{p_inbound:o.id});if(error)return 0;return (data&&data.queue_closed)||0;}catch(e){return 0;}
 }
 async function inbCardSave(o){
   const g=id=>{const el=$(id);return el?String(el.value||'').trim():'';};
@@ -673,7 +682,7 @@ async function inbCardSave(o){
     patch.order_status_id=st.value||null;
     changes.push({field:'order_status_id',label:'Статус заказа',old:show(inbOrderStatusName(o)),new:show((orderStatusObj(st.value)||{}).name)});
   }
-  if(!changes.length){toast('Изменений нет');return true;}
+  if(!changes.length){const qc=await inbDialClose(o);toast(qc?'Изменений нет · заказ закрыт в очереди обзвона':'Изменений нет');return true;}
   if(edited){patch.edited_fields=[...keep];patch.edited_at=new Date(nowMs()).toISOString();patch.edited_by_name=(S.me&&S.me.full_name)||'';}
   // .select — чтобы отличить запись от молчаливого отказа правила доступа (пустой ответ)
   let res;
@@ -690,7 +699,8 @@ async function inbCardSave(o){
     if(err){toast('Заказ сохранён, но состав записан не полностью: '+err,7000);if(S.tab==='ket_orders')drawInboundOrders();return false;}
   }
   logAction('update','inbound_orders',{entity_id:o.id,entity_label:'Заказ CPA '+(o.code||o.external_id||''),changes});
-  toast('Заказ сохранён');
+  const qc=await inbDialClose(o);
+  toast(qc?'Заказ сохранён · закрыт в очереди обзвона':'Заказ сохранён');
   if(S.tab==='ket_orders')drawInboundOrders();
   return true;
 }
