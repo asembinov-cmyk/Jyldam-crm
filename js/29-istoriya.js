@@ -187,6 +187,12 @@ async function histDo(kind,arg){
       histPull('pickups',q=>{q=q.gte('pickup_date',m1).lt('pickup_date',m2);return from?q.lt('pickup_date',from):q;}),
     ]);
     histMerge('orders',o);histMerge('pickups',p);
+  }else if(kind==='pd'||kind==='dd'){
+    /* (09.12.2026) фильтр «Оплата» / «Доставка» в «Заказах»: заказ, оплаченный или доставленный вчера, часто
+       создан раньше окна истории — догружаем именно заказы с такой датой, а не «всё с какого-то дня». */
+    const [a,b]=String(arg||'').split('~'),col=kind==='pd'?'pay_date':'deliver_date';
+    if(!a&&!b)return;
+    histMerge('orders',await histPull('orders',q=>{if(a)q=q.gte(col,a);if(b)q=q.lte(col,b);return older(q);}));
   }else if(kind==='sorted'){
     const m1=arg+'-01', m2=histNextMonth(arg)+'-01';
     histMerge('orders',await histPull('orders',q=>older(q.gte('sorted_at',histDayTs(m1)).lt('sorted_at',histDayTs(m2)))));
@@ -229,6 +235,8 @@ function histWhat(kind,arg){
   if(kind==='month')return 'заказы за '+histMonthName(arg);
   if(kind==='sorted')return 'приёмку склада за '+histMonthName(arg);
   if(kind==='since')return 'заказы с '+histFmt(arg);
+  if(kind==='pd')return 'заказы с датой оплаты';
+  if(kind==='dd')return 'заказы с датой доставки';
   if(kind==='ids')return 'заказы этой отправки';
   return 'всю историю заказов';
 }
@@ -292,7 +300,19 @@ function histGridNote(kind){
       need=of.createFrom||[of.pickFrom&&histDayShift(of.pickFrom,-10),of.delFrom&&histDayShift(of.delFrom,-30)].filter(Boolean).sort()[0]||'';
     }else need=pf.dateFrom||'';
     let note='';
-    if(need){
+    if(kind==='orders'){
+      const extra=[];
+      if((of.payFrom||of.payTo)&&(typeof ordersMode==='undefined'||ordersMode!=='baraholka'))extra.push(['pd',(of.payFrom||'')+'~'+(of.payTo||''),'с датой оплаты']);
+      if(of.delFrom||of.delTo)extra.push(['dd',(of.delFrom||'')+'~'+(of.delTo||''),'с датой доставки']);
+      for(const [k,a,w] of extra){
+        const st=histState(k,a);if(st==='ok')continue;
+        if(st==='need')histEnsure(k,a).then(()=>histGridRedraw(kind));
+        note=st==='error'?`Не удалось загрузить заказы ${w} — проверьте связь.`:`Загружаем заказы ${w} из истории…`;
+        break;
+      }
+    }
+    if(note){}
+    else if(need){
       const st=histState('since',need);
       if(st==='ok')return;
       if(st==='need')histEnsure('since',need).then(()=>histGridRedraw(kind));

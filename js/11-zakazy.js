@@ -1998,7 +1998,11 @@ function renderOrders(mode){
     of[F.f[0]]='';of[F.f[1]]='';renderOrders(ordersMode);});
   $('main').querySelectorAll('[data-odr]').forEach(b=>b.onclick=e=>{e.stopPropagation();if(typeof inbDateRangePop!=='function')return;
     const F=ORDERS_DR[b.dataset.odr];if(!F)return;
-    inbDateRangePop(b,{kind:F.pop,from:of[F.f[0]],to:of[F.f[1]],onApply:(from,to)=>{of[F.f[0]]=from||'';of[F.f[1]]=to||'';renderOrders(ordersMode);}});});
+    inbDateRangePop(b,{kind:F.pop,from:of[F.f[0]],to:of[F.f[1]],onApply:(from,to)=>{of[F.f[0]]=from||'';of[F.f[1]]=to||'';
+      /* (09.12.2026) выбрали дату оплаты, доставки или забора — «Добавлен: сегодня» по умолчанию снимаем, как в Fullfilment:
+         заказ, оплаченный вчера, создан раньше, и с двумя датами сразу список был почти пуст */
+      if(F.pop!=='add'&&(from||to)){const t=localToday();if(of.createFrom===t&&of.createTo===t){of.createFrom='';of.createTo='';}}
+      renderOrders(ordersMode);}});});
   if($('ofdateclear'))$('ofdateclear').onclick=()=>{of.pickFrom='';of.pickTo='';of.delFrom='';of.delTo='';of.createFrom='';of.createTo='';renderOrders(ordersMode);};
   // «Сброс» — снять ВСЕ фильтры и вернуться к обычному виду: сегодняшние заказы, ничего
   // больше не отобрано. Полезно, когда после десятка правок фильтров непонятно, почему
