@@ -10,7 +10,7 @@ const OA_SEC={jy:'Jyldam',bar:'Jyldam Almaty Baraholka',cpa:'Fullfilment'};
    партнёра — только у Fullfilment), убирает из списка заказы других разделов. Как в Fullfilment, статусы KET, курьер,
    внешний ID, даты доставки и оплаты и поиск от 3 знаков снимают дату добавления «по умолчанию» (сегодня). */
 function oaFresh(){return {q:'',section:'',delivery:'',from:'',to:'',addDef:true,dfrom:'',dto:'',pfrom:'',pto:'',
-  partners:[],ks:[],kz:[],cst:[],cno:[],admins:[],cities:[],pext:'',ost:[],post:[],chk:[],ctl:[],pip:[]};}
+  partners:[],ks:[],kz:[],cst:[],cno:[],admins:[],cities:[],pext:'',ost:[],post:[],chk:[],ctl:[],pip:[],kps:[]};}
 let oaF=oaFresh(),oaCityLabels={},oaPage=1,oaPer=50,oaData=null,oaLoading=null,oaInit=false,oaSeq=0;
 function ordersAllCan(){
   if(typeof isStaff==='function'&&!isStaff())return false;
@@ -28,7 +28,8 @@ function oaParams(){
   if(oaF.cities.length){p.cities=oaF.cities;p.city_names=oaF.cities.map(k=>oaCityLabels[k]||k);}
   const pe=oaPext();if(pe.length)p.pext=pe;
   if(oaF.post.length)p.post=oaF.post.map(x=>x==='-none'?'-':x);
-  if((oaF.pip||[]).length)p.pip=oaF.pip;   // «ИП для Почты»; «-» — ИП не указан
+  if((oaF.pip||[]).length)p.pip=oaF.pip;
+  if((oaF.kps||[]).length)p.kps=oaF.kps;   // статус оплаты Kaspi Pay: none, pending, paid, cancelled, rejected   // «ИП для Почты»; «-» — ИП не указан
   if(oaF.ost.length)p.ost=oaOstIds();
   // статус проверки и контроля: «В работе» хранится пустым полем — вместе с ним ищем и пустые
   [['chk','check'],['ctl','control']].forEach(([k,kind])=>{if(!oaF[k].length)return;
@@ -519,6 +520,7 @@ function renderOrdersAll(){
         <button type="button" id="oaOst" class="inbf-pick${oaF.ost.length?' on':''}" title="Статус заказа Jyldam и Jyldam Almaty Baraholka; у заказов Fullfilment его нет">${esc(oaPickLabel('Статус заказа',oaF.ost,oaOstName))}</button>
         <button type="button" id="oaPost" class="inbf-pick${oaF.post.length?' on':''}" title="Статус почты из KET: принято ли отправление на почте, вернулось ли">${esc(oaPickLabel('Статус почты',oaF.post,n=>n==='-none'?'нет статуса':n))}</button>
         <button type="button" id="oaPip" class="inbf-pick${(oaF.pip||[]).length?' on':''}" title="ИП для Почты (отправитель из KET или выбранный у нас): можно несколько, есть «ИП не указан»">${esc(oaPickLabel('ИП для Почты',oaF.pip||[],oaPipName))}</button>
+        <button type="button" id="oaKps" class="inbf-pick${(oaF.kps||[]).length?' on':''}" title="Статус последнего счёта Kaspi Pay по заказу: можно несколько">${esc(oaPickLabel('Статус оплаты Pay',oaF.kps||[],k=>((typeof KPS_FILTER!=='undefined'?KPS_FILTER:[]).find(x=>x[0]===k)||[k,k])[1]))}</button>
         <button type="button" id="oaChk" class="inbf-pick${oaF.chk.length?' on':''}" title="Статус проверки — есть только у заказов Fullfilment">${esc(oaPickLabel('Статус проверки',oaF.chk,oaXName))}</button>
         <button type="button" id="oaCtl" class="inbf-pick${oaF.ctl.length?' on':''}" title="Статус контроля — есть только у заказов Fullfilment">${esc(oaPickLabel('Статус контроля',oaF.ctl,oaXName))}</button>
         <button type="button" id="oaAdmin" class="inbf-pick${oaF.admins.length?' on':''}" title="Админ логистики — есть только у заказов Fullfilment">${esc(oaPickLabel('Админ логистики',oaF.admins,n=>n==='-'?'не назначен':n))}</button>
@@ -610,6 +612,8 @@ function renderOrdersAll(){
     const list=[{id:'-',name:'ИП не указан',html:'<i>— ИП не указан —</i>'},
       ...[...(S.post_ips||[])].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru')).map(x=>({id:x.id,name:x.name||'—'}))];
     pick(e.currentTarget,{list,width:360,placeholder:'Поиск: ИП…',hint:'ИП приходит из отправителя KET (или выбран у нас). «ИП не указан» — заказы без ИП'},'pip');};
+  $('oaKps').onclick=e=>{e.stopPropagation();
+    pick(e.currentTarget,{list:(typeof KPS_FILTER!=='undefined'?KPS_FILTER:[]).map(([id,name])=>({id,name})),placeholder:'Поиск…',hint:'Статус последнего счёта Kaspi Pay по заказу (из карточки или кабинета курьера). Можно отметить несколько'},'kps');};
   const xPop=(btn,key,kind,word)=>{
     const list=(typeof extraStatusList==='function'?extraStatusList(kind):[]).map(x=>({id:x.id,name:x.name||'—'}));
     if(!(typeof extraStatusDefaultId==='function'&&extraStatusDefaultId(kind)))list.push({id:'-none',name:'без статуса',html:'<i>— без статуса —</i>'});
