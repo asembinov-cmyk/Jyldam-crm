@@ -18,7 +18,8 @@ function visibleOrders(){
    проверке при сохранении заявки, — и пакетная загрузка фото в него не кладёт: иначе фото
    чужого бланка село бы на уже заполненный заказ. */
 function orderFromChat(o){return !!(o&&o.ai_created);}
-function orderNeedsPhoto(o){return !pickupPhotos(o).length&&!orderFromChat(o);}
+// Заказу Барахолки с трек-номером фото не нужно: с 09.12.2026 курьер создаёт их сканированием штрих-кода (js/53)
+function orderNeedsPhoto(o){return !pickupPhotos(o).length&&!orderFromChat(o)&&!(typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(o)&&String(o.track||'').trim());}
 /* ЗАКАЗ ИЗ ЧАТА, ПОСЫЛКУ ПО КОТОРОМУ СКЛАД ЕЩЁ НЕ ПРИНЯЛ (db/88, 02.12.2026). Партнёр заводит
    заказ сообщением, а посылку курьеру может и не отдать. Пока склад её не принял, заказ не
    уходит ни в KET (метода обновления там нет — убрать его потом нечем), ни в рассылку
@@ -1009,10 +1010,13 @@ function askAddOrdersCount(onOk){
 async function pickupOrdersModal(pickupId){
   const p=S.pickups.find(x=>x.id===pickupId);if(!p)return;
   const canEditPhoto=can('orders','edit')||isCourier()||(typeof barManagerOwnPickup==='function'&&barManagerOwnPickup(p));
+  // ЗАЯВКА БАРАХОЛКИ (09.12.2026): заказы создаются сканированием штрих-кода посылок, а не болванками
+  // по плановому числу — пустых заказов при открытии не создаём (js/53, barPickupScanModal)
+  const isBarP=typeof barPickupIsBar==='function'&&barPickupIsBar(p);
   // АВТОСОЗДАНИЕ: при открытии формируем недостающие заказы по количеству из заявки
   const want=parseInt(p.orders||'0',10)||0;
   const have=ordersCountForPickup(pickupId);
-  if(want>have){await createOrdersFromPickup(pickupId,{silent:true});}
+  if(want>have&&!isBarP){await createOrdersFromPickup(pickupId,{silent:true});}
   // при большом числе заказов (сотни) рисовать все карточки сразу — тяжело и тормозит прокрутку,
   // особенно на телефоне у курьера. Показываем порциями, следующая подгружается сама при подходе
   // к концу списка — курьер просто листает как обычно, без лишних кнопок «показать ещё».
@@ -1029,15 +1033,16 @@ async function pickupOrdersModal(pickupId){
       <div style="color:var(--muted);font-size:14px">Создано <b>${fullList.length}</b>${wantNow?` из ${wantNow}`:''} заказ(ов) по магазину «${esc(p.name)}»${pomOnlyNoPhoto?` · без фото: ${shown}`:(list.length>shown?` · показано ${shown}`:'')}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${noPhotoCount?`<button type="button" class="btn sm ${pomOnlyNoPhoto?'':'ghost'}" id="pom_toggle_nophoto">${pomOnlyNoPhoto?'✕ Показать все':`🔍 Без фото (${noPhotoCount})`}</button>`:''}
-        ${canEditPhoto?`<label class="btn sm ghost" style="cursor:pointer">📷 Загрузить фото пачкой<input type="file" accept="image/*" multiple id="pom_bulk_photo" style="display:none"></label>`:''}
-        ${canEditPhoto?`<label class="btn sm ghost" style="cursor:pointer" title="Сколько снимков — столько заказов">🖼️ Заказы из фото<input type="file" accept="image/*" multiple id="pom_photo_orders" style="display:none"></label>`:''}
-        <button class="btn sm primary" id="pom_create">＋ Добавить заказы</button>
+        ${isBarP&&canEditPhoto?`<button type="button" class="btn sm primary" id="pom_bar_scan">📷 Сканировать посылки</button>`:''}
+        ${canEditPhoto&&!isBarP?`<label class="btn sm ghost" style="cursor:pointer">📷 Загрузить фото пачкой<input type="file" accept="image/*" multiple id="pom_bulk_photo" style="display:none"></label>`:''}
+        ${canEditPhoto&&!isBarP?`<label class="btn sm ghost" style="cursor:pointer" title="Сколько снимков — столько заказов">🖼️ Заказы из фото<input type="file" accept="image/*" multiple id="pom_photo_orders" style="display:none"></label>`:''}
+        ${isBarP?'':`<button class="btn sm primary" id="pom_create">＋ Добавить заказы</button>`}
         <button type="button" class="btn sm primary" id="pom_save_top">💾 Сохранить</button>
       </div>
     </div>
     ${fullList.some(orderFromChat)?`<div class="pom-chatnote" style="margin:10px 0 0">В заявке есть заказы <b>из чата</b> (${fullList.filter(orderFromChat).length}). На их пакетах написан ID — такие посылки <b>фотографировать не нужно</b>: найдите заказ с этим ID ниже и нажмите <b>«Принял посылку»</b>. Фото делайте только посылкам с бумажной накладной.</div>`:''}
     ${list.some(o=>o.track)?`<div class="pom-scan"><input id="pom_scan_input" placeholder="📷 Отсканируйте штрих-код посылки, чтобы найти её заказ…" autocomplete="off"></div>`:''}`;
-    if(!list.length)return head+`<div class="empty"><div class="big">Заказов пока нет</div>Нажмите «Добавить заказы» или «Заказы из фото».</div>`;
+    if(!list.length)return head+(isBarP?`<div class="empty"><div class="big">Заказов пока нет</div>Нажмите «📷 Сканировать посылки» и отсканируйте штрих-код трек-номера на каждой посылке — заказ создастся сам.</div>`:`<div class="empty"><div class="big">Заказов пока нет</div>Нажмите «Добавить заказы» или «Заказы из фото».</div>`);
     const cards=list.slice(0,shown).map((o,i)=>`<div class="pom-order" data-pomcard="${o.id}" data-pomtrack="${esc((o.track||'').toLowerCase())}" data-pomcode="${esc((o.code||'').toLowerCase())}">
       <div class="pom-head"><b>Заказ #${esc(o.code)}</b>${orderChatTag(o)}<span class="pom-st">${statusBadge(o.status_id)}</span></div>
       ${orderFromChat(o)&&(o.client||o.phone)?`<div class="pom-track">👤 ${esc([o.client,o.phone?phoneDisplay(o.phone):''].filter(Boolean).join(' · '))}</div>`:''}
@@ -1063,7 +1068,16 @@ async function pickupOrdersModal(pickupId){
   };
   showInfo(`Заказы заявки · ${p.name||''}`,renderBody(),{closeLabel:'Сохранить',beforeClose:()=>{
     // фото обязательно: проверяем, что у каждого заказа есть хотя бы одно фото
-    const list=S.orders.filter(o=>o.pickup_id===pickupId);
+    let list=S.orders.filter(o=>o.pickup_id===pickupId);
+    // Барахолка: пустые заказы без трек-номера (остались от прежних болванок) — предлагаем удалить
+    if(isBarP){
+      const empty=list.filter(o=>typeof barPickupBlank==='function'&&barPickupBlank(o));
+      if(empty.length){
+        if(!confirm(`Пустых заказов без трек-номера: ${empty.length}.\n\nПосылки в заявке создаются сканированием, пустые заказы не нужны. Удалить их?`)){toast('Отсканируйте посылки или удалите пустые заказы');return false;}
+        empty.forEach(o=>{dbDelete('orders',o.id);const j=S.orders.findIndex(x=>x.id===o.id);if(j>=0)S.orders.splice(j,1);});
+        list=list.filter(o=>!empty.includes(o));
+      }
+    }
     const noPhoto=list.filter(orderNeedsPhoto);
     if(noPhoto.length){toast(`Добавьте фото к заказам (${noPhoto.length} без фото)`);return false;}
     // Заказы из чата курьер отмечает кнопкой «Принял». Не блокируем: посылку по такому
@@ -1352,6 +1366,9 @@ async function pickupOrdersModal(pickupId){
           failed.length?6000:3000);
         const body=wrap.querySelector('.modal-body');if(body){body.innerHTML=renderBody();bind();}
       };
+      // Барахолка: «Сканировать посылки» — окно сканера (js/53); после него список перерисовывается
+      const bsc=wrap.querySelector('#pom_bar_scan');
+      if(bsc)bsc.onclick=()=>barPickupScanModal(pickupId,()=>{const body=wrap.querySelector('.modal-body');if(body){body.innerHTML=renderBody();bind();}drawPickups();});
       // «Добавить заказы» — спрашиваем сколько и создаём ровно столько же новых
       const cb=wrap.querySelector('#pom_create');
       if(cb)cb.onclick=()=>askAddOrdersCount(async(n)=>{

@@ -111,6 +111,8 @@ function fillNeedsWork(o){
   if(!fillOurs(o)) return false;
   if(o.filled_at) return false;
   if(String(o.client || '').trim()) return false;
+  // Барахолка с 09.12.2026: курьер создаёт заказ сканированием штрих-кода — фото нет, есть трек (js/53)
+  if(isBaraholkaOrder(o) && String(o.track || '').trim()) return true;
   const photos = o.photos;
   return Array.isArray(photos) ? photos.length > 0 : !!photos;
 }
@@ -1017,19 +1019,20 @@ function renderFilling(){
       </div>
     </div>`:''}
     ${(fillBar()||!isAdmin())?'':`<div class="panel fill-chat"><div id="fillChatBox">${fillChatHtml()}</div></div>`}
-    <div class="fill-take">
+    ${fillBar()&&typeof barFillScanHtml==='function'?barFillScanHtml(free.length):`<div class="fill-take">
       <button class="btn" id="fillNextBottom" ${free.length||mine.length?'':'disabled'}>Взять следующий</button>
       <span>${free.length
         ? `свободных заказов: ${free.length}${qWide?` · с ${esc(fmtDate(qFrom))}`:''}${fillCity?` · город ${esc(fillCityLabel())}`:''}`
         : `свободных заказов нет — ${esc(fillWhyEmpty(queue,free,mine,held))}`}</span>
       ${tail?`<button class="btn sm ghost" id="fillTail">Добрать за ${esc(fmtDate(tailDay))} (${tail})</button>`:''}
       ${admin?'':reload}
-    </div>`;
+    </div>`}`;
 
   fillCdTick();   // обратный отсчёт в «У меня в работе» — и сам погаснет, когда нечего считать
   if(!fillBar()&&isAdmin())fillChatLoad(); // заказы из чата за выбранный период — своим запросом, рисует только свой блок
   document.querySelectorAll('[data-fillbranch]').forEach(b=>b.onclick=()=>fillSetBranch(b.dataset.fillbranch));
   ['fillNext','fillNextBottom'].forEach(id=>{const b=$(id);if(b)b.onclick=()=>fillTakeNext();});
+  if(fillBar()&&typeof barFillScanBind==='function')barFillScanBind();   // Барахолка: заказ по штрих-коду (js/53)
   if($('fillFindBtn'))$('fillFindBtn').onclick=()=>fillFind();
   // Замер ИИ живёт в js/25 (подключён ниже) — зовём по имени с проверкой.
   if($('fillAiBench'))$('fillAiBench').onclick=()=>{if(typeof aiBenchModal==='function')aiBenchModal();};
@@ -1071,6 +1074,7 @@ document.addEventListener('keydown',e=>{
   if(t&&(t.matches('input,textarea,select,button')||t.isContentEditable))return;
   if(document.querySelector('.overlay'))return; // открыта карточка — пробел печатает
   e.preventDefault();
+  if(fillBar()){const el=$('barFillInp');if(el)el.focus();return;}   // у Барахолки «следующего» нет — заказ берут сканером
   fillTakeNext();
 });
 

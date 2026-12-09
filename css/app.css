@@ -4770,3 +4770,17 @@ td.td-kps{white-space:nowrap}
 .alarm-s{font-size:13px;color:#4b5563;margin-top:3px}
 .alarm-b{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .alarm-b .btn{padding:6px 10px;font-size:13px;height:auto;min-height:34px}
+
+/* ===== Барахолка: заказы по штрих-коду (js/53, 09.12.2026) ===== */
+.bsc-top{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.bsc-in,.bfs-in{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+.bsc-in input,.bfs-in input{flex:1 1 240px;min-width:0;height:46px;padding:0 12px;border:2px solid var(--line);border-radius:10px;font-size:17px;font-weight:600;letter-spacing:.5px;text-transform:uppercase}
+.bsc-in input:focus,.bfs-in input:focus{border-color:#2B4793;outline:none}
+.bsc-msg{margin-top:10px;min-height:22px;font-weight:600;font-size:15px}
+.bsc-msg.ok{color:#166534}.bsc-msg.bad{color:#b42318}
+.bsc-list{margin-top:8px;max-height:260px;overflow:auto;border-top:1px solid var(--line)}
+.bsc-row{display:flex;justify-content:space-between;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:14px}
+.bsc-row.ok span{color:#166534}.bsc-row.bad span{color:#b42318}
+.bar-fill-scan{flex-wrap:wrap}
+.bar-fill-scan .bfs-in{flex:1 1 420px}
+.bsc-in input::placeholder,.bfs-in input::placeholder{text-transform:none;font-weight:400;letter-spacing:0;font-size:15px}
