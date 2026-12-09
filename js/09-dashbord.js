@@ -471,7 +471,10 @@ function renderDashboard(){
   // У Барахолки заявок на забор не бывает вовсе: заказы приходят готовым реестром,
   // курьер к партнёру не ездит. Поэтому на её вкладке цифры по заборам — нули, а таблица
   // «Заборщики по дням» прячется целиком: пустая таблица выглядит поломкой.
-  const pickups=bar?[]:(S.pickups||[]);
+  // С 09.12.2026 у Барахолки есть свои заявки на забор, и в «Заявках» они на отдельной вкладке.
+  // «Обычные заказы» считают заявки БЕЗ Барахолки — иначе числа не сходились с разделом «Заявки».
+  const _barNames=typeof pickupBarNameSet==='function'?pickupBarNameSet():null;
+  const pickups=bar?[]:(S.pickups||[]).filter(p=>!(typeof pickupIsBaraholka==='function'&&pickupIsBaraholka(p,_barNames)));
   // классификация по названию статуса
   const isNew=o=>{const s=orderStatusObj(o.status_id);return !s||/получено от отправ|нов|создан/i.test(s.name||'');};
   const inWay=o=>{const s=orderStatusObj(o.status_id);return s&&/прибыл|выехал|пути|курьер|отправл|передан/i.test(s.name||'');};
