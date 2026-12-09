@@ -2646,7 +2646,7 @@ async function inbBulkEditApply(ids){
     for(let i=0;i<ids.length;i+=200){
       let q=sb.from('inbound_orders').update(patch).in('id',ids.slice(i,i+200));
       // оператор логистики: статус посылки чужих (закреплённых за другим оператором) заказов не трогаем
-      if(patch.status_kz&&myOp)q=q.or('logistics_operator.is.null,logistics_operator.eq."",logistics_operator.eq."'+myOp.replace(/"/g,'')+'"');
+      if(patch.status_kz&&myOp)q=q.or('logistics_operator.is.null,logistics_operator.eq."",logistics_operator.eq."'+myOp.replace(/"/g,'')+'",status_kz.eq.0');
       let r;
       try{r=await q.select('id,send_status,status_kz,courier_no,order_status_id,sent_to_city_at,logistics_operator,courier_status_id,courier_status_at,courier_time,control_status_id');}
       catch(e){fail=dbErrText(e);break;}
@@ -2752,7 +2752,7 @@ async function inbBulkStatusApply(ids){
       if(lockIds.length)q=q.or('courier_status_id.is.null,courier_status_id.not.in.('+lockIds.join(',')+')');
       /* Оператор логистики не трогает статус посылки чужих заказов (закреплённых за другим оператором):
          иначе база (inb_logist_own) отказала бы всей пачке из-за одного заказа. */
-      if(what==='kkz'&&myOp)q=q.or('logistics_operator.is.null,logistics_operator.eq."",logistics_operator.eq."'+myOp.replace(/"/g,'')+'"');
+      if(what==='kkz'&&myOp)q=q.or('logistics_operator.is.null,logistics_operator.eq."",logistics_operator.eq."'+myOp.replace(/"/g,'')+'",status_kz.eq.0');
       const {data,error}=await q.select('id,sent_to_city_at,logistics_operator,courier_status_id,courier_status_at,courier_time,total_price');
       if(error){fail=dbErrText(error);break outer;}
       // статус курьера берём из ответа: «На доставку» ставит «УТОЧНИТЬ» правилом базы
@@ -3545,19 +3545,20 @@ function inbPartBarInner(){
 /* ПО СТАТУСАМ КУРЬЕРА (09.12.2026, просьба владельца): при галочке «На доставке сегодня» под карточками партнёров —
    сколько заказов в каждом статусе курьера, по всем партнёрам (УТОЧНИТЬ — 40, ВЫЕХАЛ — 12, …). Считается тем же
    чтением, что карточки (inbPartBarByRows). Порядок — как в справочнике, «без статуса» последним. */
-function inbCstStripHtml(rows){
-  if(!rows||!rows.cst||!rows.cst.length||!(typeof inbOnDeliveryToday==='function'&&inbOnDeliveryToday()))return '';
+function inbCstStripHtml(rows,opt){
+  opt=opt||{};
+  if(!rows||!rows.cst||!rows.cst.length||!(opt.force||(typeof inbOnDeliveryToday==='function'&&inbOnDeliveryToday())))return '';
   /* 09.12.2026: статус — кнопка-фильтр «Статус курьера» (несколько можно, повторное нажатие снимает).
      Числа считаются без этого фильтра, поэтому видны все статусы, а выбранные подсвечены. */
   const m=new Map(rows.cst),n=v=>Number(v||0).toLocaleString('ru-RU');
-  const pick=new Set(typeof inbCourierStPicked==='function'?inbCourierStPicked():[]);
+  const pick=new Set(opt.pick||(typeof inbCourierStPicked==='function'?inbCourierStPicked():[]));
   const all=typeof extraStatusList==='function'?extraStatusList('courier'):[];
   const items=all.filter(x=>m.get(x.id)).map(x=>({id:x.id,name:x.name,c:m.get(x.id),col:x.color||''}));
   [...m.keys()].forEach(k=>{if(k&&!all.some(x=>x.id===k))items.push({id:k,name:'статус удалён',c:m.get(k),col:''});});
   if(m.get(''))items.push({id:'-none',name:'без статуса',c:m.get(''),col:'',none:true});
   const tot=items.reduce((a,x)=>a+x.c,0);
   const selN=items.filter(x=>pick.has(x.id)).reduce((a,x)=>a+x.c,0);
-  return `<div class="inbcst" id="inbCstStrip"><div class="inbcst-h"><b>По статусам курьера</b><span>на доставке сегодня · всего ${n(tot)}${pick.size?` · выбрано ${n(selN)} · <a href="#" data-inbcst="">показать все</a>`:' · нажмите на статус, чтобы отобрать заказы'}</span></div>
+  return `<div class="inbcst" id="${opt.id||'inbCstStrip'}"><div class="inbcst-h"><b>По статусам курьера</b><span>на доставке сегодня · всего ${n(tot)}${pick.size?` · выбрано ${n(selN)} · <a href="#" data-inbcst="">показать все</a>`:' · нажмите на статус, чтобы отобрать заказы'}</span></div>
     <div class="inbcst-row">${items.map(x=>{const p=tot?Math.round(x.c*100/tot):0,on=pick.has(x.id);
       return `<button type="button" class="inbcst-chip${x.none?' none':''}${on?' on':''}${pick.size&&!on?' dim':''}" data-inbcst="${esc(x.id)}"${x.col?` style="--c:${esc(x.col)}"`:''} title="${esc(x.name)}: ${n(x.c)} — ${on?'снять отбор':'показать только эти заказы'}"><span class="inbcst-top"><i></i><em>${esc(x.name)}</em></span><span class="inbcst-num"><b>${n(x.c)}</b><small>${p}%</small></span><span class="inbcst-bar"><s style="width:${Math.max(p,2)}%"></s></span></button>`;}).join('')}</div></div>`;
 }

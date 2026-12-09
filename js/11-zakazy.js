@@ -1573,6 +1573,7 @@ function renderOrders(mode){
         oneType?null:{v:list.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id)).length,k:'почтовых'},
       ]:[]})}
     <div id="ordersKassa"></div>
+    <div id="ordersCst"></div>
     <div class="panel">
       <div class="panel-head"><h2>Список заказов</h2><span class="count" id="ordersCount">${list.length}</span></div>
       <div class="filters of-filters">
@@ -3567,6 +3568,26 @@ function ordersKassaDayRows(){
     const t=new Date(o.courier_status_at).getTime();return !isNaN(t)&&t>=st;
   });
 }
+/* «ПО СТАТУСАМ КУРЬЕРА» В JYLDAM (09.12.2026, просьба владельца «сделай так же в Jyldam»): та же полоса, что под
+   партнёрами Fullfilment (inbCstStripHtml), при «На доставке сегодня». Числа — по заказам списка БЕЗ фильтра статуса
+   курьера (в памяти), нажатие ставит или снимает статус в фильтре «Статус курьера» (of.cstatus). */
+function ordersCstPaint(){
+  const el=$('ordersCst');if(!el)return;
+  if(ordersMode==='baraholka'||typeof inbCstStripHtml!=='function'||!(typeof ordersOnDeliveryToday==='function'&&ordersOnDeliveryToday())){el.innerHTML='';return;}
+  let base;const keep=of.cstatus;
+  try{of.cstatus='';base=filteredOrders();}finally{of.cstatus=keep;}
+  const m=new Map();base.forEach(o=>{const k=o.courier_status_id||'';m.set(k,(m.get(k)||0)+1);});
+  const rows=[];rows.cst=[...m.entries()];
+  el.innerHTML=inbCstStripHtml(rows,{pick:ordersCstPicked(),id:'ordCstStrip',force:true});
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-inbcst]');if(!b||!b.closest('#ordCstStrip'))return;
+  e.preventDefault();e.stopPropagation();
+  const id=b.getAttribute('data-inbcst')||'';
+  let pk=ordersCstPicked();
+  if(!id)pk=[];else if(pk.includes(id))pk=pk.filter(x=>x!==id);else pk.push(id);
+  ordersPickApply('cstatus',$('ofcstatus'),pk,ordersCstPickLabel);
+},true);
 function ordersKassaPaint(rows){
   const el=$('ordersKassa');if(!el)return;
   const dayView=ordersKassaOn()&&ordersKassaDayView();
@@ -3646,7 +3667,7 @@ function ordersKassaPaint(rows){
 function drawOrders(){
   ordersStateSave();
   const el=$('orderTable');const allRows=filteredOrders();
-  ordersKassaPaint(allRows);
+  ordersKassaPaint(allRows);try{ordersCstPaint();}catch(e){console.warn('ordersCst',e);}
   // счётчик у «Список заказов» = число с учётом ВСЕХ фильтров (вкл. тип доставки, поиск)
   const cntEl=$('ordersCount');if(cntEl)cntEl.textContent=allRows.length;
   removeOrdersPager(); // убрать старую плавающую панель, если была

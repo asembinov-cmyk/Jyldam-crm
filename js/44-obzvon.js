@@ -551,10 +551,13 @@ function cdLiveTick(){
 async function cdTakeForMe(o){
   try{
     if(!o||!o.id||!(typeof inbIsLogist==='function'&&inbIsLogist()))return;
-    if(String(o.logistics_operator||'').trim())return;
     const me=String((S.me&&(S.me.full_name||S.me.email))||'').trim();if(!me)return;
+    const cur=String(o.logistics_operator||'').trim();
+    // 09.12.2026: заказ снова в «Обработке» (status_kz 0) свободен — его забирает тот, кому он попал
+    const reopen=String(o.status_kz==null?'':o.status_kz)==='0';
+    if(cur&&(!reopen||cur.toLowerCase()===me.toLowerCase()))return;
     const {data,error}=await sb.from('inbound_orders').update({logistics_operator:me}).eq('id',o.id)
-      .or('logistics_operator.is.null,logistics_operator.eq.""').select('id,logistics_operator');
+      .or('logistics_operator.is.null,logistics_operator.eq."",status_kz.eq.0').select('id,logistics_operator');
     if(error){console.warn('обзвон: заказ не закреплён',error);return;}
     if(data&&data[0]){
       o.logistics_operator=data[0].logistics_operator;
