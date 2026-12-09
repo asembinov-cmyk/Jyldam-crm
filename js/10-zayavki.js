@@ -1288,7 +1288,11 @@ function pickupModal(id,readonly){
       const prevStatus=p?(p.status_id||''):'';
       // статус: у новой заявки — «Новый»; у существующей — сохраняем текущий
       const newStatus=p?(p.status_id||defaultPickupStatusId()):defaultPickupStatusId();
-      const row={pickup_date:val('m_date')||null,city_id:val('m_city')||null,name,address:val('m_address').trim(),
+      // У новой заявки Барахолки поля «Город» нет — берём город из карточки партнёра. Без него
+      // заявка жила без города и её заказы считались над фильтром «другими» (09.12.2026).
+      let cityId=$('m_city')?(val('m_city')||null):(p?(p.city_id||null):null);
+      if(!cityId){const ptc=(typeof findPartnerByNameLoose==='function')?findPartnerByNameLoose(name):null;if(ptc&&ptc.city_id)cityId=ptc.city_id;}
+      const row={pickup_date:val('m_date')||null,city_id:cityId,name,address:val('m_address').trim(),
         delivery_address:$('m_delivery_addr')?(val('m_delivery_addr').trim()||null):null,
         phone:phoneVal('m_phone'),district_id:val('m_district')||null,courier_id:val('m_courier')||null,
         orders:(p?(parseInt(p.orders||'0',10)||0):0),sales_id:val('m_sales')||null,processor_id:val('m_proc')||null,
