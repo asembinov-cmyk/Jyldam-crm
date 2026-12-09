@@ -146,6 +146,7 @@ function oaRowHtml(r,i){
     <td data-label="Админ логистики">${esc(r.adm||'—')}${r.oper?`<small class="cell-time">оператор ${esc(r.oper)}</small>`:''}</td>
     <td data-label="Сумма">${r.paid?'<span class="wh-cat">оплачено отправителем</span>':(r.amount!=null?(disc?'<b class="sum-diff">':'')+Math.round(r.amount).toLocaleString('ru-RU')+' ₸'+(disc?'</b>':''):'—')}${disc?`<small class="cell-time">без скидки ${Math.round(+r.price).toLocaleString('ru-RU')}</small>`:''}</td>
     <td data-label="Дата оплаты">${oaDay(r.pay)}</td>
+    ${typeof kpsCell==='function'?kpsCell(r.sec==='cpa'?'cpa':'orders',r):'<td data-label="Статус оплаты Pay">—</td>'}
     <td data-label="Трек">${r.track?`<span class="id-copy">${esc(r.track)}${typeof copyBtn==='function'?copyBtn(r.track):''}</span>`:'—'}</td>
     <td data-label="Комментарий">${note?`<span class="oa-note" title="${esc(note)}">${esc(note)}</span>`:'—'}</td>
   </tr>`;
@@ -542,8 +543,8 @@ function renderOrdersAll(){
       <span class="oa-pg"><button class="btn sm ghost" id="oaPrev" ${oaPage<=1?'disabled':''}>‹ Назад</button> Стр. ${oaPage} / ${pages} <button class="btn sm ghost" id="oaNext" ${oaPage>=pages?'disabled':''}>Вперёд ›</button>
       <select id="oaPer">${[50,100,200,500].map(n=>`<option ${n===oaPer?'selected':''}>${n}</option>`).join('')}</select></span>
     </div>
-    <div class="table-scroll"><table class="resp-table oa-table"><thead><tr><th class="oa-ck"><input type="checkbox" id="oaCkAll" title="Отметить все заказы на странице" ${d&&d.rows&&d.rows.length&&d.rows.every(r=>oaSel.has(r.id))?'checked':''}></th><th>№</th><th>Раздел</th><th>ID</th><th>Создан</th><th>Доставка</th><th>Отправитель</th><th>Клиент</th><th>Телефон</th><th>Город</th><th>Тип доставки</th><th>Статус заказа</th><th>Статус заборщика</th><th>Статус отправки</th><th>Статус посылки</th><th>Статус почты</th><th>Статус курьера</th><th>Статус проверки</th><th>Статус контроля</th><th>Курьер</th><th>Админ логистики</th><th>Сумма</th><th>Дата оплаты</th><th>Трек</th><th>Комментарий</th></tr></thead>
-    <tbody>${!d?'<tr><td colspan="25" class="hint" style="padding:16px">Загружаем заказы…</td></tr>':d.error?`<tr><td colspan="25" style="padding:16px;color:var(--rust)">Не удалось загрузить: ${esc(d.error)} <button class="btn sm ghost" id="oaRetry">Повторить</button></td></tr>`:(d.rows.length?d.rows.map(oaRowHtml).join(''):'<tr><td colspan="25" class="hint" style="padding:16px">По фильтру заказов нет</td></tr>')}</tbody></table></div>
+    <div class="table-scroll"><table class="resp-table oa-table"><thead><tr><th class="oa-ck"><input type="checkbox" id="oaCkAll" title="Отметить все заказы на странице" ${d&&d.rows&&d.rows.length&&d.rows.every(r=>oaSel.has(r.id))?'checked':''}></th><th>№</th><th>Раздел</th><th>ID</th><th>Создан</th><th>Доставка</th><th>Отправитель</th><th>Клиент</th><th>Телефон</th><th>Город</th><th>Тип доставки</th><th>Статус заказа</th><th>Статус заборщика</th><th>Статус отправки</th><th>Статус посылки</th><th>Статус почты</th><th>Статус курьера</th><th>Статус проверки</th><th>Статус контроля</th><th>Курьер</th><th>Админ логистики</th><th>Сумма</th><th>Дата оплаты</th><th>Статус оплаты Pay</th><th>Трек</th><th>Комментарий</th></tr></thead>
+    <tbody>${!d?'<tr><td colspan="26" class="hint" style="padding:16px">Загружаем заказы…</td></tr>':d.error?`<tr><td colspan="26" style="padding:16px;color:var(--rust)">Не удалось загрузить: ${esc(d.error)} <button class="btn sm ghost" id="oaRetry">Повторить</button></td></tr>`:(d.rows.length?d.rows.map(oaRowHtml).join(''):'<tr><td colspan="26" class="hint" style="padding:16px">По фильтру заказов нет</td></tr>')}</tbody></table></div>
   </div>`;
   document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
   const go=()=>{oaPage=1;oaSel.clear();renderOrdersAll();};      // отбор сменился — отметки сбрасываются
@@ -641,6 +642,7 @@ function renderOrdersAll(){
   $('oaPer').onchange=e=>{oaPer=+e.target.value||50;go();};
   // галочки, правка в ячейках, «Действие»
   oaActBind();
+  if(typeof kpsLoad==='function'){kpsLoad('orders',$('main'));kpsLoad('cpa',$('main'));}   // «Статус оплаты Pay» — js/32
   const rowById=id=>((d&&d.rows)||[]).find(r=>r.id===id);
   document.querySelectorAll('[data-oack]').forEach(cb=>cb.onchange=()=>{const r=rowById(cb.dataset.oack);
     if(cb.checked&&r)oaSel.set(r.id,r);else oaSel.delete(cb.dataset.oack);renderOrdersAll();});
