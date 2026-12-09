@@ -4835,3 +4835,6 @@ td.td-kps{white-space:nowrap}
 .acn-city{color:var(--muted);font-size:12.5px;white-space:nowrap}
 @media(max-width:720px){.acn{flex-direction:column}.acn-side{flex:none;flex-direction:row;flex-wrap:wrap;max-height:none}}
 .inbc-comment{margin-top:14px}
+
+/* счёт Kaspi на часть суммы (09.12.2026) */
+.dc2-kpin small{font-size:13.5px;font-weight:700;color:#1a7f37}

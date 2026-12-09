@@ -1358,10 +1358,16 @@ function dcabKpWatch(){
 }
 function dcabKpRow(o){
   const k=dcabKpOf(o.id),busy=dcabKpBusy===o.id?' disabled':'';
+  const paidSum=k?(+k.paid_sum||0):0,rest=Math.max(0,(+o.amount||0)-paidSum);
+  const paidNote=paidSum>0&&k&&k.status!=='paid'?` · уже оплачено Kaspi ${dcabMoney(paidSum)}`:'';
   if(k&&k.status==='pending')
-    return `<div class="dc2-kp wait"><span><b>Счёт Kaspi на ${dcabMoney(k.amount)}</b> выставлен${k.own_phone?' на другой номер':''} — ждёт оплаты</span><button type="button" data-dcabkp="check:${o.id}"${busy}>Проверить</button><button type="button" class="rm" data-dcabkp="cancel:${o.id}"${busy}>Отменить</button></div>`;
-  if(k&&k.status==='paid')
-    return `<div class="dc2-kp paid">${DC.check}<span><b>Счёт Kaspi на ${dcabMoney(k.amount)} оплачен</b>${k.paid_at?' · '+esc(fmtDateTime(k.paid_at)):''}</span></div>`;
+    return `<div class="dc2-kp wait"><span><b>Счёт Kaspi на ${dcabMoney(k.amount)}</b> выставлен${k.own_phone?' на другой номер':''} — ждёт оплаты${paidNote}</span><button type="button" data-dcabkp="check:${o.id}"${busy}>Проверить</button><button type="button" class="rm" data-dcabkp="cancel:${o.id}"${busy}>Отменить</button></div>`;
+  if(k&&k.status==='paid'){
+    /* (09.12.2026) оплачена ЧАСТЬ суммы: остаток курьер берёт наличными или выставляет ещё один счёт */
+    const part=rest>0&&(+o.amount>0);
+    const more=part&&!o.closed&&dcabKp.term===true;
+    return `<div class="dc2-kp paid">${DC.check}<span><b>Счёт Kaspi на ${dcabMoney(k.amount)} оплачен</b>${k.paid_at?' · '+esc(fmtDateTime(k.paid_at)):''}${part?`<br>оплачено Kaspi ${dcabMoney(paidSum)} из ${dcabMoney(o.amount)} · осталось <b>${dcabMoney(rest)}</b> — наличными или ещё одним счётом`:''}</span>${more?`<button type="button" data-dcabkp="open:${o.id}"${busy}>Счёт на остаток</button>`:''}</div>`;
+  }
   /* счёт отменён / отклонён / истёк — показываем всегда, даже у закрытого заказа (вопрос владельца 08.12.2026:
      «почему не показан статус оплаты „отменён"»); у открытого заказа рядом — выставить заново */
   const KD={cancelled:'отменён',rejected:'отклонён клиентом или Kaspi',expired:'истёк — не оплачен за сутки'};
@@ -1369,7 +1375,7 @@ function dcabKpRow(o){
      (просьба владельца 08.12.2026: «не от привязки к городу, а от наличия терминала в карточке») */
   const again=(+o.amount>0)&&!o.closed&&dcabKp.term===true;
   if(k&&KD[k.status])
-    return `<div class="dc2-kp off"><span><b>Счёт Kaspi на ${dcabMoney(k.amount)}</b> ${KD[k.status]}${k.created_at?' · '+esc(fmtDateTime(k.created_at)):''}</span>${again?`<button type="button" data-dcabkp="open:${o.id}"${busy}>Выставить заново</button>`:''}</div>`;
+    return `<div class="dc2-kp off"><span><b>Счёт Kaspi на ${dcabMoney(k.amount)}</b> ${KD[k.status]}${k.created_at?' · '+esc(fmtDateTime(k.created_at)):''}${paidNote}</span>${again?`<button type="button" data-dcabkp="open:${o.id}"${busy}>Выставить заново</button>`:''}</div>`;
   if(!again)return '';
   return `<button type="button" class="dc2-btn wide dc2-kpb" data-dcabkp="open:${o.id}"><i class="dc2-kpi">K</i> Выставить счёт Kaspi Pay</button>`;
 }
@@ -1384,31 +1390,47 @@ function dcabKpPhoneOk(v){let d=String(v||'').replace(/\D/g,'');if(d.length===11
 function dcabKpOpen(id){
   const o=dcabOrderOf(id);if(!o)return;
   const hasPh=dcabIsOffice()?!!phoneStored(o.phone):!!o.has_phone;
-  dcabSheet={id,mode:'kaspi',q:'',own:!hasPh};
+  const k0=dcabKpOf(id),paid0=k0?(+k0.paid_sum||0):0;
+  const total=Math.max(0,(+o.amount||0)-paid0);   // сколько ещё можно выставить
+  dcabSheet={id,mode:'kaspi',q:'',own:!hasPh,part:false};
   let el=$('dcabSheet');if(el)el.remove();
   el=document.createElement('div');el.id='dcabSheet';el.className='dc2-sh';document.body.appendChild(el);
   dcabLock();
   el.addEventListener('touchmove',e=>{if(e.target===el)e.preventDefault();},{passive:false});
-  const money=dcabMoney(o.amount);
+  const money=dcabMoney(total);
   el.innerHTML=`<div class="dc2-shp" role="dialog" aria-label="Счёт Kaspi Pay">
     <div class="dc2-shh"><div class="dc2-grab"></div><h3>Счёт Kaspi Pay · заказ #${esc(o.code||'')}</h3>
-      <p>${esc(o.client||'')}${o.client?' · ':''}сумма счёта <b>${money}</b></p></div>
+      <p>${esc(o.client||'')}${o.client?' · ':''}${paid0>0?`оплачено Kaspi ${dcabMoney(paid0)} из ${dcabMoney(o.amount)}, осталось <b>${money}</b>`:`сумма заказа <b>${money}</b>`}</p></div>
     <div class="dc2-tm">
       <div class="dc2-kpo">
         <button type="button" data-dckp="order"${hasPh?'':' disabled'}><b>На номер из заказа</b><span>${hasPh?'номер клиента не показывается':'в заказе номера нет'}</span></button>
         <button type="button" data-dckp="own"><b>На другой номер</b><span>впишите номер Kaspi клиента</span></button>
       </div>
+      <div class="dc2-kpo">
+        <button type="button" data-dckp="all"><b>Вся сумма</b><span>${money}</span></button>
+        <button type="button" data-dckp="part"><b>Часть суммы</b><span>остальное — наличными</span></button>
+      </div>
+      <label class="dc2-kpin" id="dcabKpAmIn"><span>Сумма счёта Kaspi, ₸</span><input id="dcabKpAm" type="text" inputmode="numeric" autocomplete="off" placeholder="например ${Math.round(total/2)}"><small id="dcabKpCash"></small></label>
       <label class="dc2-kpin" id="dcabKpIn"><span>Номер, на который выставить счёт</span><input id="dcabKpPh" type="tel" inputmode="tel" autocomplete="off" placeholder="8 7XX XXX XX XX" maxlength="18"></label>
       <div class="dc2-kperr" id="dcabKpErr" hidden></div>
     </div>
-    <div class="dc2-shf"><button type="button" class="go" data-dckp="send">Выставить счёт на ${money}</button><button type="button" data-dcsh="close">Отмена</button></div>
+    <div class="dc2-shf"><button type="button" class="go" data-dckp="send" id="dcabKpGo">Выставить счёт на ${money}</button><button type="button" data-dcsh="close">Отмена</button></div>
   </div>`;
   const paint=()=>{
     const own=!!(dcabSheet&&dcabSheet.own);
     el.querySelector('[data-dckp="order"]').classList.toggle('on',!own);
     el.querySelector('[data-dckp="own"]').classList.toggle('on',own);
     el.querySelector('#dcabKpIn').hidden=!own;
+    const part=!!(dcabSheet&&dcabSheet.part);
+    el.querySelector('[data-dckp="all"]').classList.toggle('on',!part);
+    el.querySelector('[data-dckp="part"]').classList.toggle('on',part);
+    el.querySelector('#dcabKpAmIn').hidden=!part;
+    const am=part?amOf():total,go=el.querySelector('#dcabKpGo'),cs=el.querySelector('#dcabKpCash');
+    if(go&&!dcabKpBusy)go.textContent=am>0?'Выставить счёт на '+dcabMoney(am):'Впишите сумму счёта';
+    if(cs)cs.textContent=part&&am>0&&am<total?'Наличными возьмите '+dcabMoney(total-am):'';
   };
+  const amOf=()=>{const v=Math.round(+String(el.querySelector('#dcabKpAm').value||'').replace(/[^\d]/g,''));return v>0?v:0;};
+  el.querySelector('#dcabKpAm').addEventListener('input',()=>paint());
   const err=msg=>{const b=el.querySelector('#dcabKpErr');b.textContent=msg||'';b.hidden=!msg;};
   paint();
   el.addEventListener('click',async e=>{
@@ -1417,16 +1439,23 @@ function dcabKpOpen(id){
     const b=t.closest('[data-dckp]');if(!b||b.disabled||!dcabSheet)return;
     const k=b.dataset.dckp;
     if(k==='order'||k==='own'){dcabSheet.own=k==='own';err('');paint();if(dcabSheet.own)setTimeout(()=>{try{el.querySelector('#dcabKpPh').focus();}catch(x){}},60);return;}
+    if(k==='all'||k==='part'){dcabSheet.part=k==='part';err('');paint();if(dcabSheet.part)setTimeout(()=>{try{el.querySelector('#dcabKpAm').focus();}catch(x){}},60);return;}
     if(k!=='send'||dcabKpBusy)return;
     let phone=null;
+    let amount=null;
+    if(dcabSheet.part){amount=amOf();
+      if(!amount){err('Впишите сумму счёта');return;}
+      if(amount>total){err('Сумма больше, чем осталось оплатить ('+dcabMoney(total)+')');return;}}
     if(dcabSheet.own){phone=dcabKpPhoneOk(el.querySelector('#dcabKpPh').value);if(!phone){err('Номер неверный: нужен казахстанский мобильный, например 8 701 123 45 67');return;}}
     dcabKpBusy=id;b.disabled=true;const label=b.textContent;b.textContent='Выставляем счёт…';err('');
     let r;
-    try{r=await callEdge(DCAB_KP_FN,phone?{action:'bill',order_id:id,phone}:{action:'bill',order_id:id});}catch(x){r={error:String(x&&x.message||x)};}
+    const body={action:'bill',order_id:id};if(phone)body.phone=phone;if(amount)body.amount=amount;
+    try{r=await callEdge(DCAB_KP_FN,body);}catch(x){r={error:String(x&&x.message||x)};}
     dcabKpBusy='';
     if(r&&r.ok&&r.invoice){
       dcabKpPut(r.invoice,true);dcabSheetClose();dcabKpRepaint();dcabKpWatch();
-      toast('Счёт на '+dcabMoney(r.invoice.amount)+' выставлен — клиент увидит его в приложении Kaspi',6000);
+      const cashPart=total-(+r.invoice.amount||0);
+      toast('Счёт на '+dcabMoney(r.invoice.amount)+' выставлен — клиент увидит его в приложении Kaspi'+(cashPart>0?'. Наличными возьмите '+dcabMoney(cashPart):''),7000);
       return;
     }
     if(r&&r.pending){dcabSheetClose();toast(r.error||'Счёт уже выставлен',6000);dcabKpLoad();return;}
