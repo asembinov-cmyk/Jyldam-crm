@@ -677,13 +677,13 @@ function fillEnsureLoaded(){
 let fillChat = null;        // {key, at, rows, err}
 let fillChatBusy = '';
 const FILL_CHAT_TTL = 120000;
-const fillChatKey = () => { const p = fillPeriod(); return p.from + '|' + p.to; };
+const fillChatKey = () => { const p = fillPeriod(); return (fillBar() ? 'bar|' : 'main|') + p.from + '|' + p.to; };
 async function fillChatLoad(){
   const key = fillChatKey();
   if(fillChatBusy === key) return;
   if(fillChat && fillChat.key === key && nowMs() - fillChat.at < FILL_CHAT_TTL) return;
   fillChatBusy = key;
-  const { from, to } = fillPeriod();
+  const { from, to } = fillPeriod(), bar = fillBar();
   const res = { key, at: nowMs(), rows: [], err: '' };
   try{
     // границы дня МЕСТНЫЕ: created_at в базе по Гринвичу
@@ -691,6 +691,7 @@ async function fillChatLoad(){
     for(let p = 0; p < 20; p++){
       const r = await sb.from('orders').select('id,created_at,filled_at,delivery_id,partner_id,sender')
         .eq('ai_created', true).gte('created_at', a).lte('created_at', b)
+        [bar ? 'eq' : 'or'](...(bar ? ['calc_group', 'baraholka'] : ['calc_group.is.null,calc_group.neq.baraholka']))
         .order('created_at', { ascending: false }).order('id').range(p * 1000, p * 1000 + 999);
       if(r.error) throw r.error;
       res.rows = res.rows.concat(r.data || []);
@@ -704,7 +705,7 @@ async function fillChatLoad(){
 }
 function fillChatHtml(){
   const head = n => `<div class="panel-head"><h2>Заказы из чата</h2>
-    <span class="fc-sub">принял ассистент WhatsApp${n == null ? '' : ` · за период <b>${n}</b>`}</span></div>`;
+    <span class="fc-sub">принял ассистент WhatsApp${fillBar() ? ' · Jyldam Almaty Baraholka' : ' · Jyldam'}${n == null ? '' : ` · за период <b>${n}</b>`}</span></div>`;
   if(!fillChat || fillChat.key !== fillChatKey())
     return head(null) + '<div class="fc-note">Считаем заказы из чата…</div>';
   if(fillChat.err)
@@ -1044,7 +1045,7 @@ function renderFilling(){
         <span class="ft-legend-note">«За день» — сколько времени реально ушло на заказы, простои не считаются</span>
       </div>
     </div>`:''}
-    ${(fillBar()||!isAdmin())?'':`<div class="panel fill-chat"><div id="fillChatBox">${fillChatHtml()}</div></div>`}
+    ${!isAdmin()?'':`<div class="panel fill-chat"><div id="fillChatBox">${fillChatHtml()}</div></div>`}
     ${fillBar()&&typeof barFillScanHtml==='function'?barFillScanHtml(free.length):`<div class="fill-take">
       <button class="btn" id="fillNextBottom" ${free.length||mine.length?'':'disabled'}>Взять следующий</button>
       <span>${free.length
@@ -1055,7 +1056,7 @@ function renderFilling(){
     </div>`}`;
 
   fillCdTick();   // обратный отсчёт в «У меня в работе» — и сам погаснет, когда нечего считать
-  if(!fillBar()&&isAdmin())fillChatLoad(); // заказы из чата за выбранный период — своим запросом, рисует только свой блок
+  if(isAdmin())fillChatLoad(); // заказы из чата за выбранный период — своим запросом, рисует только свой блок
   document.querySelectorAll('[data-fillbranch]').forEach(b=>b.onclick=()=>fillSetBranch(b.dataset.fillbranch));
   ['fillNext','fillNextBottom'].forEach(id=>{const b=$(id);if(b)b.onclick=()=>fillTakeNext();});
   if(fillBar()&&typeof barFillScanBind==='function')barFillScanBind();   // Барахолка: заказ по штрих-коду (js/53)
