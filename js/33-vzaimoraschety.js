@@ -111,11 +111,26 @@ function stInView(o, view) {
 
 /* Барахолка остаётся тем же модулем с теми же правами: вкладка видна только тому,
    кому раньше был доступен отдельный пункт «Взаиморасчёты барахолки». */
+/* КТО КАКУЮ ВКЛАДКУ ВИДИТ (09.12.2026, просьба владельца): роль с «Барахолкой» в названии — только
+   «Jyldam Almaty Baraholka»; остальные роли — только «Взаиморасчёты с отправителями Jyldam» (так у руководителя
+   отдела заборов Jyldam, хотя Барахолка ей открыта); администратор — обе вкладки. Ограничение экрана. */
+function stRoleBar() {
+  try {
+    const ro = (S.roles || []).find((x) => x.id === (S.me && S.me.role_id));
+    return /барахол/i.test(String((ro && ro.name) || ""));
+  } catch (e) { return false; }
+}
+function stIsAdminSt() { return typeof isAdmin === "function" && isAdmin(); }
 function stBarAllowed() {
-  return typeof canMod !== "function" || (canMod("baraholka") && canMod("settlements")) || (typeof isAdmin === "function" && isAdmin());
+  if (typeof canMod !== "function") return true;
+  return stIsAdminSt() || (stRoleBar() && canMod("baraholka") && canMod("settlements"));
+}
+function stMainAllowed() {
+  if (typeof canMod !== "function") return true;
+  return stIsAdminSt() || (canMod("settlements") && !stRoleBar());
 }
 function stModuleTabs() {
-  if (!stBarAllowed()) return "";
+  if (!stBarAllowed() || !stMainAllowed()) return "";
   const bar = settlementsPane === "bar";
   return `<div class="wh3-tabs st-mod-tabs">
     <button type="button" data-stpane="main" class="${bar ? "" : "active"}">Взаиморасчёты с отправителями Jyldam</button>
@@ -127,6 +142,7 @@ function stBindModuleTabs(root) {
   root.querySelectorAll("[data-stpane]").forEach((b) => b.onclick = () => {
     const next = b.dataset.stpane === "bar" ? "bar" : "main";
     if (next === "bar" && !stBarAllowed()) return;
+    if (next === "main" && !stMainAllowed()) return;
     if (next === settlementsPane) return;
     settlementsPane = next;
     if (next === "bar") {
@@ -1602,6 +1618,12 @@ function stWatchPayments() {
 async function renderSettlements() {
   const main = $("main");
   if (typeof canMod === "function" && !canMod("settlements") && !(typeof isAdmin === "function" && isAdmin())) {
+    stStopPayWatch();
+    main.innerHTML = '<div class="empty"><div class="big">Нет доступа к взаиморасчётам</div></div>';
+    return;
+  }
+  if (!stMainAllowed() && stBarAllowed()) settlementsPane = "bar";
+  if (!stMainAllowed() && !stBarAllowed()) {
     stStopPayWatch();
     main.innerHTML = '<div class="empty"><div class="big">Нет доступа к взаиморасчётам</div></div>';
     return;

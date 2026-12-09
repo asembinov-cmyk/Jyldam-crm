@@ -1858,7 +1858,8 @@ function buildNav(opts){
 
     const money=[];
     if(canMod('finance'))money.push({k:'finance',label:'Движение денежных средств',icon:'finance'});
-    if(canMod('settlements'))money.push({k:'settlements',label:'Взаиморасчёты с отправителями Jyldam',icon:'settlements'});
+    if(canMod('settlements')){const bo=typeof stMainAllowed==='function'&&!stMainAllowed()&&typeof stBarAllowed==='function'&&stBarAllowed();
+      if(bo||typeof stMainAllowed!=='function'||stMainAllowed())money.push({k:'settlements',label:bo?'Взаиморасчёты Jyldam Almaty Baraholka':'Взаиморасчёты с отправителями Jyldam',icon:'settlements'});}
     if(canMod('calc'))money.push({k:'calc',label:'Калькуляция',icon:'calc'});
     // «Прибыль» — только администратору, в «Ролях и правах» её нет (js/42)
     if(isAdmin())money.push({k:'profit',label:'Прибыль',icon:'profit'});
