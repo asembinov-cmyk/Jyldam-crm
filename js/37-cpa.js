@@ -3197,6 +3197,10 @@ function inbBulkTermsOf(q){
     if(words.length>1&&words.every(w=>/\d/.test(w)))words.forEach(w=>out.push(w));else out.push(p);
   });
   const uniq=[...new Set(out)];
+  /* (09.12.2026) один ПОЛНЫЙ номер — наш внутренний ID (8 цифр), номер KET (7 цифр) или трек — тоже ищется точно:
+     обычный поиск по части номера в восьми колонках по всем датам шёл 3–7 секунд на каждый счётчик, и у тех,
+     кто весь день ищет заказы по номеру, раздел «лагал». Часть номера (короче) по-прежнему ищется по части. */
+  if(uniq.length===1&&(/^\d{7,8}$/.test(uniq[0])||/^[A-Za-z]{2}\d{9}[A-Za-z]{2}$/.test(uniq[0])))return uniq;
   return uniq.length>INB_BULK_MIN?uniq:null;
 }
 async function inbBulkSearch(terms){
