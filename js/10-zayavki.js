@@ -399,7 +399,15 @@ function pickupCityAvgHtml(rows){
   });
   const chip=(nm,x)=>{const avg=x.n?Math.round(x.o/x.n*10)/10:0;
     return `<span class="mhero-st mhero-city" title="${esc(nm)}: заборов ${x.n}, заказов ${x.o}"><b>${x.n}</b><span>${esc(nm)} · заборов · в среднем ${String(avg).replace('.',',')} заказов на забор</span></span>`;};
-  return `<span class="mhero-sep"></span>${chip('Алматы',c.alma)}${chip('Астана',c.asta)}`;
+  // Заборы у частных лиц (карточки «Физ лицо Алматы/Астана») — по городу заявки (09.12.2026).
+  const fz={alma:0,asta:0};
+  (rows||[]).forEach(p=>{
+    if(typeof isFizlicoName!=='function'||!isFizlicoName(p.name))return;
+    const nm=((typeof cityName==='function'?cityName(p.city_id):'')+' '+(p.name||'')).toLowerCase();
+    if(/алмат/.test(nm))fz.alma++;else if(/астан|нур-?султан/.test(nm))fz.asta++;
+  });
+  const fchip=(nm,n)=>`<span class="mhero-st mhero-city" title="Заборов у частных лиц (Физ лицо ${esc(nm)})"><b>${n}</b><span>Физ лицо · ${esc(nm)}</span></span>`;
+  return `<span class="mhero-sep"></span>${chip('Алматы',c.alma)}${chip('Астана',c.asta)}<span class="mhero-sep"></span>${fchip('Алматы',fz.alma)}${fchip('Астана',fz.asta)}`;
 }
 function paintPickupHead(){
   const rows=filteredPickups();
