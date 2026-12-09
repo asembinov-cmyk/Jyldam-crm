@@ -1013,6 +1013,10 @@ async function inbKetTypeLoad(){
     list=(await inbKetCountFiltered(list)).filter(c=>c.n>0||picked.has(c.key));
     list.filtered=true;
   }
+  // по алфавиту, а не по числу заказов (просьба владельца 09.12.2026)
+  const filt=list.filtered;
+  list=list.slice().sort((a,b)=>a.label.localeCompare(b.label,'ru',{sensitivity:'base'})||a.key.localeCompare(b.key));
+  if(filt)list.filtered=true;
   _inbKetCache={key,list};
   return list;
 }
@@ -1907,7 +1911,8 @@ function inbRatesLoad(){
     try{
       if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
       const {data,error}=await sb.rpc('courier_pay_rates_list');
-      if(error||!Array.isArray(data)){_inbRates.denied=true;return false;}
+      if(error)return false;                       // сбой сети — не «нет прав»: карточка не пропадает навсегда
+      if(!Array.isArray(data)){_inbRates.denied=true;return false;}
       const m=new Map();data.forEach(r=>{if(r&&r.s&&r.c&&r.a!=null)m.set(r.s+'|'+r.c,+r.a||0);});
       _inbRates.map=m;_inbRates.at=Date.now();return true;
     }catch(e){return false;}

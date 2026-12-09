@@ -731,7 +731,7 @@ function sfBindSession(s){
   const done=e=>{
     if(sfSession!==s)return;
     sfStopTone();clearInterval(sfTimer);sfTimer=null;
-    const wasTalk=sfCall==='talk';
+    const wasTalk=sfCall==='talk', wasOut=sfCall==='out';
     sfSession=null;sfCall='';sfProg=false;sfStuck='';sfStage='';clearTimeout(sfWatchT);
     if(sfCourier)sfDiag('end',{talk:wasTalk,cause:String((e&&e.cause)||''),dur:wasTalk?sfDur():''});
     sfWakeOff();
@@ -739,6 +739,14 @@ function sfBindSession(s){
     const cause=e&&e.cause;
     // После обычного разговора причину не пишем: «завершён» и так видно.
     sfNote=wasTalk?'':('Звонок не состоялся: '+(SF_CAUSE_RU[cause]||cause||'нет соединения'));
+    // Клиент положил трубку или сбросил вызов — короткие гудки «занято», вибрация и сообщение (09.12.2026):
+    // в гарнитуре иначе не понять, что разговор уже окончен.
+    if(!sfCourier&&e&&e.originator==='remote'&&(wasTalk||wasOut)){
+      if(wasTalk)sfNote='Клиент положил трубку';
+      sfHangBeep();
+      try{if(navigator.vibrate)navigator.vibrate([150,80,150]);}catch(x){}
+      try{toast(wasTalk?'📵 Клиент положил трубку':('📵 Клиент сбросил вызов'+(cause?' ('+(SF_CAUSE_RU[cause]||cause)+')':'')),4000);}catch(x){}
+    }
     const a=document.getElementById('sfAudio');if(a)a.srcObject=null;
     if(sfSilent){try{sfSilent.stop();}catch(e){}sfSilent=null;}
     if(sfRingOn){const r=document.getElementById('sfRingEl');if(r){try{r.muted=true;r.pause();}catch(e){}}sfRingOn=false;}
@@ -894,6 +902,19 @@ function sfTone(kind){
     };
     beat();
     sfToneTimer=setInterval(beat,period);
+  }catch(e){}
+}
+/* Короткие гудки «занято» после того, как клиент положил трубку: три сигнала 425 Гц по 0,25 с. */
+function sfHangBeep(){
+  try{
+    if(!sfAudioCtx)sfAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(sfAudioCtx.state==='suspended')sfAudioCtx.resume().catch(()=>{});
+    const ctx=sfAudioCtx,osc=ctx.createOscillator(),gain=ctx.createGain();
+    osc.frequency.value=425;gain.gain.value=0;osc.connect(gain);gain.connect(ctx.destination);
+    const t0=ctx.currentTime+0.05;
+    for(let i=0;i<3;i++){gain.gain.setValueAtTime(0.16,t0+i*0.5);gain.gain.setValueAtTime(0,t0+i*0.5+0.25);}
+    osc.start(t0);osc.stop(t0+1.6);
+    osc.onended=()=>{try{osc.disconnect();gain.disconnect();}catch(e){}};
   }catch(e){}
 }
 function sfStopTone(){

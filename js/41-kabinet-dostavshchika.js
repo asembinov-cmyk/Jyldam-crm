@@ -1497,6 +1497,46 @@ function dcabAlarmStart(){
   if(dcabAlarmT)return;
   dcabAlarmT=setInterval(()=>{if(!dcabAlarmCur){const o=dcabAlarmDue();if(o)dcabAlarmShow(o);}},20000);
   setTimeout(()=>{if(!dcabAlarmCur){const o=dcabAlarmDue();if(o)dcabAlarmShow(o);}},3000);
+  setInterval(()=>{if(!document.hidden)dcabNoticeCheck();},20000);
+  setTimeout(dcabNoticeCheck,1500);
+}
+/* ОФИС ПОСТАВИЛ ЗАКАЗУ «ОЖИДАЕТ» — ОПОВЕЩЕНИЕ КУРЬЕРУ (09.12.2026, просьба владельца: «админ логистики с НД ставит
+   в ожидает — в курьерском аккаунте пусть появляется оповещение»). Записи кладёт база (триггер courier_notice_on_status
+   на смену статуса курьера, когда его ставит не сам курьер) и шлёт push. Здесь — окно на весь экран со звуком,
+   раз в 20 секунд спрашиваем courier_notices_my(); «Понятно» отмечает прочитанным (courier_notices_seen). */
+let dcabNoticeBusy=false,dcabNoticeOpen=false;
+async function dcabNoticeCheck(){
+  if(dcabNoticeBusy||dcabNoticeOpen||dcabAlarmCur||!dcab||!dcabIsCourier())return;
+  dcabNoticeBusy=true;
+  try{
+    const {data,error}=await sb.rpc('courier_notices_my');
+    if(!error&&Array.isArray(data)&&data.length)dcabNoticeShow(data);
+  }catch(e){}
+  finally{dcabNoticeBusy=false;}
+}
+function dcabNoticeShow(list){
+  dcabNoticeOpen=true;
+  let el=document.getElementById('dcabNotice');if(!el){el=document.createElement('div');el.id='dcabNotice';el.className='dc2-alarm';document.body.appendChild(el);}
+  const one=list.length===1?list[0]:null;
+  el.innerHTML=`<div class="dc2-alarm-in" role="alertdialog" aria-label="Оповещение">
+    <div class="dc2-alarm-ico">🔔</div>
+    <div class="dc2-alarm-t" style="font-size:21px">${one?esc(one.title):'Администратор изменил заказы: '+list.length}</div>
+    <div class="dc2-alarm-s" style="text-align:left;max-height:46vh;overflow:auto">${list.map(n=>`${one?'':'<b>'+esc(n.title)+'</b><br>'}${esc(n.body||'')}`).join('<hr style="border:0;border-top:1px solid #E5E8EF;margin:8px 0">')}</div>
+    <div class="dc2-alarm-b">
+      ${one?'<button type="button" class="go" data-dnt="open">Открыть заказ</button>':''}
+      <button type="button" data-dnt="ok"${one?'':' class="go"'}>Понятно</button>
+    </div>
+  </div>`;
+  el.onclick=async e=>{
+    const b=e.target.closest('[data-dnt]');if(!b)return;
+    dcabAlarmSound(false);el.remove();dcabNoticeOpen=false;
+    try{await sb.rpc('courier_notices_seen',{p_ids:list.map(n=>n.id)});}catch(x){}
+    if(S.tab!=='mydelivery'){S.tab='mydelivery';if(typeof render==='function')render();}
+    try{await dcabLoad(true);}catch(x){}
+    if(b.dataset.dnt==='open'&&one&&typeof dcabOvOpen==='function')dcabOvOpen({kind:'order',id:one.order_id});
+  };
+  dcabAlarmSound(true);
+  setTimeout(()=>{if(dcabNoticeOpen)dcabAlarmSound(false);},12000);
 }
 function dcabAlarmSound(on){
   try{

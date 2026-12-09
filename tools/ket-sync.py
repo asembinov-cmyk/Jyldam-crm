@@ -38,7 +38,7 @@ MAX_SEND = 5000      # строк за один проход (первый пр�
 FIELDS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "stcur_date"]
 # тип доставки KET (32 = почта); берётся, только если колонка есть в staff_order — иначе
 # SELECT упал бы целиком и остановил бы перенос статусов (проверка has_col при запуске)
-OPT_FIELDS = ["kz_delivery", "deliv_desc", "kz_curier", "ext_id", "return_date", "price", "total_price", "date_total_price", "date_delivery", "kz_admin", "kz_operator",
+OPT_FIELDS = ["kz_delivery", "deliv_desc", "description", "kz_curier", "ext_id", "return_date", "price", "total_price", "date_total_price", "date_delivery", "kz_admin", "kz_operator",
               "kz_code", "status_mail_reset", "status_mail_reset_date"]
 # ПОЧТА (07.12.2026): kz_code — трек-номер, status_mail_reset — «Статус почты» KET («Принятие на почте»,
 # «Возврат по системе», «Принятие на складе») и его дата -> наши kz_code, post_status, post_status_at.
@@ -56,7 +56,7 @@ SUM_ACTIVE = ("Отправлен", "На отправку")
 # deliv_desc - comment of delivery in KET -> our comment column (ket_sync_apply).
 # LATE_FIELDS enter the row signature only when not empty: otherwise, after the script is updated,
 # every order would look changed and all of them would be sent again.
-LATE_FIELDS = ["deliv_desc", "kz_curier", "ext_id", "return_date", "kz_admin", "kz_operator", "kz_code", "status_mail_reset"]
+LATE_FIELDS = ["deliv_desc", "description", "kz_curier", "ext_id", "return_date", "kz_admin", "kz_operator", "kz_code", "status_mail_reset"]
 # kz_admin, kz_operator (06.12.2026) — админ и оператор логистики, которых заказу присвоили в KET (номера) ->
 # наши «Админ логистики» и «Оператор логистики». Ноль у KET значит «не присвоен»: в отпечаток строки не идёт.
 ZERO_EMPTY = ("kz_admin", "kz_operator")
