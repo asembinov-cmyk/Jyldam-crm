@@ -941,8 +941,8 @@ function staffModal(id){
       <div class="field full"><label class="pom-paid"><input type="checkbox" id="u_bar" ${u.works_baraholka?'checked':''}> Работает по заявкам на забор, заказам и партнёрам Барахолки</label>
         <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
       ${isAdmin()?staffViewPrefsHtml(u):''}
-      <div class="st-sec" id="u_kaspi_sec">Счета Kaspi</div>
-      <div class="field full" id="u_kaspi_field"><label>Номер для удалённых счетов Kaspi</label><input id="u_kaspi" inputmode="numeric"><span class="hint">Только для заборщика, доставщика и администратора. Это не телефон входа и не WhatsApp. Номер пишется в карточку курьера или администратора, история хранится на сервере.</span></div>
+      ${holderNow?`<div class="st-sec" id="u_kaspi_sec">Взаиморасчёты: счёт курьеру</div>
+      <div class="field full" id="u_kaspi_field"><label>Номер Kaspi курьера — на него приходит счёт, когда курьер сдаёт собранные деньги</label><input id="u_kaspi" inputmode="numeric"><span class="hint">Это не номер терминала Kaspi Pay (его кассир вписывается в блоке «Терминал Kaspi Pay курьера»), не телефон входа и не WhatsApp. Можно оставить пустым.</span></div>`:''}
       ${(isAdmin()||(typeof courierStatusUnlocker==='function'&&courierStatusUnlocker()))&&u.courier_no?`<div class="st-sec">Терминал Kaspi Pay курьера</div><div class="field full" id="u_kterm"><div class="hint">Загружаем…</div></div>`:''}
     </div>`,
     async()=>{
@@ -1092,12 +1092,13 @@ function staffModal(id){
       if(kaspiPhone&&typeof settlementsSaveKaspi==='function'){
         const holder=staffKaspiHolder(id,courier_kind);
         if(!holder&&baseType==='admin'){toast('Номер Kaspi администратора сохраните в разделе «Взаиморасчёты с отправителями Jyldam»');return false;}
-        if(!holder){toast('Сначала привяжите аккаунт в справочнике курьеров, затем укажите номер Kaspi');return false;}
-        const ph=await settlementsSaveKaspi(holder[0],holder[1],kaspiPhone);
-        if(ph&&ph.error){toast(ph.error);return false;}
+        // без карточки в справочнике курьеров номер взаиморасчётов записать некуда — карточку
+        // сотрудника это не останавливает (поле в таком случае и не показывается)
+        if(holder){const ph=await settlementsSaveKaspi(holder[0],holder[1],kaspiPhone);
+          if(ph&&ph.error){toast('Карточка сохранена, но номер Kaspi для взаиморасчётов не записан: '+ph.error);return false;}}
       }
       if(id===S.me.id){await loadMe({user:{id:S.me.id,email:S.me.email}});buildNav();}
-      toast((kaspiPhone?'Сохранено, номер Kaspi записан':'Сохранено')+(zpNote?' · '+zpNote:''));
+      toast((kaspiPhone&&$('u_kaspi_field')?'Сохранено, номер Kaspi записан':'Сохранено')+(zpNote?' · '+zpNote:''));
       // карточку открывают и из «Прибыли» → «Зарплаты»: перерисовываем тот раздел, где человек стоит
       if(S.tab==='profit'&&typeof renderProfit==='function')renderProfit();else renderUsers();return true;});
   attachPhone('u_phone',u.phone);
