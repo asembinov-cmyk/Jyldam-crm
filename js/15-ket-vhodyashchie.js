@@ -2163,7 +2163,13 @@ function renderInboundPager(total,totalPages,startIdx,shownCount){
     /* 09.12.2026: «Обновить» на панели страниц перечитывает только строки грида (текущую страницу),
        а не всю историю: шапка, карточки партнёров и фильтры остаются как есть. */
     try{
-      if(!S.inbound_full_loaded&&!inboundNeedsFullLoad()&&!(typeof inbBulkOn==='function'&&inbBulkOn())){
+      /* 09.12.2026: на экране результат поиска по номеру (точный поиск) — повторяем сам поиск. Раньше кнопка
+         уходила в loadInbound() и выкачивала все заказы за 60 дней (около 47 тысяч) — у тех, кто ищет по номеру
+         и жмёт «Обновить», раздел вставал на десятки секунд. */
+      if(typeof inbBulkOn==='function'&&inbBulkOn()){
+        const terms=_inbBulk.terms;_inbBulk=null;
+        await inbBulkSearch(terms);
+      }else if(!S.inbound_full_loaded&&!inboundNeedsFullLoad()){
         _inboundPageCache.clear();
         const pg=await loadInboundPage(inbPage);
         S.inbound_orders=pg.orders;S.inbound_items=pg.items;
