@@ -21,7 +21,7 @@
   button,input,select{font:inherit;color:inherit}
   .hide{display:none!important}
   .top{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
-  .top-in{max-width:1240px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .top-in{max-width:none;margin:0;padding:12px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .brand{display:flex;align-items:center;gap:12px;min-width:0}
   .brand img{height:30px;width:auto;display:block}
   .brand small{font-size:10.5px;font-weight:600;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;padding-left:12px;border-left:1px solid var(--line);white-space:nowrap}
@@ -33,7 +33,8 @@
   .btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
   .btn.pri:hover{background:var(--blue-dk)}
   .btn:disabled{opacity:.5;cursor:default}
-  .wrap{max-width:1240px;margin:0 auto;padding:18px}
+  .wrap{max-width:none;margin:0;padding:18px 24px}
+  @media(max-width:760px){.wrap{padding:14px 12px}.top-in{padding:10px 12px}}
   /* вход */
   .login{max-width:400px;margin:9vh auto 0;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 24px;box-shadow:0 8px 24px -16px rgba(20,30,60,.3)}
   .login h1{font-size:24px;margin-bottom:4px}
@@ -199,7 +200,7 @@
           <div class="geo" id="geoBox"><div class="empty">…</div></div>
         </div>
       </div>
-      <p class="note">«По дате заказа» — заказы, оформленные за период, и какая их часть уже выкуплена (почта оплачивается через 1–3 недели, поэтому у свежих заказов выкуп ещё низкий). «По дате оплаты» — заказы, деньги за которые пришли за период. «Выкуп» — заказы, за которые получены деньги: у курьерских — по статусу курьера, у почтовых — «Оплачен». «Касса выкупа» — их сумма; наличные и Kaspi Pay — как получил курьер, «Почта» — наложенный платёж почтовых заказов. Изменить или отменить заказ можно через менеджера Jyldam Logistics.</p>
+      <p class="note">«По дате заказа» — заказы, оформленные за период, и какая их часть уже выкуплена (почта оплачивается через 1–3 недели, поэтому у свежих заказов выкуп ещё низкий). «По дате оплаты» — заказы, деньги за которые пришли за период. «Выкуп» — заказы, за которые получены деньги: у курьерских — по статусу курьера, у почтовых — «Оплачен». «Общая касса выкупа» — их сумма: выкуп курьерских заказов (наличными и Kaspi Pay вместе) и выкуп почтовых заказов (наложенный платёж). Изменить или отменить заказ можно через менеджера Jyldam Logistics.</p>
     </div>
 
     <!-- ТОВАРЫ -->
@@ -326,19 +327,18 @@
   }
   function resetOrders(){f.q='';f.delivery='';f.send='';f.geo='';f.offset=0;$('fq').value='';$('fd').value='';}
   function heroOrders(s){
-    const n=+s.total||0,q=+s.q||0,p=+s.p||0,all=+s.all_sum||0,c=+s.c||0,k=+s.k||0,mm=+s.m||0,other=Math.max(0,p-c-k-mm);
+    const n=+s.total||0,q=+s.q||0,p=+s.p||0,all=+s.all_sum||0,mm=+s.m||0,cour=Math.max(0,p-mm);
     const card=(cls,kk,v,sub,w)=>'<div class="hc '+cls+'"><div class="k">'+kk+'</div><div class="v" title="'+esc(v)+'">'+v+'</div><div class="s">'+sub+'</div>'+(w!=null?'<div class="bar"><i style="width:'+Math.min(100,w)+'%"></i></div>':'')+'</div>';
-    $('ordHero').classList.toggle('h3',false);
+    $('ordHero').classList.toggle('h3',true);
     $('ordHero').innerHTML=
       '<div class="hc main"><div class="k">'+(isPay()?'Оплачено заказов ':'Заказов ')+esc(periodText())+(f.geo?' · '+esc(f.geo):'')+'</div><div class="v">'+nf(n)+'</div>'
       +'<div class="row"><span>курьер <b>'+nf(s.courier)+'</b></span><span>почта <b>'+nf(s.post)+'</b></span><span>на сумму <b>'+money(all)+'</b></span></div>'
       +(isPay()?'<div class="row" style="margin-top:8px"><span>по дате оплаты — деньги, пришедшие за период</span></div></div>'
         :'<div class="row" style="margin-top:8px"><span>выкуп <b>'+pct(q,n)+'%</b> · оплачено <b>'+nf(q)+'</b> из '+nf(n)+'</span></div>'
       +'<div class="bar"><i style="width:'+pct(q,n)+'%"></i></div></div>')
-      +card('c-sum','Касса выкупа',money(p),isPay()?'оплачено за период':pct(p,all)+'% от суммы всех заказов',isPay()?null:pct(p,all))
-      +card('c-cash','Наличные',money(c),pct(c,p)+'% кассы · получил курьер',pct(c,p))
-      +card('c-kaspi','Kaspi Pay',money(k),pct(k,p)+'% кассы',pct(k,p))
-      +card('c-post','Почта',money(mm),pct(mm,p)+'% кассы · наложенный платёж'+(other>0?' · ещё '+money(other)+' без разбивки':''),pct(mm,p));
+      +card('c-sum','Общая касса выкупа',money(p),isPay()?'оплачено за период':pct(p,all)+'% от суммы всех заказов',isPay()?null:pct(p,all))
+      +card('c-cash','Выкуп курьерских заказов',money(cour),pct(cour,p)+'% общей кассы',pct(cour,p))
+      +card('c-post','Выкуп почтовых заказов',money(mm),pct(mm,p)+'% общей кассы · наложенный платёж',pct(mm,p));
     $('ordSts').classList.toggle('hide',isPay());
     $('ordSts').innerHTML=STS.map(x=>'<button type="button" class="st'+(f.send===x[0]?' on':'')+'" data-send="'+x[0]+'"><i style="background:'+x[3]+'"></i>'+x[2]+' <b>'+nf(s[x[1]])+'</b>'+(x[1]==='paid'&&s.paid_sum?' <span style="color:var(--muted);font-weight:500">'+money(s.paid_sum)+'</span>':'')+'</button>').join('');
     $('ordSts').querySelectorAll('.st').forEach(b=>b.onclick=()=>{const v=b.dataset.send;f.send=(f.send===v?'':v);f.offset=0;loadOrders();});
