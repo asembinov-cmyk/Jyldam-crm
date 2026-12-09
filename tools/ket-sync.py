@@ -501,10 +501,73 @@ def run(dry=False):
         msg += "; неизвестные статусы: " + ", ".join("%s (%d)" % kv for kv in sorted(unk.items()))
     log(msg)
     try:
+        run_senders(cfg, [str(x) for x in ids])
+    except Exception as e:
+        log("отправители: ошибка " + str(e)[:300])
+    try:
         run_orders(cfg)
     except Exception as e:
         log("заказы Jyldam: ошибка " + str(e)[:300])
     return 0
+
+
+# =====================================================================
+# ОТПРАВИТЕЛЬ (ИП) ЗАКАЗА — 09.12.2026. KET открыл таблицы sender (отправители, «Настройки отправителей»)
+# и order_to_sender (какой заказ какому отправителю). По номерам наших заказов CPA берём последнего
+# отправителя каждого заказа и отдаём в CRM (ket_sync_sender_apply): там отправитель по ИИН (иначе по названию)
+# сопоставляется с «ИП для Почты» и ставится заказу (post_ip_id, sender_ip). Своё состояние — state-senders.json:
+# уходят только заказы, у которых отправитель сменился.
+# =====================================================================
+SND_STATE = os.path.join(DIR, "state-senders.json")
+SND_MAX_SEND = 5000
+
+
+def ket_query(q):
+    res = subprocess.run(["mysql", "--defaults-extra-file=" + CNF, "-B", "-N", "-e", q, DB],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if res.returncode != 0:
+        raise RuntimeError("MariaDB: " + res.stderr.decode("utf-8", "replace")[:300])
+    return [l.split("\t") for l in res.stdout.decode("utf-8", "replace").split("\n") if l]
+
+
+def run_senders(cfg, ids, dry=False):
+    senders = [{"id": int(v[0]), "inn": v[1], "name": v[2].replace("\\t", " ").strip()}
+               for v in ket_query("SELECT id, IFNULL(sender_inn,''), IFNULL(sender_name,'') FROM sender") if len(v) == 3 and v[0].isdigit()]
+    cur = {}
+    dig = [x for x in ids if x.isdigit()]
+    for i in range(0, len(dig), CHUNK_DB):
+        part = dig[i:i + CHUNK_DB]
+        for v in ket_query("SELECT order_id, sender_id FROM order_to_sender WHERE order_id IN (%s) ORDER BY order_id, created_at" % ",".join(part)):
+            if len(v) == 2 and v[1].isdigit():
+                cur[v[0]] = int(v[1])          # по created_at: последний отправитель заказа остаётся
+        time.sleep(0.2)
+    state = load(SND_STATE, {})
+    changed = [{"id": k, "s": s} for k, s in cur.items() if state.get(k) != s]
+    changed.sort(key=lambda r: int(r["id"]), reverse=True)
+    if dry:
+        res = rpc("ket_sync_sender_apply", {"p_key": cfg["key"], "p_senders": senders, "p_rows": changed[:1000], "p_dry": True})
+        log("отправители (проверка): заказов с отправителем в KET %d, ушло бы %d; из первой тысячи сменилось бы ИП %s, не сопоставлены: %s" % (
+            len(cur), len(changed), res.get("updated"), json.dumps(res.get("unknown") or {}, ensure_ascii=False)))
+        return
+    todo = changed[:SND_MAX_SEND]
+    upd = 0
+    unk = {}
+    for i in range(0, len(todo), CHUNK_SEND):
+        part = todo[i:i + CHUNK_SEND]
+        res = rpc("ket_sync_sender_apply", {"p_key": cfg["key"], "p_senders": senders, "p_rows": part})
+        upd += res.get("updated", 0)
+        for k, n in (res.get("unknown") or {}).items():
+            unk[k] = unk.get(k, 0) + n
+        for r in part:
+            state[r["id"]] = r["s"]
+        save(SND_STATE, state)
+    if todo or len(changed) > len(todo):
+        msg = "отправители: заказов с отправителем %d, изменилось %d, отправлено %d, ИП поставлен %d" % (len(cur), len(changed), len(todo), upd)
+        if len(changed) > len(todo):
+            msg += ", осталось %d" % (len(changed) - len(todo))
+        if unk:
+            msg += "; не сопоставлены с «ИП для Почты»: " + ", ".join("%s (%d)" % kv for kv in sorted(unk.items()))
+        log(msg)
 
 
 # =====================================================================
@@ -632,6 +695,10 @@ if __name__ == "__main__":
         if cmd == "full":
             save(STATE, {})
             sys.exit(run())
+        if cmd == "sendersdry":
+            c = load(CFG, None)
+            run_senders(c, [str(x) for x in rpc("ket_sync_ids", {"p_key": c["key"]})], dry=True)
+            sys.exit(0)
         if cmd == "ordersdry":
             c = load(CFG, None)
             run_orders(c, dry=True)
