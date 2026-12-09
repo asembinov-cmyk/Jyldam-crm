@@ -74,7 +74,9 @@ document.addEventListener('click',e=>{
 },true);
 
 /* ---------- плавающая кнопка с просроченными будильниками ---------- */
+const ALARM_OFFICE_ON=false;
 function alarmCanSee(){
+  if(!ALARM_OFFICE_ON)return false;   // 09.12.2026: будильник только курьеру (слово владельца)
   if(typeof isCourierBase==='function'&&isCourierBase())return false;
   if(typeof isAdmin==='function'&&isAdmin())return true;
   if(typeof courierStatusUnlocker==='function'&&courierStatusUnlocker())return true;      // администратор логистики
