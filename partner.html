@@ -53,6 +53,9 @@
   .period .dates{display:flex;align-items:center;gap:6px;margin-left:auto}
   .period input[type=date]{height:34px;width:auto;font-size:13px;padding:0 8px;background:#fff}
   .period .lbl{font-size:12px;color:var(--muted);font-weight:600}
+  .byx{display:inline-flex;padding:3px;background:#e3e9f5;border-radius:10px;gap:2px}
+  .byx button{border:0;background:transparent;height:30px;padding:0 12px;border-radius:8px;font-weight:600;font-size:12.5px;color:var(--muted);cursor:pointer;white-space:nowrap}
+  .byx button.on{background:#fff;color:var(--ink);box-shadow:0 2px 6px -3px rgba(20,30,60,.35)}
   /* верхние карточки */
   .hero{display:grid;grid-template-columns:1.35fr repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
   .hero.h3{grid-template-columns:1.35fr repeat(3,minmax(0,1fr))}
@@ -171,6 +174,7 @@
       <button class="chip" data-p="month" type="button">Этот месяц</button>
       <button class="chip" data-p="prev" type="button">Прошлый месяц</button>
       <button class="chip" data-p="all" type="button">Всё время</button>
+      <div class="byx" id="byBox"><button type="button" data-by="created" class="on">по дате заказа</button><button type="button" data-by="pay">по дате оплаты</button></div>
       <div class="dates"><span class="lbl">с</span><input type="date" id="pf"><span class="lbl">по</span><input type="date" id="pt"></div>
     </div>
 
@@ -195,7 +199,7 @@
           <div class="geo" id="geoBox"><div class="empty">…</div></div>
         </div>
       </div>
-      <p class="note">«Выкуп» — заказы, за которые получены деньги: у курьерских — по статусу курьера, у почтовых — «Оплачен». «Касса выкупа» — их сумма; наличные и Kaspi Pay — как получил курьер, «Почта» — наложенный платёж почтовых заказов. Изменить или отменить заказ можно через менеджера Jyldam Logistics.</p>
+      <p class="note">«По дате заказа» — заказы, оформленные за период, и какая их часть уже выкуплена (почта оплачивается через 1–3 недели, поэтому у свежих заказов выкуп ещё низкий). «По дате оплаты» — заказы, деньги за которые пришли за период. «Выкуп» — заказы, за которые получены деньги: у курьерских — по статусу курьера, у почтовых — «Оплачен». «Касса выкупа» — их сумма; наличные и Kaspi Pay — как получил курьер, «Почта» — наложенный платёж почтовых заказов. Изменить или отменить заказ можно через менеджера Jyldam Logistics.</p>
     </div>
 
     <!-- ТОВАРЫ -->
@@ -245,7 +249,7 @@
   const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
   let token='';try{token=localStorage.getItem('fpToken')||'';}catch(e){}
   let partner='';try{partner=localStorage.getItem('fpPartner')||'';}catch(e){}
-  const P={from:'',to:'',kind:'month'};                 // период — общий для вкладок
+  const P={from:'',to:'',kind:'month',by:'created'};                 // период — общий для вкладок
   const f={q:'',delivery:'',send:'',geo:'',offset:0};   // заказы
   const m={q:'',type:'',offset:0};                       // деньги
   let tab='orders',seq=0,mseq=0,products=null,prodSeq=0,qTimer=0,mqTimer=0,geoAll=false,lastGeos=[];
@@ -293,6 +297,8 @@
   document.querySelectorAll('#period .chip').forEach(c=>c.onclick=()=>{setPeriod(c.dataset.p);onPeriod();});
   $('pf').onchange=()=>{P.from=$('pf').value;P.kind='custom';paintPeriod();onPeriod();};
   $('pt').onchange=()=>{P.to=$('pt').value;P.kind='custom';paintPeriod();onPeriod();};
+  document.querySelectorAll('#byBox button').forEach(b=>b.onclick=()=>{if(P.by===b.dataset.by)return;P.by=b.dataset.by;document.querySelectorAll('#byBox button').forEach(x=>x.classList.toggle('on',x===b));if(P.by==='pay')f.send='';onPeriod();});
+  const isPay=()=>P.by==='pay';
   function onPeriod(){f.offset=0;m.offset=0;products=null;reload();}
   function reload(){if(tab==='orders')loadOrders();else if(tab==='products')loadProducts();else loadMoney();}
 
@@ -324,14 +330,16 @@
     const card=(cls,kk,v,sub,w)=>'<div class="hc '+cls+'"><div class="k">'+kk+'</div><div class="v" title="'+esc(v)+'">'+v+'</div><div class="s">'+sub+'</div>'+(w!=null?'<div class="bar"><i style="width:'+Math.min(100,w)+'%"></i></div>':'')+'</div>';
     $('ordHero').classList.toggle('h3',false);
     $('ordHero').innerHTML=
-      '<div class="hc main"><div class="k">Заказов '+esc(periodText())+(f.geo?' · '+esc(f.geo):'')+'</div><div class="v">'+nf(n)+'</div>'
+      '<div class="hc main"><div class="k">'+(isPay()?'Оплачено заказов ':'Заказов ')+esc(periodText())+(f.geo?' · '+esc(f.geo):'')+'</div><div class="v">'+nf(n)+'</div>'
       +'<div class="row"><span>курьер <b>'+nf(s.courier)+'</b></span><span>почта <b>'+nf(s.post)+'</b></span><span>на сумму <b>'+money(all)+'</b></span></div>'
-      +'<div class="row" style="margin-top:8px"><span>выкуп <b>'+pct(q,n)+'%</b> · оплачено <b>'+nf(q)+'</b> из '+nf(n)+'</span></div>'
-      +'<div class="bar"><i style="width:'+pct(q,n)+'%"></i></div></div>'
-      +card('c-sum','Касса выкупа',money(p),pct(p,all)+'% от суммы всех заказов',pct(p,all))
+      +(isPay()?'<div class="row" style="margin-top:8px"><span>по дате оплаты — деньги, пришедшие за период</span></div></div>'
+        :'<div class="row" style="margin-top:8px"><span>выкуп <b>'+pct(q,n)+'%</b> · оплачено <b>'+nf(q)+'</b> из '+nf(n)+'</span></div>'
+      +'<div class="bar"><i style="width:'+pct(q,n)+'%"></i></div></div>')
+      +card('c-sum','Касса выкупа',money(p),isPay()?'оплачено за период':pct(p,all)+'% от суммы всех заказов',isPay()?null:pct(p,all))
       +card('c-cash','Наличные',money(c),pct(c,p)+'% кассы · получил курьер',pct(c,p))
       +card('c-kaspi','Kaspi Pay',money(k),pct(k,p)+'% кассы',pct(k,p))
       +card('c-post','Почта',money(mm),pct(mm,p)+'% кассы · наложенный платёж'+(other>0?' · ещё '+money(other)+' без разбивки':''),pct(mm,p));
+    $('ordSts').classList.toggle('hide',isPay());
     $('ordSts').innerHTML=STS.map(x=>'<button type="button" class="st'+(f.send===x[0]?' on':'')+'" data-send="'+x[0]+'"><i style="background:'+x[3]+'"></i>'+x[2]+' <b>'+nf(s[x[1]])+'</b>'+(x[1]==='paid'&&s.paid_sum?' <span style="color:var(--muted);font-weight:500">'+money(s.paid_sum)+'</span>':'')+'</button>').join('');
     $('ordSts').querySelectorAll('.st').forEach(b=>b.onclick=()=>{const v=b.dataset.send;f.send=(f.send===v?'':v);f.offset=0;loadOrders();});
   }
@@ -353,7 +361,7 @@
     const my=++seq;
     $('ordBox').style.opacity='.55';
     let j;
-    try{j=await call({action:'orders',from:P.from,to:P.to,q:f.q,send:f.send,delivery:f.delivery,geo:f.geo,offset:f.offset});}
+    try{j=await call({action:'orders',by:P.by,from:P.from,to:P.to,q:f.q,send:f.send,delivery:f.delivery,geo:f.geo,offset:f.offset});}
     catch(err){if(my!==seq||err.message==='auth')return;$('ordBox').style.opacity='';$('ordBox').innerHTML='<div class="empty">'+esc(err.message)+' <button class="btn" type="button" id="ordRetry">Повторить</button></div>';$('ordRetry').onclick=loadOrders;return;}
     if(my!==seq)return;
     $('ordBox').style.opacity='';
@@ -392,7 +400,7 @@
     const used=list.filter(p=>+p.qty>0).length;
     const card=(cls,kk,v,sub,w)=>'<div class="hc '+cls+'"><div class="k">'+kk+'</div><div class="v">'+v+'</div><div class="s">'+sub+'</div>'+(w!=null?'<div class="bar"><i style="width:'+Math.min(100,w)+'%"></i></div>':'')+'</div>';
     $('prodHero').innerHTML=
-      '<div class="hc main"><div class="k">Ушло в заказы '+esc(periodText())+'</div><div class="v">'+nf(qty)+' шт</div>'
+      '<div class="hc main"><div class="k">'+(isPay()?'Выкуплено (оплачено) ':'Ушло в заказы ')+esc(periodText())+'</div><div class="v">'+nf(qty)+' шт</div>'
       +'<div class="row"><span>товаров в заказах <b>'+used+'</b> из '+list.length+'</span></div>'
       +'<div class="row" style="margin-top:8px"><span>выкуплено <b>'+pct(paid,qty)+'%</b> · '+nf(paid)+' шт</span></div><div class="bar"><i style="width:'+pct(paid,qty)+'%"></i></div></div>'
       +card('c-cash','Выкуплено',nf(paid)+' шт',pct(paid,qty)+'% отгруженного',pct(paid,qty))
@@ -422,7 +430,7 @@
     const my=++prodSeq;
     if(!products){drawProducts();$('prodHero').innerHTML='';}
     try{
-      const j=await call({action:'products',from:P.from,to:P.to});
+      const j=await call({action:'products',by:P.by,from:P.from,to:P.to});
       if(my!==prodSeq)return;
       if(j.error){$('prodBox').innerHTML='<div class="empty">'+esc(j.error)+'</div>';return;}
       setPartner(j.partner);
@@ -442,11 +450,11 @@
     $('drawer').innerHTML='<div class="drawer-h"><h2>'+esc(p.name||'Товар')+'</h2><button class="x" type="button" id="dX">×</button></div><div class="drawer-b"><div class="empty">Загружаем…</div></div>';
     $('ov').classList.remove('hide');document.body.style.overflow='hidden';$('dX').onclick=closeDrawer;
     let j;
-    try{j=await call({action:'product',product_id:pid,from:P.from,to:P.to});}catch(err){if(err.message!=='auth')$('drawer').querySelector('.drawer-b').innerHTML='<div class="empty">'+esc(err.message)+'</div>';return;}
+    try{j=await call({action:'product',by:P.by,product_id:pid,from:P.from,to:P.to});}catch(err){if(err.message!=='auth')$('drawer').querySelector('.drawer-b').innerHTML='<div class="empty">'+esc(err.message)+'</div>';return;}
     if(j.error){$('drawer').querySelector('.drawer-b').innerHTML='<div class="empty">'+esc(j.error)+'</div>';return;}
     const g=j.geos||[],tq=g.reduce((a,x)=>a+(+x.qty||0),0),tp=g.reduce((a,x)=>a+(+x.paid_qty||0),0),tr=g.reduce((a,x)=>a+(+x.ref_qty||0),0);
     const max=Math.max(...g.map(x=>+x.qty||0),1);
-    const head='<div class="hero h3" style="margin:0"><div class="hc main"><div class="k">Ушло '+esc(periodText())+'</div><div class="v">'+nf(tq)+' шт</div><div class="row"><span>заказов <b>'+nf(j.total)+'</b></span><span>городов и регионов <b>'+g.length+'</b></span></div></div>'
+    const head='<div class="hero h3" style="margin:0"><div class="hc main"><div class="k">'+(isPay()?'Оплачено ':'Ушло ')+esc(periodText())+'</div><div class="v">'+nf(tq)+' шт</div><div class="row"><span>заказов <b>'+nf(j.total)+'</b></span><span>городов и регионов <b>'+g.length+'</b></span></div></div>'
       +'<div class="hc c-cash"><div class="k">Выкуплено</div><div class="v">'+nf(tp)+' шт</div><div class="s">'+pct(tp,tq)+'%</div><div class="bar"><i style="width:'+pct(tp,tq)+'%"></i></div></div>'
       +'<div class="hc c-sum"><div class="k">В работе</div><div class="v">'+nf(Math.max(0,tq-tp-tr))+' шт</div><div class="s">на отправке и в доставке</div></div>'
       +'<div class="hc c-kaspi"><div class="k">Отказ</div><div class="v">'+nf(tr)+' шт</div><div class="s">'+pct(tr,tq)+'%</div><div class="bar"><i style="width:'+pct(tr,tq)+'%"></i></div></div></div>';
@@ -507,6 +515,7 @@
   function switchTab(t){
     tab=t;
     document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.tab===t));
+    $('byBox').classList.toggle('hide',t==='money');
     $('tabOrders').classList.toggle('hide',t!=='orders');$('tabProducts').classList.toggle('hide',t!=='products');$('tabMoney').classList.toggle('hide',t!=='money');
     reload();
   }
