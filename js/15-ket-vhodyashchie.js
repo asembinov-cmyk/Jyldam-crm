@@ -298,6 +298,8 @@ function inbSortOn(){return !!(inbSort&&inbSort.key&&INB_SORT[inbSort.key]);}
 function inbSortBtn(key){
   if(!INB_SORT[key])return '';
   const on=inbSort.key===key;
+  // «Район города» (09.12.2026): второе нажатие — сначала заказы БЕЗ района, дальше А→Я
+  if(key==='district')return `<span class="inb-sort${on?' on':''}" data-inbsort="${key}" title="${on?(inbSort.dir===1?'Районы А→Я. Нажмите — сначала заказы без района':'Сначала заказы без района. Нажмите — вернуть как было'):'Сортировать районы А→Я'}">${on?(inbSort.dir===1?'▲':'∅'):'⇅'}</span>`;
   return `<span class="inb-sort${on?' on':''}" data-inbsort="${key}" title="${on?(inbSort.dir===1?'Отсортировано А→Я. Нажмите — Я→А':'Отсортировано Я→А. Нажмите — вернуть как было'):'Сортировать А→Я'}">${on?(inbSort.dir===1?'▲':'▼'):'⇅'}</span>`;
 }
 function inbSortToggle(key){
@@ -315,7 +317,8 @@ function inbSelSorted(base){
 function inbOrderQ(q){
   if(inbSortOn()){
     const x=INB_SORT[inbSort.key];
-    q=q.order(x.ord||x.col,{ascending:inbSort.dir===1,nullsFirst:false});
+    if(inbSort.key==='district'&&inbSort.dir===-1)q=q.order(x.ord,{ascending:true,nullsFirst:true});   // без района — вверху
+    else q=q.order(x.ord||x.col,{ascending:inbSort.dir===1,nullsFirst:false});
     // внутри курьера заказы стоят по статусу курьера
     if(inbSort.key==='courier_no')q=q.order('cst(name)',{ascending:true,nullsFirst:false});
   }else q=q.order('cst(name)',{ascending:true,nullsFirst:false});
@@ -340,10 +343,11 @@ function inbCstCmp(a,b){
   if(inbSortOn()){
     const k=inbSort.key,x=inbSortVal(a,k),y=inbSortVal(b,k);
     const ex=(x==null||x===''),ey=(y==null||y==='');
-    if(ex!==ey)return ex?1:-1;                 // пустые — всегда в конце
+    const dstEmpty=k==='district'&&inbSort.dir===-1;   // район, второе нажатие: без района — вверху, дальше А→Я
+    if(ex!==ey)return (ex?1:-1)*(dstEmpty?-1:1);  // пустые — в конце (кроме района во втором нажатии)
     if(!ex){
       const c=(typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y),'ru',{numeric:true,sensitivity:'base'});
-      if(c)return inbSort.dir*c;
+      if(c)return (dstEmpty?1:inbSort.dir)*c;
     }
     if(k==='courier_no'){const c=byCst();if(c)return c;}
   }else{const c=byCst();if(c)return c;}
@@ -2138,7 +2142,16 @@ function renderInboundPager(total,totalPages,startIdx,shownCount){
   const inbFloatRefreshBtn=bar.querySelector('#inbFloatRefreshBtn');
   if(inbFloatRefreshBtn)inbFloatRefreshBtn.onclick=async()=>{
     inbFloatRefreshBtn.disabled=true;inbFloatRefreshBtn.textContent='…';
-    try{await loadInbound();drawInboundOrders();toast('Обновлено');}
+    /* 09.12.2026: «Обновить» на панели страниц перечитывает только строки грида (текущую страницу),
+       а не всю историю: шапка, карточки партнёров и фильтры остаются как есть. */
+    try{
+      if(!S.inbound_full_loaded&&!inboundNeedsFullLoad()&&!(typeof inbBulkOn==='function'&&inbBulkOn())){
+        _inboundPageCache.clear();
+        const pg=await loadInboundPage(inbPage);
+        S.inbound_orders=pg.orders;S.inbound_items=pg.items;
+      }else await loadInbound();
+      drawInboundOrders();toast('Грид обновлён');
+    }
     finally{if(inbFloatRefreshBtn){inbFloatRefreshBtn.disabled=false;inbFloatRefreshBtn.textContent='🔄';}}
   };
   const ppBtn=bar.querySelector('#inbPerPageBtn'), ppMenu=bar.querySelector('#inbPerPageMenu');

@@ -2514,14 +2514,42 @@ async function inbCourierCellChange(sel,o){
   toast(next?('Заказ назначен курьеру: '+t):'Курьер снят');
 }
 /* «НАЗНАЧИТЬ НОМЕР КУРЬЕРА» отмеченным заказам — одним запросом на двести заказов. */
-function inbAssignCourierModal(){
+/* «Назначить номер курьера» (09.12.2026, просьба владельца): вместо выпадающего списка — список курьеров
+   как в фильтре грида: поиск, города слева кнопками, галочка; в строке имя, номер курьера и город.
+   Отмечается один курьер (галочка другого снимает прежнюю); «— снять курьера —» — отдельной строкой. */
+async function inbAssignCourierModal(){
   const ids=[...inbSelected];
   if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
-  showModal('Назначить номер курьера',`
-    <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
-    <div class="field"><label>Курьер</label><select id="inbCnoBulk">${inbCourierSelectOptions('','— снять курьера —')}</select></div>`,
+  if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
+  const dir=[...(_inbCourierDir||[])].sort((a,b)=>(Number(a.no)||0)-(Number(b.no)||0));
+  const cc={};dir.forEach(c=>{const k=c.city||'-';cc[k]=(cc[k]||0)+1;});
+  const top=['Астана','Алматы'],ord=k=>top.indexOf(k)<0?9:top.indexOf(k);
+  const cities=Object.keys(cc).filter(k=>k!=='-').sort((a,b)=>ord(a)-ord(b)||a.localeCompare(b,'ru'));
+  let pick=null, city='', q='';
+  const norm=t=>String(t||'').toLowerCase().replace(/ё/g,'е');
+  const listHtml=()=>{
+    const ws=norm(q).split(/\s+/).filter(Boolean);
+    const rows=dir.filter(c=>(!city||(c.city||'-')===city)&&ws.every(w=>norm((c.name||'')+' '+c.no+' '+(c.city||'')).includes(w)));
+    return `<label class="acn-row acn-off${pick===''?' on':''}"><input type="checkbox" data-acn="" ${pick===''?'checked':''}><i>— снять курьера —</i></label>`
+      +(rows.length?rows.map(c=>`<label class="acn-row${pick===String(c.no)?' on':''}"><input type="checkbox" data-acn="${esc(String(c.no))}" ${pick===String(c.no)?'checked':''}>
+        <b>${esc(c.name||('№ '+c.no))}</b><span class="acn-no">№ ${esc(String(c.no))}</span><span class="acn-city">${esc(c.city||'город не указан')}</span></label>`).join('')
+        :'<div class="hint" style="padding:10px">Никого не нашлось</div>');
+  };
+  const chips=()=>[['','Все города',dir.length],...cities.map(k=>[k,k,cc[k]]),...(cc['-']?[['-','Город не указан',cc['-']]]:[])]
+    .map(([k,l,n])=>`<button type="button" class="acn-chip${city===k?' on':''}" data-acncity="${esc(k)}">${esc(l)} <span>${n}</span></button>`).join('');
+  const ov=showModal('Назначить номер курьера',`
+    <p style="color:var(--muted);font-size:13px;margin:0 0 10px">Отмечено заказов: <b>${ids.length}</b>. Отметьте курьера галочкой.</p>
+    <div class="acn">
+      <div class="acn-side" id="acnSide">${chips()}</div>
+      <div class="acn-main">
+        <input id="acnQ" placeholder="Поиск: имя, номер курьера, город…" autocomplete="off">
+        <div class="acn-pick" id="acnPick">Курьер не выбран</div>
+        <div class="acn-list" id="acnList">${listHtml()}</div>
+      </div>
+    </div>`,
     async()=>{
-      const no=String($('inbCnoBulk').value||'').trim();
+      if(pick===null){toast('Отметьте курьера или «— снять курьера —»');return false;}
+      const no=String(pick||'').trim();
       if(!no&&!confirm('Снять курьера у отмеченных заказов?'))return false;
       let done=0,fail='';
       const changed=new Set();
@@ -2538,6 +2566,14 @@ function inbAssignCourierModal(){
       toast(done?(no?`Курьеру ${inbCourierLabel(no)} назначено заказов: ${done}`:`Курьер снят: ${done}`):'Ни один заказ не изменён');
       return true;
     },{mid:true});
+  const w=(ov&&ov.querySelector)?ov:document;
+  const redraw=()=>{w.querySelector('#acnList').innerHTML=listHtml();
+    const c=pick?dir.find(x=>String(x.no)===pick):null;
+    w.querySelector('#acnPick').innerHTML=pick===null?'Курьер не выбран':(pick===''?'<b>Снять курьера</b> у отмеченных заказов':`Выбран: <b>${esc(c?c.name:'№ '+pick)}</b> · № ${esc(pick)}${c&&c.city?' · '+esc(c.city):''}`);};
+  w.querySelector('#acnQ').oninput=e=>{q=e.target.value;redraw();};
+  w.querySelector('#acnSide').onclick=e=>{const b=e.target.closest('[data-acncity]');if(!b)return;city=b.dataset.acncity;w.querySelector('#acnSide').innerHTML=chips();redraw();};
+  w.querySelector('#acnList').onchange=e=>{const i=e.target.closest('[data-acn]');if(!i)return;pick=i.checked?i.dataset.acn:null;redraw();};
+  setTimeout(()=>{const i=w.querySelector('#acnQ');if(i)i.focus();},50);
 }
 
 /* ---------- «Изменить статус» отмеченным заказам ---------- */
@@ -3384,6 +3420,7 @@ async function inbPartBarByRows(){
   (S.warehouse_partners||[]).forEach(w=>String(w.ket_staff_ids||'').split(/[^0-9]+/).filter(Boolean).forEach(n=>{if(!byStaff.has(n))byStaff.set(n,w.id);}));
   const paid=new Set(inbPaidCourierIds());
   const acc=new Map();const get=id=>{if(!acc.has(id))acc.set(id,{t:0,m:0,p:0});return acc.get(id);};
+  const cst=new Map();   // статус курьера → число заказов (полоса «по статусам курьера», 09.12.2026)
   const CH=1000,parts=[];
   for(let a=0;a<total;a+=CH)parts.push([a,Math.min(a+CH-1,total-1)]);
   for(let i=0;i<parts.length;i+=4){
@@ -3393,6 +3430,7 @@ async function inbPartBarByRows(){
     for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{
       const x=get(byStaff.get(String(o.sid||''))||''),mail=o.delivery_eff==='mail';
       x.t++;if(mail)x.m++;
+      {const sk=o.courier_status_id||'';cst.set(sk,(cst.get(sk)||0)+1);}
       if(paid.has(o.courier_status_id)||(mail&&String(o.send_status)===INB_MAIL_PAID_SEND))x.p++;
     });}
   }
@@ -3402,6 +3440,7 @@ async function inbPartBarByRows(){
   inbPartnerPicked().forEach(id=>{if(!rows.some(r=>r.partner_id===id)&&wp.has(id))rows.push({partner_id:id,name:wp.get(id).name||'—',total:0,courier:0,mail:0,paid:0});});
   rows.sort((a,b)=>(a.partner_id?0:1)-(b.partner_id?0:1)||b.total-a.total);
   rows.filtered=true;
+  rows.cst=[...cst.entries()];
   return rows;
 }
 async function inbPartBarFiltered(baseKey){
@@ -3483,7 +3522,21 @@ function inbPartBarInner(){
       <span class="inbpb-cells"><span><b>${n(r.courier)}</b><em>курьер</em></span>${inbFilter.delivery==='courier'?'':`<span><b>${n(r.mail)}</b><em>почта</em></span>`}<span><b>${n(paid)}</b><em>оплачено</em></span></span>
     </button>`;}).join('');
   return `<div class="inbpb-head"><b>Партнёры</b><span>${esc(inbPartBarPeriod())}${st.rows.filtered?' · с учётом фильтров':''} · всего ${n(tot)} · % — доля оплаченных${inbFilter.partner?' · <a href="#" data-inbpb="">снять фильтр партнёра</a>':''}</span></div>
-    <div class="inbpb-row">${chips||'<div class="inbpb-note">Заказов за период нет</div>'}</div>`;
+    <div class="inbpb-row">${chips||'<div class="inbpb-note">Заказов за период нет</div>'}</div>${inbCstStripHtml(st.rows)}`;
+}
+/* ПО СТАТУСАМ КУРЬЕРА (09.12.2026, просьба владельца): при галочке «На доставке сегодня» под карточками партнёров —
+   сколько заказов в каждом статусе курьера, по всем партнёрам (УТОЧНИТЬ — 40, ВЫЕХАЛ — 12, …). Считается тем же
+   чтением, что карточки (inbPartBarByRows). Порядок — как в справочнике, «без статуса» последним. */
+function inbCstStripHtml(rows){
+  if(!rows||!rows.cst||!rows.cst.length||!(typeof inbOnDeliveryToday==='function'&&inbOnDeliveryToday()))return '';
+  const m=new Map(rows.cst),n=v=>Number(v||0).toLocaleString('ru-RU');
+  const all=typeof extraStatusList==='function'?extraStatusList('courier'):[];
+  const items=all.filter(x=>m.get(x.id)).map(x=>({name:x.name,c:m.get(x.id),col:x.color||''}));
+  [...m.keys()].forEach(k=>{if(k&&!all.some(x=>x.id===k))items.push({name:'статус удалён',c:m.get(k),col:''});});
+  if(m.get(''))items.push({name:'без статуса',c:m.get(''),col:'',none:true});
+  const tot=items.reduce((a,x)=>a+x.c,0);
+  return `<div class="inbcst"><div class="inbcst-h"><b>По статусам курьера</b><span>на доставке сегодня · всего ${n(tot)}</span></div>
+    <div class="inbcst-row">${items.map(x=>`<span class="inbcst-chip${x.none?' none':''}"${x.col?` style="--c:${esc(x.col)}"`:''}><i></i>${esc(x.name)}<b>${n(x.c)}</b></span>`).join('')}</div></div>`;
 }
 // КТО ВИДИТ РАЗБИВКУ (решение владельца 05.12.2026): администратор и роль «Руководитель отдела К/С…» —
 // остальным она не нужна. То же правило стоит в базе (inb_partner_breakdown → cpa_dial_can()).

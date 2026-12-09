@@ -449,7 +449,7 @@ function sfDialOrder(id,which,label){
   let s;
   try{
     s=sfUA.call('sip:o'+(+which===2?2:1)+hex+'@'+sfDomain,{
-      mediaConstraints:{audio:true,video:false},
+      mediaConstraints:{audio:SF_MIC,video:false},
       pcConfig:SF_PC_COURIER,
       rtcOfferConstraints:{offerToReceiveAudio:true,offerToReceiveVideo:false},
     });
@@ -543,7 +543,7 @@ async function sfMicWarm(){
       const st=await navigator.permissions.query({name:'microphone'}).catch(()=>null);
       if(st&&st.state==='granted')return;
     }
-    const stream=await md.getUserMedia({audio:true,video:false});
+    const stream=await md.getUserMedia({audio:SF_MIC,video:false});
     stream.getTracks().forEach(t=>{try{t.stop();}catch(e){}});
   }catch(e){sfMicAsked=false;}     // отказали или микрофона нет — спросит сам звонок, как раньше
 }
@@ -655,6 +655,10 @@ const SF_PC={iceServers:[]};   // у АТС белый адрес — посре
    и пуст) — вызов не уходит вовсе. Через STUN телефон узнаёт свой внешний адрес другим путём.
    Служба стоит на нашем же сервере телефонии (coturn, только STUN, порт UDP 3478), наружу
    ничего не уходит. Операторам на компьютерах оставлено как было. */
+/* Шумоподавление микрофона (09.12.2026): логисты сидят в одном кабинете. Браузер сам гасит фон и эхо;
+   voiceIsolation — более сильная обработка голоса там, где браузер её умеет (иначе молча не действует). */
+const SF_MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:true,voiceIsolation:true};
+let sfEarly=false;   // в этом звонке сеть шлёт ранний звук — свой гудок не нужен
 const SF_PC_COURIER={iceServers:[{urls:'stun:ats.jyldam-crm.kz:3478'}]};
 
 function sfAttachAudio(pc){
@@ -694,9 +698,14 @@ function sfBindSession(s){
   // отправляем с теми, что есть: станции с белым адресом этого достаточно.
   let iceT=null;
   s.on('icecandidate',e=>{if(!iceT&&e&&typeof e.ready==='function')iceT=setTimeout(()=>{try{e.ready();}catch(x){}},1500);});
-  s.on('progress',()=>{
+  sfEarly=false;
+  s.on('progress',e=>{
     if(sfSession!==s||sfCall!=='out')return;
-    if(!sfToneNodes)sfTone('back');
+    /* Ранний звук (183 с SDP): гудки, автоответчик или «абонент недоступен» уже идут от сети —
+       свой гудок не играем и выключаем, иначе гудков два и они идут поверх голоса сети (09.12.2026). */
+    const rsp=e&&e.response;
+    if(rsp&&rsp.body&&/m=audio/.test(String(rsp.body))){sfEarly=true;if(sfToneNodes)sfStopTone();}
+    else if(!sfEarly&&!sfToneNodes)sfTone('back');
     if(!sfProg){sfProg=true;if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}}
   });
   const talk=()=>{
@@ -805,7 +814,7 @@ function sfDial(raw,opts){
   try{
     s=sfUA.call('sip:'+num+'@'+sfDomain,{
       extraHeaders:hdr,
-      mediaConstraints:{audio:true,video:false},
+      mediaConstraints:{audio:SF_MIC,video:false},
       pcConfig:SF_PC,
       rtcOfferConstraints:{offerToReceiveAudio:true,offerToReceiveVideo:false},
     });
@@ -818,7 +827,7 @@ function sfDial(raw,opts){
 function sfAnswer(){
   if(!sfSession||sfCall!=='in')return;
   sfStopTone();
-  try{sfSession.answer({mediaConstraints:{audio:true,video:false},pcConfig:SF_PC});}catch(e){}
+  try{sfSession.answer({mediaConstraints:{audio:SF_MIC,video:false},pcConfig:SF_PC});}catch(e){}
 }
 function sfHangup(){
   sfStopTone();

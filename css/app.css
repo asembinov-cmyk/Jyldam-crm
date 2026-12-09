@@ -4793,3 +4793,30 @@ td.td-kps{white-space:nowrap}
 .inbc-postlink:hover{text-decoration:underline}
 .inbc-st input[type=date]{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;max-width:60%}
 .cd-callbar .cd-pext{opacity:.85;font-size:12px}
+
+/* По статусам курьера под карточками партнёров (09.12.2026) */
+.inbcst{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+.inbcst-h{display:flex;gap:10px;align-items:baseline;font-size:13px;margin-bottom:8px}
+.inbcst-h span{color:var(--muted);font-size:12px}
+.inbcst-row{display:flex;flex-wrap:wrap;gap:6px}
+.inbcst-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:12.5px;font-weight:600}
+.inbcst-chip i{width:8px;height:8px;border-radius:50%;background:var(--c,#2B4793)}
+.inbcst-chip b{font-size:13px;color:#14112B}
+.inbcst-chip.none{color:var(--muted)}.inbcst-chip.none i{background:#c4c8d2}
+/* Назначить номер курьера: список с поиском (09.12.2026) */
+.acn{display:flex;gap:10px;min-height:320px}
+.acn-side{flex:0 0 160px;display:flex;flex-direction:column;gap:4px;max-height:52vh;overflow:auto}
+.acn-chip{text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 9px;font:inherit;font-size:13px;cursor:pointer;display:flex;justify-content:space-between;gap:6px}
+.acn-chip span{color:var(--muted)}
+.acn-chip.on{background:#2B4793;border-color:#2B4793;color:#fff}.acn-chip.on span{color:#dbe3ff}
+.acn-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.acn-main input#acnQ{height:42px;padding:0 12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:15px}
+.acn-pick{font-size:13px;color:var(--muted)}
+.acn-list{flex:1;max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.acn-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:14px}
+.acn-row:last-child{border-bottom:0}
+.acn-row.on{background:#eef2ff}
+.acn-row b{flex:1;min-width:0;font-weight:600}
+.acn-no{font-weight:700;color:#2B4793;white-space:nowrap}
+.acn-city{color:var(--muted);font-size:12.5px;white-space:nowrap}
+@media(max-width:720px){.acn{flex-direction:column}.acn-side{flex:none;flex-direction:row;flex-wrap:wrap;max-height:none}}

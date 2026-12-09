@@ -896,7 +896,8 @@ async function extraStatusSet(sel,table,row,entityLabel){
     const td=sel.closest('td');
     extraStatusSubRefresh(td,row);
     // поставили «ОЖИДАЕТ» / «ПЕРЕЗВОНИТЬ» — сразу спрашиваем время будильника (js/52)
-    {const sa=extraStatusObj(next);if(sa&&sa.ask_time&&typeof courierTimeModal==='function'&&typeof courierTimeCan==='function'&&courierTimeCan(table==='orders'?'orders':'cpa'))
+    // 09.12.2026 (слово владельца): офису время к статусу больше не предлагается — его ставит только курьер в кабинете
+    {const sa=extraStatusObj(next);if(false&&sa&&sa.ask_time&&typeof courierTimeModal==='function'&&typeof courierTimeCan==='function'&&courierTimeCan(table==='orders'?'orders':'cpa'))
       courierTimeModal(table==='orders'?'orders':'cpa',row,'',()=>extraStatusSubRefresh(td,row));}
     // поставили «нал/безнал» — сразу спрашиваем, сколько наличными (тем, кому это разрешено)
     const sx=extraStatusObj(next);
