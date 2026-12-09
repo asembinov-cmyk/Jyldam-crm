@@ -387,6 +387,20 @@ function pickupStatusBarHtml(items){
     return `<button type="button" class="mhero-st${on}" data-pkstat="${esc(it.id)}" title="Показать заявки со статусом «${esc(it.name)}»">${inner}</button>`;
   }).join('');
 }
+/* ЗАБОРЫ И СРЕДНЕЕ ЗАКАЗОВ НА ЗАБОР ПО АЛМАТЫ И АСТАНЕ (просьба владельца 09.12.2026) —
+   в синей плашке после статусов. Считается по тому же списку, что таблица (все фильтры,
+   включая статус); заказы — плановое/собранное число в заявке (`orders`). */
+function pickupCityAvgHtml(rows){
+  const c={alma:{n:0,o:0},asta:{n:0,o:0}};
+  (rows||[]).forEach(p=>{
+    const nm=(typeof cityName==='function'?cityName(p.city_id):'').toLowerCase();
+    const k=/алмат/.test(nm)?'alma':(/астан|нур-?султан|нур\s*султан/.test(nm)?'asta':'');
+    if(!k)return;c[k].n++;c[k].o+=(+p.orders||0);
+  });
+  const chip=(nm,x)=>{const avg=x.n?Math.round(x.o/x.n*10)/10:0;
+    return `<span class="mhero-st mhero-city" title="${esc(nm)}: заборов ${x.n}, заказов ${x.o}"><b>${x.n}</b><span>${esc(nm)} · заборов · в среднем ${String(avg).replace('.',',')} заказа</span></span>`;};
+  return `<span class="mhero-sep"></span>${chip('Алматы',c.alma)}${chip('Астана',c.asta)}`;
+}
 function paintPickupHead(){
   const rows=filteredPickups();
   const set=(id,html)=>{const n=$(id);const b=n&&n.querySelector('b');if(b)b.innerHTML=html;};
@@ -398,7 +412,7 @@ function paintPickupHead(){
   if(qr){const b=qr.querySelector('b');if(b)b.textContent=String(rows.filter(p=>p.partner_id).length);qr.classList.toggle('mhs-on',!!pf.qr);}
   const box=$('pkStatusBar');
   if(!box)return;
-  box.innerHTML=pickupStatusBarHtml(pickupStatusItems(filteredPickups({skipStatus:true})));
+  box.innerHTML=pickupStatusBarHtml(pickupStatusItems(filteredPickups({skipStatus:true})))+pickupCityAvgHtml(rows);
   box.querySelectorAll('[data-pkstat]').forEach(btn=>btn.onclick=()=>{
     const id=btn.dataset.pkstat;
     pf.status=pf.status===id?'':id;

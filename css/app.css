@@ -4847,3 +4847,6 @@ td.td-kps{white-space:nowrap}
 .gc-table.gct-table .gct-n{color:#7C869E}
 .gc-table.gct-table .gct-cm{color:#475069;font-size:13px}
 @media (max-width:760px){.gc-table.gct-table{table-layout:auto;min-width:0}.gc-table.gct-table colgroup{display:none}.gc-table.gct-table .gct-sum{text-align:left}}
+
+/* Заявки на забор: заборы и среднее заказов по Алматы и Астане в синей плашке (09.12.2026) */
+.mhero-statuses .mhero-sep{width:1px;align-self:stretch;background:rgba(255,255,255,.3);margin:0 4px}
