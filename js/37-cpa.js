@@ -3421,12 +3421,17 @@ let _inbPbBase={key:null,rows:null};
 const INB_PB_ROWS_MAX=40000;
 async function inbPartBarByRows(){
   const k0=inbPartBar.key;
-  const noPartner=f=>{const sv={p:inbFilter.partner,sh:inbColFilters.shop};inbFilter.partner='';delete inbColFilters.shop;
-    try{return f();}finally{inbFilter.partner=sv.p;if(sv.sh!=null)inbColFilters.shop=sv.sh;}};
+  // 09.12.2026: читаем БЕЗ фильтра статуса курьера — полоса «По статусам курьера» показывает все статусы и по
+  // нажатию отбирает; карточки партнёров считаются только по заказам, прошедшим этот фильтр (cstOk ниже)
+  const cstPick=typeof inbCourierStPicked==='function'?inbCourierStPicked():[];
+  const cstOk=id=>!cstPick.length||(id?cstPick.includes(id):cstPick.includes('-none'));
+  const noPartner=f=>{const sv={p:inbFilter.partner,sh:inbColFilters.shop,cs:inbFilter.courierStatus};inbFilter.partner='';delete inbColFilters.shop;inbFilter.courierStatus='';
+    try{return f();}finally{inbFilter.partner=sv.p;inbFilter.courierStatus=sv.cs;if(sv.sh!=null)inbColFilters.shop=sv.sh;}};
   const c=await noPartner(()=>inboundApplyServerFilters(sb.from('inbound_orders').select('id',{count:'exact',head:true})));
   if(c.error)throw c.error;
   const total=c.count||0;
   if(total>INB_PB_ROWS_MAX)return null;
+  let shown=0;
   const byStaff=new Map();
   (S.warehouse_partners||[]).forEach(w=>String(w.ket_staff_ids||'').split(/[^0-9]+/).filter(Boolean).forEach(n=>{if(!byStaff.has(n))byStaff.set(n,w.id);}));
   const paid=new Set(inbPaidCourierIds());
@@ -3439,9 +3444,11 @@ async function inbPartBarByRows(){
     const rs=await Promise.all(parts.slice(i,i+4).map(([a,b])=>noPartner(()=>inboundApplyServerFilters(
       sb.from('inbound_orders').select('sid:raw->>staff_id,delivery_eff,courier_status_id,send_status')).order('created_at',{ascending:false}).order('id',{ascending:false}).range(a,b))));
     for(const r of rs){if(r.error)throw r.error;(r.data||[]).forEach(o=>{
+      {const sk=o.courier_status_id||'';cst.set(sk,(cst.get(sk)||0)+1);}
+      if(!cstOk(o.courier_status_id))return;
+      shown++;
       const x=get(byStaff.get(String(o.sid||''))||''),mail=o.delivery_eff==='mail';
       x.t++;if(mail)x.m++;
-      {const sk=o.courier_status_id||'';cst.set(sk,(cst.get(sk)||0)+1);}
       if(paid.has(o.courier_status_id)||(mail&&String(o.send_status)===INB_MAIL_PAID_SEND))x.p++;
     });}
   }
@@ -3540,15 +3547,34 @@ function inbPartBarInner(){
    чтением, что карточки (inbPartBarByRows). Порядок — как в справочнике, «без статуса» последним. */
 function inbCstStripHtml(rows){
   if(!rows||!rows.cst||!rows.cst.length||!(typeof inbOnDeliveryToday==='function'&&inbOnDeliveryToday()))return '';
+  /* 09.12.2026: статус — кнопка-фильтр «Статус курьера» (несколько можно, повторное нажатие снимает).
+     Числа считаются без этого фильтра, поэтому видны все статусы, а выбранные подсвечены. */
   const m=new Map(rows.cst),n=v=>Number(v||0).toLocaleString('ru-RU');
+  const pick=new Set(typeof inbCourierStPicked==='function'?inbCourierStPicked():[]);
   const all=typeof extraStatusList==='function'?extraStatusList('courier'):[];
-  const items=all.filter(x=>m.get(x.id)).map(x=>({name:x.name,c:m.get(x.id),col:x.color||''}));
-  [...m.keys()].forEach(k=>{if(k&&!all.some(x=>x.id===k))items.push({name:'статус удалён',c:m.get(k),col:''});});
-  if(m.get(''))items.push({name:'без статуса',c:m.get(''),col:'',none:true});
+  const items=all.filter(x=>m.get(x.id)).map(x=>({id:x.id,name:x.name,c:m.get(x.id),col:x.color||''}));
+  [...m.keys()].forEach(k=>{if(k&&!all.some(x=>x.id===k))items.push({id:k,name:'статус удалён',c:m.get(k),col:''});});
+  if(m.get(''))items.push({id:'-none',name:'без статуса',c:m.get(''),col:'',none:true});
   const tot=items.reduce((a,x)=>a+x.c,0);
-  return `<div class="inbcst"><div class="inbcst-h"><b>По статусам курьера</b><span>на доставке сегодня · всего ${n(tot)}</span></div>
-    <div class="inbcst-row">${items.map(x=>`<span class="inbcst-chip${x.none?' none':''}"${x.col?` style="--c:${esc(x.col)}"`:''}><i></i>${esc(x.name)}<b>${n(x.c)}</b></span>`).join('')}</div></div>`;
+  const selN=items.filter(x=>pick.has(x.id)).reduce((a,x)=>a+x.c,0);
+  return `<div class="inbcst" id="inbCstStrip"><div class="inbcst-h"><b>По статусам курьера</b><span>на доставке сегодня · всего ${n(tot)}${pick.size?` · выбрано ${n(selN)} · <a href="#" data-inbcst="">показать все</a>`:' · нажмите на статус, чтобы отобрать заказы'}</span></div>
+    <div class="inbcst-row">${items.map(x=>{const p=tot?Math.round(x.c*100/tot):0,on=pick.has(x.id);
+      return `<button type="button" class="inbcst-chip${x.none?' none':''}${on?' on':''}${pick.size&&!on?' dim':''}" data-inbcst="${esc(x.id)}"${x.col?` style="--c:${esc(x.col)}"`:''} title="${esc(x.name)}: ${n(x.c)} — ${on?'снять отбор':'показать только эти заказы'}"><span class="inbcst-top"><i></i><em>${esc(x.name)}</em></span><span class="inbcst-num"><b>${n(x.c)}</b><small>${p}%</small></span><span class="inbcst-bar"><s style="width:${Math.max(p,2)}%"></s></span></button>`;}).join('')}</div></div>`;
 }
+document.addEventListener('click',async e=>{
+  const el=e.target.closest&&e.target.closest('[data-inbcst]');if(!el||!el.closest('#inbCstStrip'))return;
+  e.preventDefault();e.stopPropagation();
+  const id=el.getAttribute('data-inbcst')||'';
+  let pk=inbCourierStPicked();
+  if(!id)pk=[];else if(pk.includes(id))pk=pk.filter(x=>x!==id);else pk.push(id);
+  inbFilter.courierStatus=pk.join(',');
+  const btn=document.getElementById('inbcourierstatus');
+  if(btn&&typeof inbCourierStLabel==='function'){btn.textContent=inbCourierStLabel();btn.classList.toggle('on',pk.length>0);}
+  document.querySelectorAll('#inbCstStrip .inbcst-chip').forEach(c=>{const on=pk.includes(c.getAttribute('data-inbcst'));c.classList.toggle('on',on);c.classList.toggle('dim',pk.length>0&&!on);});
+  if(typeof toast==='function')toast(pk.length?'Отбираем заказы по статусу курьера…':'Отбор по статусу курьера снят');
+  try{await inboundApplyFilterChange();}catch(err){console.error('inbCst',err);}
+  if(S.tab==='ket_orders')drawInboundOrders();
+},true);
 // КТО ВИДИТ РАЗБИВКУ (решение владельца 05.12.2026): администратор и роль «Руководитель отдела К/С…» —
 // остальным она не нужна. То же правило стоит в базе (inb_partner_breakdown → cpa_dial_can()).
 function inbPartBarCan(){

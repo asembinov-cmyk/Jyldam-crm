@@ -4795,14 +4795,28 @@ td.td-kps{white-space:nowrap}
 .cd-callbar .cd-pext{opacity:.85;font-size:12px}
 
 /* По статусам курьера под карточками партнёров (09.12.2026) */
-.inbcst{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
-.inbcst-h{display:flex;gap:10px;align-items:baseline;font-size:13px;margin-bottom:8px}
+.inbcst{margin-top:14px;padding-top:12px;border-top:1px dashed var(--line)}
+.inbcst-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:13px;margin-bottom:10px}
 .inbcst-h span{color:var(--muted);font-size:12px}
-.inbcst-row{display:flex;flex-wrap:wrap;gap:6px}
-.inbcst-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:12.5px;font-weight:600}
-.inbcst-chip i{width:8px;height:8px;border-radius:50%;background:var(--c,#2B4793)}
-.inbcst-chip b{font-size:13px;color:#14112B}
-.inbcst-chip.none{color:var(--muted)}.inbcst-chip.none i{background:#c4c8d2}
+.inbcst-h a{color:#2B4793;font-weight:600}
+.inbcst-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.inbcst-chip{--c:#2B4793;display:flex;flex-direction:column;gap:6px;text-align:left;padding:9px 11px 10px;border:1px solid var(--line);border-radius:14px;background:#fff;cursor:pointer;font:inherit;color:#14112B;transition:border-color .15s,box-shadow .15s,transform .15s,opacity .15s;position:relative;overflow:hidden}
+.inbcst-chip::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+.inbcst-chip:hover{border-color:var(--c);box-shadow:0 4px 14px rgba(20,17,43,.08);transform:translateY(-1px)}
+.inbcst-top{display:flex;align-items:center;gap:6px;min-width:0}
+.inbcst-top i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--c)}
+.inbcst-top{align-items:flex-start}.inbcst-top i{margin-top:4px}
+.inbcst-top em{font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.02em;text-transform:uppercase;color:#4a4766;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:30px}
+.inbcst-num{display:flex;align-items:baseline;gap:6px}
+.inbcst-num b{font-size:20px;line-height:1;font-weight:800}
+.inbcst-num small{font-size:11.5px;color:var(--muted);font-weight:600}
+.inbcst-bar{display:block;height:4px;border-radius:4px;background:#eef0f6;overflow:hidden}
+.inbcst-bar s{display:block;height:100%;background:var(--c);border-radius:4px;text-decoration:none}
+.inbcst-chip.on{border-color:var(--c);box-shadow:0 0 0 2px var(--c) inset,0 6px 18px rgba(20,17,43,.10)}
+.inbcst-chip.dim{opacity:.55}
+.inbcst-chip.dim:hover{opacity:1}
+.inbcst-chip.none{--c:#c4c8d2}.inbcst-chip.none em{color:var(--muted)}
+@media (max-width:760px){.inbcst-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Назначить номер курьера: список с поиском (09.12.2026) */
 .acn{display:flex;gap:10px;min-height:320px}
 .acn-side{flex:0 0 160px;display:flex;flex-direction:column;gap:4px;max-height:52vh;overflow:auto}
