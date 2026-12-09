@@ -474,7 +474,8 @@ function renderDashboard(){
   // С 09.12.2026 у Барахолки есть свои заявки на забор, и в «Заявках» они на отдельной вкладке.
   // «Обычные заказы» считают заявки БЕЗ Барахолки — иначе числа не сходились с разделом «Заявки».
   const _barNames=typeof pickupBarNameSet==='function'?pickupBarNameSet():null;
-  const pickups=bar?[]:(S.pickups||[]).filter(p=>!(typeof pickupIsBaraholka==='function'&&pickupIsBaraholka(p,_barNames)));
+  const _isBarPk=p=>typeof pickupIsBaraholka==='function'&&pickupIsBaraholka(p,_barNames);
+  const pickups=(S.pickups||[]).filter(p=>bar?_isBarPk(p):!_isBarPk(p));
   // классификация по названию статуса
   const isNew=o=>{const s=orderStatusObj(o.status_id);return !s||/получено от отправ|нов|создан/i.test(s.name||'');};
   const inWay=o=>{const s=orderStatusObj(o.status_id);return s&&/прибыл|выехал|пути|курьер|отправл|передан/i.test(s.name||'');};
@@ -642,7 +643,7 @@ function renderDashboard(){
       // цифры ниже, в карточках, повторять их в плашке незачем.
       hero:{k:`Выручка · ${esc(periodLabel)}`,v:fmtMoney(revMonth),unit:'₸'},
       stats:[{v:ordersMonth,k:'заказов за месяц'},
-        bar?null:{v:pkCollectedMonth,k:'заявок собрано'},
+        {v:pkCollectedMonth,k:'заявок собрано'},
         {v:todayCount,k:'сегодня'}]})}
     ${canMod('baraholka')?`<div class="subtabs" style="margin-bottom:14px">
       <button data-dashsub="main" class="${bar?'':'active'}">Обычные заказы</button>
@@ -650,8 +651,8 @@ function renderDashboard(){
     </div>`:''}
     <div class="dash-cards">
       <div class="dash-card c-new"><div class="dc-ic">📦</div><div><div class="dc-v">${ordersMonth}</div><div class="dc-k">Общее кол-во заказов</div>${trendHtml(trOrders)}<div class="dc-period">${esc(periodLabel)}</div></div></div>
-      ${bar?'':`<div class="dash-card c-pickup"><div class="dc-ic">📥</div><div><div class="dc-v">${pkCollectedMonth}</div><div class="dc-k">Заявки на забор</div>${trendHtml(trPickups)}<div class="dc-extra">собрано за месяц · сегодня ожидается ${pkTodayWaiting}</div><div class="dc-period">${esc(periodLabel)}</div></div></div>
-      <div class="dash-card c-cities"><div class="dc-cities"><div class="dc-cities-h">Собрано заявок по городам</div><div class="dcity"><span class="dcity-n">Астана</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(cityAstana/5)))||'○'}</span><span class="dcity-v">${cityAstana}<span class="dcity-pct" title="Доля от собранных заявок за период">${shareOf(cityAstana,pkCollectedMonth)}</span></span></div><div class="dcity"><span class="dcity-n">Алматы</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(cityAlmaty/5)))||'○'}</span><span class="dcity-v">${cityAlmaty}<span class="dcity-pct" title="Доля от собранных заявок за период">${shareOf(cityAlmaty,pkCollectedMonth)}</span></span></div><div class="dc-period">${esc(periodLabel)}</div></div></div>`}
+      <div class="dash-card c-pickup"><div class="dc-ic">📥</div><div><div class="dc-v">${pkCollectedMonth}</div><div class="dc-k">Заявки на забор</div>${trendHtml(trPickups)}<div class="dc-extra">собрано за месяц · сегодня ожидается ${pkTodayWaiting}</div><div class="dc-period">${esc(periodLabel)}</div></div></div>
+      ${bar?'':`<div class="dash-card c-cities"><div class="dc-cities"><div class="dc-cities-h">Собрано заявок по городам</div><div class="dcity"><span class="dcity-n">Астана</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(cityAstana/5)))||'○'}</span><span class="dcity-v">${cityAstana}<span class="dcity-pct" title="Доля от собранных заявок за период">${shareOf(cityAstana,pkCollectedMonth)}</span></span></div><div class="dcity"><span class="dcity-n">Алматы</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(cityAlmaty/5)))||'○'}</span><span class="dcity-v">${cityAlmaty}<span class="dcity-pct" title="Доля от собранных заявок за период">${shareOf(cityAlmaty,pkCollectedMonth)}</span></span></div><div class="dc-period">${esc(periodLabel)}</div></div></div>`}
     </div>
     ${bar?'':`<div class="dash-cards dash-cards-2">
       <div class="dash-card c-donut"><div class="dc-donut-wrap">${donut}<div class="dc-donut-leg"><div><span class="lg-dot" style="background:#c97a3d"></span>Курьерская <b>${delCourier}</b><span class="dcity-pct" title="Доля от заказов за период">${shareOf(delCourier,ordersMonth)}</span></div><div><span class="lg-dot" style="background:#3d6478"></span>Почтовая <b>${delMail}</b><span class="dcity-pct" title="Доля от заказов за период">${shareOf(delMail,ordersMonth)}</span></div><div class="dc-period">${esc(periodLabel)}</div></div></div></div>
@@ -667,24 +668,25 @@ function renderDashboard(){
         <tr>
           <th rowspan="2">Дата</th>
           <th colspan="${bar?2:3}" class="grp grp-ord">Кол-во заказов</th>
-          ${bar?'':'<th colspan="3" class="grp grp-pk">Заборы (собрано / всего)</th>'}
+          <th colspan="${bar?1:3}" class="grp grp-pk">Заборы (собрано / всего)</th>
           <th colspan="${bar?1:2}" class="grp grp-del">Доставка</th>
         </tr>
         <tr>
           <th>Всего</th><th class="c-alm">Алматы</th>${bar?'':'<th class="c-ast">Астана</th>'}
-          ${bar?'':'<th>Всего</th><th class="c-alm">Алматы</th><th class="c-ast">Астана</th>'}
+          ${bar?'<th>Всего</th>':'<th>Всего</th><th class="c-alm">Алматы</th><th class="c-ast">Астана</th>'}
           ${bar?'':'<th>Курьерская</th>'}<th>Почтовая</th>
         </tr></thead>
         <tbody>${statRows.length?statRows.map(r=>`<tr>
           <td class="d-date"><b>${esc(fmtDate(r.dt))}</b></td>
           <td class="num"><b>${r.ordTotal}</b></td><td class="num c-alm">${r.ordAlmaty||'—'}</td>${bar?'':`<td class="num c-ast">${r.ordAstana||'—'}</td>`}
-          ${bar?'':`<td class="num"><b>${r.pkCollected}</b><small style="color:var(--muted)"> / ${r.pkTotal}</small></td><td class="num c-alm">${r.pkAlmaty||'—'}</td><td class="num c-ast">${r.pkAstana||'—'}</td>`}
+          ${bar?`<td class="num"><b>${r.pkCollected}</b><small style="color:var(--muted)"> / ${r.pkTotal}</small></td>`:`<td class="num"><b>${r.pkCollected}</b><small style="color:var(--muted)"> / ${r.pkTotal}</small></td><td class="num c-alm">${r.pkAlmaty||'—'}</td><td class="num c-ast">${r.pkAstana||'—'}</td>`}
           ${bar?'':`<td class="num">${r.courierDel||'—'}</td>`}<td class="num">${r.mailDel||'—'}</td>
-        </tr>`).join(''):`<tr><td colspan="${bar?4:9}" style="text-align:center;color:var(--muted);padding:30px">Пока нет данных</td></tr>`}</tbody>
+        </tr>`).join(''):`<tr><td colspan="${bar?5:9}" style="text-align:center;color:var(--muted);padding:30px">Пока нет данных</td></tr>`}</tbody>
         ${statRows.length?`<tfoot><tr class="dash-total">
           <td>Итого</td>
           <td class="num"><b>${totOrd}</b></td>
           <td class="num c-alm">${splitCell(totOrdAlm,totOrd)}</td>
+          ${bar?`<td class="num"><b>${totPk}</b><small style="color:var(--muted)"> / ${totPkAll}</small></td>`:''}
           ${bar?'':`<td class="num c-ast">${splitCell(totOrdAst,totOrd)}</td>
           <td class="num"><b>${totPk}</b><small style="color:var(--muted)"> / ${totPkAll}</small></td>
           <td class="num c-alm">${splitCell(totPkAlm,totPk)}</td>
@@ -695,7 +697,7 @@ function renderDashboard(){
       </table></div>
       </div>
     </div>
-    ${bar?'':`<div class="panel dash-fold${dashOpen.pickers?' open':''}">
+    ${`<div class="panel dash-fold${dashOpen.pickers?' open':''}">
       <button type="button" class="panel-head dash-fold-head" data-fold="pickers">
         <h2>Заборщики по дням</h2><span class="count">${pickerNames.length}</span>
         <i class="dash-fold-ar">▾</i></button>
