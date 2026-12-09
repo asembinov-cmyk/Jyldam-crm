@@ -481,7 +481,8 @@ window.addEventListener('pagehide',()=>{try{if(sfUA)sfUA.stop();}catch(e){}});
    Зовётся из роутера render() при каждой смене раздела и из sfRender. */
 function sfSyncTab(){
   const r=document.getElementById('sfRoot');
-  if(r)r.classList.toggle('sf-home',typeof S!=='undefined'&&S.tab==='telephony');
+  // кнопка телефона видна в «Звонках» и в Fullfilment (09.12.2026: операторы логистики звонят из грида заказов)
+  if(r)r.classList.toggle('sf-home',typeof S!=='undefined'&&(S.tab==='telephony'||S.tab==='ket_orders'));
 }
 function sfMount(){
   if(document.getElementById('sfRoot'))return;
@@ -489,6 +490,7 @@ function sfMount(){
   r.id='sfRoot';
   r.innerHTML='<audio id="sfAudio" autoplay playsinline></audio><audio id="sfRingEl" loop playsinline preload="auto"></audio><div id="sfBox"></div>';
   document.body.appendChild(r);
+  sfPosApply();
   sfRender();
 }
 
@@ -1155,3 +1157,51 @@ document.addEventListener('click',e=>{
   e.preventDefault();e.stopPropagation();
   telRecPlay(b);
 },true);
+
+/* ПЕРЕТАСКИВАНИЕ КНОПКИ ТЕЛЕФОНА (09.12.2026): кнопку можно утащить пальцем или мышью куда удобно,
+   место помнит браузер (localStorage sfPos — левый верхний угол кнопки). Панель открывается в ту
+   сторону, где больше места: кнопка слева — панель от левого края, кнопка сверху — панель под ней.
+   Короткое нажатие без сдвига по-прежнему открывает панель. */
+const SF_POS_KEY='sfPos', SF_FAB=52;
+let sfDrag=null, sfJustDragged=false;
+function sfPosGet(){try{const p=JSON.parse(localStorage.getItem(SF_POS_KEY)||'null');return p&&isFinite(p.x)&&isFinite(p.y)?p:null;}catch(e){return null;}}
+function sfPosApply(p){
+  const r=document.getElementById('sfRoot');if(!r)return;
+  p=p||sfPosGet();
+  if(!p){r.style.left=r.style.top=r.style.right=r.style.bottom='';r.classList.remove('sf-left','sf-top');return;}
+  const W=window.innerWidth,H=window.innerHeight;
+  const x=Math.min(Math.max(4,p.x),W-SF_FAB-4), y=Math.min(Math.max(4,p.y),H-SF_FAB-4);
+  const left=x+SF_FAB/2<W/2, top=y+SF_FAB/2<H/2;
+  if(left){r.style.left=x+'px';r.style.right='auto';}else{r.style.right=(W-x-SF_FAB)+'px';r.style.left='auto';}
+  if(top){r.style.top=y+'px';r.style.bottom='auto';}else{r.style.bottom=(H-y-SF_FAB)+'px';r.style.top='auto';}
+  r.classList.toggle('sf-left',left);r.classList.toggle('sf-top',top);
+}
+document.addEventListener('pointerdown',e=>{
+  const f=e.target.closest&&e.target.closest('#sfRoot .sf-fab');if(!f||e.button>0)return;
+  const rc=f.getBoundingClientRect();
+  sfDrag={sx:e.clientX,sy:e.clientY,fx:rc.left,fy:rc.top,moved:false};
+},true);
+document.addEventListener('pointermove',e=>{
+  if(!sfDrag)return;
+  const dx=e.clientX-sfDrag.sx, dy=e.clientY-sfDrag.sy;
+  if(!sfDrag.moved&&Math.hypot(dx,dy)<6)return;
+  sfDrag.moved=true;
+  sfDrag.p={x:sfDrag.fx+dx,y:sfDrag.fy+dy};
+  sfPosApply(sfDrag.p);
+  if(e.cancelable)e.preventDefault();
+},{passive:false});
+const sfDragEnd=()=>{
+  if(!sfDrag)return;
+  if(sfDrag.moved&&sfDrag.p){
+    try{localStorage.setItem(SF_POS_KEY,JSON.stringify({x:Math.round(sfDrag.p.x),y:Math.round(sfDrag.p.y)}));}catch(e){}
+    sfJustDragged=true;setTimeout(()=>{sfJustDragged=false;},400);
+  }
+  sfDrag=null;
+};
+document.addEventListener('pointerup',sfDragEnd);
+document.addEventListener('pointercancel',sfDragEnd);
+// после перетаскивания отпущенная кнопка не должна открывать/закрывать панель
+document.addEventListener('click',e=>{
+  if(sfJustDragged&&e.target.closest&&e.target.closest('#sfRoot .sf-fab')){e.stopPropagation();e.preventDefault();sfJustDragged=false;}
+},true);
+window.addEventListener('resize',()=>sfPosApply());

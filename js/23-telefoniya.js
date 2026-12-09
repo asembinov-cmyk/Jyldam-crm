@@ -28,6 +28,7 @@ const TEL_OP_RU     = {online:['на линии','#16a34a'], talking:['разг�
 const TEL_MISSED = ['missed','abandoned'];
 
 let telSub='calls';        // calls | callbacks | operators | black
+let telCallOrd={};      // id звонка → {src, oid, code, pext}: заказ звонка (09.12.2026)
 let telCalls=null;         // строки текущей страницы (null — ещё не грузили)
 let telCallsErr='';
 let telTotal=0;
@@ -155,6 +156,11 @@ async function telCallsLoad(){
     if(error)throw error;
     telCalls=data||[];
     telTotal=count||0;
+    // заказ каждого звонка: Jyldam — по order_id, Fullfilment — по номеру клиента (tel_calls_orders)
+    telCallOrd={};
+    if(telCalls.length){
+      try{const {data:od}=await sb.rpc('tel_calls_orders',{p_ids:telCalls.map(c=>c.id)});(od||[]).forEach(r=>{if(r.oid)telCallOrd[r.call_id]=r;});}catch(e){}
+    }
   }catch(e){
     telCalls=[];telTotal=0;telCallsErr=telErr(e);
   }
@@ -280,7 +286,10 @@ function telCallsTableHtml(){
       <td data-label="Направление">${esc(TEL_DIR_RU[c.direction]||c.direction||'—')}</td>
       <td data-label="Номер">${tel}</td>
       <td data-label="Кто">${who}${c.caller_name&&kind?`<div class="hint" style="margin:2px 0 0">${esc(kind)}</div>`:''}</td>
-      <td data-label="Заказ">${c.order_code?esc(c.order_code)+copyBtn(c.order_code):'—'}</td>
+      ${(()=>{const od=telCallOrd[c.id];
+        if(!od)return `<td data-label="ID заказа">${c.order_code?esc(c.order_code)+copyBtn(c.order_code):'—'}</td><td data-label="Внешний ID партнёра">—</td>`;
+        return `<td data-label="ID заказа"><span class="id-copy"><a href="#" class="tel-ordlink" data-telord="${esc(od.src)}:${esc(od.oid)}" title="Открыть карточку заказа">${esc(od.code||'заказ')}</a>${copyBtn(od.code||'')}</span>${od.src==='orders'?'<div class="hint" style="margin:0">Jyldam</div>':''}</td>
+          <td data-label="Внешний ID партнёра">${od.pext?`<span class="id-copy">${esc(od.pext)}${copyBtn(od.pext)}</span>`:'—'}</td>`;})()}
       <td data-label="Оператор">${esc(c.operator_name||(c.queue?'очередь '+c.queue:'—'))}</td>
       <td data-label="Исход"><span style="color:${st[1]}">${esc(st[0])}</span>${c.result_code?`<div class="hint" style="margin:2px 0 0">${esc(c.result_code)}</div>`:''}${cause?`<div class="hint" style="margin:2px 0 0">${esc(cause)}</div>`:''}</td>
       <td data-label="Ждал">${esc(telSec(c.wait_sec))}</td>
@@ -289,7 +298,7 @@ function telCallsTableHtml(){
     </tr>`;
   }).join('');
   return `<div class="table-scroll"><table class="resp-table"><thead><tr>
-      <th>Когда</th><th>Направление</th><th>Номер</th><th>Кто</th><th>Заказ</th><th>Оператор</th>
+      <th>Когда</th><th>Направление</th><th>Номер</th><th>Кто</th><th>ID заказа</th><th>Внешний ID партнёра</th><th>Оператор</th>
       <th>Исход</th><th>Ждал</th><th>Разговор</th><th>Запись</th>
     </tr></thead><tbody>${rows}</tbody></table></div>
     <div class="hist-pager">
@@ -748,3 +757,18 @@ function renderTelephony(){
   if(telSub==='calls'&&telCalls===null&&!telLoading.calls)telOnce('calls',telCallsLoad).then(after);
   if(telSub==='calls'&&telSeesAll()&&telOps===null&&!telLoading.ops)telOnce('ops',telOpsLoad).then(after);
 }
+
+// ОТКРЫТЬ ЗАКАЗ ИЗ ЖУРНАЛА ЗВОНКОВ (09.12.2026): один обработчик на страницу; Fullfilment — карточка CPA,
+// Jyldam — карточка заказа. Заказ Fullfilment к звонку подобран по номеру клиента (последний его заказ).
+document.addEventListener('click',async e=>{
+  const a=e.target&&e.target.closest&&e.target.closest('[data-telord]');if(!a)return;
+  e.preventDefault();
+  const [src,id]=String(a.dataset.telord||'').split(':');if(!id)return;
+  if(src==='orders'){if(typeof orderModal==='function')orderModal(id);return;}
+  try{
+    const {data,error}=await sb.from('inbound_orders').select(typeof INB_SEL_COLS==='string'?INB_SEL_COLS:'*').eq('id',id).maybeSingle();
+    if(error||!data){toast('Заказ не найден');return;}
+    if(typeof inbEnsureItems==='function'){try{await inbEnsureItems([data]);}catch(x){}}
+    if(typeof inbCardModal==='function')inbCardModal(data);
+  }catch(x){toast('Не удалось открыть заказ');}
+});

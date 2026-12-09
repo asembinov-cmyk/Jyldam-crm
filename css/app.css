@@ -4784,3 +4784,12 @@ td.td-kps{white-space:nowrap}
 .bar-fill-scan{flex-wrap:wrap}
 .bar-fill-scan .bfs-in{flex:1 1 420px}
 .bsc-in input::placeholder,.bfs-in input::placeholder{text-transform:none;font-weight:400;letter-spacing:0;font-size:15px}
+
+/* Кнопка телефона перетаскивается (09.12.2026, js/24): слева — панель от левого края, сверху — панель под кнопкой */
+#sfRoot .sf-fab{touch-action:none;user-select:none;-webkit-user-select:none}
+#sfRoot.sf-left,#sfRoot.sf-left #sfBox{align-items:flex-start}
+#sfRoot.sf-top #sfBox{flex-direction:column-reverse}
+.inbc-postlink{display:inline-block;margin-top:6px;font-size:13px;font-weight:600;color:#2B4793;text-decoration:none}
+.inbc-postlink:hover{text-decoration:underline}
+.inbc-st input[type=date]{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;max-width:60%}
+.cd-callbar .cd-pext{opacity:.85;font-size:12px}

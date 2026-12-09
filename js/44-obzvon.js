@@ -298,6 +298,7 @@ async function cdIncoming(d){
   if(cdCallNow!==mine)return;            // пока читали, пришёл следующий звонок
   if(!o){toast('Звонок обзвона: заказ '+(d.code||'')+' не удалось открыть — найдите его поиском',7000);return;}
   mine.row=o;
+  await cdTakeForMe(o);   // оператор логистики открыл анкету — заказ закрепляется за ним (09.12.2026)
   if(typeof inbEnsureItems==='function'){try{await inbEnsureItems([o]);}catch(e){}}
   if(cdCallNow!==mine)return;
   if(document.querySelector('.overlay .modal'))cdCallBar(mine);
@@ -365,7 +366,8 @@ function cdAnyBar(c){
 function cdCallBar(c){
   let b=document.getElementById('cdCallBar');
   if(!b){b=document.createElement('div');b.id='cdCallBar';b.className='cd-callbar';document.body.appendChild(b);}
-  b.innerHTML=`<span>📞 Обзвон: клиент на линии · заказ <b>${esc(c.code||'')}</b></span>
+  const pext=c.row&&c.row.partner_ext_id?String(c.row.partner_ext_id):'';
+  b.innerHTML=`<span>📞 Обзвон: клиент на линии · заказ <b>${esc(c.code||'')}</b>${pext?` <span class="cd-pext">· внешний ID партнёра <b>${esc(pext)}</b></span>`:''}</span>
     <button type="button" class="btn sm primary" id="cdCallGo">Открыть заказ</button><button type="button" class="btn sm ghost" id="cdCallX">✕</button>`;
   b.querySelector('#cdCallGo').onclick=()=>{
     // прежнее окно закрываем только по нажатию: в нём мог быть недописанный итог прошлого звонка
@@ -540,4 +542,23 @@ function cdLiveTick(){
     if(document.hidden||cdLive.busy)return;
     if(Date.now()-cdLive.at>=20000)cdLiveLoad();
   },5000);
+}
+
+/* ЗАКАЗ ОБЗВОНА — ОПЕРАТОРУ, КОТОРЫЙ ЕГО ОТКРЫЛ (09.12.2026): у оператора логистики пустое поле
+   «Оператор логистики» сразу заполняется его ФИО. Запись — с условием «поле всё ещё пусто», чтобы не
+   перебить того, кто успел раньше; правило базы inb_logist_own пускает только своё имя. Чужой
+   заказ не трогаем — в карточке видно, за кем он. */
+async function cdTakeForMe(o){
+  try{
+    if(!o||!o.id||!(typeof inbIsLogist==='function'&&inbIsLogist()))return;
+    if(String(o.logistics_operator||'').trim())return;
+    const me=String((S.me&&(S.me.full_name||S.me.email))||'').trim();if(!me)return;
+    const {data,error}=await sb.from('inbound_orders').update({logistics_operator:me}).eq('id',o.id)
+      .or('logistics_operator.is.null,logistics_operator.eq.""').select('id,logistics_operator');
+    if(error){console.warn('обзвон: заказ не закреплён',error);return;}
+    if(data&&data[0]){
+      o.logistics_operator=data[0].logistics_operator;
+      const m=(S.inbound_orders||[]).find(x=>x.id===o.id);if(m)m.logistics_operator=o.logistics_operator;
+    }
+  }catch(e){console.warn('обзвон: заказ не закреплён',e);}
 }

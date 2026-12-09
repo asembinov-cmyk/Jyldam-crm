@@ -412,7 +412,7 @@ function inbCardModal(id){
   const body=`
     <div class="inbc-ids">
       <div><span>Внутренний ID</span><b>${esc(o.code||'—')}</b>${o.code&&typeof copyBtn==='function'?copyBtn(o.code,'Скопировать внутренний ID'):''}</div>
-      <div><span>Внешний ID</span><b>${esc(o.external_id||'—')}</b>${o.external_id&&typeof copyBtn==='function'?copyBtn(o.external_id,'Скопировать внешний ID'):''}<i>${esc(o.source||'')}</i></div>
+      <div><span>Внешний ID партнёра</span><b>${esc(o.partner_ext_id||'—')}</b>${o.partner_ext_id&&typeof copyBtn==='function'?copyBtn(String(o.partner_ext_id),'Скопировать внешний ID партнёра'):''}<i>${o.external_id?'№ KET '+esc(o.external_id):esc(o.source||'')}</i></div>
       <div><span>Дата добавления</span><b>${o.created_at?esc(fmtDateTime(o.created_at)):'—'}</b></div>
       <div><span>Партнёр</span><b>${esc(inboundOrderShopLabel(o))}</b></div>
     </div>
@@ -433,21 +433,22 @@ function inbCardModal(id){
       <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis||(inbSumCanEdit()?'':'disabled')}></div>
       <div class="field"><label>Сумма итого, ₸</label><input id="ic_total" inputmode="decimal" value="${total!=null?esc(String(+total)):''}" ${dis||(inbSumCanEdit()?'':'disabled')}>
         <span class="hint">${inbSumCanEdit()?'Сколько платит клиент — с учётом скидки. Пусто — как «Сумма».':'Сумму меняют администратор, «Статус Проверки» и руководитель отдела Fulfillment.'}</span></div>
-      <div class="field"><label>Дата доставки</label><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
       <div class="field"><label>Трек-номер</label><input id="ic_track" value="${esc(o.kz_code||'')}" ${dis}>
         ${!ro&&!String(o.kz_code||'').trim()?'<button type="button" class="btn sm" id="ic_trackbtn" style="margin-top:6px;align-self:flex-start">📮 Присвоить трек-номер</button>':''}
+        ${String(o.kz_code||'').trim()?`<a class="inbc-postlink" href="https://post.kz/services/postal/${encodeURIComponent(String(o.kz_code).trim().toUpperCase())}" target="_blank" rel="noopener">📮 Отследить на post.kz</a>`:''}
         ${(o.raw&&o.raw.kz_code&&String(o.raw.kz_code).trim()&&String(o.raw.kz_code).trim()!==String(o.kz_code||'').trim())?`<div class="hint" style="margin:4px 0 0">отправитель прислал другой трек: ${esc(String(o.raw.kz_code).trim())}</div>`:''}</div>
       <div class="field"><label>ИП</label><select id="ic_ip" ${dis}><option value="">— не выбран —</option>
         ${(S.post_ips||[]).map(x=>`<option value="${x.id}" ${o.post_ip_id===x.id?'selected':''}>${esc(x.name||'—')}</option>`).join('')}</select>
         ${!o.post_ip_id&&o.sender_ip?`<div class="hint" style="margin:4px 0 0">от отправителя: ${esc(o.sender_ip)}</div>`:''}</div>
       <div class="field"><label>Админ логистики</label><select id="ic_admin" ${dis}>${inbLogiOptions('admin',o.logist_admin)}</select></div>
-      <div class="field"><label>Оператор логистики</label><select id="ic_oper" ${dis}>${inbLogiOptions('operator',o.logistics_operator)}</select></div>
       <div class="field full" style="grid-column:1/-1"><label>Комментарий</label><textarea id="ic_comment" rows="2" ${dis}>${esc(o.comment||'')}</textarea></div>
     </div>
     ${kept.length?`<div class="inbc-kept">✎ Исправлено вручную: <b>${esc(kept.map(f=>INB_FIELD_RU[f]||f).join(', '))}</b>${o.edited_by_name?' · '+esc(o.edited_by_name):''}${o.edited_at?' · '+esc(fmtDateTime(o.edited_at)):''}.
       Эти поля отправитель больше не перезаписывает.${ro?'':' <a href="#" id="ic_reset">Вернуть данные отправителя</a>'}</div>`:''}
     <h4 class="inbc-h">Статусы</h4>
     <div class="inbc-stgrid">
+      <div class="inbc-st"><span>Дата доставки</span><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
+      <div class="inbc-st"><span>Оператор логистики</span><select id="ic_oper" ${dis}>${inbLogiOptions('operator',o.logistics_operator)}</select></div>
       ${INB_ORDER_STATUS_ON?`<div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
         ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`
         :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>`:''}
