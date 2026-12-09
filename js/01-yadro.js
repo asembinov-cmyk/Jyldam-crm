@@ -372,7 +372,7 @@ const INB_ORDER_STATUS_ON=false;
 const VIEW_FILTERS={
   orders:[['status','Статус заказа'],['pickStatus','Статус заборщика'],['cstatus','Статус курьера'],['cno','Курьер'],['ksend','Статус отправки (KET)'],['kkz','Статус посылки (KET)'],['xcheck','Статус проверки'],['xcontrol','Статус контроля'],['size','Размер пакета'],['delivery','Тип доставки'],
     ['partner','Партнёр'],['pickupCity','Город забора'],['destCity','Город получения'],['manager','Менеджер'],
-    ['missing','Заполненность'],['paid','Оплата'],['payer','Кто оплачивает'],['pickDates','Даты забора'],['delDates','Даты доставки'],['payDates','Даты оплаты']],
+    ['missing','Заполненность'],['paid','Оплата'],['payer','Кто оплачивает'],['postip','ИП для Почты'],['pickDates','Даты забора'],['delDates','Даты доставки'],['payDates','Даты оплаты']],
   cpa:[['partner','Партнёр'],['delivery','Тип доставки'],['orderStatus','Статус заказа'],['sendStatus','Статус отправки'],['kzStatus','Статус посылки'],['courierStatus','Статус курьера'],['ketCity','Город доставки'],
     ['courierNo','Номер курьера'],['admin','Админ логистики'],['partnerExt','Внешний ID партнёра'],['addDates','Даты добавления'],['delDates','Даты доставки'],['payDates','Даты оплаты']]
     .filter(f=>INB_ORDER_STATUS_ON||f[0]!=='orderStatus'),

@@ -1,5 +1,5 @@
 /* ================= МОДУЛЬ: ЗАКАЗЫ ================= */
-let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',kpost:'',kps:'',xcheck:'',xcontrol:'',size:'',delivery:'',partnerQ:'',partners:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',payFrom:'',payTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:''};
+let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kkz:'',kpost:'',kps:'',xcheck:'',xcontrol:'',size:'',delivery:'',partnerQ:'',partners:'',sales:'',processor:'',creator:'',missing:'',pickFrom:'',pickTo:'',delFrom:'',delTo:'',createFrom:'',createTo:'',payFrom:'',payTo:'',pickupCity:'',destCity:'',paidBySender:'',payer:'',postip:''};
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
@@ -1443,7 +1443,7 @@ function activeOrdersFilterCount(){
   // createFrom/createTo не считаем: это фильтр дня, он стоит по умолчанию на сегодня и
   // переключается отдельными кнопками «Сегодня» / «Все даты» — на виду и без того.
   ['status','pickStatus','cstatus','cno','ksend','kkz','kpost','kps','xcheck','xcontrol','size','delivery','partners','sales','creator','processor','missing','pickupCity','destCity',
-   'paidBySender','payer'].forEach(k=>{if(of[k])n++;});
+   'paidBySender','payer','postip'].forEach(k=>{if(of[k])n++;});
   if(of.q)n++;
   if(of.pickFrom||of.pickTo||of.delFrom||of.delTo||of.payFrom||of.payTo)n++;
   return n;
@@ -1632,6 +1632,7 @@ function renderOrders(mode){
         ${ordersPickBtn('missing')}
         ${ordersPickBtn('paid')}
         ${ordersPickBtn('payer')}
+        ${(isStaff()&&ordersMode!=='courier')?ordersPickBtn('postip'):''}
         <button type="button" class="of-resetall" id="ofresetall" title="Снять все фильтры и показать сегодняшние заказы">✕ Сбросить все фильтры</button>
         </div>
         <div class="inb-dr-row of-dr-row">${ordersDrKinds().map(k=>{const v=ordersDrValue(k);
@@ -2187,7 +2188,7 @@ function ordersScopedList(){
 /* ФИЛЬТРЫ, СКРЫТЫЕ СОТРУДНИКУ (карточка сотрудника → «Что видит…»). Скрытый фильтр ещё и
    СБРАСЫВАЕТСЯ: оставленное в памяти значение продолжало бы отсекать заказы, а поля, которым
    его видно, на экране уже нет. [ключ, id элементов, поля состояния of] */
-const ORDERS_HIDE_MAP={status:[['ofstatus'],['status']],pickStatus:[['ofpickstatus'],['pickStatus']],cstatus:[['ofcstatus'],['cstatus']],cno:[['ofcno'],['cno']],ksend:[['ofksend'],['ksend']],kkz:[['ofkkz'],['kkz']],
+const ORDERS_HIDE_MAP={postip:[['ofpostip'],['postip']],status:[['ofstatus'],['status']],pickStatus:[['ofpickstatus'],['pickStatus']],cstatus:[['ofcstatus'],['cstatus']],cno:[['ofcno'],['cno']],ksend:[['ofksend'],['ksend']],kkz:[['ofkkz'],['kkz']],
   xcheck:[['ofxcheck'],['xcheck']],xcontrol:[['ofxcontrol'],['xcontrol']],size:[['ofsize'],['size']],
   delivery:[['ofdelivery'],['delivery']],partner:[['ofpartner'],['partnerQ','partners']],pickupCity:[['ofpickupcity'],['pickupCity']],
   destCity:[['ofdestcity'],['destCity']],manager:[['ofsales','ofcreator'],['sales','creator']],missing:[['ofmissing'],['missing']],
@@ -2282,6 +2283,13 @@ function ordersPickDefs(){
         return l;}},
     paid:{id:'ofpaid',f:'paidBySender',t:'Оплата',
       list:()=>[{id:'yes',name:'Оплачено отправителем'},{id:'no',name:'Не оплачено отправителем'}]},
+    // «ИП для Почты» (09.12.2026): ИП заказа — из отправителя KET или выбранный у нас; «-» — не указан
+    postip:{id:'ofpostip',f:'postip',t:'ИП для Почты',width:340,hint:'Отметьте один или несколько ИП. Число — заказов раздела в памяти',
+      list:()=>{const sc=ordersScopedList(),cnt={};let none=0;
+        sc.forEach(o=>{if(o.post_ip_id)cnt[o.post_ip_id]=(cnt[o.post_ip_id]||0)+1;else none++;});
+        const l=[...(S.post_ips||[])].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru')).map(x=>({id:x.id,name:x.name||'—',n:cnt[x.id]||0}));
+        l.push({id:'-',name:'ИП не указан',html:'<i>— ИП не указан —</i>',n:none});
+        return l;}},
     payer:{id:'ofpayer',f:'payer',t:'Кто оплачивает',
       list:()=>[{id:'partner_self',name:'Платит партнёр по своим условиям'},{id:'pickup_gold',name:'Курьер получил на свой Kaspi Gold'},{id:'recipient',name:'Получатель'}]}
   };
@@ -2331,6 +2339,7 @@ function filteredOrders(){
   const fDel=ordersMode?[]:ofPicked('delivery'),fPar=ofPicked('partners'),fMiss=ofPicked('missing');
   const fPCity=ofPicked('pickupCity'),fDCity=ofPicked('destCity'),fSales=ofPicked('sales'),fCreator=ofPicked('creator');
   const fPaid=ofPicked('paidBySender'),fPayer=ofPicked('payer');
+  const fPip=ordersMode==='courier'?[]:ofPicked('postip');   // ИП для Почты; «-» — не указан
   // партнёр: по привязке заказа, а если её нет — по названию, которое показано в гриде (у заказов из заявки partner_id часто пуст)
   const parNames=fPar.length?new Set((S.partners||[]).filter(p=>fPar.includes(p.id)).map(p=>normName(p.name))):null;
   // статус курьера, курьер и статусы KET — по несколько значений (07.12.2026, как в Fullfilment)
@@ -2387,6 +2396,7 @@ function filteredOrders(){
     if(fPaid.length===1&&(fPaid[0]==='yes')!==!!o.paid_by_sender)return false;
     // «Кто оплачивает»: любой из отмеченных вариантов
     if(fPayer.length&&!fPayer.some(x=>orderMatchesPayer(o,x)))return false;
+    if(fPip.length&&!fPip.includes(o.post_ip_id||'-'))return false;
     if(q){
       const hay=[o.code,o.track,o.client,phoneDisplay(o.phone),o.phone,o.sender,o.address,o.index,partnerName(o.partner_id)].join(' ').toLowerCase();
       // поиск по телефону — устойчивый к формату ввода (с +7/8 впереди, с пробелами/скобками или просто цифрами)
