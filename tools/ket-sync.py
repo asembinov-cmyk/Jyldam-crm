@@ -578,7 +578,12 @@ def run_senders(cfg, ids, dry=False, fn="ket_sync_sender_apply", st_path=None, l
 # Своё состояние (state-orders.json), чтобы не путаться с заказами «CPA трафика».
 # =====================================================================
 ORD_FIELDS = ["staff_id", "send_status", "status_kz", "status_cur", "stcur_date", "kz_curier", "date_delivery",
-              "kz_code", "status_mail_reset", "status_mail_reset_date", "status_check", "control_status", "return_date"]
+              "kz_code", "status_mail_reset", "status_mail_reset_date", "status_check", "control_status", "return_date",
+              "total_price", "date_total_price"]
+# СУММА ЗАКАЗА (09.12.2026, решение владельца): total_price -> orders.order_sum / cost. Правило «кто прав» — в базе
+# (ket_total_last). В отпечаток строки сумма входит, только когда KET отметил ручную правку суммы (date_total_price):
+# иначе после обновления скрипта «изменились» бы все заказы.
+ORD_SUM = ("total_price", "date_total_price")
 # СТАТУС ПРОВЕРКИ И КОНТРОЛЯ заказов Jyldam (08.12.2026): status_check -> orders.check_status_id,
 # control_status -> orders.control_status_id. В отпечаток строки входят, только когда не пусты
 # (и контроль не «на проверке»): иначе после обновления скрипта «изменились» бы все заказы.
@@ -607,7 +612,10 @@ def run_orders(cfg, dry=False):
     rows = dict((i, r) for i, r in rows.items() if not staff or r.get("staff_id") in staff)
     def sg(r):
         s = "|".join(r.get(k, "") for k in ORD_FIELDS
-                     if k != "date_delivery" and k not in ORD_LATE and k not in ORD_NOSIG and k not in ORD_XST)
+                     if k != "date_delivery" and k not in ORD_LATE and k not in ORD_NOSIG and k not in ORD_XST
+                     and k not in ORD_SUM)
+        if (r.get("date_total_price") or "")[:1] in ("1", "2"):
+            s += "|tp=" + (r.get("total_price") or "") + "|dtp=" + r["date_total_price"]
         for k in ORD_LATE:
             if r.get(k):
                 s += "|" + k + "=" + r[k]
