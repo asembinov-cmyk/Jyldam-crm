@@ -296,7 +296,7 @@ function filteredPickups(opts){
   if(pickupBarOnly())pf.bar=true;
   const skipStatus=!!(opts&&opts.skipStatus);
   const q=pf.q.toLowerCase().trim();
-  const barNames=pf.bar?pickupBarNameSet():null;
+  const barNames=(pf.bar||!isCourier())?pickupBarNameSet():null;
   const rows=visiblePickups().filter(p=>{
     if(pf.city&&p.city_id!==pf.city)return false;
     if(pf.courier&&p.courier_id!==pf.courier)return false;
@@ -316,6 +316,9 @@ function filteredPickups(opts){
     // partner_id пуст (он значит «пришла по QR»), поэтому сверяем и название — тем же
     // ключом, что и правило «одна заявка на партнёра в день».
     if(pf.bar&&!pickupIsBaraholka(p,barNames))return false;
+    // Вкладка «Заявки» — без заборов Барахолки, у них своя вкладка (просьба владельца 09.12.2026).
+    // Курьеру в «Моих заборах» видны все его заявки, Барахолки тоже.
+    if(!pf.bar&&!isCourier()&&pickupIsBaraholka(p,barNames))return false;
     const pd=(p.pickup_date||'').slice(0,10);
     if(pf.dateFrom&&(!pd||pd<pf.dateFrom))return false;
     if(pf.dateTo&&(!pd||pd>pf.dateTo))return false;
