@@ -709,7 +709,8 @@ function fillChatHtml(){
     return head(null) + '<div class="fc-note">Считаем заказы из чата…</div>';
   if(fillChat.err)
     return head(null) + `<div class="fc-note" style="color:var(--rust)">Не удалось посчитать: ${esc(fillChat.err)}</div>`;
-  const by = {}, shopsAll = new Set();
+  const by = {}, shopsAll = new Set(), parts = {};
+  const pName = o => { const pt = o.partner_id && (S.partners || []).find(x => x.id === o.partner_id); return (pt && pt.name) || o.sender || '— партнёр не указан —'; };
   const tot = { all: 0, cour: 0, post: 0, wait: 0 };
   fillChat.rows.forEach(o => {
     const d = localDateOf(o.created_at);
@@ -721,6 +722,9 @@ function fillChatHtml(){
       if(isCourierDelivery(o.delivery_id)){ r.cour++; tot.cour++; } else { r.post++; tot.post++; }
     }
     r.shops.add(shop); shopsAll.add(shop);
+    const pn = pName(o), pr = parts[pn] = parts[pn] || { name: pn, all: 0, cour: 0, post: 0, wait: 0 };
+    pr.all++; if(!o.filled_at) pr.wait++;
+    if(o.delivery_id){ if(isCourierDelivery(o.delivery_id)) pr.cour++; else pr.post++; }
   });
   const days = Object.values(by).sort((x, y) => x.day < y.day ? 1 : -1);
   if(!days.length)
@@ -741,8 +745,30 @@ function fillChatHtml(){
       <td data-label="" class="ft-total-ttl">Итого</td><td data-label="Принято заказов"><b>${tot.all}</b></td><td data-label="Курьерских">${tot.cour || '—'}</td><td data-label="Почтовых">${tot.post || '—'}</td>
       <td data-label="Ждут данных">${tot.wait || '—'}</td><td data-label="Магазинов">${shopsAll.size}</td>
     </tr></tfoot>` : ''}</table></div>
+    ${fillChatPartsHtml(Object.values(parts), tot.all)}
     <div class="fc-note">День — когда партнёр написал и ассистент завёл заказ. «Ждут данных» — партнёр ещё не дослал
       ФИО, адрес или тип доставки. В счёт менеджеров эти заказы не идут. Заказы, которые партнёр отменил, не считаются.</div>`;
+}
+
+// Разбивка заказов из чата по партнёрам — под таблицей по дням, за тот же период.
+function fillChatPartsHtml(parts, total){
+  if(!parts.length) return '';
+  parts.sort((x, y) => y.all - x.all || x.name.localeCompare(y.name, 'ru'));
+  const pct = n => total ? Math.round(n * 1000 / total) / 10 : 0;
+  return `<h3 style="margin:18px 0 8px;font-size:15px">По партнёрам <span class="fc-sub">· партнёров ${parts.length} · заказов ${total}</span></h3>
+    <div class="table-scroll"><table class="resp-table ft-tbl"><thead><tr>
+      <th>#</th><th>Партнёр</th><th>Заказов</th><th>Доля</th><th>Курьерских</th><th>Почтовых</th><th>Ждут данных</th>
+    </tr></thead><tbody>
+    ${parts.map((r, i) => `<tr>
+      <td data-label="#">${i + 1}</td>
+      <td data-label="Партнёр"><b>${esc(r.name)}</b></td>
+      <td data-label="Заказов"><b class="ft-num">${r.all}</b></td>
+      <td data-label="Доля">${String(pct(r.all)).replace('.', ',')}%</td>
+      <td data-label="Курьерских">${r.cour || '—'}</td>
+      <td data-label="Почтовых">${r.post || '—'}</td>
+      <td data-label="Ждут данных">${r.wait ? `<span class="ft-chip warn">${r.wait}</span>` : '—'}</td>
+    </tr>`).join('')}
+    </tbody></table></div>`;
 }
 
 /* ---------- экран ---------- */
