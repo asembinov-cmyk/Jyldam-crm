@@ -1396,6 +1396,38 @@ async function inbDistrictCounts(list){
   return {map,filtered};
 }
 
+/* «ИП ДЛЯ ПОЧТЫ» (09.12.2026, просьба владельца): окно с галочками по нажатию на заголовок «Отправитель ИП» и кнопкой
+   над таблицей. Все ИП справочника «ИП для Почты» и строка «ИП не указан»; у каждого — заказов с учётом остальных фильтров. */
+function inbPostIpLabel(){
+  const pk=inbPostIpPicked();if(!pk.length)return 'ИП для Почты: все';
+  if(pk.length===1){if(pk[0]==='-none')return 'ИП для Почты: не указан';const ip=(S.post_ips||[]).find(x=>x.id===pk[0]);return 'ИП: '+((ip&&ip.name)||'—');}
+  return 'ИП для Почты: '+pk.length;
+}
+async function inbPostIpCounts(list){
+  const sv=inbFilter.postIps;let qs;
+  inbFilter.postIps=[];
+  const filtered=inboundHasActiveFilters()||Object.keys(inbColFilters).some(k=>String(inbColFilters[k]||'').trim());
+  try{
+    qs=list.map(x=>{
+      const q=inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}));
+      return x.id==='-none'?q.is('post_ip_id',null):q.eq('post_ip_id',x.id);
+    });
+  }finally{inbFilter.postIps=sv;}
+  const map={};
+  for(let i=0;i<qs.length;i+=4){
+    const res=await Promise.all(qs.slice(i,i+4));
+    res.forEach((r,j)=>{if(r.error)throw r.error;map[list[i+j].id]=r.count||0;});
+  }
+  return {map,filtered};
+}
+function inbPostIpPop(th){
+  const list=[...(S.post_ips||[])].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru')).map(x=>({id:x.id,name:x.name||'—'}));
+  list.unshift({id:'-none',name:'ИП не указан',html:'<i>— ИП не указан —</i>'});
+  inbPickPop(th,{list,width:360,counts:()=>inbPostIpCounts(list),countLabel:'ИП с заказами',picked:inbPostIpPicked(),placeholder:'Поиск: ИП…',
+    hint:'ИП приходит из отправителя KET (или выбран у нас). Отметьте один или несколько; «ИП не указан» — заказы без ИП',
+    apply:async ids=>{inbFilter.postIps=ids.slice();await inboundApplyFilterChange();drawInboundOrders();}});
+}
+
 /* «Статус почты» (post_status из KET) — список с галочками по нажатию на заголовок колонки. Значений три,
    их задаёт KET; если придёт новое, оно видно в гриде, а в список попадёт после добавления сюда. */
 const INB_POST_STATUSES=['Принятие на почте','Возврат по системе','Принятие на складе'];
@@ -3232,7 +3264,7 @@ document.addEventListener('click',e=>{
 /* ---------- фильтры, скрытые сотруднику (карточка сотрудника → «Что видит…») ---------- */
 /* Скрытый фильтр ещё и сбрасывается: оставленное значение продолжало бы отсекать заказы, а
    поля, которым его видно, на экране нет. [ключ: id элементов, поля состояния inbFilter] */
-const INB_HIDE_MAP={partner:[['inbpartner'],['partner']],delivery:[['inbdelivery'],['delivery']],orderStatus:[['inborderstatus'],['orderStatus']],sendStatus:[['inbsendstatus'],['status']],kzStatus:[['inbkzstatus'],['statusKz']],
+const INB_HIDE_MAP={postIp:[['inbpostip'],['postIps']],partner:[['inbpartner'],['partner']],delivery:[['inbdelivery'],['delivery']],orderStatus:[['inborderstatus'],['orderStatus']],sendStatus:[['inbsendstatus'],['status']],kzStatus:[['inbkzstatus'],['statusKz']],
   courierStatus:[['inbcourierstatus'],['courierStatus']],courierNo:[['inbcourierno'],['courierNo']],admin:[['inbadmin'],['admins']],ketCity:[['inbketcity'],['ketTypes']],partnerExt:[['inbpartnerext'],['partnerExt']],
   addDates:[['inbdatefrom','inbYday'],['dateFrom','dateTo']],delDates:[['inbdelfrom','inbDelToday','inbDelTomorrow'],['delFrom','delTo']],
   payDates:[['inbpayfrom'],['payFrom','payTo']]};
