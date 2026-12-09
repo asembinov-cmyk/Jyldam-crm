@@ -398,7 +398,7 @@ function pickupCityAvgHtml(rows){
     if(!k)return;c[k].n++;c[k].o+=(+p.orders||0);
   });
   const chip=(nm,x)=>{const avg=x.n?Math.round(x.o/x.n*10)/10:0;
-    return `<span class="mhero-st mhero-city" title="${esc(nm)}: заборов ${x.n}, заказов ${x.o}"><b>${x.n}</b><span>${esc(nm)} · заборов · в среднем ${String(avg).replace('.',',')} заказа</span></span>`;};
+    return `<span class="mhero-st mhero-city" title="${esc(nm)}: заборов ${x.n}, заказов ${x.o}"><b>${x.n}</b><span>${esc(nm)} · заборов · в среднем ${String(avg).replace('.',',')} заказов на забор</span></span>`;};
   return `<span class="mhero-sep"></span>${chip('Алматы',c.alma)}${chip('Астана',c.asta)}`;
 }
 function paintPickupHead(){
