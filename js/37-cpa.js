@@ -441,10 +441,25 @@ function inbCardModal(id){
         ${(S.post_ips||[]).map(x=>`<option value="${x.id}" ${o.post_ip_id===x.id?'selected':''}>${esc(x.name||'—')}</option>`).join('')}</select>
         ${!o.post_ip_id&&o.sender_ip?`<div class="hint" style="margin:4px 0 0">от отправителя: ${esc(o.sender_ip)}</div>`:''}</div>
       <div class="field"><label>Админ логистики</label><select id="ic_admin" ${dis}>${inbLogiOptions('admin',o.logist_admin)}</select></div>
-      <div class="field full" style="grid-column:1/-1"><label>Комментарий</label><textarea id="ic_comment" rows="2" ${dis}>${esc(o.comment||'')}</textarea></div>
     </div>
     ${kept.length?`<div class="inbc-kept">✎ Исправлено вручную: <b>${esc(kept.map(f=>INB_FIELD_RU[f]||f).join(', '))}</b>${o.edited_by_name?' · '+esc(o.edited_by_name):''}${o.edited_at?' · '+esc(fmtDateTime(o.edited_at)):''}.
       Эти поля отправитель больше не перезаписывает.${ro?'':' <a href="#" id="ic_reset">Вернуть данные отправителя</a>'}</div>`:''}
+    <!-- 09.12.2026: товары над статусами, комментарий под ними (просьба владельца) -->
+    <h4 class="inbc-h">Товары <span class="inbc-match">${o.match_status==='matched'
+      ?'<span style="color:#1a7f37">✓ привязаны</span>'
+      :`<span style="color:var(--rust)">⚠ требуют привязки</span>${ro?'':' <button type="button" class="btn sm" id="ic_match">Привязать</button>'}`}</span></h4>
+    ${itemsEdit?`<div class="inbc-items" id="ic_items">${inbItemsEditorInner()}</div>
+      <div class="inbc-additem"><input id="ic_additem" list="inbProdList" placeholder="Добавить товар — начните вводить название" autocomplete="off">
+        <datalist id="inbProdList">${[..._inbProdLabels.keys()].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+        <button type="button" class="btn sm" id="ic_addbtn">＋ Добавить</button></div>
+      <div class="hint" style="margin:6px 0 0">Количество и состав можно править: после сохранения отправитель этот состав больше не перезаписывает.</div>`
+    :`${(!ro&&o.stock_written)?'<div class="hint" style="margin:0 0 6px">Склад уже списал товар по этому заказу — состав не правится.</div>':''}
+    <div class="inbc-items">
+      ${items.length?items.map(it=>`<div class="inbc-item"><div><b>${esc(prodName(it)||it.ket_sku||'?')}</b>${prodName(it)?`<i>${esc(it.ket_sku||'')}</i>`:''}
+        ${it.matched?'':'<em>товар не найден на складе</em>'}</div><span>× ${esc(it.qty)}</span></div>`).join('')
+        :'<div class="wh-cat">Состав не разобран</div>'}
+      ${items.length>1?`<div class="inbc-item inbc-total"><div>Всего товаров</div><span>${items.reduce((s,it)=>s+(+it.qty||0),0)} шт.</span></div>`:''}
+    </div>`}
     <h4 class="inbc-h">Статусы</h4>
     <div class="inbc-stgrid">
       <div class="inbc-st"><span>Дата доставки</span><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
@@ -468,21 +483,7 @@ function inbCardModal(id){
       ${stRow('Звонков клиенту','всего '+(o.calls_total!=null?esc(o.calls_total):'—')+' · сегодня '+(o.calls_today!=null?esc(o.calls_today):'—'))}
       ${stRow('Склад',o.stock_written?('списан '+esc(fmtDate(o.stock_written_at))):'не списан')}
     </div>
-    <h4 class="inbc-h">Товары <span class="inbc-match">${o.match_status==='matched'
-      ?'<span style="color:#1a7f37">✓ привязаны</span>'
-      :`<span style="color:var(--rust)">⚠ требуют привязки</span>${ro?'':' <button type="button" class="btn sm" id="ic_match">Привязать</button>'}`}</span></h4>
-    ${itemsEdit?`<div class="inbc-items" id="ic_items">${inbItemsEditorInner()}</div>
-      <div class="inbc-additem"><input id="ic_additem" list="inbProdList" placeholder="Добавить товар — начните вводить название" autocomplete="off">
-        <datalist id="inbProdList">${[..._inbProdLabels.keys()].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
-        <button type="button" class="btn sm" id="ic_addbtn">＋ Добавить</button></div>
-      <div class="hint" style="margin:6px 0 0">Количество и состав можно править: после сохранения отправитель этот состав больше не перезаписывает.</div>`
-    :`${(!ro&&o.stock_written)?'<div class="hint" style="margin:0 0 6px">Склад уже списал товар по этому заказу — состав не правится.</div>':''}
-    <div class="inbc-items">
-      ${items.length?items.map(it=>`<div class="inbc-item"><div><b>${esc(prodName(it)||it.ket_sku||'?')}</b>${prodName(it)?`<i>${esc(it.ket_sku||'')}</i>`:''}
-        ${it.matched?'':'<em>товар не найден на складе</em>'}</div><span>× ${esc(it.qty)}</span></div>`).join('')
-        :'<div class="wh-cat">Состав не разобран</div>'}
-      ${items.length>1?`<div class="inbc-item inbc-total"><div>Всего товаров</div><span>${items.reduce((s,it)=>s+(+it.qty||0),0)} шт.</span></div>`:''}
-    </div>`}
+    <div class="field inbc-comment"><label>Комментарий</label><textarea id="ic_comment" rows="2" ${dis}>${esc(o.comment||'')}</textarea></div>
     <div class="ohist-wrap inbc-hist">
       <button type="button" class="ohist-toggle" id="ic_hist_toggle" aria-expanded="false"><span>История заказа и звонки</span><span class="ohist-chev">▸</span></button>
       <div class="ohist" id="ic_hist" hidden></div></div>`;
