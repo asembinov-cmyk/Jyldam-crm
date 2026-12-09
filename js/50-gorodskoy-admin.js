@@ -147,7 +147,7 @@ function gcabBarHtml(){
     :`<div class="gc-chips">${chip('today','Сегодня')}${chip('yesterday','Вчера')}${chip('month','Этот месяц')}${chip('custom','Свои даты')}</div>
       ${gcabF.preset==='custom'?`<div class="gc-dates"><input type="date" id="gcFrom" value="${esc(a)}" max="${localToday()}"><span>—</span><input type="date" id="gcTo" value="${esc(b)}" max="${localToday()}"></div>`:''}`;
   return `<div class="gc-bar">
-    <div class="gc-seg"><button type="button" class="${month||gcabF.mode==='tomorrow'?'':'on'}" data-gcmode="period">За период</button><button type="button" class="${month?'on':''}" data-gcmode="month">ЗП за месяц</button><button type="button" class="${gcabF.mode==='tomorrow'?'on':''}" data-gcmode="tomorrow">Заказы на завтра</button></div>
+    <div class="gc-seg"><button type="button" class="${month||gcabF.mode==='tomorrow'?'':'on'}" data-gcmode="period">За период</button><button type="button" class="${month?'on':''}" data-gcmode="month">ЗП за месяц</button></div>
     ${period}
     <button type="button" class="gc-chip gc-refresh" id="gcRefresh" title="Обновить">⟳</button>
   </div>`;
@@ -410,7 +410,7 @@ function gctDraw(){
   const rows=gctRows();
   const day=gctDayVal();
   const sumOf=o=>+(o.total_price!=null?o.total_price:o.price)||0;
-  const head=moduleHead({title:'Курьеры города',sub:esc(gct&&!gct.error?(gct.all?'все города':(gct.cities||[]).join(', ')):''),
+  const head=moduleHead({title:'Реестры на завтра',sub:esc(gct&&!gct.error?(gct.all?'все города':(gct.cities||[]).join(', ')):''),
     hero:{k:'Заказов на '+fmtDate(day),v:String(all.length)},
     stats:[{v:gcMoney(all.reduce((a,o)=>a+sumOf(o),0)),k:'на сумму'},
       {v:String(new Set(all.map(o=>String(o.courier_no||'').trim()).filter(Boolean)).size),k:'курьеров'},
@@ -427,23 +427,24 @@ function gctDraw(){
       [...groups.entries()].filter(([k])=>k!=='-').sort((a,b)=>gctCourName({courier_no:a[1].no}).localeCompare(gctCourName({courier_no:b[1].no}),'ru')).map(([k,g])=>
         `<button type="button" class="gc-chip${gctCur&&gctCur!=='-'&&(typeof inbCourierKey==='function'?inbCourierKey(gctCur):gctCur)===k?' on':''}" data-gctc="${esc(g.no)}">${esc(gctCourName({courier_no:g.no}))} <i>${g.n}</i></button>`).join('')}${
       groups.has('-')?`<button type="button" class="gc-chip${gctCur==='-'?' on':''}" data-gctc="-">Без курьера <i>${groups.get('-').n}</i></button>`:''}</div>`;
-    const tr=(o,i)=>`<tr><td data-label="№">${i+1}</td><td data-label="ID"><b>${esc(o.code||'')}</b>${o.external_id?`<span class="gc-sub">${esc(o.external_id)}</span>`:''}</td>
+    const tr=(o,i)=>`<tr><td data-label="№" class="gct-n">${i+1}</td><td data-label="ID"><b>${esc(o.code||'')}</b>${o.external_id?`<span class="gc-sub">${esc(o.external_id)}</span>`:''}</td>
       <td data-label="Клиент">${esc(o.client||'—')}</td><td data-label="Адрес">${esc(o.address||'—')}<span class="gc-sub">${esc(o.city||o.ket_delivery||'')}</span></td>
-      <td data-label="Сумма итого"><b>${gcMoney(sumOf(o))}</b></td><td data-label="Курьер">${esc(gctCourName(o))||'<span class="gc-b bad">не назначен</span>'}</td>
-      <td data-label="Комментарий">${esc(o.comment||'')}</td></tr>`;
+      <td data-label="Сумма итого" class="gct-sum"><b>${gcMoney(sumOf(o))}</b></td><td data-label="Курьер">${esc(gctCourName(o))||'<span class="gc-b bad">не назначен</span>'}</td>
+      <td data-label="Комментарий" class="gct-cm">${esc(o.comment||'')||'<span class="gc-sub">—</span>'}</td></tr>`;
     body=`<div class="gc-bar" style="margin-top:4px">
         <div class="gc-dates"><span>Доставка на</span><input type="date" id="gctDay" value="${esc(day)}"></div>
         <button type="button" class="gc-chip${day===localDaysAgo(-1)?' on':''}" id="gctTom">Завтра</button>
         <button type="button" class="gc-chip${day===localToday()?' on':''}" id="gctTod">Сегодня</button>
         <button type="button" class="btn" id="gctDl" ${rows.length?'':'disabled'}>⬇ Скачать реестр${gctCur?' курьера':''} (${rows.length})</button>
+        <button type="button" class="gc-chip gc-refresh" id="gcRefresh" title="Обновить">⟳</button>
       </div>
       ${all.length?chips:''}
-      ${rows.length?`<div class="table-scroll"><table class="resp-table gc-table"><thead><tr><th>№</th><th>ID</th><th>Клиент</th><th>Адрес</th><th>Сумма итого</th><th>Курьер</th><th>Комментарий</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>`
+      ${rows.length?`<div class="table-scroll"><table class="resp-table gc-table gct-table"><colgroup><col style="width:48px"><col style="width:120px"><col style="width:17%"><col><col style="width:130px"><col style="width:15%"><col style="width:17%"></colgroup><thead><tr><th>№</th><th>ID</th><th>Клиент</th><th>Адрес</th><th class="gct-sum">Сумма итого</th><th>Курьер</th><th>Комментарий</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>`
         :`<div class="empty">На ${esc(fmtDate(day))} курьерских заказов «Отправлен · На доставку» в ваших городах нет.</div>`}
       <div class="hint gc-hint">Fullfilment, курьерская доставка, статус отправки «Отправлен», статус посылки «На доставку», дата доставки — выбранный день. Архив: накладные QP Express, реестр заказов и реестр товара — тот же, что выгружают в Fullfilment. Выбран курьер — в архиве только его заказы.</div>`;
   }
-  main.innerHTML=`<div class="gc-head">${head}</div><div class="panel gc-panel">${gcabBarHtml()}${body}</div>`;
-  gcabBarBind(main,gcRedo);
+  // своя полоса: без переключателя «За период / ЗП за месяц» — это отдельный пункт меню «Реестры на завтра» (09.12.2026)
+  main.innerHTML=`<div class="gc-head">${head}</div><div class="panel gc-panel">${body}</div>`;
   if($('gcRefresh'))$('gcRefresh').onclick=()=>gctLoad(true);
   if($('gctRetry'))$('gctRetry').onclick=()=>gctLoad(true);
   if($('gctDay'))$('gctDay').onchange=e=>{gctDay=e.target.value||'';gctCur='';gctDraw();gctLoad();};

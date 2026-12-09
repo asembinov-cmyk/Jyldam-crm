@@ -1814,10 +1814,16 @@ function navTomorrowView(){return typeof dcabF!=='undefined'&&dcabF&&dcabF.view=
 function navTabPick(k){
   if(k==='mytomorrow'){if(typeof dcabF!=='undefined'&&dcabF)dcabF.view='tomorrow';return 'mydelivery';}
   if(k==='mydelivery'&&navTomorrowView())dcabF.view='all';
+  // «Реестры на завтра» городского администратора (09.12.2026) — тот же экран «Курьеры города» в режиме tomorrow
+  if(k==='citytomorrow'){if(typeof gcabF!=='undefined'&&gcabF){gcabF.mode='tomorrow';gcabF.cur=null;}return 'citycab';}
+  if(k==='citycab'&&typeof gcabF!=='undefined'&&gcabF&&gcabF.mode==='tomorrow')gcabF.mode='period';
   return k;
 }
 function navItemActive(k){
   if(k==='mytomorrow')return S.tab==='mydelivery'&&navTomorrowView();
+  const gcTom=typeof gcabF!=='undefined'&&gcabF&&gcabF.mode==='tomorrow';
+  if(k==='citytomorrow')return S.tab==='citycab'&&gcTom;
+  if(k==='citycab')return S.tab==='citycab'&&!gcTom;
   if(k==='mydelivery')return S.tab==='mydelivery'&&!(isCourierBase()&&navTomorrowView());
   return S.tab===k||(k==='orders'&&(S.tab==='baraholka'||S.tab==='ket_orders'||S.tab==='orders_all'));
 }
@@ -1839,7 +1845,7 @@ function buildNav(opts){
     // «Курьеры города» (js/50) — ТОЛЬКО городскому администратору и первым пунктом. Пока у роли не было других
     // разделов, пункт был не нужен; роли выдали «Склад» — и без пункта вернуться на этот экран стало нечем
     // (07.12.2026: владелец вошёл под сотрудником и попал в «Склад»). Остальным пункт не показывается.
-    if(typeof gcabCan==='function'&&gcabCan())main.push({k:'citycab',label:'Курьеры города',icon:'courier'});
+    if(typeof gcabCan==='function'&&gcabCan()){main.push({k:'citycab',label:'Курьеры города',icon:'courier'});main.push({k:'citytomorrow',label:'Реестры на завтра',icon:'orders'});}
     if(canMod('dashboard'))main.push({k:'dashboard',label:'Статистика',icon:'stats'});
     if(canMod('pickups'))main.push({k:'pickups',label:'Заявки на забор',icon:'pickups'});
     if(canMod('orders'))main.push({k:'orders',label:'Заказы',icon:'orders'});
@@ -2023,6 +2029,7 @@ function buildBottomNav(){
   }else if(typeof gcabCan==='function'&&gcabCan()){
     // городской администратор: его экран и то, что роли выдано
     items.push({k:'citycab',label:'Курьеры',icon:'courier'});
+    items.push({k:'citytomorrow',label:'Реестры',icon:'orders'});
     if(canMod('cash'))items.push({k:'cash',label:'Склад',icon:'warehouse'});
     if(canMod('intercity'))items.push({k:'intercity',label:'Отправки',icon:'intercity'});
   }else{

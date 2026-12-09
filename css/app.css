@@ -4838,3 +4838,12 @@ td.td-kps{white-space:nowrap}
 
 /* счёт Kaspi на часть суммы (09.12.2026) */
 .dc2-kpin small{font-size:13.5px;font-weight:700;color:#1a7f37}
+
+/* «Реестры на завтра» (09.12.2026): таблица по ширине, длинный адрес и комментарий переносятся, а не наезжают на соседние колонки */
+.gc-table.gct-table{table-layout:fixed;width:100%;min-width:980px}
+.gc-table.gct-table td,.gc-table.gct-table th{white-space:normal;overflow-wrap:anywhere;word-break:normal;vertical-align:top}
+.gc-table.gct-table td{line-height:1.4}
+.gc-table.gct-table .gct-sum{text-align:right;white-space:nowrap}
+.gc-table.gct-table .gct-n{color:#7C869E}
+.gc-table.gct-table .gct-cm{color:#475069;font-size:13px}
+@media (max-width:760px){.gc-table.gct-table{table-layout:auto;min-width:0}.gc-table.gct-table colgroup{display:none}.gc-table.gct-table .gct-sum{text-align:left}}
