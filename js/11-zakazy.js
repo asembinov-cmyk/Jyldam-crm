@@ -2449,6 +2449,7 @@ function ordersSortVal(o,col){
     case 'id':return String(o.code||'');
     case 'pickdate':return String(o.pickup_date||'');
     case 'deldate':return String(o.deliver_date||'');
+    case 'paydate':return String(o.pay_date||'').slice(0,10);
     case 'client':return o.client||'';
     case 'phone':return String(o.phone||'').replace(/\D/g,'').slice(-10);
     case 'weight':{const n=parseFloat(o.weight);return isNaN(n)||!n?null:n;}
@@ -3372,6 +3373,7 @@ async function exportOrdersToExcel(){
       'ID':o.code||'',
       'Дата забора':o.pickup_date?fmtDate(o.pickup_date):'',
       'Дата доставки':o.deliver_date?fmtDate(o.deliver_date):'',
+      'Дата оплаты':o.pay_date?fmtDate(o.pay_date):'',
       'Отправитель':o.sender||'',
       'Состав':orderGoodsText(o),
       ...(!ordersMode?{'Курьер заборщик':orderPickupCourierName(o)||''}:{}),
@@ -3717,7 +3719,7 @@ function drawOrders(){
   const pkMap=new Map((S.pickups||[]).map(p=>[p.id,p]));
   const sortCls=col=>'fin-th fin-sortable'+(ordersSort.col===col?(ordersSort.dir===1?' fin-sort-asc':' fin-sort-desc'):'');
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
-    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th>`}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>${barGrid?'':`<th class="${sortCls('size')}" data-osort="size">Размер пакета</th>`}
+    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th><th class="${sortCls('paydate')}" data-osort="paydate">Дата оплаты</th>`}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>${barGrid?'':`<th class="${sortCls('size')}" data-osort="size">Размер пакета</th>`}
     <th class="${sortCls('delivery')}" data-osort="delivery">Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?`<th class="${sortCls('city')}" data-osort="city">Город</th>`:''}<th class="${sortCls('address')}" data-osort="address">Адрес</th>${staff?`<th class="${sortCls('sum')}" data-osort="sum">Стоимость</th><th class="${sortCls('payer')}" data-osort="payer">Кто платит</th>`:''}<th class="${sortCls('track')}" data-osort="track">Трек-код</th>${(barGrid||(staff&&ordersMode!=='courier'))?`<th class="${sortCls('postip')}" data-osort="postip">ИП для Почты</th>`:''}
     ${ordersStatusColsAll().map(c=>(c==='chist'||c==='kps')?`<th>${ordersStatusColLabel(c)}</th>`:`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
@@ -3741,7 +3743,7 @@ function drawOrders(){
         const same=t.slice(0,10)===fmtDate(o.pickup_date);
         return `<small class="cell-time">создан ${esc(same?t.slice(-5):t)}</small>`;
       })():''}</td>
-      ${barGrid?'':`<td data-label="Дата доставки">${o.deliver_date?esc(fmtDate(o.deliver_date)):'—'}${carryNoteHtml(o)}</td>`}
+      ${barGrid?'':`<td data-label="Дата доставки">${o.deliver_date?esc(fmtDate(o.deliver_date)):'—'}${carryNoteHtml(o)}</td><td data-label="Дата оплаты">${o.pay_date?esc(fmtDate(o.pay_date)):'—'}</td>`}
       <td data-label="Отправитель">${esc(o.sender)||'—'}</td>${barGrid?'':`<td data-label="Состав" class="${orderGoodsText(o)?'has-goods':''}">${orderGoodsText(o)?`<span class="order-goods">${esc(orderGoodsText(o))}</span>`:'—'}</td>`}${pickupCourierCol?`<td data-label="Курьер заборщик">${esc(orderPickupCourierName(o)||'—')}</td>`:''}<td data-label="ФИО клиента">${esc(o.client)||'—'}</td>
       <td data-label="Телефон">${o.phone?phoneLink(o.phone)+ordersCallBtn(o):'—'}</td>
       <td data-label="Вес">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</td>${barGrid?'':`<td data-label="Размер пакета" class="td-size${o.size?'':' st-na'}">${o.size?`<span class="size-chip">${esc(String(o.size).toUpperCase())}</span>`:'—'}</td>`}

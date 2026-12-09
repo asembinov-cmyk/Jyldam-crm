@@ -578,7 +578,7 @@ def run_senders(cfg, ids, dry=False, fn="ket_sync_sender_apply", st_path=None, l
 # Своё состояние (state-orders.json), чтобы не путаться с заказами «CPA трафика».
 # =====================================================================
 ORD_FIELDS = ["staff_id", "send_status", "status_kz", "status_cur", "stcur_date", "kz_curier", "date_delivery",
-              "kz_code", "status_mail_reset", "status_mail_reset_date", "status_check", "control_status"]
+              "kz_code", "status_mail_reset", "status_mail_reset_date", "status_check", "control_status", "return_date"]
 # СТАТУС ПРОВЕРКИ И КОНТРОЛЯ заказов Jyldam (08.12.2026): status_check -> orders.check_status_id,
 # control_status -> orders.control_status_id. В отпечаток строки входят, только когда не пусты
 # (и контроль не «на проверке»): иначе после обновления скрипта «изменились» бы все заказы.
@@ -586,7 +586,8 @@ ORD_XST = ("status_check", "control_status")
 # ТРЕК И «СТАТУС ПОЧТЫ» (07.12.2026): kz_code -> наш «Трек-код» (только когда у нас трека нет), status_mail_reset
 # и его дата -> orders.post_status, post_status_at. В отпечаток строки трек и статус почты входят, только когда
 # не пусты, дата — не входит: иначе после обновления скрипта «изменились» бы все заказы.
-ORD_LATE = ("kz_code", "status_mail_reset")
+ORD_LATE = ("kz_code", "status_mail_reset", "return_date")
+# return_date — дата оплаты KET -> orders.pay_date (09.12.2026, как у Fullfilment); в отпечаток — только когда не пуста
 ORD_NOSIG = ("status_mail_reset_date",)
 # date_delivery — дата доставки (её переносят в KET) -> наша «Дата доставки» (orders.deliver_date, 05.12.2026).
 # В отпечаток строки входит только у заказов в работе: иначе после обновления скрипта «изменились» бы все заказы.
