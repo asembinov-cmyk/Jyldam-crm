@@ -331,7 +331,15 @@ function kaspiBindCard(c){
   const id=Number(c.id)||1;
   const st=c.bind_state||'not_bound';
   const sv=$('kaspiSave_'+id);
-  if(sv)sv.onclick=async()=>{
+  // ЕДИНАЯ ЗАПИСЬ (09.12.2026): терминал курьера стоит внутри карточки сотрудника, и люди
+  // жали нижнюю «Сохранить» карточки — галочка «Принимать платежи» не записывалась.
+  // Теперь карточка сотрудника зовёт sv._save(), если поля терминала меняли (sv._dirty()).
+  const kSnap=()=>JSON.stringify(['kaspiTitle_','kaspiCashier_','kaspiKassa_'].map(p=>String(($(p+id)||{}).value||''))
+    .concat(['kaspiEnabled_','kaspiTest_','kaspiCour_'].map(p=>!!($(p+id)&&$(p+id).checked))));
+  const kSnap0=kSnap();
+  if(sv)sv._dirty=()=>kSnap()!==kSnap0;
+  if(sv)sv.onclick=()=>sv._save();
+  if(sv)sv._save=async()=>{
     sv.disabled=true;
     const row={title:String(($('kaspiTitle_'+id)||{}).value||'').trim(),
       cashier_phone:String(($('kaspiCashier_'+id)||{}).value||'').trim()||null,
@@ -350,19 +358,19 @@ function kaspiBindCard(c){
       if(clash){
         const cid=(clash.courier_city_ids||[]).find(v=>picked.includes(v));
         const cn=((S.cities||[]).find(x=>x.id===cid)||{}).name||'город';
-        sv.disabled=false;toast(cn+' уже отмечен у кассы «'+kaspiTitle(clash)+'» — сначала снимите его там',6000);return;}
+        sv.disabled=false;toast(cn+' уже отмечен у кассы «'+kaspiTitle(clash)+'» — сначала снимите его там',6000);return false;}
       const restClash=rest&&others.find(x=>x.courier_rest);
-      if(restClash){sv.disabled=false;toast('«Остальные города» уже стоят у кассы «'+kaspiTitle(restClash)+'» — такая касса может быть одна',6000);return;}
+      if(restClash){sv.disabled=false;toast('«Остальные города» уже стоят у кассы «'+kaspiTitle(restClash)+'» — такая касса может быть одна',6000);return false;}
       row.courier_city_ids=row.for_couriers===false?[]:picked;
       row.courier_rest=row.for_couriers===false?false:rest;
     }
-    if(row.enabled&&!row.cashier_phone){sv.disabled=false;toast('Укажите номер кассира — без него приём не включить');return;}
-    if(row.enabled&&!row.test_mode&&st!=='bound'&&!confirm('Выключить тестовый режим без привязанного кассира?\n\nСначала лучше пройти OTP.')){sv.disabled=false;return;}
+    if(row.enabled&&!row.cashier_phone){sv.disabled=false;toast('Укажите номер кассира — без него приём не включить');return false;}
+    if(row.enabled&&!row.test_mode&&st!=='bound'&&!confirm('Выключить тестовый режим без привязанного кассира?\n\nСначала лучше пройти OTP.')){sv.disabled=false;return false;}
     const {error}=await sb.from('kaspi_settings').update(row).eq('id',id);
     sv.disabled=false;
-    if(error){toast('Не сохранено: '+dbErrText(error));return;}
+    if(error){toast('Не сохранено: '+dbErrText(error));return false;}
     toast('Сохранено');
-    await kaspiCfgLoad(true);kaspiRedraw();
+    await kaspiCfgLoad(true);kaspiRedraw();return true;
   };
   const otpStart=$('kaspiOtpStart_'+id);
   if(otpStart)otpStart.onclick=async()=>{

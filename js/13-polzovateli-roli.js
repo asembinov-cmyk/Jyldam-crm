@@ -1100,7 +1100,15 @@ function staffModal(id){
         if(holder){const ph=await settlementsSaveKaspi(holder[0],holder[1],kaspiPhone);
           if(ph&&ph.error){toast('Карточка сохранена, но номер Kaspi для взаиморасчётов не записан: '+ph.error);return false;}}
       }
+      // терминал Kaspi Pay курьера: нижняя «Сохранить» карточки записывает и его поля (галочку
+      // «Принимать платежи», кассира, ИП), если их меняли — раньше их сохраняла только своя кнопка блока
+      const ktSave=$('u_kterm')&&$('u_kterm').querySelector('[id^="kaspiSave_"]');
+      let ktNote='';
+      if(ktSave&&ktSave._dirty&&ktSave._dirty()){
+        if(!(await ktSave._save())){toast('Карточка сохранена, но терминал Kaspi Pay не сохранён — причина выше');return false;}
+        ktNote='терминал Kaspi Pay сохранён';}
       if(id===S.me.id){await loadMe({user:{id:S.me.id,email:S.me.email}});buildNav();}
+      if(ktNote)zpNote=(zpNote?zpNote+', ':'')+ktNote;
       toast((kaspiPhone&&$('u_kaspi_field')?'Сохранено, номер Kaspi записан':'Сохранено')+(zpNote?' · '+zpNote:''));
       // карточку открывают и из «Прибыли» → «Зарплаты»: перерисовываем тот раздел, где человек стоит
       if(S.tab==='profit'&&typeof renderProfit==='function')renderProfit();else renderUsers();return true;});
