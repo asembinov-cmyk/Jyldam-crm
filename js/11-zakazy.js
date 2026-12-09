@@ -3582,7 +3582,11 @@ function ordersKassaDayView(){
 }
 function ordersKassaDayRows(){
   const st=typeof inbWorkDayStartMs==='function'?inbWorkDayStartMs():new Date(localToday()+'T00:00:00').getTime();
+  // и почтовые, оплаченные сегодня («Статус отправки: Оплачен», дата оплаты — сегодня), просьба владельца 09.12.2026
+  const today=localToday();
+  const isMail=o=>{const d=(S.delivery||[]).find(x=>x.id===o.delivery_id);return !!d&&/почт/i.test(String(d.name||''));};
   return ordersScopedList().filter(o=>{
+    if(String(o.ket_send_status==null?'':o.ket_send_status).trim()==='5'&&String(o.pay_date||'').slice(0,10)===today&&isMail(o))return true;
     if(!o.courier_status_id||!o.courier_status_at)return false;
     const t=new Date(o.courier_status_at).getTime();return !isNaN(t)&&t>=st;
   });
@@ -3621,26 +3625,26 @@ function ordersKassaPaint(rows){
   const sendPaidOn=(()=>{const pk=ofPicked('ksend');return pk.length===1&&pk[0]==='5';})();
   const inList=new Set();let anyC=false;
   (rows||[]).forEach(o=>{const n=String(o.courier_no||'').trim();if(n){inList.add(inbCourierKey(n));anyC=true;}else if(o.courier_status_id)anyC=true;});
-  const anyM=!dayView&&(sendPaidOn||(rows||[]).some(mailPaid));
+  const anyM=sendPaidOn||(rows||[]).some(mailPaid);
   if(!ordersKassaOn()||(!dayView&&!pickedC.length&&!anyC&&!anyM)){if(el.innerHTML)el.innerHTML='';return;}
   let t=0,c=0,k=0,p=0,z=0,m=0;
   (rows||[]).forEach(o=>{
     const tt=+orderSum(o)||0,pk=inbPayKindOf(o.courier_status_id),ck=inbCashKaspi(o,tt);
     t+=tt;c+=ck[0];k+=ck[1];z+=ordersKassaRate(o);
     if(pk||inbPaidSt(o.courier_status_id))p+=tt;
-    else if(!dayView&&mailPaid(o)){p+=tt;m+=tt;}
+    else if(mailPaid(o)){p+=tt;m+=tt;}
   });
   const zpCan=typeof _inbRates!=='undefined'&&!_inbRates.denied,zpReady=zpCan&&inbRatesReady();
   // ставки ещё не загружены — догружаем и перерисовываем карточки один раз
   if(zpCan&&!zpReady)inbRatesLoad().then(ok=>{if($('ordersKassa')&&(ok||_inbRates.denied))ordersKassaPaint(filteredOrders());});
-  const paidN=(rows||[]).filter(o=>inbPayKindOf(o.courier_status_id)||inbPaidSt(o.courier_status_id)||(!dayView&&mailPaid(o))).length;   // сбой сети — не повторяем по кругу
+  const paidN=(rows||[]).filter(o=>inbPayKindOf(o.courier_status_id)||inbPaidSt(o.courier_status_id)||mailPaid(o)).length;   // сбой сети — не повторяем по кругу
   const pc=(a,b)=>b>0?Math.round(a/b*100):0,num=n=>Math.round(+n||0).toLocaleString('ru-RU');
   const cards=[['ks-t',dayView?'Касса выкупа за сегодня':'Касса выкупа','₸',p,pc(p,t),'от суммы','Сумма оплаченных заказов: курьерские — с оплаченным статусом курьера (отметки «ОПЛ Общие» и «Считать выкупом»), почтовые — со «Статусом отправки» «Оплачен»'],
     ['ks-c','Наличные','₸',c,pc(c,p),'кассы','Статусы курьера с кассой «наличные» и наличная часть «нал/безнал»'],
     ['ks-k','Kaspi Pay','K',k,pc(k,p),'кассы','Статусы курьера с кассой «Kaspi Pay» и безналичная часть «нал/безнал»'],
     ['ks-m','Почта','✉',m,pc(m,p),'кассы','Почтовые заказы со «Статусом отправки» «Оплачен»'],
     ['ks-o','Без кассы','—',Math.max(0,p-c-k-m),pc(Math.max(0,p-c-k-m),p),'кассы','Выкуп со статусом, у которого вид кассы не задан: «нал/безнал», где курьер не вписал, сколько наличными']]
-    .filter(x=>(x[0]!=='ks-o'&&x[0]!=='ks-m')||x[3]>0);      // «Без кассы» — только когда там есть деньги (07.12.2026)
+    .filter(x=>x[0]!=='ks-o'||x[3]>0);      // «Без кассы» — только когда там есть деньги (07.12.2026); «Почта» — всегда (09.12.2026)
   if(zpCan)cards.push(['ks-z','ЗП курьера','₸',zpReady?z:null,pc(z,p),'от кассы','Сумма ставок из «Зарплаты курьера» по статусам курьера заказов списка (город — из карточки курьера)']);
   // чья касса: выбранные в фильтре курьеры, а без выбора — курьеры, чьи заказы попали в список
   const whoL=(pickedC.length?pickedC:[...inList]).map(x=>typeof inbCourierLabel==='function'?inbCourierLabel(x):('№ '+x));
@@ -3674,7 +3678,7 @@ function ordersKassaPaint(rows){
       ${baseLine}
     </div>`;
   el.innerHTML=`<div class="ord-kassa-h">${dayView
-      ?`<b>Сегодня</b> · по статусам курьера, поставленным с 04:00 · курьеров: ${num(inList.size)} · заказов со статусом: ${num((rows||[]).length)}, из них оплачено: ${num(paidN)} · на сумму ${num(t)} ₸`
+      ?`<b>Сегодня</b> · по статусам курьера, поставленным с 04:00, и почтовым, оплаченным сегодня · курьеров: ${num(inList.size)} · заказов со статусом: ${num((rows||[]).length)}, из них оплачено: ${num(paidN)} · на сумму ${num(t)} ₸`
       :`${whoL.length?(whoL.length>1?'Курьеры':'Курьер')+' <b>'+esc(who)+'</b> · ':'Касса по списку · '}заказов в списке: ${num((rows||[]).length)} · на сумму ${num(t)} ₸`}</div>
     <div class="inbtop ord-kassa ord-nv ord-main${zpCan?' has-zp':''}" style="--n:${cards.length}">${mainCard}${cards.map(x=>`<div class="inbtop-card ${x[0]}" title="${esc(x[6])}">
       <div class="inbtop-h"><i class="inbtop-ic">${x[2]}</i><span>${x[1]}</span></div>

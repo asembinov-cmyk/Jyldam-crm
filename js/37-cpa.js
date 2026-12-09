@@ -2026,7 +2026,7 @@ function inbTopPaint(sm){
     document.querySelectorAll('[data-inbpct="'+tag+'"]').forEach(e=>{e.textContent=pct+'% '+of;});
     // «Без кассы» показываем, только когда там есть деньги (просьба владельца 07.12.2026)
     // и «Почта» — только когда среди отобранных есть оплаченные почтовые заказы
-    if(tag==='ks-o'||tag==='ks-m')document.querySelectorAll('.inbtop-nv .inbtop-card.'+tag).forEach(e=>{e.hidden=!(v>0);});
+    if(tag==='ks-o')document.querySelectorAll('.inbtop-nv .inbtop-card.'+tag).forEach(e=>{e.hidden=!(v>0);});
   });
   document.querySelectorAll('.inbtop-nv').forEach(w=>{w.style.setProperty('--n',w.querySelectorAll('.inbtop-card:not([hidden])').length);});
 }
@@ -2138,7 +2138,7 @@ function inbTopHtml(o){
      (заказ «нал/безнал» без вписанных наличных); число колонок сетки — переменная --n. */
   const partOf=tag=>parts?parts.find(x=>x[0]===tag):null;
   const oShow=!note&&!!partOf('ks-o')&&partOf('ks-o')[1]>0;
-  const mShow=!note&&!!partOf('ks-m')&&partOf('ks-m')[1]>0;     // «Почта» — только когда есть оплаченные почтовые
+  const mShow=true;     // «Почта» видна всегда (просьба владельца 09.12.2026)
   const hid=tag=>(tag==='ks-o'&&!oShow)||(tag==='ks-m'&&!mShow);
   const refCard=inbRefundCardHtml();
   const nCards=cards.filter(c=>!hid(c[0])).length+(inbRefundSum().sum>0?1:0);
