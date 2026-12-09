@@ -367,7 +367,7 @@ async function ordersBulkEditModal(){
       ${(orderCourierNoReady()&&typeof inbCourierSelectOptions==='function')?`<div class="field"><label>Назначить курьера</label><select id="obeCno">${inbCourierSelectOptions('',keep)}</select></div>`:''}
       ${orderCourierStatusReady()?`<div class="field"><label>Статус курьера</label><select id="obeCst">${extraStatusOptions('courier','',keep)}</select></div>`:''}
     </div>
-    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0 10px"><input type="checkbox" id="obeCourOnly" checked> только курьерским заказам</label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0 10px"><input type="checkbox" id="obeCourOnly" ${(cour&&ordersMode!=='mail')?'checked':''}> только курьерским заказам</label>
     <div class="hint">У заказов, которые уже в KET, изменения уйдут туда в течение минуты. У остальных — сами, как только заказ отправят в KET. Статус посылки «На доставку» ставит статус курьера «УТОЧНИТЬ», если статус курьера не выбран здесь.</div>`,
     ()=>ordersBulkEditApply(rows),{mid:true});
   document.querySelectorAll('[data-obedate]').forEach(b=>b.onclick=()=>{const i=$('obeDate');if(i)i.value=b.dataset.obedate;});
@@ -1963,7 +1963,8 @@ function renderOrders(mode){
     // пролистать мимо. Рисуем ПОСЛЕ renderOrders, иначе перерисовка снесёт окно.
     ketSendResultModal({ok,failed,skipped,accLines});
   };
-  $('ofq').oninput=e=>{of.q=e.target.value;drawOrdersReset();};
+  // поиск ждёт 0,3 с после последней буквы: перерисовка списка на каждую букву тормозила (09.12.2026)
+  $('ofq').oninput=e=>{of.q=e.target.value;clearTimeout(window._ofqT);window._ofqT=setTimeout(drawOrdersReset,300);};
   if($('ofFiltersToggle'))$('ofFiltersToggle').onclick=()=>{
     const b=$('ofFiltersBody');if(!b)return;
     const open=!b.classList.contains('open');
@@ -2336,6 +2337,8 @@ function filteredOrders(){
         ||String(a.code||'').localeCompare(String(b.code||''))));
   }
   const q=of.q.toLowerCase().trim();
+  // название партнёра — из таблицы, а не перебором справочника на каждый заказ (09.12.2026: поиск по 14 тыс. заказов тормозил)
+  const pnMap=q?new Map((S.partners||[]).map(p=>[p.id,p.name||''])):null;
   const stAct=ordersStatusFilterIds();
   const pickSt=ordersMode==='baraholka'?[]:ofPicked('pickStatus');
   const pkMapF=pickSt.length?new Map((S.pickups||[]).map(p=>[p.id,p])):null;
@@ -2402,7 +2405,7 @@ function filteredOrders(){
     if(fPayer.length&&!fPayer.some(x=>orderMatchesPayer(o,x)))return false;
     if(fPip.length&&!fPip.includes(o.post_ip_id||'-'))return false;
     if(q){
-      const hay=[o.code,o.track,o.client,phoneDisplay(o.phone),o.phone,o.sender,o.address,o.index,partnerName(o.partner_id)].join(' ').toLowerCase();
+      const hay=[o.code,o.track,o.client,phoneDisplay(o.phone),o.phone,o.sender,o.address,o.index,(o.partner_id&&pnMap.get(o.partner_id))||''].join(' ').toLowerCase();
       // поиск по телефону — устойчивый к формату ввода (с +7/8 впереди, с пробелами/скобками или просто цифрами)
       const qDigits=q.replace(/\D/g,'');
       const phoneDigits=(o.phone||'').replace(/\D/g,'');
