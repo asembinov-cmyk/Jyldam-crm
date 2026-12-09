@@ -186,6 +186,10 @@ function oaStatsHtml(d){
   const sendMode=oaSendMode(),baseOn=oaF.cst.length||sendMode,bw=sendMode?'оплачено':'выкуп';
   const secBase=(k,n)=>{if(!baseOn||!d)return '';const b=oaBaseGet(d)!=null&&_oaBase.c?(+_oaBase.c[k]||0):null;
     return `<div class="inbtop-pct" style="font-weight:600;color:#2B46C4">${b==null?'из … · '+bw+' …':'из '+b.toLocaleString('ru-RU')+' · '+bw+' '+(b>0?Math.round(n*100/b):0)+'%'}</div>`;};
+  /* КАССА ВЫКУПА ПО РАЗДЕЛУ (просьба владельца 09.12.2026): из sums.bs ответа orders_all_list — те же правила, что у общей кассы */
+  const secKassa=k=>{const bs=d&&d.sums&&d.sums.bs?d.sums.bs[k]:null;if(!d)return '';
+    const v=bs?+bs.p||0:0,cc=bs?+bs.c||0:0,kk=bs?+bs.k||0:0,mm=bs?+bs.m||0:0,f=x=>Math.round(x).toLocaleString('ru-RU');
+    return `<div class="oa-seck"><div class="oa-seck-v">Касса выкупа <b>${f(v)} ₸</b></div><div class="oa-seck-s">нал ${f(cc)} · Kaspi ${f(kk)} · почта ${f(mm)}</div></div>`;};
   const card=(k)=>{const x=of(k),pc=x.all?Math.round(x.c*100/x.all):0;
     if(oaF.section&&oaF.section!==k)return `<div class="inbtop-card ks-${k==='cpa'?'k':k==='bar'?'o':'t'}" data-oasec2="${k}" style="cursor:pointer;opacity:.55" title="Показать ${esc(OA_SEC[k])}">
       <div class="inbtop-h"><i class="inbtop-ic">${esc(OA_SEC[k].charAt(0))}</i><span>${esc(OA_SEC[k])}</span></div>
@@ -196,6 +200,7 @@ function oaStatsHtml(d){
       <div class="inbtop-bar"><i style="width:${d?pc:0}%;background:#2B46C4"></i></div>
       <div class="inbtop-pct">курьерских ${num(x.c)} · почтовых ${num(x.m)}${x.n?' · без типа '+num(x.n):''}</div>
       ${secBase(k,x.all)}
+      ${secKassa(k)}
     </div>`;};
   return `<div class="inbtop oa-stats" style="grid-template-columns:minmax(220px,1.05fr) repeat(${secs.length},minmax(0,1fr))">
     <div class="inbtop-main" data-oasec2="" style="cursor:pointer" title="Все разделы">

@@ -1847,15 +1847,15 @@ function buildNav(opts){
     // (07.12.2026: владелец вошёл под сотрудником и попал в «Склад»). Остальным пункт не показывается.
     if(typeof gcabCan==='function'&&gcabCan()){main.push({k:'citycab',label:'Курьеры города',icon:'courier'});main.push({k:'citytomorrow',label:'Реестры на завтра',icon:'orders'});}
     if(canMod('dashboard'))main.push({k:'dashboard',label:'Статистика',icon:'stats'});
+    // «Партнёры» — сразу под «Статистикой», «Заполнение» — под «Заявками на забор» (просьба владельца 09.12.2026)
+    if(canMod('partners'))main.push({k:'partners',label:'Партнёры',icon:'partners'});
     if(canMod('pickups'))main.push({k:'pickups',label:'Заявки на забор',icon:'pickups'});
+    if(canMod('filling'))main.push({k:'filling',label:'Заполнение',icon:'fill'});
     if(canMod('orders'))main.push({k:'orders',label:'Заказы',icon:'orders'});
     else if(canMod('baraholka'))main.push({k:'baraholka',label:'Заказы',icon:'orders'});
     else if(canMod('ket_orders'))main.push({k:'ket_orders',label:'Заказы',icon:'orders'});
-    // «Заполнение» — сразу под «Заказами» (просьба владельца 07.12.2026; раньше стояло в группе «История»)
     // «Звонки» (бывшая «Телефония») — в «Основном», сразу под «Заказами» (просьба владельца 07.12.2026)
     if(canMod('telephony'))main.push({k:'telephony',label:'Звонки',icon:'phone'});
-    if(canMod('filling'))main.push({k:'filling',label:'Заполнение',icon:'fill'});
-    if(canMod('partners'))main.push({k:'partners',label:'Партнёры',icon:'partners'});
     // «Отдел продаж» — аккаунту +77070000001, администраторам и роли «Менеджер по продажам» (salesHead, js/39); вернул в меню по просьбе владельца 04.12.2026
     if(typeof salesHead==='function'&&salesHead())main.push({k:'sales',label:'Отдел продаж',icon:'handshake'});
     if(canMod('whatsapp'))main.push({k:'whatsapp',label:'WhatsApp СЗК',icon:'whatsapp'});

@@ -4850,3 +4850,8 @@ td.td-kps{white-space:nowrap}
 
 /* Заявки на забор: заборы и среднее заказов по Алматы и Астане в синей плашке (09.12.2026) */
 .mhero-statuses .mhero-sep{width:1px;align-self:stretch;background:rgba(255,255,255,.3);margin:0 4px}
+/* «Все заказы»: касса выкупа в карточке раздела (09.12.2026) */
+.oa-seck{margin-top:10px;padding-top:9px;border-top:1px dashed var(--line,#e3e6ef)}
+.oa-seck-v{font-size:13px;color:#4a5068}
+.oa-seck-v b{font-size:16px;color:#1d2340;margin-left:4px}
+.oa-seck-s{font-size:11.5px;color:#8a90a6;margin-top:2px}

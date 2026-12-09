@@ -170,6 +170,9 @@ function inbHeroLabel(){
   if(b.lt===tm&&b.gte===inboundYdayStartISO())return 'Заказов за вчера и сегодня';
   if(!b.gte&&!b.lt&&!inboundHasActiveFilters())return 'Всего заказов';
   if(inbAddMonthOn()&&b.gte&&!b.lt&&!inboundHasActiveFilters())return 'Заказов за '+inbMonthName();
+  // выбрана только дата оплаты — это деньги, пришедшие за период
+  if((inbFilter.payFrom||inbFilter.payTo)&&!inbFilter.dateFrom&&!inbFilter.dateTo){const dm=d=>d?d.slice(8,10)+'.'+d.slice(5,7):'';
+    return 'Оплачено заказов '+(inbFilter.payFrom&&inbFilter.payFrom===inbFilter.payTo?'за '+dm(inbFilter.payFrom):(inbFilter.payFrom?'с '+dm(inbFilter.payFrom):'')+(inbFilter.payTo?' по '+dm(inbFilter.payTo):''));}
   return 'Заказов по фильтру';
 }
 function inboundTomorrowStartISO(){const d=new Date(localToday()+'T00:00:00');d.setDate(d.getDate()+1);return d.toISOString();}
