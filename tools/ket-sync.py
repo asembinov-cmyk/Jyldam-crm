@@ -530,7 +530,8 @@ def ket_query(q):
     return [l.split("\t") for l in res.stdout.decode("utf-8", "replace").split("\n") if l]
 
 
-def run_senders(cfg, ids, dry=False):
+def run_senders(cfg, ids, dry=False, fn="ket_sync_sender_apply", st_path=None, label="отправители"):
+    st_path = st_path or SND_STATE
     senders = [{"id": int(v[0]), "inn": v[1], "name": v[2].replace("\\t", " ").strip()}
                for v in ket_query("SELECT id, IFNULL(sender_inn,''), IFNULL(sender_name,'') FROM sender") if len(v) == 3 and v[0].isdigit()]
     cur = {}
@@ -541,12 +542,12 @@ def run_senders(cfg, ids, dry=False):
             if len(v) == 2 and v[1].isdigit():
                 cur[v[0]] = int(v[1])          # по created_at: последний отправитель заказа остаётся
         time.sleep(0.2)
-    state = load(SND_STATE, {})
+    state = load(st_path, {})
     changed = [{"id": k, "s": s} for k, s in cur.items() if state.get(k) != s]
     changed.sort(key=lambda r: int(r["id"]), reverse=True)
     if dry:
-        res = rpc("ket_sync_sender_apply", {"p_key": cfg["key"], "p_senders": senders, "p_rows": changed[:1000], "p_dry": True})
-        log("отправители (проверка): заказов с отправителем в KET %d, ушло бы %d; из первой тысячи сменилось бы ИП %s, не сопоставлены: %s" % (
+        res = rpc(fn, {"p_key": cfg["key"], "p_senders": senders, "p_rows": changed[:1000], "p_dry": True})
+        log(label + " (проверка): заказов с отправителем в KET %d, ушло бы %d; из первой тысячи сменилось бы ИП %s, не сопоставлены: %s" % (
             len(cur), len(changed), res.get("updated"), json.dumps(res.get("unknown") or {}, ensure_ascii=False)))
         return
     todo = changed[:SND_MAX_SEND]
@@ -554,15 +555,15 @@ def run_senders(cfg, ids, dry=False):
     unk = {}
     for i in range(0, len(todo), CHUNK_SEND):
         part = todo[i:i + CHUNK_SEND]
-        res = rpc("ket_sync_sender_apply", {"p_key": cfg["key"], "p_senders": senders, "p_rows": part})
+        res = rpc(fn, {"p_key": cfg["key"], "p_senders": senders, "p_rows": part})
         upd += res.get("updated", 0)
         for k, n in (res.get("unknown") or {}).items():
             unk[k] = unk.get(k, 0) + n
         for r in part:
             state[r["id"]] = r["s"]
-        save(SND_STATE, state)
+        save(st_path, state)
     if todo or len(changed) > len(todo):
-        msg = "отправители: заказов с отправителем %d, изменилось %d, отправлено %d, ИП поставлен %d" % (len(cur), len(changed), len(todo), upd)
+        msg = label + ": заказов с отправителем %d, изменилось %d, отправлено %d, ИП поставлен %d" % (len(cur), len(changed), len(todo), upd)
         if len(changed) > len(todo):
             msg += ", осталось %d" % (len(changed) - len(todo))
         if unk:
@@ -643,6 +644,12 @@ def run_orders(cfg, dry=False):
         if unk:
             msg += "; неизвестные: " + ", ".join("%s (%d)" % kv for kv in sorted(unk.items()))
         log(msg)
+    # ОТПРАВИТЕЛЬ (ИП) заказов Jyldam (09.12.2026) — тем же способом, что у CPA: orders.post_ip_id
+    try:
+        run_senders(cfg, list(rows.keys()), dry=dry, fn="ket_sync_orders_sender_apply",
+                    st_path=os.path.join(DIR, "state-senders-orders.json"), label="отправители Jyldam")
+    except Exception as e:
+        log("отправители Jyldam: ошибка " + str(e)[:300])
 
 
 def setup():
