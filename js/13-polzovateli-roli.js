@@ -942,7 +942,7 @@ function staffModal(id){
         <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
       ${isAdmin()?staffViewPrefsHtml(u):''}
       ${holderNow?`<div class="st-sec" id="u_kaspi_sec">Взаиморасчёты: счёт курьеру</div>
-      <div class="field full" id="u_kaspi_field"><label>Номер Kaspi курьера — на него приходит счёт, когда курьер сдаёт собранные деньги</label><input id="u_kaspi" inputmode="numeric"><span class="hint">Это не номер терминала Kaspi Pay (его кассир вписывается в блоке «Терминал Kaspi Pay курьера»), не телефон входа и не WhatsApp. Можно оставить пустым.</span></div>`:''}
+      <div class="field full" id="u_kaspi_field"><label>Номер Kaspi курьера — на него приходит счёт, когда курьер сдаёт собранные деньги</label><input id="u_kaspi" inputmode="numeric" ${typeof stCanIssue==="function"&&stCanIssue()?"":"disabled"}><span class="hint">${typeof stCanIssue==="function"&&stCanIssue()?"":"Меняет только тот, у кого право «Взаиморасчёты → редактирование». "}Это не номер терминала Kaspi Pay (его кассир вписывается в блоке «Терминал Kaspi Pay курьера»), не телефон входа и не WhatsApp. Можно оставить пустым.</span></div>`:''}
       ${(isAdmin()||(typeof courierStatusUnlocker==='function'&&courierStatusUnlocker()))&&u.courier_no?`<div class="st-sec">Терминал Kaspi Pay курьера</div><div class="field full" id="u_kterm"><div class="hint">Загружаем…</div></div>`:''}
     </div>`,
     async()=>{
@@ -1088,7 +1088,10 @@ function staffModal(id){
         if(typeof profitSalaries!=='undefined')profitSalaries=null;
         if(typeof profitSalMonthRows!=='undefined')profitSalMonthRows=null;
       }
-      const kaspiPhone=phoneVal('u_kaspi');
+      // номер взаиморасчётов шлём, только если его ИЗМЕНИЛИ и у человека есть право «Взаиморасчёты»:
+      // поле приходит заполненным с сервера, и каждое сохранение карточки иначе пыталось бы записать его снова
+      const kEl0=$('u_kaspi');
+      const kaspiPhone=(kEl0&&!kEl0.disabled&&phoneVal('u_kaspi')!==(kEl0.dataset.loaded||''))?phoneVal('u_kaspi'):'';
       if(kaspiPhone&&typeof settlementsSaveKaspi==='function'){
         const holder=staffKaspiHolder(id,courier_kind);
         if(!holder&&baseType==='admin'){toast('Номер Kaspi администратора сохраните в разделе «Взаиморасчёты с отправителями Jyldam»');return false;}
@@ -1143,6 +1146,7 @@ function staffModal(id){
       el.setAttribute('placeholder','(___) ___-__-__');
       if(el.dataset.phone||!k)return;
       el.dataset.phone=phoneStored(k);el.value=el.dataset.phone?fmt10(el.dataset.phone):'';
+      el.dataset.loaded=phoneVal('u_kaspi');
     }).catch(()=>{const el=$('u_kaspi');if(el&&el.dataset.forUser===id)el.setAttribute('placeholder','(___) ___-__-__');});
   }
   const paintUCno=()=>{const h=$('u_cno_hint'),el=$('u_cno');if(!h||!el)return;
