@@ -481,8 +481,16 @@ window.addEventListener('pagehide',()=>{try{if(sfUA)sfUA.stop();}catch(e){}});
    Зовётся из роутера render() при каждой смене раздела и из sfRender. */
 function sfSyncTab(){
   const r=document.getElementById('sfRoot');
-  // кнопка телефона видна в «Звонках» и в Fullfilment (09.12.2026: операторы логистики звонят из грида заказов)
-  if(r)r.classList.toggle('sf-home',typeof S!=='undefined'&&(S.tab==='telephony'||S.tab==='ket_orders'));
+  // кнопка телефона видна в «Звонках» у всех, а в Fullfilment — только операторам логистики и входящей линии
+  // Fullfilment (09.12.2026, решение владельца); остальным ролям в Fullfilment кнопки нет
+  if(r)r.classList.toggle('sf-home',typeof S!=='undefined'&&(S.tab==='telephony'||(S.tab==='ket_orders'&&sfFfCaller())));
+}
+function sfFfCaller(){
+  try{
+    const ro=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
+    const n=String((ro&&ro.name)||'').trim().toLowerCase();
+    return /^оператор\s+логист/.test(n)||(/^оператор\s+входящ/.test(n)&&!/jyldam/.test(n));
+  }catch(e){return false;}
 }
 function sfMount(){
   if(document.getElementById('sfRoot'))return;
