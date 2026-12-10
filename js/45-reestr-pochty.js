@@ -409,6 +409,8 @@ function inbCourierRegWorkbook(list,cityOf){
   const head=['№'],get=[];
   // несколько городов — колонка «Город» сразу после номера (заказы уже идут по городам в алфавитном порядке)
   if(cityOf&&new Set(list.map(cityOf)).size>1){head.push('Город');get.push(o=>cityOf(o));}
+  // курьер заказа — имя и номер (просьба владельца 10.12.2026); не назначен — пусто
+  head.push('Курьер');get.push(o=>{const n=String(o.courier_no||'').trim();if(!n)return '';const nm=typeof inbCourierName==='function'?inbCourierName(n):'';return nm?nm+' (№ '+n+')':'№ '+n;});
   cols.forEach((c,i)=>{head.push(c.label);get.push(o=>val(c,o));
     if(i===ci){head.push('Адрес');get.push(o=>String(o.address||''));}});
   if(ci<0){head.push('Адрес');get.push(o=>String(o.address||''));}
