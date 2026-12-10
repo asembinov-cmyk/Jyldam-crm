@@ -4858,3 +4858,7 @@ td.td-kps{white-space:nowrap}
 /* звонки в «Истории» и окне «История звонков» — по дням (10.12.2026) */
 .ocall-day{margin-top:14px;padding:6px 12px;font-size:12px;font-weight:700;color:var(--ink-2,#475066);background:#EEF1F8;border-radius:8px;letter-spacing:.02em}
 .ocall-day.first{margin-top:4px}
+/* Окно счёта Kaspi у курьера (10.12.2026): середина окна прокручивается сама, чтобы на маленьком экране и с крупным шрифтом
+   ни выбор номера, ни кнопка «Выставить счёт» не уходили за край */
+.dc2-shp>.dc2-tm{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.dc2-kpo button{min-height:58px}
