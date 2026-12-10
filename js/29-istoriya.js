@@ -297,7 +297,9 @@ function histGridNote(kind){
     let need='';
     if(kind==='orders'){
       // заказ создают раньше, чем забирают и доставляют, — отсюда запас в днях
-      need=of.createFrom||[of.pickFrom&&histDayShift(of.pickFrom,-10),of.delFrom&&histDayShift(of.delFrom,-30)].filter(Boolean).sort()[0]||'';
+      // идёт поиск за все даты — старые заказы ищет запрос к базе (histGridSearch), а не догрузка по дате
+      const srchAll=typeof ordersSearchAllDates==='function'&&ordersSearchAllDates();
+      need=srchAll?'':(of.createFrom||[of.pickFrom&&histDayShift(of.pickFrom,-10),of.delFrom&&histDayShift(of.delFrom,-30)].filter(Boolean).sort()[0]||'');
     }else need=pf.dateFrom||'';
     let note='';
     if(kind==='orders'){

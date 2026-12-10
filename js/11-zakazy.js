@@ -2204,8 +2204,15 @@ function ordersHiddenDom(){
     m[0].forEach(id=>{const el=$(id);if(!el)return;const box=el.closest('.fdate-grp')||el;box.style.display='none';});});
 }
 // список с учётом режима вкладки И фильтра по дате создания (для статистики вверху)
+/* ПОИСК ИЩЕТ ЗА ВСЕ ДАТЫ ДОБАВЛЕНИЯ (10.12.2026, как в Fullfilment): при «Добавлен: сегодня» по умолчанию
+   заказ, созданный вчера, поиском не находился. Даты, выбранные руками, главнее. */
+function ordersSearchAllDates(){
+  if(String(of.q||'').replace(/\s/g,'').length<3)return false;
+  const t=localToday();return (!of.createFrom&&!of.createTo)||(of.createFrom===t&&of.createTo===t);
+}
 function ordersDateScopedList(){
   return ordersScopedList().filter(o=>{
+    if(ordersSearchAllDates())return true;
     // МЕСТНАЯ дата, а не срез строки: `created_at` в UTC, и заказ, заведённый
     // до 05:00 по Астане, попадал во вчерашний день — фильтр «23.10–23.10»
     // подтягивал заказы 24-го, хотя в колонке стояло 24-е (жалоба 24.10.2026).

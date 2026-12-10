@@ -1021,11 +1021,13 @@ function filteredInbound(){
     }
     // при поиске по списку в памяти лежит уже найденное базой — второй раз не отбираем
     if(q&&!(typeof inbBulkOn==='function'&&inbBulkOn())){
-      const hay=[o.code,o.external_id,o.client,o.phone,phoneDisplay(o.phone),o.kz_code].join(' ').toLowerCase();
+      // те же поля, что ищет база (inboundApplyServerFilters): иначе база находила заказ по внешнему ID партнёра или доп. номеру, а экран его тут же отбрасывал (10.12.2026)
+      const hay=[o.code,o.external_id,o.client,o.phone,phoneDisplay(o.phone),String(o.phone||'').replace(/\D/g,''),o.phone2,String(o.phone2||'').replace(/\D/g,''),o.kz_code,o.partner_ext_id].join(' ').toLowerCase();
       // можно вставить сразу много ID — через пробел, запятую, точку с запятой или с новой строки;
       // подходит заказ, совпавший хотя бы с одним из вставленных значений
       const terms=q.split(/[\s,;]+/).filter(Boolean);
-      if(!terms.some(t=>hay.includes(t)))return false;
+      const qd=q.replace(/\D/g,'');   // телефон, набранный с пробелами, — цифрами целиком
+      if(!terms.some(t=>hay.includes(t))&&!(qd.length>=6&&hay.includes(qd.slice(-10))))return false;
     }
     return true;
   }).sort(inbGroupByCst()?inbCstCmp:(a,b)=>(b.created_at||'').localeCompare(a.created_at||''));
