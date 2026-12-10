@@ -128,6 +128,17 @@
   .drawer-b{padding:16px 18px;display:flex;flex-direction:column;gap:14px}
   .x{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:20px;line-height:1}
   .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);padding:0 16px 10px}
+  tr.grp{cursor:pointer}tr.grp:hover td{background:var(--soft)}
+  tr.grp .chev{display:inline-block;width:14px;font-size:20px;font-weight:700;line-height:1;text-align:center;color:var(--blue-dk);transition:transform .15s}tr.grp.open .chev{transform:rotate(90deg)}
+  td.xd{padding:0 14px 12px 30px;background:#fbfcfe}td.xd::before{display:none}
+  .xd-l{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+  .xd-r{display:grid;grid-template-columns:18px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px}
+  .xd-r:last-child{border-bottom:0}.xd-r:hover{background:var(--soft)}
+  .xd-r .chev{display:inline-block;font-size:18px;font-weight:700;line-height:1;text-align:center;color:var(--blue-dk);transition:transform .15s}.xd-r.open .chev{transform:rotate(90deg)}
+  .xd-r .n{font-weight:600}.xd-r .k{color:var(--muted);font-size:12.5px;white-space:nowrap}.xd-r .c{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .xd-o{padding:4px 12px 10px 40px;background:#fbfcfe;border-bottom:1px solid var(--line)}
+  .xd-o table{min-width:0!important;width:100%}.xd-o th,.xd-o td{font-size:12.5px;padding:6px 8px}
+  .xd-msg{padding:12px;color:var(--muted);font-size:13px}
   .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
   @media(max-width:1100px){.hero,.hero.h3{grid-template-columns:repeat(2,minmax(0,1fr))}.hc.main{grid-column:1/-1}.grid2{grid-template-columns:1fr}}
   @media(max-width:760px){
@@ -140,6 +151,7 @@
     td{border:0!important;padding:5px 14px;display:flex;gap:10px}
     td::before{content:attr(data-l);flex:0 0 34%;font-size:12px;color:var(--muted)}
     td.num{text-align:left}
+    td.cm-e{display:none}td.xd{padding:0 8px 10px}.xd-o{padding:4px 6px 8px}
     .scroll{overflow:visible}
   }
 </style>
@@ -498,15 +510,53 @@
     drawCats(j.cats);
     const rows=j.rows||[];
     if(!rows.length)$('monBox').innerHTML='<div class="empty">Проводок по этому отбору нет.</div>';
+    /* ВЫКУП ОДНОЙ СУММОЙ (10.12.2026): автоматические проводки выкупа за день — одна строка «Выкуп курьерских /
+       почтовых заказов» без комментария; нажатие разворачивает города (почта — регионы), город — заказы.
+       Комментарий виден только у проводок, внесённых вручную. */
     else $('monBox').innerHTML='<table style="min-width:760px"><thead><tr><th>Дата</th><th>Статья</th><th class="num">Сумма</th><th class="num">Баланс</th><th>Комментарий</th></tr></thead><tbody>'+rows.map(r=>{
-      const inc2=r.type==='income';
-      return '<tr><td data-l="Дата"><div><b>'+esc(r.date)+'</b><span class="sub"><span class="badge '+(inc2?'ok':'err')+'">'+(inc2?'Приход':'Расход')+'</span></span></div></td><td data-l="Статья">'+esc(r.cat||'—')+'</td>'
-        +'<td data-l="Сумма" class="num '+(inc2?'plus':'minus')+'">'+(inc2?'+':'−')+money(r.amount)+'</td><td data-l="Баланс" class="num">'+(r.balance!=null?money(r.balance):'—')+'</td><td data-l="Комментарий">'+esc(r.comment||'—')+'</td></tr>';
+      const inc2=r.type==='income',g=r.grp==='cour'||r.grp==='post';
+      return '<tr'+(g?' class="grp" data-day="'+esc(r.dkey)+'" data-grp="'+esc(r.grp)+'"':'')+'><td data-l="Дата"><div><b>'+esc(r.date)+'</b><span class="sub"><span class="badge '+(inc2?'ok':'err')+'">'+(inc2?'Приход':'Расход')+'</span></span></div></td>'
+        +'<td data-l="Статья">'+(g?'<div><span class="chev">›</span> <b>'+esc(r.cat)+'</b><span class="sub">'+(r.grp==='cour'?'нажмите — по городам и заказам':'нажмите — по регионам и заказам')+'</span></div>':esc(r.cat||'—'))+'</td>'
+        +'<td data-l="Сумма" class="num '+(inc2?'plus':'minus')+'">'+(inc2?'+':'−')+money(r.amount)+'</td><td data-l="Баланс" class="num">'+(r.balance!=null?money(r.balance):'—')+'</td><td data-l="Комментарий"'+(g?' class="cm-e"':'')+'>'+(g?'':esc(r.comment||'—'))+'</td></tr>';
     }).join('')+'</tbody></table>';
+    $('monBox').querySelectorAll('tr.grp').forEach(tr=>tr.onclick=()=>finToggle(tr));
     const n=+j.n||0,lim=+j.limit||50,off=+j.offset||0;
     $('monFoot').innerHTML=n?('<span>Показаны '+(off+1)+'–'+Math.min(off+rows.length,n)+' из '+nf(n)+'</span><span class="sp"><button class="btn" type="button" id="mPrev" '+(off<=0?'disabled':'')+'>← Назад</button><button class="btn" type="button" id="mNext" '+(off+lim>=n?'disabled':'')+'>Дальше →</button></span>'):'';
     if($('mPrev'))$('mPrev').onclick=()=>{m.offset=Math.max(0,off-lim);loadMoney();};
     if($('mNext'))$('mNext').onclick=()=>{m.offset=off+lim;loadMoney();};
+  }
+  // ---- разворот выкупа: город (регион) → заказы
+  async function finToggle(tr){
+    const nx=tr.nextElementSibling;
+    if(nx&&nx.classList.contains('xdrow')){nx.remove();tr.classList.remove('open');return;}
+    tr.classList.add('open');
+    const row=document.createElement('tr');row.className='xdrow';
+    row.innerHTML='<td class="xd" colspan="5"><div class="xd-msg">Загружаем…</div></td>';
+    tr.after(row);
+    const day=tr.dataset.day,grp=tr.dataset.grp,box=row.firstChild;
+    let j;
+    try{j=await call({action:'fin_detail',day,grp});}catch(err){if(err.message!=='auth')box.innerHTML='<div class="xd-msg">'+esc(err.message)+'</div>';return;}
+    if(j.error){box.innerHTML='<div class="xd-msg">'+esc(j.error)+'</div>';return;}
+    const it=j.items||[];
+    if(!it.length){box.innerHTML='<div class="xd-msg">Разбивки по этой проводке нет.</div>';return;}
+    const key=grp==='cour'?'city':'region';
+    box.innerHTML='<div class="xd-l">'+it.map(x=>'<div class="xd-r" data-v="'+esc(x.city||'')+'"><span class="chev">›</span><span class="n">'+esc(x.city||(grp==='post'?'Регион не указан':'Город не указан'))+'</span><span class="k">'+(x.n?'заказов '+nf(x.n):'')+'</span><span class="c">'+money(x.amount)+'</span></div>').join('')+'</div>';
+    box.querySelectorAll('.xd-r').forEach(el=>el.onclick=async()=>{
+      const o=el.nextElementSibling;
+      if(o&&o.classList.contains('xd-o')){o.remove();el.classList.remove('open');return;}
+      el.classList.add('open');
+      const d=document.createElement('div');d.className='xd-o';d.innerHTML='<div class="xd-msg">Загружаем заказы…</div>';el.after(d);
+      const v=el.dataset.v;
+      if(!v){d.innerHTML='<div class="xd-msg">Город в проводке не указан — заказы не найти.</div>';return;}
+      let q;try{q=await call({action:'fin_detail',day,grp,[key]:v});}catch(err){if(err.message!=='auth')d.innerHTML='<div class="xd-msg">'+esc(err.message)+'</div>';return;}
+      const os=(q&&q.items)||[];
+      if(q&&q.error){d.innerHTML='<div class="xd-msg">'+esc(q.error)+'</div>';return;}
+      if(!os.length){d.innerHTML='<div class="xd-msg">Заказы по этой проводке не найдены.</div>';return;}
+      const sum=os.reduce((a,b)=>a+(+b.total||0),0);
+      d.innerHTML='<table><thead><tr><th>Заказ</th><th>Клиент</th><th>Статус курьера</th><th class="num">Сумма</th></tr></thead><tbody>'
+        +os.map(x=>'<tr><td data-l="Заказ"><div><b>'+esc(x.pext||x.ext||x.code||'—')+'</b><span class="sub">'+esc(x.pext?('№ '+(x.ext||'')):(x.code?('наш '+x.code):''))+'</span></div></td><td data-l="Клиент">'+esc(x.client||'—')+(grp==='post'&&x.city?'<span class="sub">'+esc(x.city)+'</span>':'')+'</td><td data-l="Статус курьера">'+esc(x.cst||(grp==='post'?'почта · оплачен':'—'))+'</td><td data-l="Сумма" class="num">'+money(x.total)+'</td></tr>').join('')
+        +'</tbody></table><div class="xd-msg" style="padding:6px 8px">Заказов '+nf(os.length)+' на '+money(sum)+'</div>';
+    });
   }
   $('mq').addEventListener('input',()=>{clearTimeout(mqTimer);mqTimer=setTimeout(()=>{m.q=$('mq').value.trim();m.offset=0;loadMoney();},450);});
   $('mt').onchange=()=>{m.type=$('mt').value;m.offset=0;loadMoney();};
