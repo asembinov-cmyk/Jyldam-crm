@@ -3285,28 +3285,19 @@ async function exportBaraholkaRegistry(rows){
   const wbPaid=paid.length?barRegistryWorkbook(paid,{reg:{ctg:4}}):null;
   const wbZero=zero.length?barRegistryWorkbook(zero,{reg:{ctg:3},
     map:o=>({client:o.client,index:o.index,address:o.address,track:o.track,weight:parseWeight(o.weight),sum:0,phone:o.phone})}):null;
-  /* ОДИН АРХИВ, КАК У «РЕЕСТРА КАЗПОЧТЫ ПО ИП» (просьба владельца 08.12.2026: «сделай так же в Барахолке»):
-     папка с реестрами (кат. 4 и кат. 3), почтовыми бланками и упаковочным листом — общим реестром товара
-     по партнёрам; листы Excel оформлены для печати (шрифт 10, строка 13, альбомная, 1 × 6 страниц).
-     Помощники — в js/45-reestr-pochty.js; если они не загрузились, реестры скачиваются по-старому, файлами. */
-  if(typeof kpZipStore==='function'&&typeof xlsPrintBytes==='function'){
-    const tm=typeof kpTime==='function'?kpTime():new Date().toTimeString().slice(0,8).replace(/:/g,'-'),stamp=localToday()+'_'+tm;   // время с секундами — в имени каждого файла: Excel не открывает две книги с одним именем
-    const dir=`Барахолка_${stamp}/`,zip=[],warns=[];
-    toast('Собираем реестры, бланки и упаковочный лист…',60000);
-    if(wbPaid)zip.push({name:`${dir}Реестр_Барахолка_кат4_${stamp}_${paid.length}.xls`,data:xlsPrintBytes(wbPaid)});
-    if(wbZero)zip.push({name:`${dir}Реестр_Барахолка_кат3_${stamp}_${zero.length}.xls`,data:xlsPrintBytes(wbZero)});
-    // бланки — в порядке строк реестров: сначала с наложенным платежом, затем «по нулю»
-    const lrows=[...paid,...zero].map(o=>({_o:o}));
-    const pdf=typeof kpLabelsPdf==='function'?await kpLabelsPdf('orders',lrows):null;
-    if(pdf)zip.push({name:`${dir}Бланки_Барахолка_${stamp}_${lrows.length}.pdf`,data:pdf});
-    else warns.push('бланки не собрались');
-    try{
-      const pack=kpPackWorkbook('orders',lrows);
-      zip.push({name:`${dir}Упаковочный_лист_${stamp}.xls`,data:xlsPrintBytes(pack.wb)});
-    }catch(e){console.warn('упаковочный лист не собрался',e);warns.push('упаковочный лист не собрался');}
-    kpDownloadBytes(kpZipStore(zip),`Барахолка_${stamp}.zip`,'application/zip');
-    toast(`Архив скачан: заказов ${rows.length} — с наложенным платежом (кат. 4) ${paid.length}, по нулю (кат. 3) ${zero.length}; файлов в папке ${zip.length}`
-      +(warns.length?' · '+warns.join('; '):''),warns.length?9000:6000);
+  /* ТОЛЬКО РЕЕСТР (просьба владельца 10.12.2026: «пусть скачивается реестр именно для Барахолки»).
+     С 08.12 здесь качался архив с бланками и упаковочным листом — теперь только файлы реестра (кат. 4 и кат. 3),
+     листы оформлены для печати (шрифт 10, строка 13, альбомная, 1 × 6) помощником xlsPrintBytes из js/45. */
+  if(typeof xlsPrintBytes==='function'&&typeof kpDownloadBytes==='function'){
+    const tm=typeof kpTime==='function'?kpTime():new Date().toTimeString().slice(0,8).replace(/:/g,'-'),stamp=localToday()+'_'+tm;   // время в имени: Excel не открывает две книги с одним именем
+    const XLS='application/vnd.ms-excel';
+    if(wbPaid)kpDownloadBytes(xlsPrintBytes(wbPaid),`Реестр_Барахолка_кат4_${stamp}_${paid.length}.xls`,XLS);
+    if(wbZero){
+      if(wbPaid)await new Promise(r=>setTimeout(r,450));   // браузеры глотают загрузки, идущие вплотную
+      kpDownloadBytes(xlsPrintBytes(wbZero),`Реестр_Барахолка_кат3_${stamp}_${zero.length}.xls`,XLS);
+    }
+    toast(paid.length&&zero.length?`Выгружено два реестра: с наложенным платежом (кат. 4) — ${paid.length}, по нулю (кат. 3) — ${zero.length}`
+      :`Выгружено в реестр заказов: ${rows.length} · категория ${paid.length?4:3}`,6000);
     return;
   }
   if(wbPaid)XLSX.writeFile(wbPaid,`Реестр_Барахолка_кат4_${localToday()}.xls`,{bookType:'biff8'});
@@ -4588,7 +4579,15 @@ function orderCallsRows(o){
   if(o._calls===undefined)return o._callsAsked?ohistRow('📞','Звонки','загружаем…'):'';
   if(o._calls===null)return ohistRow('📞','Звонки','—','журнал звонков недоступен');
   if(!o._calls.length)return ohistRow('📞','Звонки','—','по этому заказу не звонили');
+  /* ЗВОНКИ РАЗДЕЛЕНЫ ПО ДНЯМ (просьба владельца 10.12.2026): перед звонками нового дня — отступ и строка с датой,
+     иначе вчерашний разговор сливался с сегодняшними. День — местный (localDay). */
+  const today=typeof localToday==='function'?localToday():'',yday=typeof localDaysAgo==='function'?localDaysAgo(1):'';
+  let lastDay=null;
   return o._calls.map(c=>{
+    const day=typeof localDay==='function'?localDay(c.started_at):String(c.started_at||'').slice(0,10);
+    let sep='';
+    if(day!==lastDay){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(day||'');
+      sep=`<div class="ocall-day${lastDay===null?' first':''}">${m?m[3]+'.'+m[2]+'.'+m[1]:'дата не указана'}${day===today?' · сегодня':day===yday?' · вчера':''}</div>`;lastDay=day;}
     const who=c.operator_name?`<b>${esc(c.operator_name)}</b>`:(c.direction==='in'?'<b>клиент</b>':'<b>—</b>');
     const st=OCALL_STATUS[c.status];
     const parts=[who,esc(fmtDateTime(c.started_at)),OCALL_DIR[c.direction]||''];
@@ -4597,7 +4596,7 @@ function orderCallsRows(o){
     const rec=c.has_rec&&typeof telRecBtn==='function'?`<div class="ocall-rec">${telRecBtn(c.id)}</div>`:(c.status==='answered'?'<small>записи нет</small>':'');
     const html=ohistRow('📞',c.direction==='in'?'Звонил клиент':'Звонок клиенту',parts.filter(Boolean).join(' · ')+rec,note);
     // состоявшийся разговор — зелёной строкой (просьба владельца 07.12.2026): среди недозвонов его было не найти
-    return c.status==='answered'?html.replace('class="ohist-row"','class="ohist-row ocall-ok"'):html;
+    return sep+(c.status==='answered'?html.replace('class="ohist-row"','class="ohist-row ocall-ok"'):html);
   }).join('');
 }
 async function orderCallsLoad(o){

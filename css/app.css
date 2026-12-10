@@ -4855,3 +4855,6 @@ td.td-kps{white-space:nowrap}
 .oa-seck-v{font-size:13px;color:#4a5068}
 .oa-seck-v b{font-size:16px;color:#1d2340;margin-left:4px}
 .oa-seck-s{font-size:11.5px;color:#8a90a6;margin-top:2px}
+/* звонки в «Истории» и окне «История звонков» — по дням (10.12.2026) */
+.ocall-day{margin-top:14px;padding:6px 12px;font-size:12px;font-weight:700;color:var(--ink-2,#475066);background:#EEF1F8;border-radius:8px;letter-spacing:.02em}
+.ocall-day.first{margin-top:4px}
