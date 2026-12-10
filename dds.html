@@ -339,14 +339,15 @@
     rows=j.rows||[];
     const many=((meta&&meta.partners)||[]).length>1;
     if(!rows.length)$('box').innerHTML='<div class="empty">Проводок по этому отбору нет.</div>';
-    else $('box').innerHTML='<table style="min-width:980px"><thead><tr><th>Дата</th><th>Статья</th><th>Касса</th>'+(many?'<th>Партнёр</th>':'')+'<th class="num">Сумма</th><th class="num">Баланс</th><th>Комментарий</th><th></th></tr></thead><tbody>'+rows.map((r,i)=>{
+    else $('box').innerHTML='<table style="min-width:980px"><thead><tr><th>Дата</th><th>Касса</th><th class="num">Сумма</th><th>Статья</th><th>Комментарий</th>'+(many?'<th>Партнёр</th>':'')+'<th class="num">Баланс</th><th></th></tr></thead><tbody>'+rows.map((r,i)=>{
       const inc2=r.type==='income';
       return '<tr><td data-l="Дата"><div><b>'+esc(r.date)+'</b> <span style="color:var(--muted)">'+esc(r.time||'')+'</span><span class="sub"><span class="badge '+(inc2?'ok':'err')+'">'+(inc2?'Приход':'Расход')+'</span></span></div></td>'
-        +'<td data-l="Статья">'+esc(r.cat||'—')+'</td><td data-l="Касса">'+esc(r.kassa||'—')+'</td>'
-        +(many?'<td data-l="Партнёр">'+esc(r.partner||'—')+'</td>':'')
+        +'<td data-l="Касса">'+esc(r.kassa||'—')+'</td>'
         +'<td data-l="Сумма" class="num '+(inc2?'plus':'minus')+'">'+(inc2?'+':'−')+money(r.amount)+'</td>'
-        +'<td data-l="Баланс" class="num">'+(r.balance!=null?money(r.balance):'—')+'</td>'
+        +'<td data-l="Статья">'+esc(r.cat||'—')+'</td>'
         +'<td data-l="Комментарий"><div>'+esc(r.comment||'—')+(r.editable?'<span class="mine">внесено здесь</span>':'<span class="sub">'+esc(r.author||'')+'</span>')+'</div></td>'
+        +(many?'<td data-l="Партнёр">'+esc(r.partner||'—')+'</td>':'')
+        +'<td data-l="Баланс" class="num">'+(r.balance!=null?money(r.balance):'—')+'</td>'
         +'<td data-l="">'+(r.editable?'<button class="ed" type="button" data-ed="'+i+'">✎ Изменить</button>':'')+'</td></tr>';
     }).join('')+'</tbody></table>';
     $('box').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>openForm(rows[+b.dataset.ed]));
@@ -383,11 +384,11 @@
     $('drawer').innerHTML='<div class="drawer-h"><h2>'+(ed?'Изменить проводку':'Новая проводка')+'</h2><button class="x" type="button" id="dx">×</button></div>'
       +'<div class="drawer-b"><div class="card" style="padding:16px">'
       +'<div class="seg"><button type="button" data-t="income" class="inc">Приход</button><button type="button" data-t="expense" class="exp">Расход</button></div>'
+      +'<label for="eKassa">Касса</label><select id="eKassa">'+kOpts+'</select>'
       +'<label for="eAmt">Сумма, ₸</label><input id="eAmt" class="amt" inputmode="decimal" autocomplete="off" value="'+(ed?esc(String(Number(r.amount))):'')+'">'
       +'<label for="eCat">Статья</label><select id="eCat"></select>'
-      +'<label for="eKassa">Касса</label><select id="eKassa">'+kOpts+'</select>'
-      +(ps.length>1?'<label for="ePart">Партнёр</label><select id="ePart">'+ps.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select>':'')
       +'<label for="eCom">Комментарий</label><textarea id="eCom" maxlength="1000">'+(ed?esc(r.comment||''):'')+'</textarea>'
+      +(ps.length>1?'<label for="ePart">Партнёр</label><select id="ePart">'+ps.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select>':'')
       +'<div class="msg hide" id="eMsg"></div>'
       +'<button class="btn pri" type="button" id="eSave" style="width:100%;height:46px;margin-top:16px">'+(ed?'Сохранить изменения':'Провести')+'</button>'
       +'<p class="note">'+(ed?'Дата проводки не меняется: '+esc(r.date)+'.':'Проводка встанет сегодняшним днём.')+'</p>'
@@ -403,14 +404,14 @@
     else if($('ePart')){const mp=ps.find(p=>p.main);if(mp)$('ePart').value=mp.id;}
     paint();
     $('dx').onclick=closeDrawer;
-    $('ov').classList.remove('hide');setTimeout(()=>$('eAmt').focus(),50);
+    $('ov').classList.remove('hide');setTimeout(()=>(ks.length>1&&!ed?$('eKassa'):$('eAmt')).focus(),50);
     $('eSave').onclick=async()=>{
       const msg=t=>{$('eMsg').textContent=t;$('eMsg').classList.remove('hide');};
       $('eMsg').classList.add('hide');
       const amount=$('eAmt').value.replace(/\s/g,'').replace(',','.');
+      if(!$('eKassa').value)return msg('Выберите кассу');
       if(!(Number(amount)>0))return msg('Сумма — число больше нуля');
       if(!$('eCat').value)return msg('Выберите статью');
-      if(!$('eKassa').value)return msg('Выберите кассу');
       const b=$('eSave');b.disabled=true;b.textContent='Сохраняем…';
       try{
         const j=await call({action:'save',id:ed?r.id:'',type,amount,cat:$('eCat').value,kassa:$('eKassa').value,partner:$('ePart')?$('ePart').value:'',comment:$('eCom').value});
