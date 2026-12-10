@@ -1568,8 +1568,9 @@ function renderOrders(mode){
          плашка прежняя — про неё не просили. */
       /* СИНЕЙ ПЛАШКИ В JYLDAM НЕТ ВОВСЕ (решение владельца 07.12.2026, вечер: «уберём эту синюю полностью»):
          деньги дня показывают карточки кассы под шапкой (ordersKassaPaint). В Барахолке плашка прежняя. */
-      hero:bar?{k:'Сумма доставки',v:totalCost.toLocaleString('ru-RU'),unit:'₸'}:null,
-      stats:bar?[
+      // В Барахолке синей плашки тоже нет (10.12.2026): вместо неё карточки кассы над списком (barKassaPaint)
+      hero:null,
+      stats:false?[
         {v:`${list.length}<small> / ${ordersWithPhone(list)}</small>`,k:'всего · сохранено'},
         oneType?null:{v:list.filter(o=>isCourierDelivery(o.delivery_id)).length,k:'курьерских'},
         oneType?null:{v:list.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id)).length,k:'почтовых'},
@@ -3620,8 +3621,38 @@ document.addEventListener('click',e=>{
   if(!id)pk=[];else if(pk.includes(id))pk=pk.filter(x=>x!==id);else pk.push(id);
   ordersPickApply('cstatus',$('ofcstatus'),pk,ordersCstPickLabel);
 },true);
+/* БАРАХОЛКА: КАРТОЧКИ НАД СПИСКОМ вместо синей плашки (просьба владельца 10.12.2026: «вверху так же, как в других
+   модулях: сумма выкупа…»). Считается по заказам списка со всеми фильтрами. Выкуп — «Статус отправки: Оплачен»
+   (его ставит «Успешно вручено адресату»), сумма — сумма заказа (у «оплачено отправителем» — 0). */
+function barKassaPaint(rows,el){
+  rows=rows||[];
+  const num=n=>Math.round(+n||0).toLocaleString('ru-RU'),pc=(a,b)=>b>0?Math.round(a/b*100):0;
+  const paid=o=>String(o.ket_send_status==null?'':o.ket_send_status).trim()==='5';
+  const stName=o=>{const st=(S.orderStatuses||[]).find(x=>x.id===o.status_id);return st?String(st.name||''):'';};
+  const wait=o=>!paid(o)&&/ожида/i.test(stName(o));
+  let t=0,p=0,w=0,pn=0,wn=0;
+  rows.forEach(o=>{const tt=+orderSum(o)||0;t+=tt;if(paid(o)){p+=tt;pn++;}else if(wait(o)){w+=tt;wn++;}});
+  const road=Math.max(0,t-p-w),rn=Math.max(0,rows.length-pn-wn);
+  const cards=[['ks-t','Касса выкупа','₸',p,pc(p,t),'от суммы',`оплачено ${num(pn)} заказов`,'Заказы со «Статусом отправки» «Оплачен» — вручены адресату'],
+    ['ks-m','Ждут в отделении','✉',w,pc(w,t),'от суммы',`${num(wn)} заказов`,'Статус «Ожидает получателя в пункте выдачи»'],
+    ['ks-k','В пути и не отправлены','→',road,pc(road,t),'от суммы',`${num(rn)} заказов`,'Остальные заказы списка: ещё не вручены и не ждут в отделении'],
+    ['ks-c','Сумма заказов','Σ',t,100,'',`${num(rows.length)} заказов`,'Сумма заказов в списке с учётом всех фильтров']];
+  el.innerHTML=`<div class="ord-kassa-h">Касса по списку · заказов: ${num(rows.length)} · на сумму ${num(t)} ₸</div>
+    <div class="inbtop ord-kassa ord-nv ord-main" style="--n:${cards.length}">
+      <div class="inbtop-main" title="Заказы в списке с учётом всех фильтров">
+        <div class="inbtop-k">Заказов по фильтру</div>
+        <div class="inbtop-sub">оплачено ${num(pn)} · выкуп ${pc(pn,rows.length)}%</div>
+        <div class="inbtop-row"><b>${num(rows.length)}</b></div>
+      </div>${cards.map(x=>`<div class="inbtop-card ${x[0]}" title="${esc(x[7])}">
+      <div class="inbtop-h"><i class="inbtop-ic">${x[2]}</i><span>${x[1]}</span></div>
+      <div class="inbtop-val"><b>${num(x[3])}</b><em>₸</em></div>
+      <div class="inbtop-bar"><i style="width:${Math.min(100,x[4])}%"></i></div>
+      <div class="inbtop-pct">${x[5]?x[4]+'% '+x[5]+' · ':''}${x[6]}</div>
+    </div>`).join('')}</div>`;
+}
 function ordersKassaPaint(rows){
   const el=$('ordersKassa');if(!el)return;
+  if(ordersMode==='baraholka'){if(isStaff())barKassaPaint(rows,el);else if(el.innerHTML)el.innerHTML='';return;}
   const dayView=ordersKassaOn()&&ordersKassaDayView();
   if(dayView)rows=ordersKassaDayRows();
   /* КОГДА ПОКАЗЫВАЕМ (жалоба владельца 07.12.2026: «отфильтровался по городу и „На доставке сегодня", а кассы
