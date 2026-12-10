@@ -149,6 +149,13 @@
   .amt{font-family:'Fraunces',serif;font-size:28px;font-weight:800;height:58px;text-align:right}
   textarea{width:100%;min-height:80px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--soft);font:inherit;font-size:15px;outline:none;resize:vertical}
   textarea:focus{border-color:var(--blue);background:#fff}
+  tr.nrow td{background:#eef4ff;vertical-align:middle}
+  tr.nrow select,tr.nrow input{height:38px;margin:0;font-size:14px}
+  tr.nrow .seg{width:auto;min-width:170px}tr.nrow .seg button{height:32px;padding:0 10px;font-size:13px}
+  tr.nrow .nr-acts{display:flex;gap:6px}
+  #nrKassa,#nrCat{min-width:170px}#nrAmt{min-width:120px}#nrCom{min-width:190px}#nrPart{min-width:150px}
+  @media(max-width:760px){#nrKassa,#nrCat,#nrAmt,#nrCom,#nrPart{min-width:0;flex:1}tr.nrow .seg{min-width:0;flex:1}}
+  .nr-msg{padding:8px 12px;background:var(--err-bg);color:var(--err);font-weight:600;font-size:13px}
   .ed{border:1px solid var(--line);background:#fff;border-radius:8px;height:30px;padding:0 10px;cursor:pointer;font-weight:600;font-size:12.5px;white-space:nowrap}
   .ed:hover{border-color:var(--blue);color:var(--blue)}
   .mine{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:var(--blue-dk);background:var(--info-bg);border-radius:6px;padding:1px 7px}
@@ -230,6 +237,7 @@
   const P={from:'',to:'',kind:'month'};
   const f={q:'',type:'',partner:'',kassa:'',cat:'',mine:false,offset:0};
   let meta=null,seq=0,qTimer=0,rows=[];
+  let nr=null; // черновик новой проводки-строки: {type,kassa,amount,cat,comment,partner,err}
 
   async function call(body){
     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({token},body))});
@@ -338,8 +346,8 @@
     drawCats(j.cats);
     rows=j.rows||[];
     const many=((meta&&meta.partners)||[]).length>1;
-    if(!rows.length)$('box').innerHTML='<div class="empty">Проводок по этому отбору нет.</div>';
-    else $('box').innerHTML='<table style="min-width:980px"><thead><tr><th>Дата</th><th>Касса</th><th class="num">Сумма</th><th>Статья</th><th>Комментарий</th>'+(many?'<th>Партнёр</th>':'')+'<th class="num">Баланс</th><th></th></tr></thead><tbody>'+rows.map((r,i)=>{
+    if(!rows.length&&!nr)$('box').innerHTML='<div class="empty">Проводок по этому отбору нет.</div>';
+    else $('box').innerHTML='<table style="min-width:980px"><thead><tr><th>Дата</th><th>Касса</th><th class="num">Сумма</th><th>Статья</th><th>Комментарий</th>'+(many?'<th>Партнёр</th>':'')+'<th class="num">Баланс</th><th></th></tr></thead><tbody>'+(nr?nrHtml(many):'')+rows.map((r,i)=>{
       const inc2=r.type==='income';
       return '<tr><td data-l="Дата"><div><b>'+esc(r.date)+'</b> <span style="color:var(--muted)">'+esc(r.time||'')+'</span><span class="sub"><span class="badge '+(inc2?'ok':'err')+'">'+(inc2?'Приход':'Расход')+'</span></span></div></td>'
         +'<td data-l="Касса">'+esc(r.kassa||'—')+'</td>'
@@ -351,6 +359,7 @@
         +'<td data-l="">'+(r.editable?'<button class="ed" type="button" data-ed="'+i+'">✎ Изменить</button>':'')+'</td></tr>';
     }).join('')+'</tbody></table>';
     $('box').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>openForm(rows[+b.dataset.ed]));
+    if(nr)nrBind();
     const n=+j.n||0,lim=+j.limit||50,off=+j.offset||0;
     $('foot').innerHTML=n?('<span>Показаны '+(off+1)+'–'+Math.min(off+rows.length,n)+' из '+nf(n)+'</span><span class="sp"><button class="btn" type="button" id="pPrev" '+(off<=0?'disabled':'')+'>← Назад</button><button class="btn" type="button" id="pNext" '+(off+lim>=n?'disabled':'')+'>Дальше →</button></span>'):'';
     if($('pPrev'))$('pPrev').onclick=()=>{f.offset=Math.max(0,off-lim);load();};
@@ -373,7 +382,65 @@
   function closeDrawer(){$('ov').classList.add('hide');$('drawer').innerHTML='';}
   $('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeDrawer();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').classList.contains('hide'))closeDrawer();});
-  $('newBtn').onclick=()=>openForm(null);
+  // ---- новая проводка строкой в таблице (как «Новая проводка (строка)» в CRM)
+  $('newBtn').onclick=()=>{
+    if(!meta)return;
+    if(nr){const el=$('nrKassa')||$('nrAmt');if(el)el.focus();return;}
+    const ks=meta.kassas||[],ps=meta.partners||[],mp=ps.find(p=>p.main)||ps[0];
+    nr={type:'expense',kassa:ks.length===1?ks[0].id:'',amount:'',cat:'',comment:'',partner:mp?mp.id:'',err:''};
+    if(f.offset){f.offset=0;load();}else load();
+  };
+  function nrHtml(many){
+    const ks=meta.kassas||[],ps=meta.partners||[],cats=(meta.cats||{})[nr.type]||[];
+    const opt=(v,t,sel)=>'<option value="'+esc(v)+'"'+(sel?' selected':'')+'>'+esc(t)+'</option>';
+    return '<tr class="nrow"><td data-l="Тип"><div class="seg"><button type="button" data-nt="income" class="inc'+(nr.type==='income'?' on':'')+'">Приход</button><button type="button" data-nt="expense" class="exp'+(nr.type==='expense'?' on':'')+'">Расход</button></div><span class="sub">сегодня</span></td>'
+      +'<td data-l="Касса"><select id="nrKassa">'+(ks.length>1?opt('','— касса —',!nr.kassa):'')+ks.map(k=>opt(k.id,k.name,k.id===nr.kassa)).join('')+'</select></td>'
+      +'<td data-l="Сумма"><input id="nrAmt" inputmode="decimal" autocomplete="off" placeholder="сумма, ₸" style="text-align:right" value="'+esc(nr.amount)+'"></td>'
+      +'<td data-l="Статья"><select id="nrCat">'+opt('','— статья —',!nr.cat)+cats.map(c=>opt(c.id,c.name,c.id===nr.cat)).join('')+'</select></td>'
+      +'<td data-l="Комментарий"><input id="nrCom" maxlength="1000" placeholder="комментарий" value="'+esc(nr.comment)+'"></td>'
+      +(many?'<td data-l="Партнёр"><select id="nrPart">'+ps.map(p=>opt(p.id,p.name,p.id===nr.partner)).join('')+'</select></td>':'')
+      +'<td data-l=""></td>'
+      +'<td data-l=""><div class="nr-acts"><button class="btn pri" type="button" id="nrSave">Провести</button><button class="ed" type="button" id="nrCancel">✕</button></div></td></tr>'
+      +(nr.err?'<tr class="nrow"><td colspan="'+(many?8:7)+'" class="nr-msg">'+esc(nr.err)+'</td></tr>':'');
+  }
+  function nrRead(){
+    if(!nr)return;
+    if($('nrKassa'))nr.kassa=$('nrKassa').value;
+    if($('nrAmt'))nr.amount=$('nrAmt').value;
+    if($('nrCat'))nr.cat=$('nrCat').value;
+    if($('nrCom'))nr.comment=$('nrCom').value;
+    if($('nrPart'))nr.partner=$('nrPart').value;
+  }
+  function nrRedraw(){nrRead();const tr=$('box').querySelector('tr.nrow');if(!tr){load();return;}
+    const many=((meta&&meta.partners)||[]).length>1;
+    $('box').querySelectorAll('tr.nrow').forEach((x,i)=>{if(i)x.remove();});
+    tr.outerHTML=nrHtml(many);nrBind();}
+  function nrBind(){
+    $('box').querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{nrRead();nr.type=b.dataset.nt;nr.cat='';nrRedraw();});
+    ['nrKassa','nrAmt','nrCat','nrCom','nrPart'].forEach(k=>{const el=$(k);if(!el)return;
+      el.addEventListener('change',nrRead);
+      el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();nrSave();}else if(e.key==='Escape'){nr=null;load();}});});
+    $('nrCancel').onclick=()=>{nr=null;load();};
+    $('nrSave').onclick=nrSave;
+    const first=(meta.kassas||[]).length>1&&!nr.kassa?$('nrKassa'):($('nrAmt').value?null:$('nrAmt'));
+    if(first&&!nr._focused){nr._focused=true;setTimeout(()=>first.focus(),30);}
+  }
+  async function nrSave(){
+    nrRead();
+    const amount=String(nr.amount).replace(/\s/g,'').replace(',','.');
+    const bad=t=>{nr.err=t;nrRedraw();};
+    if(!nr.kassa)return bad('Выберите кассу');
+    if(!(Number(amount)>0))return bad('Сумма — число больше нуля');
+    if(!nr.cat)return bad('Выберите статью');
+    const b=$('nrSave');if(b){b.disabled=true;b.textContent='Проводим…';}
+    try{
+      const j=await call({action:'save',id:'',type:nr.type,amount,cat:nr.cat,kassa:nr.kassa,partner:nr.partner||'',comment:nr.comment});
+      if(!j.ok){bad(j.error||'Не сохранилось');return;}
+      nr=null;
+      try{await loadMeta();drawBals();}catch(e){}
+      f.offset=0;load();
+    }catch(err){if(err.message!=='auth')bad(err.message);}
+  }
   function openForm(r){
     if(!meta)return;
     const ed=!!r;
