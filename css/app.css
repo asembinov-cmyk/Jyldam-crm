@@ -4865,3 +4865,27 @@ td.td-kps{white-space:nowrap}
 
 /* кабинет курьера: страница не «пружинит» у краёв (10.12.2026) */
 html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
+
+/* «Общая сводка» ДДС — итоги карточками сверху, три колонки (вариант 1, 10.12.2026) */
+.fs2-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.fs2-bar .fs2-lbl{font-weight:600}.fs2-bar input[type=date]{min-width:150px}.fs2-bar .fs2-ref{margin-left:auto}
+.fs2-kpi{display:grid;grid-template-columns:1.35fr 1fr 1fr 1.25fr;gap:12px;margin-bottom:16px}
+.fs2-k{background:#fff;border:1px solid #E1E6EF;border-radius:16px;padding:16px 18px;min-width:0;display:flex;flex-direction:column;gap:4px}
+.fs2-k s{text-decoration:none;font-size:12.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.fs2-k b{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.fs2-k small{font-size:12px;color:var(--muted);line-height:1.4}
+.fs2-k.fs2-main{background:#EEF7F0;border-color:#BFE3C8}.fs2-k.fs2-main b{font-size:28px}
+.fs2-g{color:#1a7f37!important}.fs2-r{color:#c0392b!important}.fs2-mu{color:var(--muted)}.fs2-sl{color:var(--muted);font-weight:400}
+.fs2-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.fs2-col{background:#fff;border:1px solid #E1E6EF;border-radius:16px;overflow:hidden}
+.fs2-col-h{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:#F6F8FC;border-bottom:1px solid #E1E6EF}
+.fs2-col-h b{font-size:15px}.fs2-col-h span{font-size:12px;font-weight:700;color:var(--muted);background:#fff;border:1px solid #E1E6EF;border-radius:99px;padding:2px 9px}
+.fs2-row{display:flex;justify-content:space-between;gap:10px;padding:8px 16px;border-bottom:1px solid #EEF1F6;font-size:13.5px}
+.fs2-row:last-child{border-bottom:0}
+.fs2-row .n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fs2-row .n i{font-style:normal;color:var(--muted)}
+.fs2-row .v{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fs2-empty{padding:18px 16px;color:var(--muted);font-size:13px;text-align:center}
+.fs2-more{display:block;width:100%;border:0;border-top:1px solid #E1E6EF;background:#fff;padding:10px;font-weight:600;font-size:13px;color:#2B4793;cursor:pointer}
+.fs2-more:hover{background:#F6F8FC}
+@media(max-width:1200px){.fs2-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.fs2-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.fs2-kpi,.fs2-cols{grid-template-columns:1fr}.fs2-bar .fs2-ref{margin-left:0}}

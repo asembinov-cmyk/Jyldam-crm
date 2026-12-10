@@ -844,42 +844,46 @@ function renderFinance(){
         <div class="hint" style="margin-top:6px">касса общая ${fmtNum(kt)} + долг партнёров ${fmtNum(debt)} − баланс плюсовых партнёров ${fmtNum(plus)}</div></div>`;}
     function finSumFoot(sum,n){return n?`<tfoot><tr class="ft-total dir-total"><td data-label="Итого"><strong>Итого</strong></td><td data-label="Остаток"><strong style="color:${sum>0?'#1a7f37':(sum<0?'#c0392b':'inherit')}">${fmtNum(sum)}</strong></td></tr></tfoot>`:'';}
     const today=localToday();
+    /* «ОБЩАЯ СВОДКА» — ИТОГИ КАРТОЧКАМИ СВЕРХУ, СПИСКИ В ТРИ КОЛОНКИ (вариант 1, выбор владельца 10.12.2026).
+       Сверху четыре числа: прибыль курслужбы, касса городов, безналичная касса, партнёры (плюс и долг).
+       Под ними три списка рядом; каждый показывает первые FIN_SUM_SHOW строк, «Показать все» раскрывает. */
+    const sumOf=rows=>rows.filter(x=>!(x.kassa||x.partner).is_technical).reduce((t,x)=>t+(x.balance||0),0);
+    const kCity=sumOf(kassaRowsCity),kCash=sumOf(kassaRowsCashless);
+    let pPlus=0,pDebt=0,pPn=0,pMn=0;
+    summaryRows.forEach(x=>{if(x.partner.is_technical)return;const v=x.balance||0;if(v>0){pPlus+=v;pPn++;}else if(v<0){pDebt+=v;pMn++;}});
+    const profit=kCity+kCash-pDebt-pPlus;
+    const clr=v=>v>0?'fs2-g':(v<0?'fs2-r':'');
+    const ready=!!sumBal;
+    const num=v=>ready?fmtNum(v):'…';
+    const listHtml=(key,title,rows,getName,empty)=>{
+      const open=!!finSumOpen[key],shown=open?rows:rows.slice(0,FIN_SUM_SHOW);
+      return `<div class="fs2-col">
+        <div class="fs2-col-h"><b>${title}</b><span>${rows.length}</span></div>
+        <div class="fs2-list">${shown.length?shown.map(x=>{const o=x.kassa||x.partner;return `<div class="fs2-row"><span class="n" title="${esc(getName(o))}">${esc(getName(o))}${o.is_technical?' <i>⚙</i>':''}</span>${o.is_technical?'<span class="v fs2-mu">не показывается</span>':`<span class="v ${clr(x.balance)}">${fmtNum(x.balance)}</span>`}</div>`;}).join(''):`<div class="fs2-empty">${ready?esc(empty):'Загружаем остатки…'}</div>`}</div>
+        ${rows.length>FIN_SUM_SHOW?`<button type="button" class="fs2-more" data-fsmore="${key}">${open?'Свернуть':'Показать все '+rows.length}</button>`:''}
+      </div>`;};
     $('main').innerHTML=head+`
-    <div class="filters" style="margin-bottom:14px;align-items:center">
-      <span style="font-weight:600">Остатки на конец дня:</span>
-      <input type="date" id="finSumDate" value="${esc(finSumDate||today)}" min="2015-01-01" max="${today}" style="min-width:150px">
+    <div class="fs2-bar">
+      <span class="fs2-lbl">Остатки на конец дня:</span>
+      <input type="date" id="finSumDate" value="${esc(finSumDate||today)}" min="2015-01-01" max="${today}">
       <button type="button" class="btn sm ghost${!finSumDate?' active':''}" id="finSumNow">Сейчас</button>
       <button type="button" class="btn sm ghost${finSumDate===localDaysAgo(1)?' active':''}" id="finSumYday">Вчера</button>
       ${finSumDate&&!sumBal?'<span class="hint">Считаем остатки на '+sumDateRu+'…</span>':''}
+      <button class="btn sm ghost fs2-ref" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">⟳ Обновить</button>
     </div>
-    <div class="panel" style="margin-bottom:18px">
-      <div class="panel-head"><h2>Касса городов</h2><span class="count">${kassaRowsCity.length}</span></div>
-      ${kassaTableHtml(kassaRowsCity,sumBal?'Касс с ненулевым остатком нет.':'Загружаем остатки…')}
+    <div class="fs2-kpi">
+      <div class="fs2-k fs2-main"><s>Прибыль курслужбы${finSumDate?' на конец '+sumDateRu:''}</s><b class="${clr(profit)}">${ready?fmtNum(profit)+' ₸':'…'}</b>
+        <small>кассы ${num(kCity+kCash)} + долг партнёров ${num(-pDebt)} − плюсовые ${num(pPlus)}</small></div>
+      <div class="fs2-k"><s>Касса городов</s><b class="${clr(kCity)}">${num(kCity)}</b><small>${kassaRowsCity.length} касс</small></div>
+      <div class="fs2-k"><s>Безналичная касса</s><b class="${clr(kCash)}">${num(kCash)}</b><small>${kassaRowsCashless.length} касс</small></div>
+      <div class="fs2-k"><s>Партнёры: плюс / долг</s><b><span class="fs2-g">${num(pPlus)}</span><span class="fs2-sl"> / </span><span class="fs2-r">${num(pDebt)}</span></b><small>в плюсе ${pPn} · в минусе ${pMn} · итог <span class="${clr(pPlus+pDebt)}">${num(pPlus+pDebt)}</span></small></div>
     </div>
-    <div class="panel" style="margin-bottom:18px">
-      <div class="panel-head"><h2>Безналичная касса</h2><span class="count">${kassaRowsCashless.length}</span></div>
-      ${kassaTableHtml(kassaRowsCashless,sumBal?'Касс с ненулевым остатком нет.':'Загружаем остатки…')}
-    </div>
-    <div class="panel">
-      <div class="panel-head"><h2>Общая сводка по партнёрам</h2><span class="count">${summaryRows.length}</span></div>
-      <div class="table-scroll">
-      <table class="resp-table"><thead><tr><th>Партнёр</th><th>${balHead}</th></tr></thead><tbody>
-      ${summaryPageRows.length?summaryPageRows.map(s=>`<tr>
-        <td data-label="Партнёр"><strong>${esc(s.partner.name)}</strong>${s.partner.is_technical?' <span class="wh-cat">⚙ технический</span>':''}</td>
-        <td data-label="Текущий остаток">${s.partner.is_technical?'<span class="wh-cat">не показывается</span>':`<span style="font-weight:700;color:${s.balance>0?'#1a7f37':(s.balance<0?'#c0392b':'inherit')}">${fmtNum(s.balance)}</span>`}</td>
-      </tr>`).join(''):`<tr><td colspan="2"><div class="empty"><div class="big">Нет партнёров</div>Добавьте партнёра через «⚙ Партнёры».</div></td></tr>`}
-      </tbody>${finPartnerSumFoot(summaryRows)}</table></div>
-      ${finCourierProfitHtml(kassaRowsAll,summaryRows)}
-      <div class="simple-pager">
-        <button class="btn sm ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">🔄 Обновить</button>
-        ${summaryRows.length>finPerPage?`
-        <button class="btn sm ghost" id="finSPgFirst" ${finSummaryPage<=1?'disabled':''}>« В начало</button>
-        <button class="btn sm ghost" id="finSPgPrev" ${finSummaryPage<=1?'disabled':''}>‹ Назад</button>
-        <span class="simple-pager-label">Стр. ${finSummaryPage} / ${sTotalPages} · ${summaryRows.length} партнёров</span>
-        <button class="btn sm ghost" id="finSPgNext" ${finSummaryPage>=sTotalPages?'disabled':''}>Вперёд ›</button>
-        <button class="btn sm ghost" id="finSPgLast" ${finSummaryPage>=sTotalPages?'disabled':''}>В конец »</button>`:''}
-      </div>
+    <div class="fs2-cols">
+      ${listHtml('city','Касса городов',kassaRowsCity,o=>o.name,'Касс с ненулевым остатком нет.')}
+      ${listHtml('cash','Безналичная касса',kassaRowsCashless,o=>o.name,'Касс с ненулевым остатком нет.')}
+      ${listHtml('part','Партнёры',summaryRows,o=>o.name,'Нет партнёров.')}
     </div>`;
+    $('main').querySelectorAll('[data-fsmore]').forEach(b=>b.onclick=()=>{const k=b.dataset.fsmore;finSumOpen[k]=!finSumOpen[k];renderFinance();});
     $('main').querySelectorAll('[data-fintab]').forEach(b=>b.onclick=()=>{finTab=b.dataset.fintab;renderFinance();});
     if($('finRefresh'))$('finRefresh').onclick=()=>{finSumBal=null;refreshFinanceData();};
     const setSumDate=d=>{d=(d&&d<today)?d:'';if(d===finSumDate)return;finSumDate=d;finSummaryPage=1;renderFinance();};
@@ -1549,6 +1553,7 @@ function financeCategoryModal(id){const c=id?S.finance_categories.find(x=>x.id==
 /* справочник партнёров финансов — только партнёры с проводками за 2026 год (05.12.2026) и заведённые у нас за 7 дней */
 // «Общая сводка» на конец выбранного дня (05.12.2026): пусто — сейчас; остатки дня — fin_balances_at
 let finSumDate='',finSumBal=null,_finSumBalLoading=null;
+const FIN_SUM_SHOW=10;let finSumOpen={};   // «Общая сводка»: сколько строк в колонке до «Показать все»
 let finPartnerUsed=null;
 // партнёры, чей баланс в справочнике не показываем (05.12.2026): «Вывод», «кур служба» — у них баланс не имеет смысла
 const FIN_PARTNER_NOBAL=['fe4958a7-4919-443c-a04d-840465276c67','7f383908-589f-4b72-97c8-affcb8273355'];
