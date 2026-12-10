@@ -527,7 +527,7 @@ function financeIncomeCategoryModal(id){const c=id?S.finance_income_categories.f
       else{const u=await dbInsert('finance_income_categories',{name});if(!u)return false;S.finance_income_categories.push(u);}
       toast('Сохранено');dirFinanceIncomeCategories();return true;});}
 function financePartnerName(id){return ((S.finance_partners||[]).find(p=>p.id===id)||{}).name||'—';}
-let finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',city:'',q:'',managers:[],dept:'',staff:'',positions:[],sumMin:'',sumMax:'',sumEq:''};
+let finFilter={dateFrom:'',dateTo:'',kassa:'',partner:'',type:'',category:'',city:'' /* фильтра «Город отправки» на экране нет с 10.12.2026 */,q:'',managers:[],dept:'',staff:'',positions:[],sumMin:'',sumMax:'',sumEq:''};
 // столбцы таблицы проводок — можно перетаскивать (менять порядок) и тянуть за правый край
 // (менять ширину), как в Excel. Порядок и ширины запоминаются в браузере.
 // без ₸ — используется и в конфигурации колонок (FIN_COLUMNS), и внутри renderFinance
@@ -901,7 +901,7 @@ function renderFinance(){
         <div class="fin2-title"><h2>Проводки</h2><span class="count">${pgReady||_finCountKey?total.toLocaleString('ru-RU'):'…'}</span></div>
         <div class="fin2-acts">
           <div class="fin2-acts-l">
-            ${can('finance','create')?'<button class="btn ghost" id="finNewRow">＋ Новая проводка (строка)</button><button class="btn primary" id="finNew">＋ Новая проводка (карточка)</button>':''}
+            ${can('finance','create')?'<button class="btn ghost" id="finNewRow">＋ Новая проводка</button><button class="btn primary" id="finNew">＋ Новая проводка (карточка)</button>':''}
           </div>
           <div class="fin2-acts-r">
             <button class="btn ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">⟳ Обновить</button>
@@ -916,7 +916,6 @@ function renderFinance(){
           <button type="button" class="btn ghost sm fin-pick${finFilter.partner?' on':''}" id="finfPartner">${esc(finPickLabel('Партнёр','Партнёры',finFilter.partner,financePartnerName))}</button>
           <select id="finfType"><option value="">Тип: все</option><option value="income" ${finFilter.type==='income'?'selected':''}>Приход</option><option value="expense" ${finFilter.type==='expense'?'selected':''}>Расход</option></select>
           <button type="button" class="btn ghost sm fin-pick${finFilter.category?' on':''}" id="finfCategory">${esc(finPickLabel('Категория','Категории',finFilter.category,financeCategoryName))}</button>
-          <button type="button" class="btn ghost sm fin-pick${finFilter.city?' on':''}" id="finfCity">${esc(finPickLabel('Город отправки','Города отправки',finFilter.city,finCityName))}</button>
           <button type="button" class="btn ghost sm fin-pick${(finFilter.managers||[]).length?' on':''}" id="finfManager">${esc(finPickLabel('Менеджер','Менеджеры',(finFilter.managers||[]).join('\u001f'),x=>x,'\u001f'))}</button>
           <input type="number" step="any" id="finfSumMin" class="fin-sum" placeholder="Сумма от" title="Сумма от" value="${esc(finFilter.sumMin)}">
           <input type="number" step="any" id="finfSumMax" class="fin-sum" placeholder="Сумма до" title="Сумма до" value="${esc(finFilter.sumMax)}">
