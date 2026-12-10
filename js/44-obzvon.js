@@ -501,16 +501,27 @@ function cdLiveState(r){
   if(pu>nowMs())return {k:'pause',t:'пауза до '+hm(pu)};
   return {k:'on',t:'на линии, ждёт звонка'};
 }
-function cdLiveGroup(title,rows,empty){
+function cdLiveGroup(title,rows,empty,money){
   if(!rows.length)return `<div class="cd-lvhead"><b>${title}</b><span class="cd-sub">${empty}</span></div>`;
   const st=rows.map(cdLiveState),on=st.filter(s=>s.k==='on'||s.k==='talk').length;
+  const m0=n=>(n||0).toLocaleString('ru-RU');
   const chips=rows.map((r,i)=>{
     const s=st[i],min=Math.round((r.talk_today||0)/60);
+    let extra='';
+    if(money){
+      const ord=r.orders_today||0,sum=r.sum_today||0,avg=ord?Math.round(sum/ord):0;
+      extra=`<small>заказов ${ord} · сумма ${m0(sum)} ₸${ord?' · чек '+m0(avg)+' ₸':''}</small>`;
+    }
     return `<div class="cd-lv ${s.k}" title="${esc(r.name)}${r.extension?' · внутр. '+esc(r.extension):''}">
       <span class="cd-lvdot"></span><div><b>${esc(r.name)}</b><span>${esc(s.t)}</span>
-      <small>сегодня: разговоров ${r.calls_today||0} · ${min} мин</small></div></div>`;
+      <small>сегодня: разговоров ${r.calls_today||0} · ${min} мин</small>${extra}</div></div>`;
   }).join('');
-  return `<div class="cd-lvhead"><b>${title}</b><span class="cd-lvcnt ${on<rows.length?'bad':''}">принимают звонки ${on} из ${rows.length}</span></div><div class="cd-lvlist">${chips}</div>`;
+  let tot='';
+  if(money){
+    const to=rows.reduce((a,r)=>a+(r.orders_today||0),0),ts=rows.reduce((a,r)=>a+(r.sum_today||0),0);
+    if(to)tot=` · заказов ${to} · ${m0(ts)} ₸`;
+  }
+  return `<div class="cd-lvhead"><b>${title}</b><span class="cd-lvcnt ${on<rows.length?'bad':''}">принимают звонки ${on} из ${rows.length}${tot}</span></div><div class="cd-lvlist">${chips}</div>`;
 }
 /* Две группы: операторы обзвона (роль из «Настроек набора») и операторы входящей линии
    (роль «Оператор входящ…», tel_inbound_role_ok). Поле grp приходит из cpa_dial_ops_live. */
@@ -518,7 +529,7 @@ function cdLiveInner(){
   const rows=cdLive.rows;
   if(!rows)return '<span class="cd-sub">Загружаем операторов…</span>';
   const dial=rows.filter(r=>(r.grp||'dial')==='dial'),inb=rows.filter(r=>r.grp==='inbound');
-  return cdLiveGroup('Операторы обзвона',dial,'в роли операторов обзвона нет сотрудников (⚙ Настройки набора)')
+  return cdLiveGroup('Операторы обзвона',dial,'в роли операторов обзвона нет сотрудников (⚙ Настройки набора)',true)
     +'<div class="cd-lvgap"></div>'
     +cdLiveGroup('Входящая линия',inb,'в роли «Оператор входящей линии» нет сотрудников')
     +'<div class="cd-sub" style="margin-top:6px">обновляется каждые 20 с</div>';
