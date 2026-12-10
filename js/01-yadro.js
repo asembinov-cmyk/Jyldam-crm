@@ -553,6 +553,9 @@ async function dbList(table,opts={}){
     // opts.filter — произвольное условие (q=>q.or(...)): охват курьера и окно истории, см. js/29-istoriya.js
     if(typeof opts.filter==='function')q=opts.filter(q);
     if(opts.order) q=q.order(opts.order,{ascending:opts.asc!==false});
+    // второй ключ — id: у строк с одинаковым временем порядок иначе не определён, и на границе
+    // страниц строка попадала в две страницы (10.12.2026: заказ 7701503 стоял в гриде дважды)
+    if(opts.order&&opts.order!=='id') q=q.order('id',{ascending:true});
     q=q.range(from,to);
     return Promise.race([q,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),PAGE_TIMEOUT))]);
   };
@@ -581,7 +584,12 @@ async function dbList(table,opts={}){
     const pageCount=Math.min(Math.ceil(total/PAGE),DBLIST_PAGE_CAP); // предохранитель, см. DBLIST_MAX_ROWS
     if(pageCount<=1)return all;
     const rest=await fetchInBatches(1,pageCount);
-    return all.concat(rest);
+    // Страницы идут по смещению, а таблица растёт прямо во время загрузки: новая строка сверху
+    // сдвигает остальные, и последняя строка страницы приходит ещё раз в следующей. Дубль в
+    // памяти — это один заказ двумя строками в гриде, а «удалить» одну удаляет обе.
+    const seen=new Set(),out=[];
+    for(const r of all.concat(rest)){const k=r&&r.id;if(k!=null){if(seen.has(k))continue;seen.add(k);}out.push(r);}
+    return out;
   }catch(e){
     // если count почему-то не сработал (например, для представлений без прав на count) — старый
     // надёжный способ постранично, но хотя бы не молча теряем данные
