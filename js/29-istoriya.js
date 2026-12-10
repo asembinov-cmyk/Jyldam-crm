@@ -304,7 +304,7 @@ function histGridNote(kind){
     let note='';
     if(kind==='orders'){
       const extra=[];
-      if((of.payFrom||of.payTo)&&(typeof ordersMode==='undefined'||ordersMode!=='baraholka'))extra.push(['pd',(of.payFrom||'')+'~'+(of.payTo||''),'с датой оплаты']);
+      if(of.payFrom||of.payTo)extra.push(['pd',(of.payFrom||'')+'~'+(of.payTo||''),'с датой оплаты']);
       if(of.delFrom||of.delTo)extra.push(['dd',(of.delFrom||'')+'~'+(of.delTo||''),'с датой доставки']);
       for(const [k,a,w] of extra){
         const st=histState(k,a);if(st==='ok')continue;

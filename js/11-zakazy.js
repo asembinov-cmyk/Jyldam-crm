@@ -101,7 +101,7 @@ function ordersStatusFilterKind(){return ordersMode==='courier'?'courier':(order
 // все колонки статусов раздела по порядку, вместе с колонкой заборщика
 function ordersStatusColsAll(){
   const cols=ordersStatusCols();
-  if(ordersMode==='baraholka')return isStaff()?cols.concat(['kps']):cols;
+  if(ordersMode==='baraholka'){const b=orderKetStatusReady()?cols.concat(['ksend']):cols;return isStaff()?b.concat(['kps']):b;}   // «Статус отправки» в Барахолке — 10.12.2026
   const i=cols.indexOf('post');
   const out=i<0?cols.concat(['pickup']):cols.slice(0,i).concat(['pickup'],cols.slice(i));
   // «Статус курьера» (02.12.2026, db/93) — последней из колонок статусов; в Барахолке её нет
@@ -138,7 +138,7 @@ const ORDERS_DR={add:{name:'Добавлен',title:'Дата создания �
   pick:{name:'Забор',title:'Дата забора',f:['pickFrom','pickTo'],id:'ofpickfrom',pop:'del'},
   del:{name:'Доставка',title:'Дата доставки',f:['delFrom','delTo'],id:'ofdelfrom',pop:'del'},
   pay:{name:'Оплата',title:'Дата оплаты',f:['payFrom','payTo'],id:'ofpayfrom',pop:'pay'}};
-function ordersDrKinds(){return ordersMode==='baraholka'?['add']:['add','pick','del','pay'];}
+function ordersDrKinds(){return ordersMode==='baraholka'?['add','pay']:['add','pick','del','pay'];}
 function ordersDrValue(k){const F=ORDERS_DR[k],t=typeof inbDrText==='function'?inbDrText(of[F.f[0]],of[F.f[1]]):[of[F.f[0]],of[F.f[1]]].filter(Boolean).join(' — ');
   return {name:F.name,title:F.title,id:F.id,on:!!t,text:t||'любая'};}
 /* «НА ДОСТАВКЕ СЕГОДНЯ» — тот же отбор, что в Fullfilment (просьба владельца 05.12.2026): курьерские заказы,
@@ -249,6 +249,8 @@ function orderKetStatusText(o,kind){
    загрузятся, не могу поставить „отправлен", доставку, дату»). Проставленное заранее уходит в KET само, в момент
    когда заказ получает номер KET (триггер базы orders_ket_first_push, db/145). */
 function orderKetCanEdit(o){return canOrder('edit')&&isStaff()&&!!o&&!(typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(o));}
+// Барахолка: «Статус отправки» ведём сами (в KET не уходит) — меняет тот, у кого правка заказов Барахолки
+function orderBarSendCanEdit(o){return !!o&&typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(o)&&isStaff()&&canOrder('edit',true);}
 function orderInKet(o){return !!o&&String(o.ket_id||'').trim()!=='';}
 function orderKetBadge(o,kind){
   const t=orderKetStatusText(o,kind);
@@ -256,7 +258,7 @@ function orderKetBadge(o,kind){
 }
 function orderKetStatusCell(o,kind){
   const t=orderKetStatusText(o,kind),label=kind==='send'?'Статус отправки':'Статус посылки';
-  if(orderKetCanEdit(o))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell okst-lz" data-okst="${o.id}" data-okk="${kind}" onclick="event.stopPropagation()" title="${label}: изменить (${orderInKet(o)?'уйдёт и в KET':'заказ ещё не в KET — статус уйдёт туда вместе с заказом'})">${orderKetBadge(o,kind)}</div></td>`;
+  if(orderKetCanEdit(o)||(kind==='send'&&orderBarSendCanEdit(o)))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell okst-lz" data-okst="${o.id}" data-okk="${kind}" onclick="event.stopPropagation()" title="${label}: изменить (${isBaraholkaOrder(o)?'ведётся в CRM, в KET не уходит':orderInKet(o)?'уйдёт и в KET':'заказ ещё не в KET — статус уйдёт туда вместе с заказом'})">${orderKetBadge(o,kind)}</div></td>`;
   return `<td data-label="${label}" class="td-xstatus${t?'':' st-na'}">${t?orderKetBadge(o,kind):'—'}</td>`;
 }
 function orderKetOptions(kind,cur){
@@ -287,7 +289,7 @@ async function orderKetStatusSet(sel,o,kind){
   const b=sel.parentElement.querySelector('.status-badge');if(b)b.outerHTML=orderKetBadge(o,kind);
   const _tr=sel.closest('tr');if(_tr)_tr.classList.toggle('order-row-paid',orderRowPaid(o));
   logAction('update','orders',{entity_id:o.id,entity_label:orderLabel(o),changes:[{field,label,old:nm(old),new:nm(next)}]});
-  toast(label+': '+nm(next)+' · уйдёт и в KET');
+  toast(label+': '+nm(next)+(isBaraholkaOrder(o)?'':' · уйдёт и в KET'));
 }
 /* «ИЗМЕНИТЬ СТАТУС» ОТМЕЧЕННЫМ ЗАКАЗАМ (06.12.2026): статус отправки, статус посылки или статус курьера — одним
    запросом на двести заказов. Статусы KET ставятся только заказам, которые уже есть в KET; статус курьера из
@@ -1530,8 +1532,8 @@ function renderOrders(mode){
      ПРЯЧЕМ — ЗНАЧИТ И СНИМАЕМ: оставленный в памяти фильтр продолжал бы отсекать заказы,
      а поля, которым его видно, на экране больше нет — вышел бы пустой список без всякого
      объяснения. */
-  if(bar&&(of.pickFrom||of.pickTo||of.delFrom||of.delTo||of.payFrom||of.payTo)){
-    of.pickFrom='';of.pickTo='';of.delFrom='';of.delTo='';of.payFrom='';of.payTo='';
+  if(bar&&(of.pickFrom||of.pickTo||of.delFrom||of.delTo)){   // дата оплаты в Барахолке есть (10.12.2026)
+    of.pickFrom='';of.pickTo='';of.delFrom='';of.delTo='';
   }
   const head=isCourier()?'Мои заказы':(titles[ordersMode]||'Заказы');
   const ordersViewLead=ordersViewSwitch(bar);
@@ -2362,7 +2364,7 @@ function filteredOrders(){
   const cNo=bar0?[]:ofPicked('cno');          // номера курьеров; «-» — не назначен
   const cnoKey=v=>typeof inbCourierKey==='function'?inbCourierKey(v):String(v||'').trim();
   const cNoK=cNo.map(cnoKey);
-  const kSend=bar0?[]:ofPicked('ksend'),kKz=bar0?[]:ofPicked('kkz');   // коды KET; «-none» — статуса нет
+  const kSend=ofPicked('ksend'),kKz=bar0?[]:ofPicked('kkz');   // коды KET; «-none» — статуса нет
   const kPost=(bar0||ordersMode==='courier')?[]:ofPicked('kpost');     // названия статуса почты; «-» — нет
   const xChk=bar0?[]:ofPicked('xcheck'),xCtl=bar0?[]:ofPicked('xcontrol');   // статус проверки / контроля; пусто = «В работе»
   const fSize=bar0?[]:ofPicked('size');       // размер пакета; «-» — не указан
@@ -2395,7 +2397,7 @@ function filteredOrders(){
       if(of.delFrom&&(!dd||dd<of.delFrom))return false;
       if(of.delTo&&(!dd||dd>of.delTo))return false;}
     // диапазон даты оплаты (в Барахолке кнопки нет — и отбора нет)
-    if(ordersMode!=='baraholka'&&(of.payFrom||of.payTo)){const py=String(o.pay_date||'').slice(0,10);
+    if(of.payFrom||of.payTo){const py=String(o.pay_date||'').slice(0,10);
       if(of.payFrom&&(!py||py<of.payFrom))return false;
       if(of.payTo&&(!py||py>of.payTo))return false;}
     // фильтр незаполненных полей: показать заказы, где выбранное поле пустое
@@ -3737,7 +3739,7 @@ function drawOrders(){
   const pkMap=new Map((S.pickups||[]).map(p=>[p.id,p]));
   const sortCls=col=>'fin-th fin-sortable'+(ordersSort.col===col?(ordersSort.dir===1?' fin-sort-asc':' fin-sort-desc'):'');
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
-    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th><th class="${sortCls('paydate')}" data-osort="paydate">Дата оплаты</th>`}<th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>${barGrid?'':`<th class="${sortCls('size')}" data-osort="size">Размер пакета</th>`}
+    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th>`}<th class="${sortCls('paydate')}" data-osort="paydate">Дата оплаты</th><th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>${barGrid?'':`<th class="${sortCls('size')}" data-osort="size">Размер пакета</th>`}
     <th class="${sortCls('delivery')}" data-osort="delivery">Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?`<th class="${sortCls('city')}" data-osort="city">Город</th>`:''}<th class="${sortCls('address')}" data-osort="address">Адрес</th>${staff?`<th class="${sortCls('sum')}" data-osort="sum">Стоимость</th><th class="${sortCls('payer')}" data-osort="payer">Кто платит</th>`:''}<th class="${sortCls('track')}" data-osort="track">Трек-код</th>${(barGrid||(staff&&ordersMode!=='courier'))?`<th class="${sortCls('postip')}" data-osort="postip">ИП для Почты</th>`:''}
     ${ordersStatusColsAll().map(c=>(c==='chist'||c==='kps')?`<th>${ordersStatusColLabel(c)}</th>`:`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
@@ -3761,7 +3763,7 @@ function drawOrders(){
         const same=t.slice(0,10)===fmtDate(o.pickup_date);
         return `<small class="cell-time">создан ${esc(same?t.slice(-5):t)}</small>`;
       })():''}</td>
-      ${barGrid?'':`<td data-label="Дата доставки">${o.deliver_date?esc(fmtDate(o.deliver_date)):'—'}${carryNoteHtml(o)}</td><td data-label="Дата оплаты">${o.pay_date?esc(fmtDate(o.pay_date)):'—'}</td>`}
+      ${barGrid?'':`<td data-label="Дата доставки">${o.deliver_date?esc(fmtDate(o.deliver_date)):'—'}${carryNoteHtml(o)}</td>`}<td data-label="Дата оплаты">${o.pay_date?esc(fmtDate(o.pay_date)):'—'}</td>
       <td data-label="Отправитель">${esc(o.sender)||'—'}</td>${barGrid?'':`<td data-label="Состав" class="${orderGoodsText(o)?'has-goods':''}">${orderGoodsText(o)?`<span class="order-goods">${esc(orderGoodsText(o))}</span>`:'—'}</td>`}${pickupCourierCol?`<td data-label="Курьер заборщик">${esc(orderPickupCourierName(o)||'—')}</td>`:''}<td data-label="ФИО клиента">${esc(o.client)||'—'}</td>
       <td data-label="Телефон">${o.phone?phoneLink(o.phone)+ordersCallBtn(o):'—'}</td>
       <td data-label="Вес">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</td>${barGrid?'':`<td data-label="Размер пакета" class="td-size${o.size?'':' st-na'}">${o.size?`<span class="size-chip">${esc(String(o.size).toUpperCase())}</span>`:'—'}</td>`}
