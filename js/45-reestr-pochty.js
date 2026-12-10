@@ -210,12 +210,18 @@ function kpDownloadBytes(bytes,name,type){
    штук и в скольких заказах; под каждым партнёром «Итого», в конце «ВСЕГО». Образец — упаковочный лист KET.
    Fullfilment: состав заказа (товар склада, у непривязанной позиции — тех. название), партнёр — магазин заказа.
    Jyldam: состав есть не у всех заказов — тогда строка «посылка (состав не указан)», партнёр — отправитель. */
-function kpPackWorkbook(src,rows){
+function kpPackWorkbook(src,rows,opt){
+  // opt.cityOf — несколько городов в одной выгрузке: товар идёт по городам в алфавитном порядке (10.12.2026)
+  const cityOf=opt&&typeof opt.cityOf==='function'?opt.cityOf:null;
+  const byCity=new Map();
   const L=typeof _inboundLookups!=='undefined'&&_inboundLookups?_inboundLookups.productById:null;
   const prod=id=>id?(L?L.get(id):(S.products||[]).find(x=>x.id===id)):null;
   const by=new Map();let orders=0;
-  const add=(shop,name,qty,oid)=>{
+  const add=(shop,name,qty,oid,city)=>{
     shop=String(shop||'').trim()||'Партнёр не определён';
+    if(cityOf){const ck=String(city||'').trim()||'Город не указан';
+      const cg=byCity.get(ck)||new Map();byCity.set(ck,cg);
+      const k=shop+'\u0001'+name,x=cg.get(k)||{shop,name,qty:0};x.qty+=qty;cg.set(k,x);}
     const g=by.get(shop)||{orders:new Set(),goods:new Map()};by.set(shop,g);g.orders.add(oid);
     const x=g.goods.get(name)||{qty:0,orders:new Set()};x.qty+=qty;x.orders.add(oid);g.goods.set(name,x);
   };
@@ -224,19 +230,36 @@ function kpPackWorkbook(src,rows){
     if(src==='cpa'){
       const items=typeof inboundItemsFor==='function'?inboundItemsFor(o.id):[];
       const shop=typeof inboundOrderShopLabel==='function'?inboundOrderShopLabel(o):'';
-      if(!items.length)add(shop,String(o.offer||'').trim()||'товар не указан',1,o.id);
-      items.forEach(it=>{const p=prod(it.product_id);add(shop,(p&&p.name)||it.ket_sku||'?',+it.qty||1,o.id);});
+      const cty=cityOf?cityOf(o):'';
+      if(!items.length)add(shop,String(o.offer||'').trim()||'товар не указан',1,o.id,cty);
+      items.forEach(it=>{const p=prod(it.product_id);add(shop,(p&&p.name)||it.ket_sku||'?',+it.qty||1,o.id,cty);});
     }else{
       const lines=typeof orderGoodsLines==='function'?orderGoodsLines(o):[];
       const shop=o.sender||((S.partners||[]).find(x=>x.id===o.partner_id)||{}).name||'';
-      if(!lines.length)add(shop,'посылка (состав не указан)',1,o.id);
-      lines.forEach(it=>add(shop,it.name,parseInt(it.qty,10)||1,o.id));
+      const cty=cityOf?cityOf(o):'';
+      if(!lines.length)add(shop,'посылка (состав не указан)',1,o.id,cty);
+      lines.forEach(it=>add(shop,it.name,parseInt(it.qty,10)||1,o.id,cty));
     }
   });
   const d=localToday().split('-').reverse().join('-');
   // колонки «Заказов» нет (просьба владельца 08.12.2026) — только партнёр, товар и количество
-  const aoa=[['Упаковочный лист — общий реестр товара'],['Дата скачивания',d],['Заказов',String(orders)],[],['Партнёр','Товар','Кол-во']];
+  const aoa=[['Упаковочный лист — общий реестр товара'],['Дата скачивания',d],['Заказов',String(orders)],[]];
   let total=0;
+  if(cityOf&&byCity.size>1){
+    aoa.push(['Город','Партнёр','Товар','Кол-во']);
+    [...byCity.keys()].sort((a,b)=>a.localeCompare(b,'ru',{sensitivity:'base'})).forEach(city=>{
+      let sum=0;
+      [...byCity.get(city).values()].sort((a,b)=>a.shop.localeCompare(b.shop,'ru')||b.qty-a.qty||a.name.localeCompare(b.name,'ru'))
+        .forEach(x=>{aoa.push([city,x.shop,x.name,x.qty]);sum+=x.qty;});
+      aoa.push([city,'','Итого по городу:',sum]);aoa.push([]);total+=sum;
+    });
+    aoa.push(['ВСЕ','','Итого:',total]);
+    const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(aoa);
+    if(typeof xlsxAutoCols==='function')ws['!cols']=xlsxAutoCols(aoa.slice(1),8,60);
+    XLSX.utils.book_append_sheet(wb,ws,'Упаковочный лист');
+    return {wb,partners:by.size,total,orders};
+  }
+  aoa.push(['Партнёр','Товар','Кол-во']);
   [...by.keys()].sort((a,b)=>a.localeCompare(b,'ru')).forEach(shop=>{
     const g=by.get(shop);let sum=0;
     [...g.goods.entries()].sort((a,b)=>b[1].qty-a[1].qty||a[0].localeCompare(b[0],'ru')).forEach(([name,x])=>{aoa.push([shop,name,x.qty]);sum+=x.qty;});
@@ -370,7 +393,7 @@ async function inbKpRegistry(){
    · Реестр товара — тот же упаковочный лист, что у почты (kpPackWorkbook): партнёр, товар, количество. */
 const INB_CR_MAX=2000;
 let _inbCrBusy=false;
-function inbCourierRegWorkbook(list){
+function inbCourierRegWorkbook(list,cityOf){
   // Колонки — по списку владельца (08.12.2026, после первой выгрузки): внутренний ID, клиент, адрес, район города,
   // сумма итого, комментарий, товар. Остальные колонки грида в реестр не идут. Порядок — как у сотрудника в гриде.
   const keep={code:1,client:1,district:1,total:1,comment:1};
@@ -384,6 +407,8 @@ function inbCourierRegWorkbook(list){
   // «Адрес» ставим сразу после «Клиента», «Товар» — в конец
   const ci=cols.findIndex(c=>c.key==='client');
   const head=['№'],get=[];
+  // несколько городов — колонка «Город» сразу после номера (заказы уже идут по городам в алфавитном порядке)
+  if(cityOf&&new Set(list.map(cityOf)).size>1){head.push('Город');get.push(o=>cityOf(o));}
   cols.forEach((c,i)=>{head.push(c.label);get.push(o=>val(c,o));
     if(i===ci){head.push('Адрес');get.push(o=>String(o.address||''));}});
   if(ci<0){head.push('Адрес');get.push(o=>String(o.address||''));}
@@ -414,10 +439,12 @@ async function inbCourierRegistry(all){
     try{itemsOk=typeof inbEnsureItems==='function'?await inbEnsureItems(cour):true;}catch(e){itemsOk=false;}
     if(typeof refreshInboundLookups==='function')refreshInboundLookups();
     if(typeof inbCourierDirLoad==='function'){try{await inbCourierDirLoad();}catch(e){}}
-    const cityOf=o=>String(o.ket_delivery||o.city||'');
+    // город — РУССКОЕ название (его ставит база по коду KET), а не код KET латиницей: иначе порядок
+    // шёл по ALMATA, ASTANA-KURER… и не совпадал с алфавитом (просьба владельца 10.12.2026)
+    const cityOf=o=>String(o.city||o.ket_delivery||'').trim()||'Город не указан';
     const courOf=o=>typeof inbCourierLabel==='function'?String(inbCourierLabel(o.courier_no)||''):String(o.courier_no||'');
     const pos=new Map(cour.map((o,i)=>[o.id,i]));
-    const list=[...cour].sort((a,b)=>cityOf(a).localeCompare(cityOf(b),'ru')||courOf(a).localeCompare(courOf(b),'ru')||(pos.get(a.id)-pos.get(b.id)));
+    const list=[...cour].sort((a,b)=>cityOf(a).localeCompare(cityOf(b),'ru',{sensitivity:'base'})||courOf(a).localeCompare(courOf(b),'ru')||(pos.get(a.id)-pos.get(b.id)));
     const tm=kpTime(),stamp=kpStamp(tm);
     // один город в выгрузке — его название стоит в имени папки и файлов: по имени видно, чей это реестр
     const cityNames=[...new Set(list.map(o=>String(o.city||o.ket_delivery||'').trim()).filter(Boolean))];
@@ -425,10 +452,10 @@ async function inbCourierRegistry(all){
     const dir=`Курьерская_доставка_${tag}${stamp}/`;
     const zip=[],warns=[];
     let regCols=0,pack=null;
-    try{const reg=inbCourierRegWorkbook(list);regCols=reg.cols;
+    try{const reg=inbCourierRegWorkbook(list,cityOf);regCols=reg.cols;
       zip.push({name:`${dir}Реестр_заказов_${tag}${stamp}_${list.length}.xls`,data:xlsPrintBytes(reg.wb,{fitW:1,fitH:0})});}
     catch(e){console.warn('реестр заказов не собрался',e);warns.push('реестр заказов не собрался');}
-    try{pack=kpPackWorkbook('cpa',list.map(o=>({_o:o})));
+    try{pack=kpPackWorkbook('cpa',list.map(o=>({_o:o})),{cityOf});
       zip.push({name:`${dir}Реестр_товара_${tag}${stamp}.xls`,data:xlsPrintBytes(pack.wb)});}
     catch(e){console.warn('реестр товара не собрался',e);warns.push('реестр товара не собрался');}
     try{
