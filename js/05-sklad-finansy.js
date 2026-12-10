@@ -2495,8 +2495,8 @@ function asmWrongTabHtml(code,actualType){
 let _asmBind=null;
 async function asmFetchInbound(code){
   try{
-    const {data,error}=await sb.from('inbound_orders').select('id,external_id,index,stock_written,match_status,source,client,city,address')
-      .eq('external_id',code).order('created_at',{ascending:false}).limit(1);
+    const {data,error}=await sb.from('inbound_orders').select('id,code,external_id,index,stock_written,match_status,source,client,city,address')
+      [/^\d{8}$/.test(code)?'or':'eq'](...(/^\d{8}$/.test(code)?[`external_id.eq.${code},code.eq.${code}`]:['external_id',code])).order('created_at',{ascending:false}).limit(1);
     if(error)throw error;
     // короткий код (начало id) печатался на старых ярлыках — его ищем только в памяти
     const order=(data&&data[0])||(S.inbound_orders||[]).find(o=>String(o.id).slice(0,8)===code)||null;
