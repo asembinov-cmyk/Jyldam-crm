@@ -217,7 +217,7 @@
         <div class="geo" id="catBox"><div class="empty">…</div></div>
       </div>
     </div>
-    <p class="note">«Баланс» — остаток расчётов партнёра после проводки. Новые проводки встают сегодняшним днём. Исправить можно только проводки, внесённые через этот кабинет (они помечены «внесено здесь»); удалить проводку нельзя — ошибку исправляют правкой суммы или встречной проводкой. Вопросы по остальным проводкам — администратору Jyldam Logistics.</p>
+    <p class="note">Новые проводки встают сегодняшним днём. Исправить можно только проводки, внесённые через этот кабинет (они помечены «внесено здесь»); удалить проводку нельзя — ошибку исправляют правкой суммы или встречной проводкой. Вопросы по остальным проводкам — администратору Jyldam Logistics.</p>
   </div>
 </div>
 
@@ -324,7 +324,8 @@
 
   // ---- проводки
   function drawBals(){
-    const ps=(meta&&meta.partners)||[];
+    const ps=[]; // остатки партнёров в кабинете не показываются (решение владельца 10.12.2026)
+    $('bals').style.display='none';
     $('bals').innerHTML=ps.map(p=>{const b=Number(p.balance)||0;
       return '<div class="hc'+(p.main?' main':' c-sum')+'"><div class="k">Баланс сейчас · '+esc(p.name)+'</div><div class="v'+(p.main?'':(b<0?' minus':' plus'))+'">'+(p.balance!=null?money(b):'—')+'</div><div class="s">остаток расчётов по всем проводкам</div></div>';}).join('');
   }
@@ -347,7 +348,7 @@
     rows=j.rows||[];
     const many=((meta&&meta.partners)||[]).length>1;
     if(!rows.length&&!nr)$('box').innerHTML='<div class="empty">Проводок по этому отбору нет.</div>';
-    else $('box').innerHTML='<table style="min-width:980px"><thead><tr><th>Дата</th><th>Касса</th><th class="num">Сумма</th><th>Статья</th><th>Комментарий</th>'+(many?'<th>Партнёр</th>':'')+'<th class="num">Баланс</th><th></th></tr></thead><tbody>'+(nr?nrHtml(many):'')+rows.map((r,i)=>{
+    else $('box').innerHTML='<table style="min-width:980px"><thead><tr><th>Дата</th><th>Касса</th><th class="num">Сумма</th><th>Статья</th><th>Комментарий</th>'+(many?'<th>Партнёр</th>':'')+'<th></th></tr></thead><tbody>'+(nr?nrHtml(many):'')+rows.map((r,i)=>{
       const inc2=r.type==='income';
       return '<tr><td data-l="Дата"><div><b>'+esc(r.date)+'</b> <span style="color:var(--muted)">'+esc(r.time||'')+'</span><span class="sub"><span class="badge '+(inc2?'ok':'err')+'">'+(inc2?'Приход':'Расход')+'</span></span></div></td>'
         +'<td data-l="Касса">'+esc(r.kassa||'—')+'</td>'
@@ -355,7 +356,6 @@
         +'<td data-l="Статья">'+esc(r.cat||'—')+'</td>'
         +'<td data-l="Комментарий"><div>'+esc(r.comment||'—')+(r.editable?'<span class="mine">внесено здесь</span>':'<span class="sub">'+esc(r.author||'')+'</span>')+'</div></td>'
         +(many?'<td data-l="Партнёр">'+esc(r.partner||'—')+'</td>':'')
-        +'<td data-l="Баланс" class="num">'+(r.balance!=null?money(r.balance):'—')+'</td>'
         +'<td data-l="">'+(r.editable?'<button class="ed" type="button" data-ed="'+i+'">✎ Изменить</button>':'')+'</td></tr>';
     }).join('')+'</tbody></table>';
     $('box').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>openForm(rows[+b.dataset.ed]));
@@ -399,9 +399,8 @@
       +'<td data-l="Статья"><select id="nrCat">'+opt('','— статья —',!nr.cat)+cats.map(c=>opt(c.id,c.name,c.id===nr.cat)).join('')+'</select></td>'
       +'<td data-l="Комментарий"><input id="nrCom" maxlength="1000" placeholder="комментарий" value="'+esc(nr.comment)+'"></td>'
       +(many?'<td data-l="Партнёр"><select id="nrPart">'+ps.map(p=>opt(p.id,p.name,p.id===nr.partner)).join('')+'</select></td>':'')
-      +'<td data-l=""></td>'
       +'<td data-l=""><div class="nr-acts"><button class="btn pri" type="button" id="nrSave">Провести</button><button class="ed" type="button" id="nrCancel">✕</button></div></td></tr>'
-      +(nr.err?'<tr class="nrow"><td colspan="'+(many?8:7)+'" class="nr-msg">'+esc(nr.err)+'</td></tr>':'');
+      +(nr.err?'<tr class="nrow"><td colspan="'+(many?7:6)+'" class="nr-msg">'+esc(nr.err)+'</td></tr>':'');
   }
   function nrRead(){
     if(!nr)return;
