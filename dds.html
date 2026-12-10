@@ -334,10 +334,11 @@
     window.addEventListener('scroll',e=>{if(box&&!(e.target&&box.contains(e.target))){if(document.activeElement===inp)open();else close();}},true);
   }
   // ---- справочники входа
+  let metaAt=0;
   async function loadMeta(){
     const j=await call({action:'meta'});
     if(j.error)throw new Error(j.error);
-    meta=j;partner=j.partner||partner;$('whoName').textContent=partner;try{localStorage.setItem('ffcPartner',partner);}catch(e){}
+    meta=j;metaAt=Date.now();partner=j.partner||partner;$('whoName').textContent=partner;try{localStorage.setItem('ffcPartner',partner);}catch(e){}
     const opt=(list,empty)=>'<option value="">'+empty+'</option>'+list.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('');
     $('fp').innerHTML=opt(meta.partners||[],'Все');$('fpW').classList.toggle('hide',(meta.partners||[]).length<2);
     fillCatFilter();
@@ -419,8 +420,10 @@
   $('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeDrawer();});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').classList.contains('hide'))closeDrawer();});
   // ---- новая проводка строкой в таблице (как «Новая проводка (строка)» в CRM)
-  $('newBtn').onclick=()=>{
+  $('newBtn').onclick=async()=>{
     if(!meta)return;
+    // список касс и статей мог устареть, пока страница была открыта — перечитываем
+    if(!nr&&Date.now()-metaAt>60000){try{await loadMeta();}catch(e){}}
     if(nr){const el=$('nrKassa')||$('nrAmt');if(el)el.focus();return;}
     const ks=meta.kassas||[],ps=meta.partners||[],mp=ps.find(p=>p.main)||ps[0];
     nr={type:'expense',kassa:ks.length===1?ks[0].id:'',amount:'',cat:'',comment:'',partner:mp?mp.id:'',err:''};
@@ -471,7 +474,12 @@
     const b=$('nrSave');if(b){b.disabled=true;b.textContent='Проводим…';}
     try{
       const j=await call({action:'save',id:'',type:nr.type,amount,cat:nr.cat,kassa:nr.kassa,partner:nr.partner||'',comment:nr.comment});
-      if(!j.ok){bad(j.error||'Не сохранилось');return;}
+      if(!j.ok){
+        // статья или касса не из списка: список на странице устарел — перечитываем и просим выбрать заново
+        if(/статью|кассу/.test(j.error||'')){try{await loadMeta();}catch(e){}
+          if(/статью/.test(j.error))nr.cat='';if(/кассу/.test(j.error))nr.kassa='';
+          bad((j.error||'')+' — список обновлён, выберите заново');return;}
+        bad(j.error||'Не сохранилось');return;}
       nr=null;
       try{await loadMeta();drawBals();}catch(e){}
       f.offset=0;load();
