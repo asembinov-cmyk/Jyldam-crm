@@ -905,7 +905,7 @@ function renderFinance(){
         <div class="fin2-title"><h2>Проводки</h2><span class="count">${pgReady||_finCountKey?total.toLocaleString('ru-RU'):'…'}</span></div>
         <div class="fin2-acts">
           <div class="fin2-acts-l">
-            ${can('finance','create')?'<button class="btn ghost" id="finNewRow">＋ Новая проводка</button><button class="btn primary" id="finNew">＋ Новая проводка (карточка)</button>':''}
+            ${can('finance','create')?'<button class="btn primary" id="finNewRow">＋ Новая проводка</button>':''}
           </div>
           <div class="fin2-acts-r">
             <button class="btn ghost" id="finRefresh" title="Подтянуть свежие данные — полезно, если с модулем работает ещё кто-то">⟳ Обновить</button>
