@@ -972,6 +972,10 @@ function render(){
   // «Вопросы клиентов без ответа» в Центре контроля — то же правило: при заходе свёрнута.
   if(S.tab==='notify'&&_lastTab!=='notify')nfWaOpen=false;
   // «Финансы» при каждом входе открываются с датой «с» = сегодня (просьба владельца 05.12.2026)
+  // Администратору Jyldam и Fullfilment при каждом входе (и после обновления страницы) открываются с «Оплата: сегодня»,
+  // сохранённые фильтры ему не возвращаются (просьба владельца 10.12.2026)
+  if(S.tab==='orders'&&_lastTab!=='orders'&&typeof ordersAdminDefaults==='function')ordersAdminDefaults();
+  if(S.tab==='ket_orders'&&_lastTab!=='ket_orders'&&typeof inbAdminDefaults==='function')inbAdminDefaults();
   if(S.tab==='finance'&&_lastTab!=='finance'&&typeof finFilter==='object'&&typeof localToday==='function'){finFilter.dateFrom=localToday();finFilter.dateTo='';if(typeof finPage!=='undefined')finPage=1;}
   /* Канал и сверку переписки снимаем ТОЛЬКО когда человек ушёл ИЗ модуля, а не на каждой
      перерисовке. render() зовёт каждое событие Realtime по заказам, и прежняя версия

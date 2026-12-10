@@ -84,13 +84,32 @@ function finPostBodyHtml(res){
       :'<div class="empty" style="padding:18px">Проводить нечего: среди выбранных заказов нет подходящих.</div>'}
     ${skipHtml}`;
 }
-async function finPostOpen(src,ids,where){
-  ids=[...new Set((ids||[]).filter(Boolean))];
-  if(!ids.length){toast('Нет заказов: отметьте их галочками или задайте фильтр');return;}
-  if(ids.length>FINPOST_MAX){showInfo('Слишком много заказов',`<div class="hint">В выборке <b>${ids.length.toLocaleString('ru-RU')}</b> заказов, а за один раз проводится не больше ${FINPOST_MAX.toLocaleString('ru-RU')}. Сузьте фильтр (например, «Оплата: сегодня») или отметьте заказы галочками.</div>`);return;}
+// Один источник — обёртка над общим окном по нескольким разделам (вкладка «Все заказы» шлёт Jyldam и Fullfilment сразу)
+async function finPostOpen(src,ids,where){return finPostOpenParts([{src,ids}],where);}
+function finPostMerge(list){
+  const out={total:0,entries:0,orders:0,sum:0,groups:[],skipped:{},no_partner:[],no_city_kassa:[]};
+  list.forEach(r=>{if(!r)return;
+    ['total','entries','orders','sum'].forEach(k=>{out[k]+=(+r[k]||0);});
+    (r.groups||[]).forEach(g=>out.groups.push(g));
+    Object.keys(r.skipped||{}).forEach(k=>{out.skipped[k]=(out.skipped[k]||0)+(+r.skipped[k]||0);});
+    (r.no_partner||[]).forEach(x=>{if(!out.no_partner.includes(x))out.no_partner.push(x);});
+    (r.no_city_kassa||[]).forEach(x=>{if(!out.no_city_kassa.includes(x))out.no_city_kassa.push(x);});});
+  return out;
+}
+async function finPostCallParts(parts,kassa,dry){
+  const res=[];
+  for(const p of parts){const r=await finPostCall(p.src,p.ids,kassa,dry);if(r&&r.error)return r;res.push(r);}
+  return finPostMerge(res);
+}
+async function finPostOpenParts(parts,where){
+  parts=(parts||[]).map(p=>({src:p.src,ids:[...new Set((p.ids||[]).filter(Boolean))]})).filter(p=>p.ids.length);
+  const n=parts.reduce((a,p)=>a+p.ids.length,0);
+  if(!n){toast('Нет заказов: отметьте их галочками или задайте фильтр');return;}
+  const big=parts.find(p=>p.ids.length>FINPOST_MAX);
+  if(big){showInfo('Слишком много заказов',`<div class="hint">В выборке <b>${big.ids.length.toLocaleString('ru-RU')}</b> заказов одного раздела, а за один раз проводится не больше ${FINPOST_MAX.toLocaleString('ru-RU')}. Сузьте фильтр (например, «Оплата: сегодня») или отметьте заказы галочками.</div>`);return;}
   toast('Считаем, что пойдёт в «Движение денежных средств»…',2500);
   let res;
-  try{res=await finPostCall(src,ids,null,true);}
+  try{res=await finPostCallParts(parts,null,true);}
   catch(e){showInfo('Не удалось посчитать',`<div class="hint">${esc(typeof dbErrText==='function'?dbErrText(e):((e&&e.message)||String(e)))}</div>`);return;}
   if(res.error){showInfo('Провести нельзя',`<div class="hint">${esc(finPostErrText(res.error))}</div>`);return;}
   const needKassa=(res.groups||[]).some(g=>g.need_kassa);
@@ -111,7 +130,7 @@ async function finPostOpen(src,ids,where){
     async()=>{
       if(!(+cur.entries>0)){toast(needKassa&&!kassaId?'Выберите кассу для почтовых заказов':'Проводить нечего');return false;}
       let out;
-      try{out=await finPostCall(src,ids,kassaId||null,false);}
+      try{out=await finPostCallParts(parts,kassaId||null,false);}
       catch(e){toast('Не проведено: '+(typeof dbErrText==='function'?dbErrText(e):((e&&e.message)||e)),8000);return false;}
       if(out.error){toast(finPostErrText(out.error),7000);return false;}
       toast(`Проведено в «Движение денежных средств»: проводок ${(+out.entries||0).toLocaleString('ru-RU')}, заказов ${(+out.orders||0).toLocaleString('ru-RU')}, на ${finPostMoney(out.sum)}`,8000);
@@ -123,7 +142,7 @@ async function finPostOpen(src,ids,where){
     kassaId=sel.value;sel.disabled=true;
     const hint=ov.querySelector('#finPostKassaHint');if(hint)hint.textContent='Пересчитываем…';
     try{
-      const r=await finPostCall(src,ids,kassaId||null,true);
+      const r=await finPostCallParts(parts,kassaId||null,true);
       if(r.error){toast(finPostErrText(r.error),6000);}
       else{cur=r;const b=ov.querySelector('#finPostBody');if(b)b.innerHTML=finPostBodyHtml(r);}
     }catch(e){toast('Не удалось пересчитать: '+((e&&e.message)||e),6000);}

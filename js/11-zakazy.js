@@ -3550,6 +3550,15 @@ function ordersStateRestore(){
   return true;
 }
 window.addEventListener('pagehide',()=>{try{ordersStateSave(true);}catch(e){}});
+// Администратор: каждый вход в Jyldam — все фильтры сняты, «Оплата: сегодня»; сохранённые фильтры не возвращаются
+function ordersAdminDefaults(){
+  if(typeof isAdmin!=='function'||!isAdmin())return;
+  const t=localToday();
+  Object.keys(of).forEach(k=>{of[k]='';});
+  of.payFrom=t;of.payTo=t;
+  _ordersStateReady=true;ordersDateInit=true;ordersPage=1;
+  if(typeof ketSelected!=='undefined'){ketSelected.clear();ketSelectAll=false;}
+}
 /* КАССА КУРЬЕРА НАД СПИСКОМ (просьба владельца 07.12.2026: «в Jyldam так же, когда фильтруешь по курьеру, показывай
    инфу сверху, как в Fullfilment»). Когда в фильтре «Курьер» выбран курьер, над списком стоят те же карточки, что в
    шапке Fullfilment: касса выкупа, наличные, Kaspi Pay, без кассы и ЗП курьера — по заказам, которые сейчас в списке

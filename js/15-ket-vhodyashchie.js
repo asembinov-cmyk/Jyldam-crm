@@ -882,6 +882,19 @@ function inbStateRestore(){
   return true;
 }
 window.addEventListener('pagehide',()=>{try{inbStateSave();}catch(e){}});
+// Администратор: каждый вход в Fullfilment — все фильтры сняты, «Оплата: сегодня»; сохранённые фильтры не возвращаются
+function inbAdminDefaults(){
+  if(typeof isAdmin!=='function'||!isAdmin())return;
+  const t=localToday();
+  inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:t,payTo:t,courierStatus:'',courierNo:'',partnerExt:'',kps:'',cities:[],admins:[]};
+  inbColFilters={};inbPage=1;inbSelectAll=false;
+  if(typeof inbSelected!=='undefined')inbSelected.clear();
+  if(typeof inbBulkLeave==='function')inbBulkLeave();
+  _inbStateReady=true;_inbRoleDefDone=true;
+  ++_inbLoadGen;
+  _inboundTodayOnly=false;_inbAddAny=false;_inboundFullHistory=false;S.inbound_full_loaded=false;_inboundPageCache.clear();
+  S.inbound_orders=null;S.inbound_items=null;   // перечитать страницу с новыми фильтрами
+}
 function inbRoleDefaults(){
   if(_inbRoleDefDone)return;_inbRoleDefDone=true;
   if(!inbIsLogist())return;

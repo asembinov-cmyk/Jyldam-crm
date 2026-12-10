@@ -341,6 +341,7 @@ function oaActHtml(){
       <span class="act-note">Выгрузка — по отмеченным заказам, а без отметок — по всему отбору (до 10 000 заказов).</span>
       <button type="button" class="act-item" id="oaActCopy">📋 Скопировать ID заказов</button>
       ${edit?'<button type="button" class="act-item" id="oaActBulk">🧰 Массовые изменения</button>':''}
+      ${typeof finPostCan==='function'&&finPostCan()?'<button type="button" class="act-item" id="oaActFin">🏦 Провести в «Движение денежных средств»</button><span class="act-note">Jyldam и Fullfilment одним окном: отмеченные заказы, а без отметок — весь отбор.</span>':''}
       <button type="button" class="act-item" id="oaActNone">☐ Снять все отметки</button>
     </span></span>`;
 }
@@ -356,7 +357,27 @@ function oaActBind(){
   $('oaActExport').onclick=()=>oaExport();
   $('oaActCopy').onclick=()=>oaCopyIds();
   if($('oaActBulk'))$('oaActBulk').onclick=()=>oaBulkModal();
+  if($('oaActFin'))$('oaActFin').onclick=()=>oaFinPost();
   $('oaActNone').onclick=()=>{oaSel.clear();renderOrdersAll();};
+}
+/* «ПРОВЕСТИ В ДДС» ИЗ «ВСЕХ ЗАКАЗОВ» (10.12.2026, просьба владельца): почта Jyldam и Fullfilment одним окном.
+   Отмеченные заказы, а без отметок — весь отбор (номера отдаёт база, ids:true). Заказы делятся по таблицам:
+   Fullfilment — 'cpa', Jyldam и Барахолка — 'orders'; дальше то же окно, что в разделах (js/51). */
+let _oaFinBusy=false;
+async function oaFinPost(){
+  if(_oaFinBusy||typeof finPostOpenParts!=='function')return;
+  _oaFinBusy=true;
+  try{
+    let rows=[...oaSel.values()];
+    if(!rows.length){
+      toast('Собираем заказы по фильтру…',6000);
+      let r;try{r=await sb.rpc('orders_all_list',{p:{...oaParams(),limit:1,offset:0,ids:true}});}catch(e){r={error:e};}
+      if(r.error||!r.data||!Array.isArray(r.data.ids)){toast('Не удалось собрать заказы: '+(r.error?dbErrText(r.error):'база не вернула список'),7000);return;}
+      rows=r.data.ids;
+    }
+    const cpa=rows.filter(x=>x&&x.sec==='cpa').map(x=>x.id),ord=rows.filter(x=>x&&x.sec!=='cpa').map(x=>x.id);
+    await finPostOpenParts([{src:'orders',ids:ord},{src:'cpa',ids:cpa}],'Все заказы');
+  }finally{_oaFinBusy=false;}
 }
 async function oaCopyIds(){
   if(!oaSel.size){toast('Отметьте заказы галочками');return;}
