@@ -455,7 +455,10 @@
     tr.outerHTML=nrHtml(many);nrBind();}
   function nrBind(){
     $('box').querySelectorAll('[data-nt]').forEach(b=>b.onclick=()=>{nrRead();nr.type=b.dataset.nt;nr.cat='';nrRedraw();});
-    if($('nrCat'))catCombo($('nrCat'),()=>(meta.cats||{})[nr.type]||[],c=>{nr.cat=c.id;});
+    // статьи своего типа, а следом — статьи другого типа с пометкой: выбор такой статьи сам переключает «Приход / Расход»
+    if($('nrCat'))catCombo($('nrCat'),()=>{const c=meta.cats||{},o=nr.type==='income'?'expense':'income';
+        return [...(c[nr.type]||[]),...(c[o]||[]).map(x=>({id:x.id,name:x.name+(o==='income'?' — статья прихода':' — статья расхода'),_t:o}))];},
+      c=>{nr.cat=c.id;if(c._t&&c._t!==nr.type){nr.type=c._t;nrRedraw();}});
     ['nrKassa','nrAmt','nrCat','nrCom','nrPart'].forEach(k=>{const el=$(k);if(!el)return;
       el.addEventListener('change',nrRead);
       el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();nrSave();}else if(e.key==='Escape'){nr=null;load();}});});
