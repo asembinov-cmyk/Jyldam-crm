@@ -1609,7 +1609,7 @@ async function ffcLoad(id){
       <input id="ffc_login" placeholder="логин (латиница, цифры)" autocapitalize="none" autocomplete="off" spellcheck="false" value="${esc(d&&d.login||'')}">
       <input id="ffc_pass" placeholder="${d?'новый пароль (пусто — прежний)':'пароль, от 8 знаков'}" autocomplete="new-password">
     </div>
-    <div style="margin-top:8px"><b>Кассы для новых проводок</b> <input id="ffc_kq" placeholder="поиск кассы" style="margin-top:4px">
+    <div style="margin-top:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>Кассы для новых проводок</b><span style="display:flex;gap:6px"><button type="button" class="btn sm ghost" id="ffc_kall">Выбрать все</button><button type="button" class="btn sm ghost" id="ffc_knone">Снять все</button></span></div><input id="ffc_kq" placeholder="поиск кассы" style="margin-top:4px">
       <div id="ffc_kl" style="max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:4px">${chips(kassas,kSel,'ffc-k')}</div></div>
     <div style="margin-top:8px"><b>Ещё партнёры, чьи проводки он видит</b> <input id="ffc_pq" placeholder="поиск партнёра" style="margin-top:4px">
       <div id="ffc_pl" style="max-height:140px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:4px">${chips(parts,pSel,'ffc-p')}</div></div>
@@ -1621,7 +1621,8 @@ async function ffcLoad(id){
     </div>
     <div style="margin-top:6px">Адрес для партнёра: <b>${esc(location.origin+'/dds.html')}</b>. Он видит проводки этого партнёра (и отмеченных выше), их баланс, вносит проводки в отмеченные кассы и правит только то, что внёс сам через кабинет. Остатков касс и чужих проводок не видит, удалять не может.</div>`;
   const filt=(inp,list)=>{const q=$(inp).value.trim().toLowerCase();$(list).querySelectorAll('label').forEach(l=>{l.style.display=!q||l.textContent.toLowerCase().includes(q)||l.querySelector('input').checked?'':'none';});};
-  $('ffc_kq').oninput=()=>filt('ffc_kq','ffc_kl');$('ffc_pq').oninput=()=>filt('ffc_pq','ffc_pl');
+  $('ffc_kq').oninput=()=>filt('ffc_kq','ffc_kl');
+  const kAll=on=>$('ffc_kl').querySelectorAll('label').forEach(l=>{if(l.style.display!=='none')l.querySelector('input').checked=on;});$('ffc_kall').onclick=()=>kAll(true);$('ffc_knone').onclick=()=>kAll(false);$('ffc_pq').oninput=()=>filt('ffc_pq','ffc_pl');
   $('ffc_gen').onclick=()=>{const abc='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';const b=new Uint8Array(12);crypto.getRandomValues(b);$('ffc_pass').value=Array.from(b).map(x=>abc[x%abc.length]).join('');};
   $('ffc_save').onclick=()=>ffcSave(id,true);
   if($('ffc_off'))$('ffc_off').onclick=async()=>{
