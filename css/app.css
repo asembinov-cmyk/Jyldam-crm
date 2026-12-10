@@ -3534,7 +3534,7 @@ body.modal-open #inbHScroll{display:none!important}
 .dc2-addr span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .dc2-addr.full span{display:block;color:var(--ink);font-size:15px}
 .dc2-addr.none{color:var(--muted)}
-.dc2-goods{font-size:13.5px;color:#5b6477;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dc2-goods{font-size:13.5px;line-height:1.4;color:#5b6477;white-space:normal;overflow-wrap:anywhere}
 .dc2-goods b{color:var(--ink);font-weight:700}
 .dc2-meta{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:#5b6477;overflow-wrap:anywhere}
 .dc2-acts{display:flex;gap:10px}
@@ -4862,3 +4862,6 @@ td.td-kps{white-space:nowrap}
    ни выбор номера, ни кнопка «Выставить счёт» не уходили за край */
 .dc2-shp>.dc2-tm{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 .dc2-kpo button{min-height:58px}
+
+/* кабинет курьера: страница не «пружинит» у краёв (10.12.2026) */
+html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}

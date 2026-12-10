@@ -204,7 +204,7 @@ function dcabBindDrag(box){
   const cardOf=t=>(t&&t.closest)?t.closest('.dcab-card'):null;
   const stop=()=>{if(hold){clearTimeout(hold);hold=null;}if(autoTimer){clearInterval(autoTimer);autoTimer=null;}cand=null;};
   const unstyle=card=>{card.style.position=card.style.left=card.style.top=card.style.width=card.style.zIndex='';card.classList.remove('dcab-drag');box.classList.remove('dcab-dragging');};
-  const abort=()=>{stop();if(!_dcabDrag)return;const {card,ph}=_dcabDrag;_dcabDrag=null;if(ph)ph.remove();unstyle(card);};
+  const abort=()=>{stop();if(!_dcabDrag)return;const {card,ph}=_dcabDrag;_dcabDrag=null;if(ph)ph.remove();unstyle(card);const mm=$('main');if(mm)mm._dcabHtml=null;};
   const moveOver=(x,y)=>{
     const d=_dcabDrag;if(!d)return;
     lastX=x;lastY=y;
@@ -238,7 +238,7 @@ function dcabBindDrag(box){
     stop();
     if(!_dcabDrag)return;
     if(!document.body.contains(_dcabDrag.card)){abort();return;}
-    const {card,ph}=_dcabDrag;_dcabDrag=null;
+    const {card,ph}=_dcabDrag;_dcabDrag=null;{const mm=$('main');if(mm)mm._dcabHtml=null;}
     if(ph&&ph.parentNode===box)box.insertBefore(card,ph);
     if(ph)ph.remove();
     unstyle(card);
@@ -476,6 +476,12 @@ function dcabListHtml(rows,total){
     :`<div class="dc2-empty">${total?'По этому отбору заказов нет.':'Заказов в работе нет. Заказ появляется здесь, когда ему в «CPA трафике» вписан ваш номер курьера.'}</div>`;
 }
 
+let dcabDrawT=0,dcabTouchOn=false,dcabScrollAt=0;
+window.addEventListener('touchstart',()=>{dcabTouchOn=true;},{passive:true,capture:true});
+window.addEventListener('touchend',()=>{dcabTouchOn=false;},{passive:true,capture:true});
+window.addEventListener('touchcancel',()=>{dcabTouchOn=false;},{passive:true,capture:true});
+window.addEventListener('scroll',()=>{dcabScrollAt=Date.now();},{passive:true});
+function dcabScrolling(){return S.tab==='mydelivery'&&!_dcabDrag&&(dcabTouchOn||Date.now()-dcabScrollAt<500);}
 function dcabDraw(force){
   const main=$('main');if(!main||S.tab!=='mydelivery')return;
   if(_dcabDrag)return;                                 // карточку несут пальцем — список не трогаем
@@ -546,9 +552,16 @@ function dcabDraw(force){
       <div class="dcab-list">${dcabListHtml(dcabRows(),all.length)}</div>
     </div>`;
   }
+  /* ЭКРАН НЕ ДЁРГАЕТСЯ (жалоба владельца 10.12.2026 со снимком из приложения): перерисовка шла каждые
+     полминуты-минуту (свежие заказы, проверка счёта Kaspi) — и во время прокрутки пальцем откатывала экран
+     туда, где он был в момент перерисовки. Теперь: ничего не изменилось — не перерисовываем вовсе; палец
+     на экране или страница ещё едет по инерции — перерисовка ждёт. */
+  const html=`<div class="dc2">${top}${body}</div>`;
+  if(main._dcabHtml===html&&main.firstElementChild&&main.firstElementChild.classList.contains('dc2')){dcabOvRender();return;}
+  if(dcabScrolling()){clearTimeout(dcabDrawT);dcabDrawT=setTimeout(()=>dcabDraw(force),400);return;}
   const keepY=window.scrollY;
-  main.innerHTML=`<div class="dc2">${top}${body}</div>`;
-  if(force&&dcabLockY==null)window.scrollTo(0,keepY);
+  main.innerHTML=html;main._dcabHtml=html;
+  if(dcabLockY==null&&window.scrollY!==keepY)window.scrollTo(0,keepY);
   main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{const v=b.dataset.dcabv,was=dcabF.view;dcabF.view=(v!=='all'&&dcabF.view===v)?'all':v;dcabDraw(true);
     // пункт меню «Заказы на завтра» подсвечен, пока стоит этот отбор
     if((was==='tomorrow')!==(dcabF.view==='tomorrow')&&typeof buildNav==='function')buildNav();});
@@ -559,7 +572,7 @@ function dcabDraw(force){
   if($('dcabReopen'))$('dcabReopen').onclick=()=>dcabFinish(false);
   if($('dcabCourier'))$('dcabCourier').onchange=e=>{dcabF.courier=e.target.value;dcab=null;dcabOvClose();dcabDraw(true);dcabLoad(true);};
   const q=$('dcabQ'),list=main.querySelector('.dcab-list');
-  if(q)q.oninput=()=>{dcabF.q=q.value;if(list)list.innerHTML=dcabListHtml(dcabRows(),(dcabF.q.trim()&&DCAB_OTHER_DAYS)?((dcab&&dcab.orders)||[]).length:dcabDayRows((dcab&&dcab.orders)||[]).length);};
+  if(q)q.oninput=()=>{dcabF.q=q.value;main._dcabHtml=null;if(list)list.innerHTML=dcabListHtml(dcabRows(),(dcabF.q.trim()&&DCAB_OTHER_DAYS)?((dcab&&dcab.orders)||[]).length:dcabDayRows((dcab&&dcab.orders)||[]).length);};
   dcabBindList(list);
   dcabOvRender();
 }
