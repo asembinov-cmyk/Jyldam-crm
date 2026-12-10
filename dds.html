@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>Кабинет ДДС — Jyldam Logistics</title>
+<link rel="icon" href="assets/icon-192.png">
+<style>
+  /* КАБИНЕТ ДДС ПАРТНЁРА (10.12.2026). Отдельная страница: кода CRM здесь нет и входа в базу у партнёра нет.
+     Логин и пароль проверяет функция fin-cabinet, она же отдаёт и пишет ТОЛЬКО проводки партнёров этого входа.
+     Остатков касс здесь нет намеренно: кассы общие с компанией. Стили — как у partner.html. */
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Spline+Sans:wght@400;500;600;700&display=swap');
+  :root{--ink:#16213a;--card:#fff;--line:#dde3ee;--soft:#f3f6fc;--blue:#2546c9;--blue-dk:#1c37a0;--muted:#6b7488;
+    --ok:#1f7a3a;--ok-bg:#e6f4ea;--warn:#9a5b00;--warn-bg:#fdf1dd;--err:#c0392b;--err-bg:#fce8e6;--info-bg:#e8eefc;
+    --cash:#0f8a5f;--kaspi:#e3342f;--post:#7a4fd6}
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(160deg,#eef3fb 0%,#f7f9fc 55%,#e9eef7 100%);min-height:100vh;color:var(--ink);
+    font-family:'Spline Sans',system-ui,sans-serif;font-size:14.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  h1,h2,h3{font-family:'Fraunces',serif;letter-spacing:-.01em;margin:0}
+  button,input,select{font:inherit;color:inherit}
+  .hide{display:none!important}
+  .top{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+  .top-in{max-width:none;margin:0;padding:12px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .brand img{height:30px;width:auto;display:block}
+  .brand small{font-size:10.5px;font-weight:600;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;padding-left:12px;border-left:1px solid var(--line);white-space:nowrap}
+  @media(max-width:480px){.brand img{height:24px}.brand small{display:none}}
+  .who{margin-left:auto;display:flex;align-items:center;gap:10px;font-weight:600}
+  .who .pn{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:0 14px;height:40px;cursor:pointer;font-weight:600;white-space:nowrap}
+  .btn:hover{border-color:#b9c4dc}
+  .btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+  .btn.pri:hover{background:var(--blue-dk)}
+  .btn:disabled{opacity:.5;cursor:default}
+  .wrap{max-width:none;margin:0;padding:18px 24px}
+  @media(max-width:760px){.wrap{padding:14px 12px}.top-in{padding:10px 12px}}
+  /* вход */
+  .login{max-width:400px;margin:9vh auto 0;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 24px;box-shadow:0 8px 24px -16px rgba(20,30,60,.3)}
+  .login h1{font-size:24px;margin-bottom:4px}
+  .login p{margin:0 0 16px;color:var(--muted)}
+  label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 5px}
+  input,select{width:100%;height:42px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--soft);font-size:15px;outline:none}
+  input:focus,select:focus{border-color:var(--blue);background:#fff}
+  .msg{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--err-bg);color:var(--err);font-weight:500}
+  /* вкладки */
+  .tabs{display:flex;gap:4px;padding:4px;background:#e3e9f5;border-radius:12px;width:max-content;max-width:100%;overflow-x:auto;margin-bottom:14px}
+  .tab{border:0;background:transparent;padding:8px 16px;border-radius:9px;font-weight:600;color:var(--muted);cursor:pointer;white-space:nowrap}
+  .tab.on{background:#fff;color:var(--ink);box-shadow:0 2px 8px -4px rgba(20,30,60,.35)}
+  /* период — общий для всех вкладок */
+  .period{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;height:34px;padding:0 14px;font-weight:600;font-size:13px;cursor:pointer;color:var(--ink);white-space:nowrap}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  .period .dates{display:flex;align-items:center;gap:6px;margin-left:auto}
+  .period input[type=date]{height:34px;width:auto;font-size:13px;padding:0 8px;background:#fff}
+  .period .lbl{font-size:12px;color:var(--muted);font-weight:600}
+  .byx{display:inline-flex;padding:3px;background:#e3e9f5;border-radius:10px;gap:2px}
+  .byx button{border:0;background:transparent;height:30px;padding:0 12px;border-radius:8px;font-weight:600;font-size:12.5px;color:var(--muted);cursor:pointer;white-space:nowrap}
+  .byx button.on{background:#fff;color:var(--ink);box-shadow:0 2px 6px -3px rgba(20,30,60,.35)}
+  /* верхние карточки */
+  .hero{display:grid;grid-template-columns:1.35fr repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .hero.h3{grid-template-columns:1.35fr repeat(3,minmax(0,1fr))}
+  .hc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0;position:relative;overflow:hidden}
+  .hc .k{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .hc .v{font-family:'Fraunces',serif;font-weight:800;font-size:25px;line-height:1.2;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  .hc .s{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .hc .bar{height:6px;border-radius:99px;background:#edf0f6;margin-top:10px;overflow:hidden}
+  .hc .bar i{display:block;height:100%;border-radius:99px;background:var(--blue)}
+  .hc.main{background:linear-gradient(135deg,#2546c9 0%,#1c37a0 100%);border-color:transparent;color:#fff}
+  .hc.main .k,.hc.main .s{color:#c9d5fb}
+  .hc.main .v{font-size:34px}
+  .hc.main .bar{background:rgba(255,255,255,.18)}.hc.main .bar i{background:#fff}
+  .hc.main .row{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:13px;color:#e3e9ff}
+  .hc.main .row b{color:#fff}
+  .hc.c-cash .bar i{background:var(--cash)}.hc.c-kaspi .bar i{background:var(--kaspi)}.hc.c-post .bar i{background:var(--post)}
+  .hc.c-cash::before,.hc.c-kaspi::before,.hc.c-post::before,.hc.c-sum::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px}
+  .hc.c-cash::before{background:var(--cash)}.hc.c-kaspi::before{background:var(--kaspi)}.hc.c-post::before{background:var(--post)}.hc.c-sum::before{background:var(--blue)}
+  .hc.c-in .v{color:var(--ok)}.hc.c-out .v{color:var(--err)}
+  /* статусы-фильтры */
+  .sts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .st{border:1px solid var(--line);background:#fff;border-radius:12px;padding:7px 12px;cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px}
+  .st b{font-family:'Fraunces',serif;font-size:16px}
+  .st i{width:9px;height:9px;border-radius:50%;background:#9aa6bd;display:inline-block}
+  .st.on{border-color:var(--blue);box-shadow:0 0 0 2px rgba(37,70,201,.15)}
+  /* блок «куда» */
+  .grid2{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .card-h{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .card-h h3{font-size:16px}
+  .card-h .sp{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .geo{padding:6px 8px 10px}
+  .geo-r{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 8px;border-radius:10px;cursor:pointer}
+  .geo-r:hover{background:var(--soft)}
+  .geo-r.on{background:var(--info-bg)}
+  .geo-r .n{font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .geo-r .c{font-weight:700;font-variant-numeric:tabular-nums;font-size:13.5px;text-align:right}
+  .geo-r .gb{grid-column:1/-1;height:6px;border-radius:99px;background:#edf0f6;overflow:hidden;display:flex}
+  .geo-r .gb i{display:block;height:100%}
+  .geo-r .gs{grid-column:1/-1;font-size:11.5px;color:var(--muted)}
+  .more{display:block;width:calc(100% - 16px);margin:4px 8px 6px;border:1px dashed var(--line);background:transparent;border-radius:10px;height:34px;cursor:pointer;color:var(--muted);font-weight:600}
+  /* фильтры */
+  .flt{display:grid;grid-template-columns:minmax(180px,2fr) minmax(0,1fr) auto;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);align-items:end;background:#fafbfe}
+  .flt label{margin-top:0}
+  .scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;min-width:900px}
+  th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;padding:10px 12px;background:#f1f4fb;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:10px 12px;border-bottom:1px solid #edf0f6;vertical-align:top}
+  tbody tr:last-child td{border-bottom:0}
+  tr.click{cursor:pointer}tr.click:hover td{background:#f8faff}
+  tr.tot td{background:#f6f8fd;font-weight:700}
+  .sub{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+  .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--info-bg);color:var(--blue-dk);white-space:nowrap}
+  .badge.ok{background:var(--ok-bg);color:var(--ok)}.badge.err{background:var(--err-bg);color:var(--err)}.badge.warn{background:var(--warn-bg);color:var(--warn)}
+  .tag{display:inline-block;padding:2px 8px;border-radius:7px;font-size:11.5px;font-weight:600;background:var(--soft);color:var(--ink);margin:2px 4px 0 0;white-space:nowrap}
+  .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .plus{color:var(--ok);font-weight:700}.minus{color:var(--err);font-weight:700}
+  .empty{padding:34px 16px;text-align:center;color:var(--muted)}
+  .foot{display:flex;align-items:center;gap:10px;padding:12px 16px;flex-wrap:wrap;color:var(--muted);border-top:1px solid var(--line)}
+  .foot .sp{margin-left:auto;display:flex;gap:8px}
+  .note{color:var(--muted);font-size:12.5px;margin:10px 2px 0}
+  .mini{display:inline-flex;gap:3px;align-items:center}
+  .mini i{display:inline-block;height:6px;border-radius:99px}
+  /* окно товара */
+  .ov{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;display:flex;justify-content:flex-end}
+  .drawer{background:#f6f8fc;width:min(860px,100%);height:100%;overflow-y:auto;box-shadow:-20px 0 40px -20px rgba(15,23,42,.4)}
+  .drawer-h{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);padding:14px 18px;display:flex;align-items:center;gap:12px;z-index:2}
+  .drawer-h h2{font-size:20px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .drawer-b{padding:16px 18px;display:flex;flex-direction:column;gap:14px}
+  .x{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:20px;line-height:1}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);padding:0 16px 10px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  @media(max-width:1100px){.hero,.hero.h3{grid-template-columns:repeat(2,minmax(0,1fr))}.hc.main{grid-column:1/-1}.grid2{grid-template-columns:1fr}}
+  @media(max-width:760px){
+    .period .dates{margin-left:0;width:100%}.period .dates input{flex:1}
+    .flt{grid-template-columns:1fr 1fr}.flt .wide{grid-column:1/-1}
+    .hc .v{font-size:18px;white-space:normal;overflow:visible}.hc.main .v{font-size:28px}.hc{padding:12px}
+    table,thead,tbody,tr,td{display:block;min-width:0!important}
+    thead{display:none}
+    tr{border-bottom:8px solid #eef2f9;padding:6px 0}
+    td{border:0!important;padding:5px 14px;display:flex;gap:10px}
+    td::before{content:attr(data-l);flex:0 0 34%;font-size:12px;color:var(--muted)}
+    td.num{text-align:left}
+    .scroll{overflow:visible}
+  }
+
+  .seg{display:inline-flex;padding:3px;background:#e3e9f5;border-radius:12px;gap:3px;width:100%}
+  .seg button{flex:1;border:0;background:transparent;height:40px;border-radius:9px;font-weight:700;color:var(--muted);cursor:pointer}
+  .seg button.on.inc{background:var(--ok);color:#fff}.seg button.on.exp{background:var(--err);color:#fff}
+  .amt{font-family:'Fraunces',serif;font-size:28px;font-weight:800;height:58px;text-align:right}
+  textarea{width:100%;min-height:80px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--soft);font:inherit;font-size:15px;outline:none;resize:vertical}
+  textarea:focus{border-color:var(--blue);background:#fff}
+  .ed{border:1px solid var(--line);background:#fff;border-radius:8px;height:30px;padding:0 10px;cursor:pointer;font-weight:600;font-size:12.5px;white-space:nowrap}
+  .ed:hover{border-color:var(--blue);color:var(--blue)}
+  .mine{display:inline-block;margin-top:3px;font-size:11px;font-weight:700;color:var(--blue-dk);background:var(--info-bg);border-radius:6px;padding:1px 7px}
+  .ck{display:flex;align-items:center;gap:8px;height:42px;font-weight:600;font-size:13.5px;cursor:pointer;white-space:nowrap}
+  .ck input{width:18px;height:18px;margin:0}
+  .flt5{display:grid;grid-template-columns:minmax(180px,2fr) repeat(4,minmax(0,1fr)) auto;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);align-items:end;background:#fafbfe}
+  .flt5 label{margin-top:0}
+  .bals{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px}
+  .ok-msg{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--ok-bg);color:var(--ok);font-weight:600}
+  @media(max-width:1100px){.flt5{grid-template-columns:1fr 1fr 1fr}.flt5 .wide{grid-column:1/-1}}
+  @media(max-width:760px){.flt5{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="top"><div class="top-in">
+  <div class="brand"><img src="assets/logo.png" alt="Jyldam Logistics" width="587" height="90"><small>Движение денег</small></div>
+  <div class="who hide" id="who"><span class="pn" id="whoName"></span><button class="btn" id="outBtn" type="button">Выйти</button></div>
+</div></div>
+
+<div class="wrap">
+  <form class="login hide" id="loginBox" autocomplete="on">
+    <h1>Движение денег</h1>
+    <p>Ваши проводки в учёте Jyldam Logistics.</p>
+    <label for="lg">Логин</label><input id="lg" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label for="pw">Пароль</label><input id="pw" name="password" type="password" autocomplete="current-password">
+    <div class="msg hide" id="lgMsg"></div>
+    <button class="btn pri" id="lgBtn" type="submit" style="width:100%;margin-top:16px;height:46px">Войти</button>
+    <p class="note" style="margin-top:14px">Логин и пароль выдаёт администратор Jyldam Logistics.</p>
+  </form>
+
+  <div class="hide" id="app">
+    <div class="period" id="period">
+      <button class="chip" data-p="today" type="button">Сегодня</button>
+      <button class="chip" data-p="yday" type="button">Вчера</button>
+      <button class="chip" data-p="7" type="button">7 дней</button>
+      <button class="chip" data-p="month" type="button">Этот месяц</button>
+      <button class="chip" data-p="prev" type="button">Прошлый месяц</button>
+      <button class="chip" data-p="all" type="button">Всё время</button>
+      <div class="dates"><span class="lbl">с</span><input type="date" id="pf"><span class="lbl">по</span><input type="date" id="pt"></div>
+    </div>
+    <div class="bals" id="bals"></div>
+    <div class="hero h3" id="hero"></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-h"><h3>Проводки</h3><span class="sp"><button class="btn pri" id="newBtn" type="button">＋ Новая проводка</button></span></div>
+        <div class="flt5">
+          <div class="wide"><label for="fq">Поиск</label><input id="fq" placeholder="статья или комментарий" enterkeyhint="search"></div>
+          <div><label for="ft">Тип</label><select id="ft"><option value="">Приход и расход</option><option value="income">Приход</option><option value="expense">Расход</option></select></div>
+          <div id="fpW"><label for="fp">Партнёр</label><select id="fp"></select></div>
+          <div><label for="fk">Касса</label><select id="fk"></select></div>
+          <div><label for="fc">Статья</label><select id="fc"></select></div>
+          <div><label class="ck"><input type="checkbox" id="fm"> Только мои</label></div>
+        </div>
+        <div class="scroll"><div id="box"><div class="empty">Загружаем проводки…</div></div></div>
+        <div class="foot" id="foot"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>По статьям</h3></div>
+        <div class="geo" id="catBox"><div class="empty">…</div></div>
+      </div>
+    </div>
+    <p class="note">«Баланс» — остаток расчётов партнёра после проводки. Новые проводки встают сегодняшним днём. Исправить можно только проводки, внесённые через этот кабинет (они помечены «внесено здесь»); удалить проводку нельзя — ошибку исправляют правкой суммы или встречной проводкой. Вопросы по остальным проводкам — администратору Jyldam Logistics.</p>
+  </div>
+</div>
+
+<div class="ov hide" id="ov"><div class="drawer" id="drawer" style="width:min(520px,100%)"></div></div>
+
+<script>
+(function(){
+  const API='https://tdexhspesodslwgbxojw.supabase.co/functions/v1/fin-cabinet';
+  const $=id=>document.getElementById(id);
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const nf=n=>(Math.round(Number(n)||0)).toLocaleString('ru-RU');
+  const money=n=>nf(n)+' ₸';
+  const dmy=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?m[3]+'.'+m[2]+'.'+m[1]:'';};
+  const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  let token='';try{token=localStorage.getItem('ffcToken')||'';}catch(e){}
+  let partner='';try{partner=localStorage.getItem('ffcPartner')||'';}catch(e){}
+  const P={from:'',to:'',kind:'month'};
+  const f={q:'',type:'',partner:'',kassa:'',cat:'',mine:false,offset:0};
+  let meta=null,seq=0,qTimer=0,rows=[];
+
+  async function call(body){
+    const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({token},body))});
+    let j=null;try{j=await r.json();}catch(e){}
+    if(!j)throw new Error('Сервер не ответил, попробуйте ещё раз');
+    if(j.error==='auth'){dropSession('Вход закончился — войдите ещё раз.');throw new Error('auth');}
+    return j;
+  }
+  function show(logged){
+    $('loginBox').classList.toggle('hide',logged);$('app').classList.toggle('hide',!logged);$('who').classList.toggle('hide',!logged);
+    $('whoName').textContent=partner;
+    if(!logged)setTimeout(()=>$('lg').focus(),50);
+  }
+  function dropSession(text){
+    token='';meta=null;try{localStorage.removeItem('ffcToken');}catch(e){}
+    closeDrawer();show(false);
+    if(text){$('lgMsg').textContent=text;$('lgMsg').classList.remove('hide');}
+  }
+
+  // ---- период
+  function setPeriod(kind){
+    const d=new Date(),y=d.getFullYear(),mo=d.getMonth();
+    P.kind=kind;
+    if(kind==='today'){P.from=P.to=ymd(d);}
+    else if(kind==='yday'){const t=new Date(y,mo,d.getDate()-1);P.from=P.to=ymd(t);}
+    else if(kind==='7'){P.from=ymd(new Date(y,mo,d.getDate()-6));P.to=ymd(d);}
+    else if(kind==='month'){P.from=ymd(new Date(y,mo,1));P.to='';}
+    else if(kind==='prev'){P.from=ymd(new Date(y,mo-1,1));P.to=ymd(new Date(y,mo,0));}
+    else if(kind==='all'){P.from='';P.to='';}
+    document.querySelectorAll('#period .chip').forEach(c=>c.classList.toggle('on',c.dataset.p===P.kind));
+    $('pf').value=P.from;$('pt').value=P.to;
+  }
+  function periodText(){
+    if(P.kind==='today')return 'сегодня';if(P.kind==='yday')return 'вчера';if(P.kind==='7')return 'за 7 дней';
+    if(P.kind==='month')return 'за этот месяц';if(P.kind==='prev')return 'за прошлый месяц';if(P.kind==='all')return 'за всё время';
+    return (P.from?'с '+dmy(P.from):'')+(P.to?' по '+dmy(P.to):'');
+  }
+  document.querySelectorAll('#period .chip').forEach(c=>c.onclick=()=>{setPeriod(c.dataset.p);f.offset=0;load();});
+  $('pf').onchange=()=>{P.from=$('pf').value;P.kind='custom';setPeriodKeep();};
+  $('pt').onchange=()=>{P.to=$('pt').value;P.kind='custom';setPeriodKeep();};
+  function setPeriodKeep(){document.querySelectorAll('#period .chip').forEach(c=>c.classList.remove('on'));f.offset=0;load();}
+
+  // ---- вход
+  $('loginBox').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const b=$('lgBtn');b.disabled=true;b.textContent='Входим…';$('lgMsg').classList.add('hide');
+    try{
+      const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login',login:$('lg').value.trim(),password:$('pw').value})});
+      let j=null;try{j=await r.json();}catch(e2){}
+      if(!j)throw new Error('Сервер не ответил, попробуйте ещё раз');
+      if(!j.ok){$('lgMsg').textContent=j.error||'Неверный логин или пароль';$('lgMsg').classList.remove('hide');return;}
+      token=j.token;partner=j.partner||'';
+      try{localStorage.setItem('ffcToken',token);localStorage.setItem('ffcPartner',partner);}catch(e2){}
+      $('pw').value='';start();
+    }catch(err){$('lgMsg').textContent=err.message;$('lgMsg').classList.remove('hide');}
+    finally{b.disabled=false;b.textContent='Войти';}
+  });
+  $('outBtn').onclick=async()=>{const t=token;dropSession('');if(t){try{await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout',token:t})});}catch(e){}}};
+
+  // ---- справочники входа
+  async function loadMeta(){
+    const j=await call({action:'meta'});
+    if(j.error)throw new Error(j.error);
+    meta=j;partner=j.partner||partner;$('whoName').textContent=partner;try{localStorage.setItem('ffcPartner',partner);}catch(e){}
+    const opt=(list,empty)=>'<option value="">'+empty+'</option>'+list.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('');
+    $('fp').innerHTML=opt(meta.partners||[],'Все');$('fpW').classList.toggle('hide',(meta.partners||[]).length<2);
+    fillCatFilter();
+    $('newBtn').disabled=!(meta.kassas||[]).length;
+  }
+  function fillCatFilter(){
+    if(!meta)return;
+    const c=meta.cats||{};const t=f.type;
+    const list=t?(c[t]||[]):[...(c.income||[]).map(x=>Object.assign({},x,{name:x.name+' (приход)'})),...(c.expense||[]).map(x=>Object.assign({},x,{name:x.name+' (расход)'}))];
+    $('fc').innerHTML='<option value="">Все</option>'+list.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('');
+    $('fc').value=list.some(x=>x.id===f.cat)?f.cat:'';
+    if(!$('fc').value)f.cat='';
+  }
+  function fillKassaFilter(list){
+    const cur=f.kassa;
+    $('fk').innerHTML='<option value="">Все</option>'+(list||[]).map(k=>'<option value="'+esc(k.id)+'">'+esc(k.name)+' ('+nf(k.n)+')</option>').join('')
+      +(cur&&!(list||[]).some(k=>k.id===cur)?'<option value="'+esc(cur)+'">выбранная касса</option>':'');
+    $('fk').value=cur;
+  }
+
+  // ---- проводки
+  function drawBals(){
+    const ps=(meta&&meta.partners)||[];
+    $('bals').innerHTML=ps.map(p=>{const b=Number(p.balance)||0;
+      return '<div class="hc'+(p.main?' main':' c-sum')+'"><div class="k">Баланс сейчас · '+esc(p.name)+'</div><div class="v'+(p.main?'':(b<0?' minus':' plus'))+'">'+(p.balance!=null?money(b):'—')+'</div><div class="s">остаток расчётов по всем проводкам</div></div>';}).join('');
+  }
+  async function load(){
+    const my=++seq;
+    $('box').style.opacity='.55';
+    let j;
+    try{j=await call({action:'entries',from:P.from,to:P.to,type:f.type,partner:f.partner,kassa:f.kassa,cat:f.cat,q:f.q,mine:f.mine?'1':'',offset:f.offset});}
+    catch(err){if(my!==seq||err.message==='auth')return;$('box').style.opacity='';$('box').innerHTML='<div class="empty">'+esc(err.message)+' <button class="btn" type="button" id="retry">Повторить</button></div>';$('retry').onclick=load;return;}
+    if(my!==seq)return;
+    $('box').style.opacity='';
+    if(j.error){$('box').innerHTML='<div class="empty">'+esc(j.error)+'</div>';return;}
+    const inc=+j.income||0,exp=+j.expense||0,net=inc-exp;
+    $('hero').innerHTML='<div class="hc c-sum"><div class="k">Проводок '+esc(periodText())+'</div><div class="v">'+nf(j.n)+'</div><div class="s">по текущему отбору</div></div>'
+      +'<div class="hc c-in"><div class="k">Приход</div><div class="v">+'+money(inc)+'</div><div class="s">'+esc(periodText())+'</div></div>'
+      +'<div class="hc c-out"><div class="k">Расход</div><div class="v">−'+money(exp)+'</div><div class="s">'+esc(periodText())+'</div></div>'
+      +'<div class="hc c-sum"><div class="k">Итог</div><div class="v '+(net>=0?'plus':'minus')+'">'+(net>=0?'+':'−')+money(Math.abs(net))+'</div><div class="s">приход минус расход</div></div>';
+    fillKassaFilter(j.kassas);
+    drawCats(j.cats);
+    rows=j.rows||[];
+    const many=((meta&&meta.partners)||[]).length>1;
+    if(!rows.length)$('box').innerHTML='<div class="empty">Проводок по этому отбору нет.</div>';
+    else $('box').innerHTML='<table style="min-width:980px"><thead><tr><th>Дата</th><th>Статья</th><th>Касса</th>'+(many?'<th>Партнёр</th>':'')+'<th class="num">Сумма</th><th class="num">Баланс</th><th>Комментарий</th><th></th></tr></thead><tbody>'+rows.map((r,i)=>{
+      const inc2=r.type==='income';
+      return '<tr><td data-l="Дата"><div><b>'+esc(r.date)+'</b> <span style="color:var(--muted)">'+esc(r.time||'')+'</span><span class="sub"><span class="badge '+(inc2?'ok':'err')+'">'+(inc2?'Приход':'Расход')+'</span></span></div></td>'
+        +'<td data-l="Статья">'+esc(r.cat||'—')+'</td><td data-l="Касса">'+esc(r.kassa||'—')+'</td>'
+        +(many?'<td data-l="Партнёр">'+esc(r.partner||'—')+'</td>':'')
+        +'<td data-l="Сумма" class="num '+(inc2?'plus':'minus')+'">'+(inc2?'+':'−')+money(r.amount)+'</td>'
+        +'<td data-l="Баланс" class="num">'+(r.balance!=null?money(r.balance):'—')+'</td>'
+        +'<td data-l="Комментарий"><div>'+esc(r.comment||'—')+(r.editable?'<span class="mine">внесено здесь</span>':'<span class="sub">'+esc(r.author||'')+'</span>')+'</div></td>'
+        +'<td data-l="">'+(r.editable?'<button class="ed" type="button" data-ed="'+i+'">✎ Изменить</button>':'')+'</td></tr>';
+    }).join('')+'</tbody></table>';
+    $('box').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>openForm(rows[+b.dataset.ed]));
+    const n=+j.n||0,lim=+j.limit||50,off=+j.offset||0;
+    $('foot').innerHTML=n?('<span>Показаны '+(off+1)+'–'+Math.min(off+rows.length,n)+' из '+nf(n)+'</span><span class="sp"><button class="btn" type="button" id="pPrev" '+(off<=0?'disabled':'')+'>← Назад</button><button class="btn" type="button" id="pNext" '+(off+lim>=n?'disabled':'')+'>Дальше →</button></span>'):'';
+    if($('pPrev'))$('pPrev').onclick=()=>{f.offset=Math.max(0,off-lim);load();};
+    if($('pNext'))$('pNext').onclick=()=>{f.offset=off+lim;load();};
+  }
+  function drawCats(cats){
+    if(!cats||!cats.length){$('catBox').innerHTML='<div class="empty">Проводок за период нет.</div>';return;}
+    const max=Math.max(...cats.map(c=>+c.s||0),1);
+    $('catBox').innerHTML=cats.map(c=>'<div class="geo-r" style="cursor:default"><span class="n">'+esc(c.cat)+'</span><span class="c '+(c.type==='income'?'plus':'minus')+'">'+(c.type==='income'?'+':'−')+money(c.s)+'</span><span class="gb" style="width:'+(100*(+c.s||0)/max)+'%"><i style="width:100%;background:'+(c.type==='income'?'var(--ok)':'var(--err)')+'"></i></span><span class="gs">'+(c.type==='income'?'приход':'расход')+' · проводок '+nf(c.n)+'</span></div>').join('');
+  }
+  $('fq').addEventListener('input',()=>{clearTimeout(qTimer);qTimer=setTimeout(()=>{f.q=$('fq').value.trim();f.offset=0;load();},450);});
+  $('fq').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(qTimer);f.q=$('fq').value.trim();f.offset=0;load();}});
+  $('ft').onchange=()=>{f.type=$('ft').value;fillCatFilter();f.offset=0;load();};
+  $('fp').onchange=()=>{f.partner=$('fp').value;f.offset=0;load();};
+  $('fk').onchange=()=>{f.kassa=$('fk').value;f.offset=0;load();};
+  $('fc').onchange=()=>{f.cat=$('fc').value;f.offset=0;load();};
+  $('fm').onchange=()=>{f.mine=$('fm').checked;f.offset=0;load();};
+
+  // ---- форма проводки (новая и правка своей)
+  function closeDrawer(){$('ov').classList.add('hide');$('drawer').innerHTML='';}
+  $('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeDrawer();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').classList.contains('hide'))closeDrawer();});
+  $('newBtn').onclick=()=>openForm(null);
+  function openForm(r){
+    if(!meta)return;
+    const ed=!!r;
+    let type=ed?r.type:'expense';
+    const ps=meta.partners||[],ks=meta.kassas||[];
+    const kOpts=ks.map(k=>'<option value="'+esc(k.id)+'">'+esc(k.name)+'</option>').join('')
+      +(ed&&r.kassa_id&&!ks.some(k=>k.id===r.kassa_id)?'<option value="'+esc(r.kassa_id)+'">'+esc(r.kassa||'')+'</option>':'');
+    $('drawer').innerHTML='<div class="drawer-h"><h2>'+(ed?'Изменить проводку':'Новая проводка')+'</h2><button class="x" type="button" id="dx">×</button></div>'
+      +'<div class="drawer-b"><div class="card" style="padding:16px">'
+      +'<div class="seg"><button type="button" data-t="income" class="inc">Приход</button><button type="button" data-t="expense" class="exp">Расход</button></div>'
+      +'<label for="eAmt">Сумма, ₸</label><input id="eAmt" class="amt" inputmode="decimal" autocomplete="off" value="'+(ed?esc(String(Number(r.amount))):'')+'">'
+      +'<label for="eCat">Статья</label><select id="eCat"></select>'
+      +'<label for="eKassa">Касса</label><select id="eKassa">'+kOpts+'</select>'
+      +(ps.length>1?'<label for="ePart">Партнёр</label><select id="ePart">'+ps.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select>':'')
+      +'<label for="eCom">Комментарий</label><textarea id="eCom" maxlength="1000">'+(ed?esc(r.comment||''):'')+'</textarea>'
+      +'<div class="msg hide" id="eMsg"></div>'
+      +'<button class="btn pri" type="button" id="eSave" style="width:100%;height:46px;margin-top:16px">'+(ed?'Сохранить изменения':'Провести')+'</button>'
+      +'<p class="note">'+(ed?'Дата проводки не меняется: '+esc(r.date)+'.':'Проводка встанет сегодняшним днём.')+'</p>'
+      +'</div></div>';
+    const paint=()=>{
+      $('drawer').querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===type));
+      const list=(meta.cats||{})[type]||[];const cur=$('eCat').value||(ed?r.category_id:'');
+      $('eCat').innerHTML='<option value="">— выберите статью —</option>'+list.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
+      $('eCat').value=list.some(c=>c.id===cur)?cur:'';
+    };
+    $('drawer').querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{type=b.dataset.t;paint();});
+    if(ed){$('eKassa').value=r.kassa_id;if($('ePart'))$('ePart').value=r.partner_id;}
+    else if($('ePart')){const mp=ps.find(p=>p.main);if(mp)$('ePart').value=mp.id;}
+    paint();
+    $('dx').onclick=closeDrawer;
+    $('ov').classList.remove('hide');setTimeout(()=>$('eAmt').focus(),50);
+    $('eSave').onclick=async()=>{
+      const msg=t=>{$('eMsg').textContent=t;$('eMsg').classList.remove('hide');};
+      $('eMsg').classList.add('hide');
+      const amount=$('eAmt').value.replace(/\s/g,'').replace(',','.');
+      if(!(Number(amount)>0))return msg('Сумма — число больше нуля');
+      if(!$('eCat').value)return msg('Выберите статью');
+      if(!$('eKassa').value)return msg('Выберите кассу');
+      const b=$('eSave');b.disabled=true;b.textContent='Сохраняем…';
+      try{
+        const j=await call({action:'save',id:ed?r.id:'',type,amount,cat:$('eCat').value,kassa:$('eKassa').value,partner:$('ePart')?$('ePart').value:'',comment:$('eCom').value});
+        if(!j.ok){msg(j.error||'Не сохранилось');return;}
+        closeDrawer();
+        try{await loadMeta();drawBals();}catch(e){}
+        f.offset=0;load();
+      }catch(err){if(err.message!=='auth')msg(err.message);}
+      finally{if($('eSave')){b.disabled=false;b.textContent=ed?'Сохранить изменения':'Провести';}}
+    };
+  }
+
+  async function start(){
+    show(true);setPeriod('month');
+    try{await loadMeta();}catch(err){if(err.message==='auth')return;$('box').innerHTML='<div class="empty">'+esc(err.message)+'</div>';return;}
+    drawBals();load();
+  }
+  if(token)start();else show(false);
+})();
+</script>
+</body>
+</html>

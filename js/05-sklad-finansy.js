@@ -1576,12 +1576,89 @@ function dirFinancePartners(){
 }
 function financePartnerModal(id){const p=id?S.finance_partners.find(x=>x.id===id):{name:'',is_technical:false};
   showModal(id?'Партнёр':'Новый партнёр',`<div class="field"><label>Название</label><input id="fp_name" value="${esc(p.name)}"></div>
-    <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="fp_tech" ${p.is_technical?'checked':''}> Технический партнёр <span class="pom-paidhint">(например «Без партнёра» — заглушка, а не реальный партнёр; его остаток не имеет смысла и не будет показываться в таблице)</span></label>`,
+    <label class="pom-paid" style="margin-top:4px"><input type="checkbox" id="fp_tech" ${p.is_technical?'checked':''}> Технический партнёр <span class="pom-paidhint">(например «Без партнёра» — заглушка, а не реальный партнёр; его остаток не имеет смысла и не будет показываться в таблице)</span></label>
+    ${id&&isAdmin()?'<div class="field" style="margin-top:12px"><label>Кабинет ДДС партнёра</label><div id="ffc_box" style="font-size:13px;line-height:1.5">Загружаем…</div></div>':''}`,
     async()=>{const name=val('fp_name').trim();if(!name){toast('Укажите название');return false;}
+      if(id&&$('ffc_box')&&(await ffcSave(id,false))===false)return false;
       const row={name,is_technical:!!($('fp_tech')&&$('fp_tech').checked)};
       if(id){const u=await dbUpdate('finance_partners',id,row);if(!u)return false;Object.assign(S.finance_partners.find(x=>x.id===id),u);}
       else{const u=await dbInsert('finance_partners',row);if(!u)return false;S.finance_partners.push(u);}
-      toast('Сохранено');dirFinancePartners();return true;});}
+      toast('Сохранено');dirFinancePartners();return true;});
+  if(id&&isAdmin())ffcLoad(id);}
+/* КАБИНЕТ ДДС ПАРТНЁРА (10.12.2026): вход на страницу dds.html — партнёр видит только проводки своих партнёров,
+   вносит проводки в выбранные кассы и правит только внесённое через кабинет. Задаёт только администратор
+   (ffc_user_set в базе); пароль хранится хешем и показывается один раз. db/173, функция fin-cabinet. */
+let ffcInfo=null;
+async function ffcLoad(id){
+  const box=$('ffc_box');if(!box)return;
+  let d=null,err='';
+  try{const r=await sb.rpc('ffc_user_info',{p_partner:id});if(r.error)throw r.error;d=r.data;}
+  catch(e){err=(typeof dbErrText==='function'?dbErrText(e):'')||String((e&&e.message)||e);}
+  if(!$('ffc_box'))return;
+  if(err){box.innerHTML='Не удалось прочитать: '+esc(err);return;}
+  ffcInfo={id,d};
+  const kSel=new Set((d&&d.kassa_ids)||[]),pSel=new Set((d&&d.extra_partner_ids)||[]);
+  const kassas=(S.finance_kassa||[]).filter(k=>kSel.has(k.id)||(!k.archived&&!/^\s*\d/.test(k.name||''))).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ru'));
+  const parts=(S.finance_partners||[]).filter(x=>x.id!==id&&(pSel.has(x.id)||!x.archived)).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ru'));
+  const dt=v=>v?esc(fmtDateTime(v)):'—';
+  const head=!d?'Входа нет — партнёр в кабинет зайти не может.'
+    :d.active?`<b style="color:#1F7A3A">Вход включён</b> · логин «${esc(d.login||'')}» · последний вход: ${dt(d.last_login_at)}${d.locked?' · <b style="color:var(--rust)">временно заблокирован за неверные пароли</b>':''}`
+    :`<b style="color:var(--rust)">Вход отключён</b> · логин «${esc(d.login||'')}»`;
+  const chips=(list,sel,cls)=>list.map(x=>`<label style="display:flex;gap:6px;align-items:center;font-size:13px;padding:2px 0"><input type="checkbox" class="${cls}" value="${esc(x.id)}" ${sel.has(x.id)?'checked':''} style="width:auto;min-height:0"> ${esc(x.name)}</label>`).join('');
+  box.innerHTML=head+`<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px">
+      <input id="ffc_login" placeholder="логин (латиница, цифры)" autocapitalize="none" autocomplete="off" spellcheck="false" value="${esc(d&&d.login||'')}">
+      <input id="ffc_pass" placeholder="${d?'новый пароль (пусто — прежний)':'пароль, от 8 знаков'}" autocomplete="new-password">
+    </div>
+    <div style="margin-top:8px"><b>Кассы для новых проводок</b> <input id="ffc_kq" placeholder="поиск кассы" style="margin-top:4px">
+      <div id="ffc_kl" style="max-height:170px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:4px">${chips(kassas,kSel,'ffc-k')}</div></div>
+    <div style="margin-top:8px"><b>Ещё партнёры, чьи проводки он видит</b> <input id="ffc_pq" placeholder="поиск партнёра" style="margin-top:4px">
+      <div id="ffc_pl" style="max-height:140px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-top:4px">${chips(parts,pSel,'ffc-p')}</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" class="btn sm" id="ffc_save">${d?'Сохранить вход':'Создать вход'}</button>
+      <button type="button" class="btn sm ghost" id="ffc_gen">Придумать пароль</button>
+      ${d&&d.active?'<button type="button" class="btn sm ghost" id="ffc_off">Отключить вход</button>':''}
+      <a class="btn sm ghost" href="dds.html" target="_blank" rel="noopener" style="text-decoration:none">Открыть кабинет</a>
+    </div>
+    <div style="margin-top:6px">Адрес для партнёра: <b>${esc(location.origin+'/dds.html')}</b>. Он видит проводки этого партнёра (и отмеченных выше), их баланс, вносит проводки в отмеченные кассы и правит только то, что внёс сам через кабинет. Остатков касс и чужих проводок не видит, удалять не может.</div>`;
+  const filt=(inp,list)=>{const q=$(inp).value.trim().toLowerCase();$(list).querySelectorAll('label').forEach(l=>{l.style.display=!q||l.textContent.toLowerCase().includes(q)||l.querySelector('input').checked?'':'none';});};
+  $('ffc_kq').oninput=()=>filt('ffc_kq','ffc_kl');$('ffc_pq').oninput=()=>filt('ffc_pq','ffc_pl');
+  $('ffc_gen').onclick=()=>{const abc='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';const b=new Uint8Array(12);crypto.getRandomValues(b);$('ffc_pass').value=Array.from(b).map(x=>abc[x%abc.length]).join('');};
+  $('ffc_save').onclick=()=>ffcSave(id,true);
+  if($('ffc_off'))$('ffc_off').onclick=async()=>{
+    if(!confirm('Отключить вход в кабинет ДДС? Открытые входы закроются сразу.'))return;
+    const r=await sb.rpc('ffc_user_off',{p_partner:id});
+    if(r.error){toast('Не удалось: '+((typeof dbErrText==='function'&&dbErrText(r.error))||r.error.message),5000);return;}
+    toast('Вход отключён');ffcLoad(id);
+  };
+}
+// Ответ: 'none' — ничего нового, true — сохранено, false — не сохранено (причина показана)
+async function ffcSave(id,explicit){
+  if(!$('ffc_login'))return 'none';
+  const d=ffcInfo&&ffcInfo.id===id?ffcInfo.d:null;
+  const login=val('ffc_login').trim().toLowerCase(),pass=val('ffc_pass');
+  const ks=[...document.querySelectorAll('.ffc-k:checked')].map(x=>x.value),ps=[...document.querySelectorAll('.ffc-p:checked')].map(x=>x.value);
+  const same=(a,b)=>JSON.stringify([...(a||[])].sort())===JSON.stringify([...(b||[])].sort());
+  if(!explicit){
+    if(!d&&!login&&!pass)return 'none';
+    if(d&&!pass&&login===String(d.login||'')&&same(ks,d.kassa_ids)&&same(ps,d.extra_partner_ids))return 'none';
+  }
+  if(!/^[a-z0-9._@+-]{3,40}$/.test(login)){toast('Кабинет ДДС: логин — от 3 знаков, латинские буквы, цифры, точка, дефис',6000);return false;}
+  if(!d&&!pass){toast('Кабинет ДДС: впишите пароль (от 8 знаков) или нажмите «Придумать пароль»',6000);return false;}
+  if(pass&&pass.length<8){toast('Кабинет ДДС: пароль — не короче 8 знаков',5000);return false;}
+  if(!ks.length){toast('Кабинет ДДС: отметьте хотя бы одну кассу для новых проводок',6000);return false;}
+  const btn=$('ffc_save');if(btn)btn.disabled=true;
+  const r=await sb.rpc('ffc_user_set',{p_partner:id,p_login:login,p_password:pass||'',p_extra:ps,p_kassas:ks});
+  if(btn)btn.disabled=false;
+  if(r.error){toast('Вход в кабинет ДДС не сохранён: '+((typeof dbErrText==='function'&&dbErrText(r.error))||r.error.message),7000);return false;}
+  if(pass){const url=location.origin+'/dds.html';
+    const text='Кабинет ДДС Jyldam Logistics\n'+url+'\nЛогин: '+login+'\nПароль: '+pass;
+    showInfo('Вход в кабинет ДДС',`<div style="line-height:1.55"><p><b>Пароль показан один раз.</b> Передайте партнёру сейчас: в CRM он не хранится — забыл, задайте новый.</p>
+      <div class="field full"><label>Что отправить партнёру</label><textarea id="ffc_text" readonly rows="4" style="font-family:monospace;width:100%">${esc(text)}</textarea></div>
+      <div style="margin-top:8px"><button type="button" class="btn sm" id="ffc_copy">Скопировать</button></div></div>`,{wide:true});
+    if($('ffc_copy'))$('ffc_copy').onclick=()=>{if(typeof copyText==='function')copyText(text);else{$('ffc_text').select();document.execCommand('copy');toast('Скопировано');}};
+  }else toast('Вход в кабинет ДДС сохранён');
+  ffcLoad(id);return true;
+}
 /* ==================== /ФИНАНСЫ ==================== */
 const WH_TITLES={overview:'Обзор склада',products:'Товары и остатки',receipts:'Приход товара',assembly:'Сборка заказов',
   wmsorders:'Складские заказы',returns:'Возвраты',docs:'Документы',journal:'Движения',reports:'Отчёты',settings:'Настройки склада'};
