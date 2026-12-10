@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2546c9">
+<title>Где моя посылка — Jyldam Logistics</title>
+<meta name="description" content="Отслеживание посылки Jyldam Logistics: по номеру заказа или трек-номеру, и все ваши посылки по номеру телефона.">
+<link rel="icon" href="assets/icon-192.png">
+<style>
+  /* ОТСЛЕЖИВАНИЕ ПОСЫЛКИ ДЛЯ КЛИЕНТА (11.12.2026). Отдельная страница: кода CRM здесь нет и входа в базу нет.
+     Всё отдаёт функция client-track: по номеру — только статус, город и дату; «Мои посылки» — после того,
+     как клиент сам отправил нам код в WhatsApp с номера, указанного в заказе. */
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Spline+Sans:wght@400;500;600;700&display=swap');
+  :root{--ink:#16213a;--card:#fff;--line:#dde3ee;--soft:#f3f6fc;--blue:#2546c9;--blue-dk:#1c37a0;--muted:#6b7488;
+    --ok:#1f7a3a;--ok-bg:#e6f4ea;--warn:#9a5b00;--warn-bg:#fdf1dd;--err:#c0392b;--err-bg:#fce8e6;--wa:#1faa59}
+  *{box-sizing:border-box}
+  body{margin:0;background:linear-gradient(160deg,#eef3fb 0%,#f7f9fc 55%,#e9eef7 100%);min-height:100vh;color:var(--ink);
+    font-family:'Spline Sans',system-ui,sans-serif;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  h1,h2{font-family:'Fraunces',serif;letter-spacing:-.01em;margin:0}
+  button,input{font:inherit;color:inherit}
+  .hide{display:none!important}
+  .top{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;padding-top:env(safe-area-inset-top)}
+  .top-in{max-width:720px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
+  .top img{height:28px;width:auto;display:block}
+  .top a.crm{margin-left:auto;font-size:13px;color:var(--muted);text-decoration:none;font-weight:600}
+  .wrap{max-width:720px;margin:0 auto;padding:18px 16px 40px}
+  .hero h1{font-size:28px;line-height:1.15;margin-bottom:6px}
+  .hero p{margin:0 0 16px;color:var(--muted)}
+  .tabs{display:flex;gap:4px;padding:4px;background:#e3e9f5;border-radius:14px;margin-bottom:14px}
+  .tab{flex:1;border:0;background:transparent;padding:10px 12px;border-radius:11px;font-weight:600;color:var(--muted);cursor:pointer}
+  .tab.on{background:#fff;color:var(--ink);box-shadow:0 2px 8px -4px rgba(20,30,60,.35)}
+  .box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 8px 24px -18px rgba(20,30,60,.35)}
+  .row{display:flex;gap:8px}
+  input{width:100%;height:48px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--soft);font-size:16px;outline:none}
+  input:focus{border-color:var(--blue);background:#fff}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:12px;padding:0 18px;height:48px;cursor:pointer;font-weight:600;white-space:nowrap;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink)}
+  .btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+  .btn.pri:hover{background:var(--blue-dk)}
+  .btn.wa{background:var(--wa);border-color:var(--wa);color:#fff}
+  .btn.sm{height:36px;padding:0 12px;font-size:13px;border-radius:10px}
+  .btn:disabled{opacity:.55;cursor:default}
+  .hint{font-size:13px;color:var(--muted);margin-top:8px}
+  .msg{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--err-bg);color:var(--err);font-weight:500}
+  .msg.info{background:#e8eefc;color:var(--blue-dk)}
+  .list{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 8px 24px -20px rgba(20,30,60,.4)}
+  .card.done{border-color:#bfe3c9}
+  .card.cancel{border-color:#f2c4bf}
+  .ch{display:flex;align-items:flex-start;gap:10px}
+  .ch .num{font-size:12px;color:var(--muted);font-weight:600}
+  .ch .kind{margin-left:auto;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--muted);white-space:nowrap}
+  .head{font-family:'Fraunces',serif;font-size:21px;line-height:1.2;margin:6px 0 4px}
+  .card.done .head{color:var(--ok)}
+  .card.cancel .head{color:var(--err)}
+  .note{color:var(--muted);font-size:14px}
+  .steps{display:flex;gap:4px;margin:14px 0 6px}
+  .steps i{flex:1;height:6px;border-radius:3px;background:#e3e9f5}
+  .steps i.on{background:var(--blue)}
+  .card.done .steps i{background:var(--ok)}
+  .card.cancel .steps i{background:#f2c4bf}
+  .slbl{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-weight:600;gap:4px}
+  .slbl span{flex:1;text-align:center}.slbl span:first-child{text-align:left}.slbl span:last-child{text-align:right}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:12px;font-size:14px}
+  .kv b{color:var(--muted);font-weight:600}
+  .kv div{min-width:0;overflow-wrap:anywhere}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .pay{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--warn-bg);color:var(--warn);font-weight:600}
+  .code{font-family:'Fraunces',serif;font-size:44px;letter-spacing:.18em;text-align:center;margin:8px 0 2px}
+  .wait{display:flex;align-items:center;gap:8px;justify-content:center;color:var(--muted);font-size:14px;margin-top:12px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--blue);animation:p 1.2s infinite}
+  @keyframes p{0%,100%{opacity:.25}50%{opacity:1}}
+  .me{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .me .ph{font-weight:700}
+  .me .btn{margin-left:auto}
+  .empty{text-align:center;color:var(--muted);padding:24px 8px}
+  .foot{margin-top:28px;font-size:12.5px;color:var(--muted);text-align:center}
+  .foot a{color:var(--muted)}
+  @media(max-width:480px){.hero h1{font-size:24px}.row{flex-direction:column}.row .btn{width:100%}}
+</style>
+</head>
+<body>
+<div class="top"><div class="top-in"><img src="assets/logo.png" alt="Jyldam Logistics"><a class="crm" href="./">Вход для сотрудников</a></div></div>
+<div class="wrap">
+  <div class="hero"><h1>Где моя посылка?</h1><p>Узнайте, где ваш заказ, по номеру — или посмотрите все свои посылки по номеру телефона.</p></div>
+  <div class="tabs"><button class="tab on" data-t="track">По номеру</button><button class="tab" data-t="my">Мои посылки</button></div>
+
+  <div id="pTrack">
+    <div class="box">
+      <div class="row"><input id="q" placeholder="Номер заказа или трек-номер" autocomplete="off" inputmode="text"><button class="btn pri" id="go">Найти</button></div>
+      <div class="hint">Номер заказа — из сообщения о заказе, трек-номер почты — вида QE501234567KZ.</div>
+      <div id="tMsg" class="msg hide"></div>
+    </div>
+    <div id="tList" class="list"></div>
+  </div>
+
+  <div id="pMy" class="hide">
+    <div id="mLogin" class="box">
+      <h2 style="font-size:20px;margin-bottom:6px">Все ваши посылки</h2>
+      <div class="hint" style="margin:0 0 12px">Введите номер, на который оформлен заказ. Подтвердим, что он ваш, через WhatsApp — без SMS.</div>
+      <div class="row"><input id="ph" placeholder="+7 7__ ___ __ __" inputmode="tel" autocomplete="tel"><button class="btn pri" id="phGo">Продолжить</button></div>
+      <div id="mMsg" class="msg hide"></div>
+    </div>
+    <div id="mCode" class="box hide" style="text-align:center">
+      <div class="hint" style="margin:0">Отправьте нам этот код в WhatsApp с номера <b id="cPh"></b></div>
+      <div class="code" id="cCode"></div>
+      <a class="btn wa" id="cWa" target="_blank" rel="noopener" style="width:100%;margin-top:10px">Отправить код в WhatsApp</a>
+      <div class="hint">Откроется WhatsApp с готовым сообщением — просто нажмите «Отправить» и вернитесь сюда.</div>
+      <div class="wait" id="cWait"><span class="dot"></span>Ждём сообщение…</div>
+      <div id="cMsg" class="msg hide"></div>
+      <button class="btn sm" id="cBack" style="margin-top:12px">Другой номер</button>
+    </div>
+    <div id="mList" class="hide">
+      <div class="me"><span>Телефон</span><span class="ph" id="mPh"></span><button class="btn sm" id="mOut">Выйти</button></div>
+      <div id="mItems" class="list"></div>
+    </div>
+  </div>
+
+  <div class="foot">Jyldam Logistics · доставка по Казахстану · <a href="tel:+77719384630">+7 771 938 46 30</a> · <a href="privacy.html">Конфиденциальность</a></div>
+</div>
+<script>
+(function(){
+  const API = 'https://tdexhspesodslwgbxojw.supabase.co/functions/v1/client-track';
+  const CALL = '+77719384630';
+  const LS = 'jyTrackTok';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtD = d => { if(!d) return ''; const p = String(d).slice(0,10).split('-'); return p.length===3 ? p[2]+'.'+p[1]+'.'+p[0] : d; };
+  const money = n => Math.round(+n||0).toLocaleString('ru-RU') + ' ₸';
+
+  async function api(body){
+    const r = await fetch(API, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+    let j = {}; try { j = await r.json(); } catch(e) {}
+    j._status = r.status; return j;
+  }
+  function show(el, text, info){ el.textContent = text || ''; el.classList.toggle('hide', !text); el.classList.toggle('info', !!info); }
+
+  function card(o, full){
+    const labels = o.kind === 'mail' ? ['Оформлен','Отправлен','В отделении','Вручён'] : ['Оформлен','В пути','У курьера','Доставлен'];
+    const st = o.cancel ? 4 : (+o.stage || 0);
+    const steps = labels.map((_, i) => `<i class="${i <= st ? 'on' : ''}"></i>`).join('');
+    const kv = [];
+    if (o.kind === 'courier' && o.city) kv.push(['Город', esc(o.city)]);
+    if (o.kind === 'courier' && o.delivery_date) kv.push(['Дата доставки', fmtD(o.delivery_date)]);
+    if (o.track) kv.push(['Трек-номер', esc(o.track)]);
+    if (full && o.goods) kv.push(['Состав', esc(o.goods)]);
+    if (full && o.address) kv.push(['Адрес', esc(o.address)]);
+    if (full && o.client) kv.push(['Получатель', esc(o.client)]);
+    if (full && o.sender) kv.push(['Отправитель', esc(o.sender)]);
+    if (full && o.ext) kv.push(['Номер в магазине', esc(o.ext)]);
+    kv.push(['Оформлен', fmtD(o.created)]);
+    const acts = [];
+    if (o.call) acts.push(`<a class="btn pri sm" href="tel:${CALL}">📞 Позвонить курьеру</a>`);
+    if (o.track) acts.push(`<a class="btn sm" target="_blank" rel="noopener" href="https://post.kz/services/postal/${encodeURIComponent(o.track)}">📮 Казпочта</a>`);
+    return `<div class="card ${o.done ? 'done' : ''} ${o.cancel ? 'cancel' : ''}">
+      <div class="ch"><div><div class="num">Заказ № ${esc(o.number)}</div></div><span class="kind">${o.kind === 'mail' ? 'Почтой' : 'Курьером'}</span></div>
+      <div class="head">${esc(o.head)}</div>
+      ${o.note ? `<div class="note">${esc(o.note)}</div>` : ''}
+      <div class="steps">${steps}</div>
+      <div class="slbl">${labels.map(l => `<span>${l}</span>`).join('')}</div>
+      <div class="kv">${kv.map(([k, v]) => `<b>${k}</b><div>${v}</div>`).join('')}</div>
+      ${full && o.pay ? `<div class="pay">К оплате при получении: ${money(o.pay)}</div>` : ''}
+      ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
+      ${o.call ? `<div class="hint">Звоните с номера, указанного в заказе, — звонок соединит вас с курьером.</div>` : ''}
+    </div>`;
+  }
+
+  // ── вкладки ──
+  function tab(t){
+    document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    $('pTrack').classList.toggle('hide', t !== 'track');
+    $('pMy').classList.toggle('hide', t !== 'my');
+    if (t === 'my') myOpen();
+  }
+  document.querySelectorAll('.tab').forEach(b => b.onclick = () => tab(b.dataset.t));
+
+  // ── по номеру ──
+  async function track(){
+    const q = $('q').value.trim();
+    show($('tMsg'), '');
+    if (q.length < 5) { show($('tMsg'), 'Введите номер заказа или трек-номер полностью.'); return; }
+    $('go').disabled = true; $('tList').innerHTML = '';
+    try {
+      const j = await api({action:'track', q});
+      if (j.error) { show($('tMsg'), j.error); return; }
+      const items = j.items || [];
+      if (!items.length) { show($('tMsg'), 'Посылка с таким номером не найдена. Проверьте номер — или найдите все свои посылки по телефону во вкладке «Мои посылки».', true); return; }
+      $('tList').innerHTML = items.map(o => card(o, false)).join('');
+      try { history.replaceState(null, '', '?q=' + encodeURIComponent(q)); } catch(e) {}
+    } catch(e) { show($('tMsg'), 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.'); }
+    finally { $('go').disabled = false; }
+  }
+  $('go').onclick = track;
+  $('q').onkeydown = e => { if (e.key === 'Enter') track(); };
+
+  // ── мои посылки ──
+  let vid = null, pollT = null, pollUntil = 0;
+  function stopPoll(){ if (pollT) clearTimeout(pollT); pollT = null; }
+  function myView(v){ ['mLogin','mCode','mList'].forEach(id => $(id).classList.toggle('hide', id !== v)); }
+
+  async function myOpen(){
+    const tok = localStorage.getItem(LS);
+    if (!tok) { if (!vid) myView('mLogin'); return; }
+    myView('mList'); $('mItems').innerHTML = '<div class="empty">Загружаем…</div>';
+    try {
+      const j = await api({action:'my', token:tok});
+      if (j._status === 401) { localStorage.removeItem(LS); myView('mLogin'); return; }
+      if (j.error) { $('mItems').innerHTML = `<div class="empty">${esc(j.error)}</div>`; return; }
+      $('mPh').textContent = j.phone || '';
+      const items = j.items || [];
+      $('mItems').innerHTML = items.length ? items.map(o => card(o, true)).join('')
+        : '<div class="empty">На этот номер посылок за последние 4 месяца нет.</div>';
+    } catch(e) { $('mItems').innerHTML = '<div class="empty">Нет связи с сервером. Попробуйте ещё раз.</div>'; }
+  }
+
+  async function phGo(){
+    show($('mMsg'), '');
+    $('phGo').disabled = true;
+    try {
+      const j = await api({action:'start', phone:$('ph').value});
+      if (j.error) { show($('mMsg'), j.error); return; }
+      vid = j.id;
+      $('cPh').textContent = $('ph').value.trim();
+      $('cCode').textContent = j.code;
+      $('cWa').href = j.link;
+      show($('cMsg'), ''); $('cWait').classList.remove('hide');
+      myView('mCode');
+      pollUntil = Date.now() + 15 * 60e3; stopPoll(); pollT = setTimeout(poll, 4000);
+    } catch(e) { show($('mMsg'), 'Нет связи с сервером. Попробуйте ещё раз.'); }
+    finally { $('phGo').disabled = false; }
+  }
+  async function poll(){
+    pollT = null;
+    if (!vid) return;
+    if (Date.now() > pollUntil) { $('cWait').classList.add('hide'); show($('cMsg'), 'Время вышло. Нажмите «Другой номер» и начните заново.'); return; }
+    try {
+      const j = await api({action:'check', id:vid});
+      if (j.state === 'ok' && j.token) { localStorage.setItem(LS, j.token); vid = null; myOpen(); return; }
+      if (j.state === 'expired' || j.state === 'gone' || j.state === 'used') {
+        $('cWait').classList.add('hide'); show($('cMsg'), 'Код больше не действует. Начните заново.'); vid = null; return;
+      }
+    } catch(e) {}
+    pollT = setTimeout(poll, document.hidden ? 8000 : 3000);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && vid && !pollT) poll(); else if (!document.hidden && vid) { stopPoll(); poll(); } });
+  $('phGo').onclick = phGo;
+  $('ph').onkeydown = e => { if (e.key === 'Enter') phGo(); };
+  $('cBack').onclick = () => { stopPoll(); vid = null; myView('mLogin'); };
+  $('mOut').onclick = async () => {
+    const tok = localStorage.getItem(LS); localStorage.removeItem(LS); myView('mLogin');
+    if (tok) { try { await api({action:'logout', token:tok}); } catch(e) {} }
+  };
+
+  // ── адрес вида track.html?q=НОМЕР или #my ──
+  const sp = new URLSearchParams(location.search);
+  if (sp.get('q')) { $('q').value = sp.get('q'); track(); }
+  else if (location.hash === '#my' || localStorage.getItem(LS)) tab('my');
+})();
+</script>
+</body>
+</html>
