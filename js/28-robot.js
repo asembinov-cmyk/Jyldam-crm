@@ -26,6 +26,13 @@ const ROBOT_RESULT={key:'нажал кнопку',nokey:'взял трубку, 
   error:'сбой',skip:'не звонили'};
 const ROBOT_STATUS={pending:'ждёт',calling:'звоним',done:'ответил',failed:'не получилось',cancelled:'отменён'};
 const ROBOT_BRIDGE='https://ats.jyldam-crm.kz';
+/* Fullfilment (11.12.2026): сценарий с src='cpa' звонит по заказам «CPA трафика». Отбор для
+   автозапуска — auto_filter: тип доставки, статусы отправки и посылки KET; кнопка может поставить
+   статус посылки, дату доставки «завтра» и «Оператор Робот Логист». Правило — tel_robot_cpa_apply. */
+const ROBOT_SRC={orders:'Jyldam (Заказы)',cpa:'Fullfilment'};
+const ROBOT_SEND={'0':'Отправлен','6':'На отправку'};
+const ROBOT_KZ={'17':'Свежий','0':'Обработка','2':'На доставку','1':'Отложенная доставка','7':'Хранение','11':'Груз в дороге','5':'Заберёт'};
+let robotWa=null;
 let robotCfg=null,robotScripts=null,robotJobs=null,robotCounts=null,robotErr='';
 
 const robotCanEdit=()=>isAdmin()||can('telephony','edit');
@@ -55,9 +62,11 @@ async function robotLoad(){
   robotCfg=c.data;
   const s=await sb.from('tel_robot_scripts').select('*').order('created_at',{ascending:true});
   robotScripts=s.error?[]:(s.data||[]);
-  const j=await sb.from('tel_robot_jobs').select('id,script_id,order_code,phone10,status,result,digit,attempts,last_error,created_at,finished_at,next_try_at,created_by_name')
+  const j=await sb.from('tel_robot_jobs').select('id,script_id,src,order_code,phone10,status,result,digit,attempts,last_error,created_at,finished_at,next_try_at,created_by_name')
     .order('created_at',{ascending:false}).limit(100);
   robotJobs=j.error?[]:(j.data||[]);
+  const w=await sb.from('wa_auto_config').select('*').eq('id',1).maybeSingle();
+  robotWa=w.error?null:(w.data||null);
   // счётчики — запросами head:true, ни одной строки данных
   const day=new Date(localToday()+'T00:00:00').toISOString();
   const cnt=async f=>{const q=f(sb.from('tel_robot_jobs').select('id',{count:'exact',head:true}));const r=await q;return r.error?null:(r.count||0);};
@@ -96,19 +105,19 @@ function robotDraw(){
   const noLine=/линии нет/.test(String(c.worker_note||''));
   const scriptName=id=>{const s=(robotScripts||[]).find(x=>x.id===id);return s?s.name:'—';};
   const scripts=(robotScripts||[]).map(s=>`<tr data-rsid="${s.id}" style="cursor:pointer" class="${s.active?'':'pay-off'}">
-      <td data-label="Сценарий"><strong>${esc(s.name)}</strong></td>
+      <td data-label="Сценарий"><strong>${esc(s.name)}</strong><div class="hint" style="margin:2px 0 0">${esc(ROBOT_SRC[s.src||'orders']||'')}</div></td>
       <td data-label="Язык">${esc(ROBOT_LANG[s.lang]||s.lang)}${(s.audio&&(s.audio.ru||s.audio.kz))?'<div class="hint" style="margin:2px 0 0">🎙 своя запись</div>':''}</td>
-      <td data-label="Кнопки">${(Array.isArray(s.keys)?s.keys:[]).map(k=>`<b>${esc(k.digit)}</b> — ${esc(k.label||'')}`).join('<br>')||'—'}</td>
-      <td data-label="Автозапуск">${s.trigger_status_id?('по статусу «'+esc(robotStatusName(s.trigger_status_id)||'статус удалён')+'»'):'только вручную'}</td>
+      <td data-label="Кнопки">${(Array.isArray(s.keys)?s.keys:[]).map(k=>`<b>${esc(k.digit)}</b> — ${esc(k.label||'')}`).join('<br>')||'без кнопок — только сообщает'}</td>
+      <td data-label="Автозапуск">${(s.src==='cpa')?robotCpaFilterText(s.auto_filter):s.trigger_status_id?('по статусу «'+esc(robotStatusName(s.trigger_status_id)||'статус удалён')+'»'):'только вручную'}</td>
       <td data-label="Часы">${s.hour_from}:00–${s.hour_to}:00</td>
       <td data-label="Состояние">${s.active?'включён':'<span class="hint" style="margin:0">выключен</span>'}</td>
     </tr>`).join('');
   const jobs=(robotJobs||[]).map(j=>{
-    const res=j.status==='done'?`нажал <b>${esc(j.digit||'')}</b>`
+    const res=j.status==='done'?(j.result==='heard'?'выслушал сообщение':`нажал <b>${esc(j.digit||'')}</b>`)
       :j.status==='failed'?esc(ROBOT_RESULT[j.result]||j.result||'не получилось')+(j.last_error&&j.result==='skip'?': '+esc(j.last_error):'')
       :j.status==='pending'&&j.result?`повтор после «${esc(ROBOT_RESULT[j.result]||j.result)}»`:esc(ROBOT_STATUS[j.status]||j.status);
     return `<tr><td data-label="Когда">${esc(fmtDateTime(j.finished_at||j.created_at))}</td>
-      <td data-label="Заказ">${esc(j.order_code||'—')}</td>
+      <td data-label="Заказ">${esc(j.order_code||'—')}${j.src==='cpa'?' <span class="hint" style="margin:0">Fullfilment</span>':''}</td>
       <td data-label="Сценарий">${esc(scriptName(j.script_id))}</td>
       <td data-label="Итог">${res}</td>
       <td data-label="Попыток">${j.attempts}</td>
@@ -130,6 +139,13 @@ function robotDraw(){
           <span class="hint" style="margin:0">каждый звонок робота занимает один канал линии</span>
         </div>
       </div>
+    </div>
+    <div class="panel" style="margin-bottom:14px">
+      <div class="panel-head" style="flex-wrap:wrap"><h3 style="margin:0;flex:1">WhatsApp: «посылка поступила в отделение» — Fullfilment</h3>
+        ${robotWa&&isAdmin()?`<button class="btn ${robotWa.cpa_post_arrived?'ghost':'primary'} sm" id="robWaToggle">${robotWa.cpa_post_arrived?'⏸ Выключить':'▶ Включить'}</button>`:''}</div>
+      <div style="padding:12px 20px;font-size:14px">${robotWa?(robotWa.cpa_post_arrived?'<b style="color:var(--moss)">Включено</b> — ':'<b>Выключено</b> — когда включите, ')
+        +'почтовому заказу Fullfilment, который стал «Хранение», уходит WhatsApp тем же шаблоном, что кнопка «📦 Прибыл заказ» (Настройки → Рассылка WhatsApp), со ссылкой на отслеживание. Один раз на заказ; без трека и без номера — не уходит.'
+        :'<span class="hint" style="margin:0">настройка не найдена</span>'}</div>
     </div>
     <div class="panel" style="margin-bottom:14px">
       <div class="panel-head"><h3 style="margin:0;flex:1">Сценарии — что говорит робот</h3>
@@ -161,6 +177,14 @@ function robotDraw(){
     if(error){toast('Не сохранилось: '+error.message,6000);return;}
     logAction('update','tel_robot_config',{entity_label:on?'робот-обзвон включён':'робот-обзвон остановлен'});
     toast(on?'Робот включён':'Робот остановлен');re();
+  };
+  if($('robWaToggle'))$('robWaToggle').onclick=async()=>{
+    const on=!robotWa.cpa_post_arrived;
+    if(on&&!confirm('Включить WhatsApp «посылка поступила в отделение» для почтовых заказов Fullfilment?\n\nСообщения платные и уходят клиентам сами, когда заказ становится «Хранение».'))return;
+    const {error}=await sb.from('wa_auto_config').update({cpa_post_arrived:on,updated_at:new Date(nowMs()).toISOString()}).eq('id',1);
+    if(error){toast('Не сохранилось: '+error.message,6000);return;}
+    logAction('update','wa_auto_config',{entity_label:on?'WhatsApp «в отделении» для Fullfilment включён':'WhatsApp «в отделении» для Fullfilment выключен'});
+    toast(on?'Включено':'Выключено');re();
   };
   if($('robParSave'))$('robParSave').onclick=async()=>{
     const v=parseInt(val('robPar'),10);
@@ -211,33 +235,61 @@ function robotRecUpload(box){
   inp.click();
 }
 
+function robotCpaFilterText(f){
+  f=f||{};
+  const p=[];
+  if(f.delivery)p.push(f.delivery==='mail'?'почтовые':'курьерские');
+  if((f.send_status||[]).length)p.push('отправка: '+f.send_status.map(c=>ROBOT_SEND[c]||c).join(', '));
+  if((f.status_kz||[]).length)p.push('посылка: '+f.status_kz.map(c=>ROBOT_KZ[c]||c).join(', '));
+  return (f.auto?'сам, раз в 10 мин: ':'вручную из Fullfilment · ')+(p.join(' · ')||'все заказы');
+}
 function robotKeyRow(k){
   k=k||{digit:'',label:'',status_id:'',say_ru:'',say_kz:'',rec_ru:'',rec_kz:''};
+  const kzOpts=['<option value="">статус посылки не менять</option>'].concat(Object.keys(ROBOT_KZ).map(c=>`<option value="${c}" ${String(k.kz_set||'')===c?'selected':''}>статус посылки → ${ROBOT_KZ[c]}</option>`)).join('');
   return `<div class="rob-key">
       <select data-rk="digit" title="Кнопка">${['1','2','3','4','5','6','7','8','9','0'].map(d=>`<option ${d===String(k.digit)?'selected':''}>${d}</option>`).join('')}</select>
       <input data-rk="label" placeholder="что это значит — например: подтвердил" value="${esc(k.label||'')}">
-      <select data-rk="status_id" title="Статус заказа после нажатия">${robotStatusOpts(k.status_id||'','статус заказа не менять')}</select>
+      <select data-rk="status_id" class="rob-ord" title="Статус заказа после нажатия">${robotStatusOpts(k.status_id||'','статус заказа не менять')}</select>
+      <select data-rk="kz_set" class="rob-cpa" title="Статус посылки после нажатия">${kzOpts}</select>
       <input data-rk="say_ru" placeholder="что сказать в ответ по-русски" value="${esc(k.say_ru||'')}">
       <input data-rk="say_kz" placeholder="…и по-казахски (если нужен)" value="${esc(k.say_kz||'')}">
       <button type="button" class="btn ghost sm" data-rkdel title="Убрать кнопку">✕</button>
+      <div class="rob-key-rec rob-cpa"><label><input type="checkbox" data-rk="deliv_tomorrow" ${k.deliv_tomorrow?'checked':''}> дата доставки — завтра</label>
+        <label><input type="checkbox" data-rk="robot_operator" ${k.robot_operator?'checked':''}> оператор логистики — «Оператор Робот Логист»</label></div>
       <div class="rob-key-rec">ответ своей записью: ${robotRecBox('data-rk="rec_ru"',k.rec_ru,'по-русски')} ${robotRecBox('data-rk="rec_kz"',k.rec_kz,'по-казахски')}</div>
     </div>`;
 }
 
 function robotScriptModal(id){
   const s0=id?(robotScripts||[]).find(x=>x.id===id):null;
-  const s=s0||{name:'',text_ru:'',text_kz:'',lang:'ru',voice_ru:'irina',keys:[{digit:'1',label:'',status_id:'',say_ru:'',say_kz:''}],
+  const s=s0||{name:'',src:'orders',auto_filter:null,text_ru:'',text_kz:'',lang:'ru',voice_ru:'irina',keys:[{digit:'1',label:'',status_id:'',say_ru:'',say_kz:''}],
     repeat_times:2,max_attempts:3,retry_minutes:60,hour_from:9,hour_to:20,trigger_status_id:null,noanswer_status_id:null,active:false};
   const ro=!robotCanEdit();
   const ov=showModal(s0?'Сценарий робота':'Новый сценарий',`<div class="rob-form">
     <div class="field"><label>Название <span style="color:var(--rust)">*</span></label><input id="rs_name" value="${esc(s.name||'')}" placeholder="например: Подтверждение доставки"></div>
+    <div class="field" style="margin-top:10px"><label>По каким заказам звонит</label>
+      <select id="rs_src">${Object.keys(ROBOT_SRC).map(k=>`<option value="${k}" ${k===(s.src||'orders')?'selected':''}>${ROBOT_SRC[k]}</option>`).join('')}</select></div>
+    <div class="rob-cpa" style="margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px">
+      <div style="font-weight:600;margin-bottom:6px">Какие заказы Fullfilment</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
+        <div class="field"><label>Тип доставки</label><select id="rs_f_dk">
+          <option value="" ${!(s.auto_filter||{}).delivery?'selected':''}>любой</option>
+          <option value="courier" ${(s.auto_filter||{}).delivery==='courier'?'selected':''}>курьерская</option>
+          <option value="mail" ${(s.auto_filter||{}).delivery==='mail'?'selected':''}>почтовая</option></select></div>
+        <div class="field"><label>Статус отправки</label><div>${Object.keys(ROBOT_SEND).map(c=>`<label style="display:block;font-size:14px"><input type="checkbox" data-rsf="send" value="${c}" ${((s.auto_filter||{}).send_status||[]).includes(c)?'checked':''}> ${ROBOT_SEND[c]}</label>`).join('')}</div></div>
+        <div class="field"><label>Статус посылки</label><div>${Object.keys(ROBOT_KZ).map(c=>`<label style="display:block;font-size:14px"><input type="checkbox" data-rsf="kz" value="${c}" ${((s.auto_filter||{}).status_kz||[]).includes(c)?'checked':''}> ${ROBOT_KZ[c]}</label>`).join('')}</div></div>
+      </div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="rs_f_auto" ${(s.auto_filter||{}).auto?'checked':''}> Звонить само: раз в 10 минут ставить в очередь все такие заказы (один звонок в сутки на заказ)</label>
+      <div class="field" style="margin-top:6px;max-width:260px"><label>Брать заказы, добавленные за последние, дней</label><input id="rs_f_days" inputmode="numeric" value="${esc(String((s.auto_filter||{}).days||30))}"></div>
+      <span class="hint" style="font-size:12px">Без галочки «звонить само» заказы ставят вручную: Fullfilment → отметить → «⚙ Действие → 🤖 Робот-обзвон». Заказ, который пока ждал звонка, ушёл из отбора (логист уже поставил на доставку) — робот ему не звонит.</span>
+    </div>
     <div class="field" style="margin-top:10px"><label>Что говорит робот — по-русски</label>
       <textarea id="rs_ru" rows="4">${esc(s.text_ru||'')}</textarea>
       ${robotRecBox('id="rs_rec_ru"',(s.audio||{}).ru,'')}</div>
     <div class="field" style="margin-top:10px"><label>…по-казахски</label>
       <textarea id="rs_kz" rows="4">${esc(s.text_kz||'')}</textarea>
       ${robotRecBox('id="rs_rec_kz"',(s.audio||{}).kz,'')}<br>
-      <span class="hint" style="font-size:12px">Подстановки: <b>{дата}</b> — дата доставки словами, <b>{сумма}</b> — сумма заказа словами, <b>{номер}</b> — номер заказа по цифрам.
+      <span class="hint" style="font-size:12px">Подстановки: <b>{дата}</b> — дата доставки словами, <b>{сумма}</b> — сумма заказа словами, <b>{номер}</b> — номер заказа по цифрам, <b>{отделение}</b> — адрес почтового отделения, где ждёт посылка (по отслеживанию Казпочты).
         Если в заказе нет того, что стоит в тексте, робот по нему не звонит и пишет причину.<br>
         <b>Своя запись главнее текста:</b> если она загружена, робот проигрывает её, а текст не читает. Сумму и дату запись назвать не может — в ней только то, что вы наговорили.</span></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
@@ -253,6 +305,7 @@ function robotScriptModal(id){
     <div class="field" style="margin-top:16px"><label>Кнопки, которые может нажать клиент</label>
       <div id="rs_keys">${(Array.isArray(s.keys)?s.keys:[]).map(robotKeyRow).join('')}</div>
       <button type="button" class="btn ghost sm" id="rs_keyadd" style="margin-top:6px">＋ Кнопка</button>
+      <span class="hint rob-cpa" style="font-size:12px;display:block;margin-top:4px">У Fullfilment кнопок может не быть вовсе — тогда робот только сообщает (например, «посылка ждёт в отделении»): клиент дослушал или положил трубку — звонок закрыт.</span>
       <span class="hint" style="font-size:12px;display:block;margin-top:4px">Нажатая кнопка — это ответ клиента: звонок закрыт, итог записан в заказ. Если выбран статус, робот сам поставит его заказу.</span></div>
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px">
@@ -263,9 +316,9 @@ function robotScriptModal(id){
       <div class="field"><label>…до</label><input id="rs_h2" inputmode="numeric" value="${esc(String(s.hour_to))}"></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
-      <div class="field"><label>Автозапуск: звонить, когда заказ получил статус</label>
+      <div class="field rob-ord"><label>Автозапуск: звонить, когда заказ получил статус</label>
         <select id="rs_trig">${robotStatusOpts(s.trigger_status_id||'','— только вручную —')}</select></div>
-      <div class="field"><label>Если так и не дозвонились — поставить статус</label>
+      <div class="field rob-ord"><label>Если так и не дозвонились — поставить статус</label>
         <select id="rs_noans">${robotStatusOpts(s.noanswer_status_id||'','статус не менять')}</select></div>
     </div>
     <label style="display:flex;gap:8px;align-items:center;margin-top:14px"><input type="checkbox" id="rs_active" ${s.active?'checked':''}> Сценарий включён</label>
@@ -280,7 +333,12 @@ function robotScriptModal(id){
       await robotLoad();robotDraw();toast('Сохранено');
     },{wide:true,readonly:ro});
   const keysBox=ov.querySelector('#rs_keys');
-  ov.querySelector('#rs_keyadd').onclick=()=>{keysBox.insertAdjacentHTML('beforeend',robotKeyRow(null));robotRecPaint(ov);};
+  const srcPaint=()=>{const cpa=val('rs_src')==='cpa';
+    ov.querySelectorAll('.rob-cpa').forEach(e=>e.style.display=cpa?'':'none');
+    ov.querySelectorAll('.rob-ord').forEach(e=>e.style.display=cpa?'none':'');};
+  ov.querySelector('#rs_src').onchange=srcPaint;
+  srcPaint();
+  ov.querySelector('#rs_keyadd').onclick=()=>{keysBox.insertAdjacentHTML('beforeend',robotKeyRow(null));robotRecPaint(ov);srcPaint();};
   keysBox.addEventListener('click',e=>{const b=e.target.closest('[data-rkdel]');if(b)b.closest('.rob-key').remove();});
   ov.querySelector('#rs_listen').onclick=()=>robotListen(ov);
   robotRecPaint(ov);
@@ -309,6 +367,7 @@ function robotReadForm(){
   // текст не обязателен там, где есть своя запись: робот проиграет её
   if(/ru/.test(lang)&&!text_ru&&!audio.ru)return {error:'Напишите текст по-русски или загрузите запись — русский выбран в «языке»'};
   if(/kz/.test(lang)&&!text_kz&&!audio.kz)return {error:'Напишите текст по-казахски или загрузите запись — казахский выбран в «языке»'};
+  const src=val('rs_src')==='cpa'?'cpa':'orders';
   const keys=[],seen=new Set();
   for(const el of document.querySelectorAll('#rs_keys .rob-key')){
     const g=k=>el.querySelector(`[data-rk="${k}"]`).value.trim();
@@ -316,17 +375,28 @@ function robotReadForm(){
     if(seen.has(digit))return {error:`Кнопка ${digit} указана дважды`};
     seen.add(digit);
     if(!g('label'))return {error:`Напишите, что означает кнопка ${digit}`};
-    keys.push({digit,label:g('label'),status_id:g('status_id'),say_ru:g('say_ru'),say_kz:g('say_kz'),rec_ru:g('rec_ru'),rec_kz:g('rec_kz')});
+    const ck=k=>{const e=el.querySelector(`[data-rk="${k}"]`);return !!(e&&e.checked);};
+    keys.push(src==='cpa'
+      ?{digit,label:g('label'),kz_set:g('kz_set'),deliv_tomorrow:ck('deliv_tomorrow'),robot_operator:ck('robot_operator'),say_ru:g('say_ru'),say_kz:g('say_kz'),rec_ru:g('rec_ru'),rec_kz:g('rec_kz')}
+      :{digit,label:g('label'),status_id:g('status_id'),say_ru:g('say_ru'),say_kz:g('say_kz'),rec_ru:g('rec_ru'),rec_kz:g('rec_kz')});
   }
-  if(!keys.length)return {error:'Добавьте хотя бы одну кнопку — иначе робот не поймёт ответ клиента'};
+  if(!keys.length&&src!=='cpa')return {error:'Добавьте хотя бы одну кнопку — иначе робот не поймёт ответ клиента'};
+  let auto_filter=null;
+  if(src==='cpa'){
+    const pick=k=>[...document.querySelectorAll(`[data-rsf="${k}"]:checked`)].map(e=>e.value);
+    const days=parseInt(val('rs_f_days'),10);
+    if(!(days>=1&&days<=120))return {error:'«За последние, дней»: от 1 до 120'};
+    auto_filter={auto:$('rs_f_auto').checked,delivery:val('rs_f_dk')||'',send_status:pick('send'),status_kz:pick('kz'),days};
+    if(auto_filter.auto&&!auto_filter.send_status.length&&!auto_filter.status_kz.length)return {error:'Для автозапуска выберите хотя бы один статус — иначе робот позвонит по всем заказам'};
+  }
   const int=(id,min,max,label)=>{const v=parseInt(val(id),10);return (v>=min&&v<=max)?v:{bad:`${label}: от ${min} до ${max}`};};
   const rep=int('rs_rep',1,4,'Повторов фразы'),att=int('rs_att',1,10,'Попыток дозвона'),retry=int('rs_retry',5,1440,'Пауза между попытками'),
     h1=int('rs_h1',0,23,'«Звонить с»'),h2=int('rs_h2',1,24,'«Звонить до»');
   for(const v of [rep,att,retry,h1,h2])if(v&&v.bad)return {error:v.bad};
   if(h2<=h1)return {error:'«Звонить до» должно быть позже, чем «звонить с»'};
-  return {data:{name,text_ru:text_ru||null,text_kz:text_kz||null,lang,voice_ru:val('rs_voice')==='ruslan'?'ruslan':'irina',keys,audio,
+  return {data:{name,src,auto_filter,text_ru:text_ru||null,text_kz:text_kz||null,lang,voice_ru:val('rs_voice')==='ruslan'?'ruslan':'irina',keys,audio,
     repeat_times:rep,max_attempts:att,retry_minutes:retry,hour_from:h1,hour_to:h2,
-    trigger_status_id:val('rs_trig')||null,noanswer_status_id:val('rs_noans')||null,
+    trigger_status_id:src==='cpa'?null:(val('rs_trig')||null),noanswer_status_id:src==='cpa'?null:(val('rs_noans')||null),
     active:$('rs_active').checked,updated_at:new Date(nowMs()).toISOString()}};
 }
 
@@ -356,9 +426,9 @@ async function robotListen(ov){
 async function robotQueueSelection(){
   const ids=ketSelIds();
   if(!ids.length){showInfo('Робот-обзвон','<p>Не отмечено ни одного заказа. Поставьте галочки у заказов, которым робот должен позвонить.</p>');return;}
-  const sc=await sb.from('tel_robot_scripts').select('id,name,active,text_ru,text_kz,lang').order('created_at',{ascending:true});
+  const sc=await sb.from('tel_robot_scripts').select('id,name,active,text_ru,text_kz,lang,src').order('created_at',{ascending:true});
   if(sc.error){showInfo('Робот-обзвон',`<p>Не удалось прочитать сценарии: ${esc(sc.error.message||'')}</p><p class="hint">Нужно право «Звонки» в «Ролях и правах».</p>`);return;}
-  const scripts=(sc.data||[]).filter(s=>s.active);
+  const scripts=(sc.data||[]).filter(s=>s.active&&(s.src||'orders')==='orders');
   if(!scripts.length){showInfo('Робот-обзвон','<p>Нет включённых сценариев.</p><p class="hint">Откройте «Настройки → Робот-обзвон», напишите текст и поставьте галочку «Сценарий включён».</p>');return;}
   const orders=ids.map(id=>S.orders.find(o=>o.id===id)).filter(Boolean);
   const withPhone=orders.filter(o=>robotPhone10(o.phone));
@@ -387,5 +457,28 @@ async function robotQueueSelection(){
     }
     logAction('create','tel_robot_jobs',{entity_label:`в очередь робота: ${rows.length} заказ(ов)`,meta:{count:rows.length,script:sid}});
     toast(`В очередь робота: ${rows.length}`+(busy.size?` · уже стояли: ${busy.size}`:''),5000);
+  },{mid:true,saveLabel:'Поставить в очередь'});
+}
+
+/* ---------- постановка в очередь из Fullfilment («⚙ Действие → 🤖 Робот-обзвон») ----------
+   Отмеченные заказы — со всех страниц (inbSelected). Ставит база (tel_robot_queue_cpa): номер
+   берётся из заказа, тот же заказ второй раз в очередь сценария не встаёт. */
+async function robotQueueCpa(){
+  const ids=[...((typeof inbSelected!=='undefined'&&inbSelected)||[])];
+  if(!ids.length){showInfo('Робот-обзвон','<p>Не отмечено ни одного заказа. Поставьте галочки у заказов, которым робот должен позвонить.</p>');return;}
+  const sc=await sb.from('tel_robot_scripts').select('id,name,active,src,auto_filter').eq('src','cpa').order('created_at',{ascending:true});
+  if(sc.error){showInfo('Робот-обзвон',`<p>Не удалось прочитать сценарии: ${esc(sc.error.message||'')}</p><p class="hint">Нужно право «Звонки» в «Ролях и правах».</p>`);return;}
+  const scripts=sc.data||[];
+  if(!scripts.length){showInfo('Робот-обзвон','<p>Нет сценариев для Fullfilment.</p><p class="hint">«Настройки → Робот-обзвон» → сценарий с «По каким заказам звонит: Fullfilment».</p>');return;}
+  showModal('Робот-обзвон',`
+    <div class="field"><label>Сценарий</label>
+      <select id="rqc_script">${scripts.map(s=>`<option value="${s.id}">${esc(s.name)}${s.active?'':' — выключен'}</option>`).join('')}</select></div>
+    <p style="margin:12px 0 4px;font-size:15px">Отмечено заказов: <b>${ids.length}</b></p>
+    <p class="hint" style="margin:8px 0 0">Заказы без годного номера и уже стоящие в очереди этого сценария не встанут. Звонит робот в часы сценария, только когда включены и робот, и сценарий. Если к звонку заказ уже не подходит под отбор сценария (например, логист поставил его на доставку), робот ему не звонит.</p>`,
+  async()=>{
+    const {data,error}=await sb.rpc('tel_robot_queue_cpa',{p_script:val('rqc_script'),p_ids:ids});
+    if(error){toast('Не встали в очередь: '+((typeof dbErrText==='function')?dbErrText(error):error.message),7000);return false;}
+    if(!data||!data.ok){toast((data&&data.error)||'Не встали в очередь',6000);return false;}
+    toast(`В очередь робота: ${data.queued}`+(data.busy?` · уже стояли: ${data.busy}`:'')+(data.nophone?` · без номера: ${data.nophone}`:'')+(data.robot_on?'':' · робот сейчас выключен'),6000);
   },{mid:true,saveLabel:'Поставить в очередь'});
 }

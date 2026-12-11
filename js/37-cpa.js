@@ -128,6 +128,7 @@ function inbActHtml(){
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActCourier">🚚 Назначить номер курьера</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActDelDate">📅 Изменить дату доставки</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActPay">💰 Проставить дату оплаты</button>':''}
+        ${(typeof robotQueueCpa==='function'&&typeof robotCanQueue==='function'&&robotCanQueue())?'<button type="button" class="act-item" id="inbActRobot" title="Поставить отмеченные заказы в очередь робота-обзвона (сценарии Fullfilment)">🤖 Робот-обзвон</button>':''}
         ${(typeof finPostCan==='function'&&finPostCan())?'<button type="button" class="act-item" id="inbActFin" title="Только администратор. Оплаченные заказы — в «Движение денежных средств»: почтовые со статусом отправки «Оплачен» и курьерские со статусом курьера «ОПЛ…». Отмеченные галочками, а без отметок — все по фильтрам">🏦 Провести в «Движение денежных средств»</button>':''}
         ${inbCanDelete()?'<button type="button" class="act-item act-danger" id="inbActDel">🗑 Удалить выделенные</button>':''}
       </span></span>`;
@@ -184,6 +185,7 @@ function inbBindActions(){
   }
   document.querySelectorAll('[data-inbwa]').forEach(b=>b.onclick=()=>{inbActClose();inbWaNotify(b.dataset.inbwa);});
   if($('inbActTrack'))$('inbActTrack').onclick=()=>{inbActClose();inbTrackSelected();};
+  if($('inbActRobot'))$('inbActRobot').onclick=()=>{inbActClose();robotQueueCpa();};
   if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
   if($('inbActKpReg'))$('inbActKpReg').onclick=()=>{inbActClose();inbKpRegistry();};
   if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
