@@ -1562,6 +1562,21 @@
   .sp-feat svg{width:22px;height:22px;color:#16407a;flex:none}
   @media (max-width:560px){.sp-name{font-size:27px}.sp-feats{gap:16px}.sp-feat{font-size:12.5px}}
 
+  /* ── Загрузочный экран по макету 11.12.2026 (знак в круге, крутится жёлтая дуга) ── */
+  #splash{background:radial-gradient(ellipse 62% 70% at 50% 42%,#e9ecfa 0%,#f3f4fc 45%,#fff 100%)}
+  #splash>.sp2-ring{position:relative;width:min(44vw,180px);aspect-ratio:1;margin-bottom:min(7vw,34px)}
+  .sp2-spin{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .sp2-arc{transform-origin:90px 90px;transform:rotate(-90deg);animation:sp2spin 1.1s linear infinite}
+  @keyframes sp2spin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
+  @media (prefers-reduced-motion:reduce){.sp2-arc{animation-duration:2.4s}}
+  .sp2-mark{position:absolute;left:27.5%;top:27.5%;width:45%;height:45%;display:block}
+  .sp2-word{width:min(56vw,225px);height:auto;display:block;margin-bottom:min(10vw,44px)}
+  #splash .sp-title{font-family:'Inter','Spline Sans',system-ui,sans-serif;font-weight:800;font-size:clamp(28px,8.4vw,48px);
+    color:#131b3a;letter-spacing:-.015em;line-height:1.1;margin:0}
+  #splash .sp-sub{font-size:15px;color:#6b7590;margin:12px 0 0;max-width:440px}
+  #splash .sp-sub:empty,#splash .sp-wait:empty{display:none}
+  #splash .sp-wait{margin-top:8px}
+
   /* ── История изменений ── */
   .log-act{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:20px;white-space:nowrap;text-transform:uppercase;letter-spacing:.03em}
   .log-act.create{color:#2f6d36;background:#e7f1e6;border:1px solid #bcd9bb}
