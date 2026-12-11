@@ -767,6 +767,14 @@ function courierStatusUnlocker(){
 // С 07.12.2026 (решение владельца: «статусы ОПЛ Общие могут менять только эти три роли — чтобы их не изменили на
 // невыкуп»): в Fullfilment это администратор, «Статус Проверки…» и руководитель отдела Fulfillment. Администратор
 // логистики оплаченный статус больше не меняет (дату доставки доставленного заказа — по-прежнему может).
+// «Статус контроля» меняет только роль «Статус Проверки…» и администратор (решение владельца 11.12.2026).
+// В базе — control_status_can_edit() и триггеры …_control_guard: экран только прячет списки.
+const CONTROL_LOCK_HINT='Статус контроля меняет только роль «Статус Проверки»';
+function controlStatusCan(){
+  if(isAdmin())return true;
+  const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
+  return /^статус\s+проверки/i.test(String((r&&r.name)||'').trim());
+}
 function courierStatusUnlockerCpa(){
   if(isAdmin())return true;
   const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));

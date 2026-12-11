@@ -469,8 +469,8 @@ function inbCardModal(id){
       ${INB_ORDER_STATUS_ON?`<div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
         ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`
         :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>`:''}
-      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${(ro||(k==='courier'&&courierStatusFrozen(o,true)&&!courierStatusOplOnly(o,true)))
-        ?`<b${(!ro&&k==='courier')?` title="${COURIER_ST_LOCK_HINT_CPA}"`:''}>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
+      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${(ro||(k==='courier'&&courierStatusFrozen(o,true)&&!courierStatusOplOnly(o,true))||(k==='control'&&!controlStatusCan()))
+        ?`<b${(!ro&&k==='courier')?` title="${COURIER_ST_LOCK_HINT_CPA}"`:(!ro&&k==='control')?` title="${CONTROL_LOCK_HINT}"`:''}>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
         :`<select id="ic_x${k}"${k==='courier'&&courierStatusOplOnly(o,true)?` title="${COURIER_ST_OPL_HINT}"`:''}>${extraStatusOptions(k,extraStatusEff(k,o)||'',null,k==='courier'&&courierStatusOplOnly(o,true))}</select>`}</div>`).join('')}
       ${stRow('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—')}
       ${['send_status','status_kz'].map(f=>{
@@ -2260,6 +2260,7 @@ function inbXCell(kind,o){
   // статус из набора «ОПЛ Общие» меняют только администратор и администратор логистики (правило в базе)
   if(kind==='courier'&&inbCanEdit()&&courierStatusOplOnly(o,true))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell inb-lz" data-lz="x:${kind}" title="${COURIER_ST_OPL_HINT}">${badge}</div>${at}</td>`;
   if(kind==='courier'&&inbCanEdit()&&courierStatusFrozen(o,true))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" title="${COURIER_ST_LOCK_HINT_CPA}">${badge}</div>${at}</td>`;
+  if(kind==='control'&&inbCanEdit()&&!controlStatusCan())return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" title="${CONTROL_LOCK_HINT}">${badge}</div>${at}</td>`;
   if(!inbCanEdit())return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div>${at}</td>`;
   return `<td data-label="${label}" class="td-xstatus"><div class="status-cell inb-lz" data-lz="x:${kind}" title="${label}: изменить">${badge}</div>${at}</td>`;
 }
@@ -2724,7 +2725,7 @@ function inbBulkStatusModal(){
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
     <div class="field"><label>Какой статус меняем</label><select id="inbBsWhat">
       ${INB_ORDER_STATUS_ON?'<option value="order">Статус заказа СРА к/с</option>':''}
-      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<option value="${k}">${EXTRA_STATUS_KINDS[k]}</option>`).join('')}
+      ${Object.keys(EXTRA_STATUS_KINDS).filter(k=>k!=='control'||controlStatusCan()).map(k=>`<option value="${k}">${EXTRA_STATUS_KINDS[k]}</option>`).join('')}
       <option value="kkz">Статус посылки</option><option value="ksend">Статус отправки</option></select></div>
     <div class="field"><label>Новый статус</label><select id="inbBsVal">${inbBulkStatusOptions(INB_ORDER_STATUS_ON?'order':Object.keys(EXTRA_STATUS_KINDS)[0])}</select>
       <div class="hint" id="inbBsHint" style="margin:6px 0 0"></div></div>`,

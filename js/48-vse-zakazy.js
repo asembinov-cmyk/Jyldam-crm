@@ -274,6 +274,7 @@ function oaCanEditSec(sec){
 function oaFrozen(r){return typeof courierStatusFrozen==='function'&&courierStatusFrozen({courier_status_id:r.cst},r.sec==='cpa');}
 function oaCanEdit(r,f){
   if(!OA_ED[f]||!OA_ED[f][r.sec]||!oaCanEditSec(r.sec))return false;
+  if(f==='ctl'&&!controlStatusCan())return false;   // контроль — только «Статус Проверки» (правило базы)
   if(f==='cst'&&oaFrozen(r)&&!(typeof courierStatusOplOnly==='function'&&courierStatusOplOnly({courier_status_id:r.cst},r.sec==='cpa')))return false;       // оплаченный статус курьера меняют только те, кому положено (правило базы)
   return true;
 }

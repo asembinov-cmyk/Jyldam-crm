@@ -165,7 +165,7 @@ function orderXCell(kind,o){
   const label=EXTRA_STATUS_KINDS[kind],id=extraStatusEff(kind,o)||'';
   const s=extraStatusObj(id)||{};
   const badge=`<span class="status-badge" style="${extraStatusStyle(s)}">${id?esc(s.name||'—'):'— нет —'}</span>`;
-  if(!(isStaff()&&canOrder('edit')))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div></td>`;
+  if(!(isStaff()&&canOrder('edit'))||(kind==='control'&&!controlStatusCan()))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell"${kind==='control'&&isStaff()?` title="${CONTROL_LOCK_HINT}"`:''}>${badge}</div></td>`;
   return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" data-ocstatus="${o.id}" data-xkind="${kind}" title="${label}: изменить">${extraStatusOptions(kind,id)}</select></div></td>`;
 }
 /* «ИСТОРИЯ ЗВОНКА» В «ЗАКАЗАХ» JYLDAM (просьба владельца 08.12.2026: «как в фулфилменте»). Кнопка «Просмотр» в строке:
@@ -301,7 +301,7 @@ function ordersBulkStatusModal(){
   const kinds=[];
   if(orderKetStatusReady())kinds.push(['kz','Статус посылки'],['send','Статус отправки']);
   if(orderCourierStatusReady())kinds.push(['courier','Статус курьера']);
-  if(orderXStatusReady())kinds.push(['check',EXTRA_STATUS_KINDS.check],['control',EXTRA_STATUS_KINDS.control]);
+  if(orderXStatusReady()){kinds.push(['check',EXTRA_STATUS_KINDS.check]);if(controlStatusCan())kinds.push(['control',EXTRA_STATUS_KINDS.control]);}
   if(!kinds.length){toast('Статусы ещё не загрузились — обновите страницу');return;}
   const opts=w=>(w==='courier'||w==='check'||w==='control')?extraStatusOptions(w,'','— выберите статус —'):('<option value="">— выберите статус —</option>'+orderKetOptions(w,'x').replace(/ selected/g,''));
   const ov=showModal('Изменить статус',`
