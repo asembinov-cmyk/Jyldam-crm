@@ -1570,11 +1570,12 @@
   @keyframes sp2spin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
   @media (prefers-reduced-motion:reduce){.sp2-arc{animation-duration:2.4s}}
   .sp2-mark{position:absolute;left:27.5%;top:27.5%;width:45%;height:45%;display:block}
-  .sp2-word{width:min(56vw,225px);height:auto;display:block;margin-bottom:min(10vw,44px)}
+  .sp2-word{width:min(56vw,225px);height:auto;display:block;margin-bottom:0}
+  #splash .sp2-word+.sp-title:not(:empty){margin-top:min(10vw,44px)}
   #splash .sp-title{font-family:'Inter','Spline Sans',system-ui,sans-serif;font-weight:800;font-size:clamp(28px,8.4vw,48px);
     color:#131b3a;letter-spacing:-.015em;line-height:1.1;margin:0}
   #splash .sp-sub{font-size:15px;color:#6b7590;margin:12px 0 0;max-width:440px}
-  #splash .sp-sub:empty,#splash .sp-wait:empty{display:none}
+  #splash .sp-title:empty,#splash .sp-sub:empty,#splash .sp-wait:empty{display:none}
   #splash .sp-wait{margin-top:8px}
 
   /* ── История изменений ── */
