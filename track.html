@@ -107,6 +107,16 @@
   .sz span{display:block;font-size:12px;color:var(--muted)}
   .sz i{display:block;font-style:normal;font-weight:700;margin-top:4px;font-size:14px}
   .sz.on{border-color:var(--blue);background:#f2f5fd}
+  .sz em{display:block;font-style:normal;font-size:11.5px;color:var(--muted);margin-top:2px}
+  select.inp{width:100%;height:48px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--soft);font-size:16px;outline:none;-webkit-appearance:none;appearance:none;
+    background-image:linear-gradient(45deg,transparent 50%,#7a849c 50%),linear-gradient(135deg,#7a849c 50%,transparent 50%);background-position:calc(100% - 20px) 21px,calc(100% - 15px) 21px;background-size:5px 5px;background-repeat:no-repeat}
+  .sec2{margin-top:20px;font-size:15px;font-weight:800;color:var(--ink,#0e1836)}
+  .ph-row{display:flex;gap:8px;flex-wrap:wrap}
+  .ph-it{position:relative;width:76px;height:76px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+  .ph-it img{width:100%;height:100%;object-fit:cover;display:block}
+  .ph-it button{position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(14,24,54,.7);color:#fff;font-size:13px;line-height:22px;padding:0;cursor:pointer}
+  .ph-add{width:76px;height:76px;border-radius:12px;border:1.5px dashed #b9c3da;background:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:var(--muted);cursor:pointer;gap:2px}
+  .ph-add b{font-size:22px;line-height:1;color:var(--blue)}
   .when{margin-top:8px;font-size:14px;color:var(--ink);font-weight:600}
   .sum{margin-top:16px;display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:14px;background:var(--soft)}
   .sum b{font-family:'Fraunces',serif;font-size:24px}
@@ -181,16 +191,21 @@
       <div class="fl"><label>Город, где забрать</label><div class="seg" id="ccCity"><button type="button" data-v="Астана" class="on">Астана</button><button type="button" data-v="Алматы">Алматы</button></div></div>
       <div class="fl"><label for="ccFrom">Откуда забрать</label><input id="ccFrom" placeholder="Улица, дом, квартира" autocomplete="street-address"></div>
       <div class="fl"><label for="ccName">Как к вам обращаться <span style="font-weight:500">(необязательно)</span></label><input id="ccName" placeholder="Имя" autocomplete="given-name"></div>
-      <div class="fl"><label>Ваш телефон</label><div id="ccMe"></div></div>
+      <div class="fl"><label for="ccPh">Ваш телефон</label><input id="ccPh" placeholder="+7 7__ ___ __ __" inputmode="tel" autocomplete="tel"></div>
       <div class="fl"><label>Доставка</label><div class="seg" id="ccKind"><button type="button" data-v="courier" class="on">Курьером<small>до двери</small></button><button type="button" data-v="post">Почтой<small>Казпочта</small></button></div></div>
-      <div class="fl"><label for="ccTo">Куда доставить</label><input id="ccTo" placeholder="Город, улица, дом, квартира"></div>
-      <div class="fl"><label for="ccRph">Телефон получателя</label><input id="ccRph" placeholder="+7 7__ ___ __ __" inputmode="tel" autocomplete="off"></div>
       <div class="fl"><label>Размер посылки</label><div class="sizes" id="ccSize"></div></div>
+      <div class="sec2">Получатель</div>
+      <div class="fl"><label for="ccRname">Имя получателя</label><input id="ccRname" placeholder="Имя и фамилия" autocomplete="off"></div>
+      <div class="fl"><label for="ccRph">Телефон получателя</label><input id="ccRph" placeholder="+7 7__ ___ __ __" inputmode="tel" autocomplete="off"></div>
+      <div class="fl" id="ccDcityF"><label for="ccDcity">Город получателя</label><select class="inp" id="ccDcity"><option value="">— выберите город —</option></select></div>
+      <div class="fl"><label for="ccAddr" id="ccAddrL">Адрес получателя</label><input id="ccAddr" placeholder="Улица, дом, квартира" autocomplete="off"></div>
+      <div class="fl hide" id="ccIdxF"><label for="ccIdx">Почтовый индекс получателя</label><input id="ccIdx" placeholder="6 цифр" inputmode="numeric" maxlength="6" autocomplete="off"></div>
+      <div class="fl"><label>Фото посылки <span style="font-weight:500">(необязательно, до 3)</span></label><div class="ph-row" id="ccPhotos"></div><input type="file" id="ccPhFile" accept="image/*" multiple style="display:none"></div>
       <div class="fl"><label>Когда забрать</label><div class="seg" id="ccDay"><button type="button" data-v="today">Сегодня<small>заявки до 12:00</small></button><button type="button" data-v="tomorrow">Завтра</button></div><div class="when" id="ccWhen"></div></div>
       <div class="sum"><span>Стоимость доставки</span><b id="ccPrice">—</b></div>
       <div id="ccMsg" class="msg hide"></div>
       <button class="btn yel" type="button" id="ccGo">Вызвать курьера</button>
-      <div class="hint" id="ccGoHint">Номер подтвердим через WhatsApp — без SMS.</div>
+      <div class="hint" id="ccGoHint">Заявка и заказ оформятся сразу — номер заказа покажем на следующем экране.</div>
     </div>
     <div id="ccCode" class="box hide" style="text-align:center">
       <div class="hint" style="margin:0">Подтвердите номер: отправьте нам этот код в WhatsApp с номера <b id="ccCPh"></b></div>
@@ -392,18 +407,17 @@
 
   // ── вызов курьера ──
   const CCS = 'jyCourier';
-  let cc = {who:'', city:'Астана', kind:'courier', size:'S', day:'', from:'', name:'', to:'', rph:''}, ccInfo = null, ccVid = null, ccPollT = null, ccPollUntil = 0;
-  try { Object.assign(cc, JSON.parse(sessionStorage.getItem(CCS) || '{}')); } catch(e) {}
-  const ccSave = () => { try { sessionStorage.setItem(CCS, JSON.stringify(Object.assign({}, cc, {vid: ccVid}))); } catch(e) {} };
-  const fmtPh10 = d => d.length === 10 ? ('+7 ' + d.slice(0,3) + ' ' + d.slice(3,6) + ' ' + d.slice(6,8) + ' ' + d.slice(8)) : d;
+  let cc = {who:'', city:'Астана', kind:'courier', size:'S', day:'', from:'', name:'', ph:'', rname:'', rph:'', dcity:'', addr:'', idx:''}, ccInfo = null, ccPh = [];
+  try { const sv = JSON.parse(sessionStorage.getItem(CCS) || '{}'); delete sv.vid; delete sv.to; Object.assign(cc, sv); } catch(e) {}
+  const ccSave = () => { try { sessionStorage.setItem(CCS, JSON.stringify(cc)); } catch(e) {} };
   const ruDay = d => { const p = String(d||'').split('-'); const m = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря']; return p.length === 3 ? (+p[2]) + ' ' + m[+p[1]-1] : d; };
+  const CC_DIM = {S:'30 × 40 см', M:'50 × 60 см', L:'65 × 80 см'};
   function ccView(v){ ['ccWho','ccPartner','ccForm','ccCode','ccDone'].forEach(id => $(id).classList.toggle('hide', id !== v)); }
   async function ccOpen(){
-    if (ccVid || cc.vid) { ccVid = ccVid || cc.vid; ccView('ccCode'); ccPoll(); return; }
-    // Каждый раз начинаем с выбора «Частное лицо / Магазин-партнёр» (жалоба владельца 11.12.2026:
-    // прошлый выбор запоминался, и экран выбора «исчезал»). Набранные в форме данные сохраняются.
+    // Каждый раз начинаем с выбора «Частное лицо / Магазин-партнёр» (жалоба владельца 11.12.2026).
+    // Набранные в форме данные сохраняются.
     cc.who = ''; ccSave(); ccView('ccWho');
-    try { const j = await api({action:'courier_info', token: localStorage.getItem(LS) || ''}); if (!j.error) { ccInfo = Object.assign({}, j, {phone: j.phone || (ccInfo && ccInfo.phone) || null}); if (cc.who === 'private' && !$('ccForm').classList.contains('hide')) ccFormPaint(); ccPartnerLinks(); } } catch(e) {}
+    try { const j = await api({action:'courier_info', token: localStorage.getItem(LS) || ''}); if (!j.error) { ccInfo = j; if (j.phone && !cc.ph) cc.ph = j.phone; if (cc.who === 'private' && !$('ccForm').classList.contains('hide')) { ccFillInputs(); ccFormPaint(); } ccPartnerLinks(); } } catch(e) {}
   }
   function ccPartnerLinks(){
     const wa = String((ccInfo && ccInfo.wa) || '77072109898').replace(/\D/g, '');
@@ -417,7 +431,9 @@
       : 'Заявку на забор для магазина примет наш ассистент в WhatsApp или менеджер по телефону — по вашим тарифам из договора.';
     ccView('ccPartner');
   }
-  function ccFormShow(){ ccView('ccForm'); ['From','Name','To','Rph'].forEach(k => { const el = $('cc' + k); if (el && !el.value) el.value = cc[k.toLowerCase()] || ''; }); ccFormPaint(); }
+  const CC_IN = {ccFrom:'from', ccName:'name', ccPh:'ph', ccRname:'rname', ccRph:'rph', ccAddr:'addr', ccIdx:'idx'};
+  function ccFillInputs(){ Object.keys(CC_IN).forEach(id => { const el = $(id); if (el && !el.value) el.value = cc[CC_IN[id]] || ''; }); }
+  function ccFormShow(){ ccView('ccForm'); ccFillInputs(); ccFormPaint(); }
   function ccFormPaint(){
     const segOn = (id, v) => $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
     const todayOk = !ccInfo || ccInfo.today_ok;
@@ -425,23 +441,49 @@
     if (!cc.day || (cc.day === 'today' && !todayOk)) cc.day = todayOk ? 'today' : 'tomorrow';
     segOn('ccCity', cc.city); segOn('ccKind', cc.kind); segOn('ccDay', cc.day);
     const pr = (ccInfo && ccInfo.prices && ccInfo.prices[cc.city] && ccInfo.prices[cc.city][cc.kind]) || {};
+    const dim = (ccInfo && ccInfo.sizes) || CC_DIM;
     const lbl = {S:'маленькая', M:'средняя', L:'большая'};
-    $('ccSize').innerHTML = ['S','M','L'].map(z => `<button type="button" class="sz ${cc.size === z ? 'on' : ''}" data-v="${z}"><b>${z}</b><span>${lbl[z]}</span><i>${pr[z] != null ? money(pr[z]) : '…'}</i></button>`).join('');
+    $('ccSize').innerHTML = ['S','M','L'].map(z => `<button type="button" class="sz ${cc.size === z ? 'on' : ''}" data-v="${z}"><b>${z}</b><span>${lbl[z]}</span><em>${esc(dim[z] || '')}</em><i>${pr[z] != null ? money(pr[z]) : '…'}</i></button>`).join('');
     $('ccPrice').textContent = pr[cc.size] != null ? money(pr[cc.size]) : '…';
-    $('ccTo').placeholder = cc.kind === 'post' ? 'Город, улица, дом, индекс' : 'Город, улица, дом, квартира';
+    const post = cc.kind === 'post';
+    $('ccDcityF').classList.toggle('hide', post); $('ccIdxF').classList.toggle('hide', !post);
+    $('ccAddrL').textContent = post ? 'Город и адрес получателя' : 'Адрес получателя';
+    $('ccAddr').placeholder = post ? 'Город, улица, дом, квартира' : 'Улица, дом, квартира';
+    const sel = $('ccDcity'), cities = (ccInfo && ccInfo.cities) || [];
+    if (cities.length && sel.options.length <= 1) sel.innerHTML = '<option value="">— выберите город —</option>' + cities.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+    sel.value = cc.dcity || '';
     const day = ccInfo ? (cc.day === 'today' ? ccInfo.today : ccInfo.tomorrow) : '';
     $('ccWhen').textContent = day ? ('Курьер приедет ' + (cc.day === 'today' ? 'сегодня, ' : 'завтра, ') + ruDay(day) + ', ' + (ccInfo.window || 'с 11:00 до 16:00')) : '';
-    const ph = ccInfo && ccInfo.phone;
-    $('ccMe').innerHTML = ph ? `<div class="me2">✓ ${esc(ph)}<button type="button" id="ccMeOut">другой номер</button></div>`
-      : `<input id="ccPh" placeholder="+7 7__ ___ __ __" inputmode="tel" autocomplete="tel" value="${esc(cc.ph || '')}">`;
-    $('ccGoHint').classList.toggle('hide', !!ph);
-    const out = $('ccMeOut'); if (out) out.onclick = async () => { const tok = localStorage.getItem(LS); localStorage.removeItem(LS); if (ccInfo) ccInfo.phone = null; ccFormPaint(); if (tok) { try { await api({action:'logout', token:tok}); } catch(e) {} } };
+    ccPhotosPaint();
   }
-  function ccRead(){ cc.from = $('ccFrom').value.trim(); cc.name = $('ccName').value.trim(); cc.to = $('ccTo').value.trim(); cc.rph = $('ccRph').value.trim(); if ($('ccPh')) cc.ph = $('ccPh').value.trim(); ccSave(); }
+  function ccPhotosPaint(){
+    $('ccPhotos').innerHTML = ccPh.map((p, i) => `<div class="ph-it"><img src="${p}" alt=""><button type="button" data-phdel="${i}" aria-label="Убрать фото">✕</button></div>`).join('')
+      + (ccPh.length < 3 ? '<label class="ph-add" for="ccPhFile"><b>＋</b>Фото</label>' : '');
+  }
+  // фото сжимаем в браузере: длинная сторона до 1400 px, JPEG — на сервер уходит 150–300 КБ
+  function ccShrink(file){
+    return new Promise(res => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => { const k = Math.min(1, 1400 / Math.max(img.width, img.height)); const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', 0.8)); };
+      img.onerror = () => { URL.revokeObjectURL(url); res(null); };
+      img.src = url;
+    });
+  }
+  $('ccPhFile').onchange = async e => {
+    const files = Array.from(e.target.files || []).slice(0, 3 - ccPh.length);
+    for (const f of files) { const d = await ccShrink(f); if (d) ccPh.push(d); }
+    e.target.value = ''; ccPhotosPaint();
+  };
+  $('ccDcity').onchange = () => { cc.dcity = $('ccDcity').value; ccSave(); };
+  function ccRead(){ Object.keys(CC_IN).forEach(id => { const el = $(id); if (el) cc[CC_IN[id]] = el.value.trim(); }); cc.dcity = $('ccDcity').value; ccSave(); }
   document.addEventListener('click', e => {
     const w = e.target.closest && e.target.closest('[data-who]');
     if (w) { cc.who = w.dataset.who; ccSave(); if (cc.who === 'partner') ccPartnerShow(''); else ccFormShow(); return; }
     if (e.target.closest && e.target.closest('[data-ccback]')) { ccRead(); cc.who = ''; ccSave(); ccView('ccWho'); return; }
+    const del = e.target.closest && e.target.closest('[data-phdel]');
+    if (del) { ccPh.splice(+del.dataset.phdel, 1); ccPhotosPaint(); return; }
     const b = e.target.closest && e.target.closest('#ccCity button, #ccKind button, #ccDay button, #ccSize .sz');
     if (b && !b.disabled) { ccRead(); const k = b.closest('#ccCity') ? 'city' : b.closest('#ccKind') ? 'kind' : b.closest('#ccDay') ? 'day' : 'size'; cc[k] = b.dataset.v; ccSave(); ccFormPaint(); }
   });
@@ -449,62 +491,37 @@
     ccRead(); show($('ccMsg'), '');
     const d10 = s => String(s || '').replace(/\D/g, '').slice(-10);
     if (cc.from.length < 5) return show($('ccMsg'), 'Укажите адрес, откуда забрать посылку.');
-    if (cc.to.length < 5) return show($('ccMsg'), 'Укажите, куда доставить посылку.');
+    if (!/^7\d{9}$/.test(d10(cc.ph))) return show($('ccMsg'), 'Укажите ваш мобильный номер.');
+    if (cc.rname.length < 2) return show($('ccMsg'), 'Укажите имя получателя.');
     if (!/^7\d{9}$/.test(d10(cc.rph))) return show($('ccMsg'), 'Укажите мобильный номер получателя.');
-    const tok = localStorage.getItem(LS);
-    if (!tok || !(ccInfo && ccInfo.phone)) {
-      if (!/^7\d{9}$/.test(d10(cc.ph))) return show($('ccMsg'), 'Укажите ваш мобильный номер.');
-      $('ccGo').disabled = true;
-      try {
-        const j = await api({action:'start', phone: cc.ph});
-        if (j.error) return show($('ccMsg'), j.error);
-        ccVid = j.id; ccSave();
-        $('ccCPh').textContent = fmtPh10(d10(cc.ph)); $('ccCCode').textContent = j.code;
-        const wa = String(j.wa || '').replace(/\D/g, ''), txt = j.text || ('Вход в Jyldam: ' + j.code);
-        $('ccCWa').href = 'whatsapp://send?phone=' + wa + '&text=' + encodeURIComponent(txt); $('ccCWa2').href = j.link;
-        show($('ccCMsg'), ''); $('ccCWait').classList.remove('hide'); ccView('ccCode');
-        ccPollUntil = Date.now() + 15 * 60e3; ccPoll();
-      } catch(e) { show($('ccMsg'), 'Нет связи с сервером. Попробуйте ещё раз.'); }
-      finally { $('ccGo').disabled = false; }
-      return;
-    }
-    await ccCreate();
-  }
-  function ccStop(){ if (ccPollT) clearTimeout(ccPollT); ccPollT = null; }
-  async function ccPoll(){
-    ccStop(); if (!ccVid) return;
-    if (!ccPollUntil) ccPollUntil = Date.now() + 15 * 60e3;
-    if (Date.now() > ccPollUntil) { $('ccCWait').classList.add('hide'); show($('ccCMsg'), 'Время вышло. Нажмите «Изменить данные» и попробуйте снова.'); ccVid = null; ccSave(); return; }
+    if (cc.kind === 'courier' && !cc.dcity) return show($('ccMsg'), 'Выберите город получателя.');
+    if (cc.addr.length < 4) return show($('ccMsg'), 'Укажите адрес получателя.');
+    if (cc.kind === 'post' && !/^\d{6}$/.test(cc.idx.replace(/\D/g, ''))) return show($('ccMsg'), 'Укажите почтовый индекс получателя — 6 цифр.');
+    $('ccGo').disabled = true; $('ccGo').textContent = ccPh.length ? 'Отправляем фото…' : 'Оформляем…';
     try {
-      const j = await api({action:'check', id: ccVid});
-      if (j.state === 'ok' && j.token) { localStorage.setItem(LS, j.token); ccVid = null; ccSave(); if (ccInfo) ccInfo.phone = j.phone; else ccInfo = {phone: j.phone}; ccFormShow(); await ccCreate(); return; }
-      if (j.state === 'expired' || j.state === 'gone' || j.state === 'used') { $('ccCWait').classList.add('hide'); show($('ccCMsg'), 'Код больше не действует. Нажмите «Изменить данные» и попробуйте снова.'); ccVid = null; ccSave(); return; }
-    } catch(e) {}
-    ccPollT = setTimeout(ccPoll, document.hidden ? 8000 : 3000);
-  }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ccVid) ccPoll(); });
-  async function ccCreate(){
-    $('ccGo').disabled = true; show($('ccMsg'), '');
-    try {
-      const j = await api({action:'courier_create', token: localStorage.getItem(LS) || '', data: {city: cc.city, kind: cc.kind, size: cc.size, from: cc.from, to: cc.to, rphone: cc.rph, day: cc.day, name: cc.name}});
-      if (j._status === 401) { localStorage.removeItem(LS); if (ccInfo) ccInfo.phone = null; ccFormPaint(); return show($('ccMsg'), 'Подтвердите номер ещё раз — нажмите «Вызвать курьера».'); }
+      const j = await api({action:'courier_create', token: localStorage.getItem(LS) || '', photos: ccPh,
+        data: {city: cc.city, kind: cc.kind, size: cc.size, from: cc.from, name: cc.name, phone: cc.ph, rname: cc.rname, rphone: cc.rph,
+               dcity: cc.kind === 'courier' ? cc.dcity : '', addr: cc.addr, index: cc.kind === 'post' ? cc.idx : '', day: cc.day}});
       if (j.partner) { if (j.wa && ccInfo) ccInfo.wa = j.wa; cc.who = 'partner'; ccSave(); return ccPartnerShow(j.partner); }
       if (j.error) return show($('ccMsg'), j.error);
-      $('ccDoneText').textContent = 'Курьер приедет ' + ruDay(j.day) + ' ' + (j.window || 'с 11:00 до 16:00') + ' по адресу: ' + cc.from + '. Стоимость доставки — ' + money(j.price) + '.';
-      cc = {who:'', city: cc.city, kind:'courier', size:'S', day:'', from:'', name: cc.name, to:'', rph:''}; ccSave();
-      ['ccFrom','ccTo','ccRph'].forEach(id => $(id).value = '');
+      $('ccDoneText').innerHTML = 'Номер заказа: <b style="font-size:20px;color:#0e1836">' + esc(j.code || '') + '</b><br>Курьер приедет ' + esc(ruDay(j.day)) + ' ' + esc(j.window || 'с 11:00 до 16:00')
+        + ' по адресу: ' + esc(cc.from) + '. Стоимость доставки — ' + esc(money(j.price)) + '.'
+        + (ccPh.length && !j.photos ? '<br><span style="color:#b4231a">Фото не загрузились — покажите посылку курьеру.</span>' : '')
+        + '<br>Где посылка — смотрите во вкладке «По номеру» по номеру заказа.';
+      cc = Object.assign({}, cc, {who:'', size:'S', day:'', rname:'', rph:'', addr:'', idx:''}); ccPh = []; ccSave();
+      ['ccRname','ccRph','ccAddr','ccIdx'].forEach(id => $(id).value = '');
       ccView('ccDone');
     } catch(e) { show($('ccMsg'), 'Нет связи с сервером. Попробуйте ещё раз.'); }
-    finally { $('ccGo').disabled = false; }
+    finally { $('ccGo').disabled = false; $('ccGo').textContent = 'Вызвать курьера'; }
   }
   $('ccGo').onclick = ccGo;
-  $('ccCBack').onclick = () => { ccStop(); ccVid = null; ccSave(); ccFormShow(); };
+  $('ccCBack').onclick = () => ccFormShow();
   $('ccAgain').onclick = () => { cc.who = 'private'; ccSave(); ccFormShow(); };
 
   // ── адрес вида track.html?q=НОМЕР, #my или #courier ──
   const sp = new URLSearchParams(location.search);
   if (sp.get('q')) { $('q').value = sp.get('q'); track(); }
-  else if (location.hash === '#courier' || cc.vid) tab('courier');
+  else if (location.hash === '#courier') tab('courier');
   else if (location.hash === '#my' || localStorage.getItem(LS)) tab('my');
 })();
 </script>
