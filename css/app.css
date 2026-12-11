@@ -2515,65 +2515,114 @@ input[type=datetime-local]::-webkit-date-and-time-value,input[type=month]::-webk
 .pack-sizes{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-top:6px;font-size:13px;color:var(--muted,#6b7280)}
 .pack-sizes>span{flex:0 0 100%}
 .field .pack-sizes .chk-line{display:inline-flex;width:auto;flex:0 0 auto;margin:0;color:var(--ink,inherit)}
-/* ЭКРАН ВХОДА В ПРИЛОЖЕНИИ — по векторному макету владельца от 11.12.2026 (jyldam_login_B_app_vector.pdf,
-   страница 293×633 pt; размеры ниже — пункты макета × 1,33 для экрана шириной ~390 px).
+/* ЭКРАН ВХОДА В ПРИЛОЖЕНИИ — по векторному макету владельца от 12.12.2026 (jyldam_start_G2_vector.pdf,
+   страница 293×633 pt; размеры — пункты макета × 1,333 для экрана шириной 390 px, крупное — в vw).
    Действует только внутри приложения — класс app-ios ставит js/19-pwa.js; в браузере вход прежний.
-   Фон: градиент #1C3FA6 → #0B2A86, поверх светлый круг #8AA6EC (55 %) и тёмный эллипс — тем же SVG, что в макете,
-   растянут по ширине экрана. Логотип — вектор assets/logo-white.svg. Белая карточка прижата к низу.
-   Экран ЗАКРЕПЛЁН (position:fixed, без прокрутки): иначе страница «бегала» под пальцем.
-   Высоту и сдвиг задаёт js/19 по видимой части окна (--al-h, --al-top): когда открыта
-   клавиатура, карточка встаёт вплотную над ней, а подпись в шапке убирается (.al-kb). */
+   Два шага (класс на #loginScreen): al-s1 — стартовый экран .al-start, al-s2 — вход (.al-hero + .login-card).
+   Фон: сверху #5A78C9, над белым листом — дуга тёмного круга #0C2A86 (радиус 337,5 pt, центр на 64 % ширины):
+   она рисуется ::before у листа, поэтому стоит ровно над ним на любой высоте экрана.
+   Экран ЗАКРЕПЛЁН (position:fixed, без прокрутки). Высоту и сдвиг задаёт js/19 по видимой части окна
+   (--al-h, --al-top): когда открыта клавиатура, лист встаёт вплотную над ней, а шапка убирается (.al-kb). */
 .app-ios .login-bg{display:none}
 .app-ios .login-wrap{position:fixed;left:0;right:0;top:var(--al-top,0px);bottom:auto;height:var(--al-h,100dvh);min-height:0;
-  width:100vw;max-width:100vw;overflow:hidden;overscroll-behavior:none;touch-action:pan-y;padding:0;place-items:stretch;
-  grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
-  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 293 633'%3E%3Ccircle cx='105' cy='105' r='195' fill='%238aa6ec' fill-opacity='.549'/%3E%3Cellipse cx='165' cy='337.5' rx='210' ry='112.5' fill='%230b2a86'/%3E%3C/svg%3E") left top/100% auto no-repeat,linear-gradient(180deg,#1c3fa6 0%,#0b2a86 100%) #0b2a86}
+  width:100vw;max-width:100vw;overflow:hidden;overflow:clip;overscroll-behavior:none;touch-action:pan-y;padding:0;place-items:stretch;
+  grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;background:#5a78c9;
+  font-family:'Inter',-apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .app-ios .login-wrap::before,.app-ios .login-wrap::after{content:none}
-/* Пока открыт экран входа, сама страница под ним не прокручивается и не «пружинит»:
-   иначе закреплённый экран катался вверх-вниз вместе с ней (снимок владельца 11.12.2026). */
 html.app-ios:has(#loginScreen:not([style*="none"])),html.app-ios:has(#loginScreen:not([style*="none"])) body{
   overflow:hidden;height:100%;overscroll-behavior:none}
 html.app-ios:has(#loginScreen:not([style*="none"])) body{position:fixed;inset:0;width:100%}
-.al-hero{display:none}
-.app-ios .al-hero{display:block;min-height:0;overflow:hidden;padding:max(66px,calc(env(safe-area-inset-top,0px) + 14px)) 6.15vw 0}
-.app-ios .al-hero-logo{height:auto;width:min(77.3vw,360px);display:block}
-.app-ios .al-hero-tag{margin-top:min(10.2vw,44px);max-width:440px;color:#fff;font-weight:800;font-size:min(8.7vw,40px);line-height:1.1;letter-spacing:-.012em}
+.al-hero,.al-start{display:none}
+.app-ios .login-wrap.al-s1 .al-hero,.app-ios .login-wrap.al-s1 .login-card,.app-ios .login-wrap.al-s2 .al-start{display:none}
+.app-ios .al-start{grid-row:1/-1;display:flex;flex-direction:column;min-height:0;text-align:left}
+.app-ios .al-top{flex:1 1 auto;min-height:0;overflow:hidden;padding:calc(env(safe-area-inset-top,0px) + clamp(10px,5.6vh,52px)) 6.15vw 0}
+.app-ios .al-logo{display:block;width:min(77.5vw,330px);height:auto}
+.app-ios .al-stitle{margin-top:clamp(16px,4.9vh,42px);color:#fff;font-weight:800;font-size:min(8.97vw,40px);line-height:1.085;letter-spacing:-.018em;max-width:360px}
+/* белый лист и дуга тёмного круга над ним */
+.app-ios .al-sheet,.app-ios .login-card{position:relative;z-index:auto;background:#fff;border-radius:28px 28px 0 0}
+.app-ios .al-sheet::before,.app-ios .login-card::before{content:'';position:absolute;z-index:-1;pointer-events:none;
+  width:230.8vw;height:230.8vw;left:-51.3vw;top:-20.5vw;border-radius:50%;background:#0c2a86}
+.app-ios .login-card::before{top:calc(-1 * min(43.6vw,19vh))}
+.app-ios .al-sheet{flex:0 0 auto;padding:26px 5.64vw calc(env(safe-area-inset-bottom,0px) + 18px)}
+/* карточки выбора */
+.app-ios .al-card{position:relative;display:flex;align-items:center;gap:16px;width:100%;box-sizing:border-box;margin:0;
+  border:0;text-align:left;font:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:transform .12s ease}
+.app-ios .al-card:active{transform:scale(.985)}
+.app-ios .al-c1,.app-ios .al-c2{min-height:98px;padding:0 18px 0 18px;border-radius:24px;overflow:hidden}
+.app-ios .al-c1::after,.app-ios .al-c2::after{content:'';position:absolute;width:150px;height:150px;right:-40px;top:-50px;
+  border-radius:50%;background:rgba(255,255,255,.12);pointer-events:none}
+.app-ios .al-c1{background:#1c3fa6;color:#fff;box-shadow:0 16px 30px -14px rgba(28,63,166,.6)}
+.app-ios .al-c2{margin-top:12px;background:#ffc21a;color:#0b2a86;box-shadow:0 16px 30px -14px rgba(224,154,42,.55)}
+.app-ios .al-c3{margin-top:14px;min-height:62px;padding:0 16px 0 14px;gap:12px;border-radius:20px;background:#f4f5fa;color:#131b3a}
+.app-ios .al-ic{flex:0 0 auto;display:grid;place-items:center;width:58px;height:58px;border-radius:17px}
+.app-ios .al-ic svg{width:22px;height:22px}
+.app-ios .al-c1 .al-ic{background:rgba(255,255,255,.16)}
+.app-ios .al-c2 .al-ic{background:rgba(255,255,255,.5)}
+.app-ios .al-c3 .al-ic{width:38px;height:38px;border-radius:11px;background:#fff;color:#5b6482}
+.app-ios .al-c3 .al-ic svg{width:19px;height:19px}
+.app-ios .al-ct{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:5px;position:relative;z-index:1}
+.app-ios .al-ct b{font-size:20px;font-weight:800;line-height:1.1;letter-spacing:-.01em}
+.app-ios .al-ct small{font-size:14px;font-weight:500;line-height:1.2;opacity:.78}
+.app-ios .al-c3 .al-ct{gap:2px}
+.app-ios .al-c3 .al-ct b{font-size:15px;font-weight:700}
+.app-ios .al-c3 .al-ct small{font-size:12.5px;color:#5b6482;opacity:1}
+.app-ios .al-go{flex:0 0 auto;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;position:relative;z-index:1}
+.app-ios .al-go svg{width:16px;height:16px}
+.app-ios .al-c1 .al-go{background:#fff;color:#1c3fa6}
+.app-ios .al-c2 .al-go{background:#0b2a86;color:#ffc21a}
+.app-ios .al-c3 .al-go{width:22px;background:none;color:#9aa1bc}
+.app-ios .al-c3 .al-go svg{width:18px;height:18px}
+.app-ios .al-help{margin-top:clamp(18px,4.2vh,44px);display:flex;align-items:center;justify-content:center;flex-wrap:wrap;font-size:14px;font-weight:500;color:#5b6482;line-height:1.3}
+.app-ios .al-help a{display:inline-flex;align-items:center;gap:6px;margin-left:6px;color:#17653a;font-weight:700;text-decoration:none}
+.app-ios .al-help a svg{width:17px;height:17px}
+.app-ios .al-help2{margin-top:14px;font-size:13.5px}
+.app-ios .al-help2 a{margin-left:4px}
+/* шаг 2: шапка с «Назад» и логотипом */
+.app-ios .al-hero{display:block;min-height:0;overflow:hidden;padding:calc(env(safe-area-inset-top,0px) + clamp(8px,1.6vh,14px)) 5.1vw 0}
+.app-ios .al-back{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 16px 0 10px;border:0;border-radius:19px;
+  background:rgba(255,255,255,.18);color:#fff;font:inherit;font-size:14px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.app-ios .al-back:active{background:rgba(255,255,255,.28)}
+.app-ios .al-back svg{width:18px;height:18px}
+.app-ios .al-hero-logo{display:block;height:auto;width:min(80.9vw,345px);margin:clamp(18px,6.3vh,56px) 0 0 1.05vw}
 .app-ios .login-wrap.al-kb .al-hero{visibility:hidden}
-.app-ios .login-card{width:auto;max-width:none;align-self:end;justify-self:stretch;box-sizing:border-box;margin:0;
-  padding:24px 24px calc(env(safe-area-inset-bottom,0px) + 22px);background:#fff;border:0;border-radius:30px 30px 0 0;
-  box-shadow:0 -18px 50px -30px rgba(4,16,70,.7);overflow:visible;backdrop-filter:none}
+.app-ios .login-card{text-align:left;width:auto;max-width:none;align-self:end;justify-self:stretch;box-sizing:border-box;margin:0;
+  padding:26px 5.64vw calc(env(safe-area-inset-bottom,0px) + 22px);border:0;box-shadow:none;overflow:visible;backdrop-filter:none}
 .app-ios .login-wrap.al-kb .login-card{padding-bottom:14px}
+.app-ios .login-wrap.al-kb .login-card::before{display:none}
 .app-ios .login-card .brand{display:none}
-.app-ios .login-card h1{font-family:inherit;font-weight:800;font-size:26px;text-align:left;margin:0 0 18px;letter-spacing:-.01em;color:#131b3a}
+.app-ios .login-card h1{font-family:inherit;font-weight:800;font-size:26px;line-height:1.15;text-align:left;margin:0;letter-spacing:-.015em;color:#131b3a}
+.app-ios .al-lsub{margin:7px 0 20px;font-size:14px;font-weight:500;line-height:1.35;color:#5b6482}
 .app-ios .login-card p.hint{display:none}
-.app-ios .login-card .field{position:relative;margin-bottom:14px}
+.app-ios .login-card .field{position:relative;margin-bottom:13px}
 .app-ios .login-card .field label{display:none}
-.app-ios .login-card .field input{height:50px;min-height:50px;border-radius:25px;padding:0 50px 0 60px;font-size:18px;color:#131b3a;
-  background-color:#f4f5fa;border:1.5px solid #e1e5f0;background-repeat:no-repeat;background-position:23px center;background-size:22px 22px}
-.app-ios .login-card .field input::placeholder{color:#7a829c}
-.app-ios .login-card .field input:focus{border-color:#1c3fa6;background-color:#fff;outline:none}
-.app-ios .login-card #email{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6478' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.6 3.5h2.3l1.4 4-1.9 1.5a11 11 0 0 0 6.6 6.6l1.5-1.9 4 1.4v2.3a2.1 2.1 0 0 1-2.3 2.1A16.6 16.6 0 0 1 4.5 5.8a2.1 2.1 0 0 1 2.1-2.3z'/%3E%3C/svg%3E")}
-.app-ios .login-card #password{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6478' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='10.5' width='14' height='10' rx='2.2'/%3E%3Cpath d='M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7'/%3E%3Ccircle cx='12' cy='15.5' r='1.1' fill='%235b6478'/%3E%3C/svg%3E")}
-.app-ios .login-eye{position:absolute;right:8px;top:3px;width:44px;height:44px;border:0;background:none;padding:10px;color:#5b6478;cursor:pointer}
+.app-ios .login-card .field input{height:55px;min-height:55px;box-sizing:border-box;border-radius:28px;padding:0 54px 0 58px;font-family:inherit;font-size:16px;font-weight:500;color:#131b3a;
+  background-color:#f4f5fa;border:1px solid #dce0ee;background-repeat:no-repeat;background-position:23px center;background-size:20px 20px}
+.app-ios .login-card .field input::placeholder{color:#9aa1bc;font-weight:500}
+.app-ios .login-card .field input:focus{border-color:#1c3fa6;background-color:#fff;outline:none;box-shadow:0 0 0 3px rgba(28,63,166,.12)}
+.app-ios .login-card #email{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6482' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.6 3.5h2.3l1.4 4-1.9 1.5a11 11 0 0 0 6.6 6.6l1.5-1.9 4 1.4v2.3a2.1 2.1 0 0 1-2.3 2.1A16.6 16.6 0 0 1 4.5 5.8a2.1 2.1 0 0 1 2.1-2.3z'/%3E%3C/svg%3E")}
+.app-ios .login-card #password{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6482' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='10.5' width='14' height='10' rx='2.6'/%3E%3Cpath d='M8.5 10.5V7.8a3.5 3.5 0 0 1 7 0v2.7'/%3E%3C/svg%3E")}
+.app-ios .login-eye{position:absolute;right:9px;top:5.5px;width:44px;height:44px;border:0;background:none;padding:10px;color:#5b6482;cursor:pointer}
 .app-ios .login-eye svg{width:24px;height:24px;display:block}
-.app-ios .login-card #loginBtn{height:52px;border-radius:26px;font-size:18px;font-weight:700;margin-top:0;border:0;color:#fff;
-  background:#1c3fa6;box-shadow:none;justify-content:center}
+.app-ios .login-card #loginBtn{height:56px;border-radius:28px;font-family:inherit;font-size:18px;font-weight:700;margin-top:1px;border:0;color:#fff;
+  background:#1c3fa6;box-shadow:0 12px 24px -14px rgba(28,63,166,.8);justify-content:center}
+.app-ios .login-card #loginBtn:active{background:#17358e}
 .app-ios .login-card #loginBtn::after{content:none}
-.app-ios .al-face{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:52px;margin-top:12px;
-  border-radius:26px;border:1.5px solid #1c3fa6;background:#fff;color:#1c3fa6;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
+.app-ios .al-face{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:56px;margin-top:12px;
+  border-radius:28px;border:1.5px solid #1c3fa6;background:#fff;color:#1c3fa6;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
 .app-ios .al-face[hidden]{display:none}
 .app-ios .al-face svg{width:24px;height:24px;flex:0 0 auto}
 .app-ios .login-forgot{display:none}
-.app-ios .al-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
-.app-ios .al-track{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;height:64px;box-sizing:border-box;
-  border-radius:20px;background:#e8edfb;color:#1c3fa6;font-size:14.5px;font-weight:700;line-height:1.1;text-decoration:none;text-align:center;
-  padding:0 6px;-webkit-tap-highlight-color:transparent}
-.app-ios .al-track:active{background:#d8e0f8}
-.app-ios .al-track svg{width:20px;height:20px;flex:0 0 auto}
-.app-ios .al-track.al-courier{background:#ffc21a;color:#0e1836}
-.app-ios .al-track.al-courier:active{background:#f2b300}
+.app-ios .login-card a[hidden]{display:none}
 .app-ios .login-card .err{text-align:center;margin-top:10px}
 .app-ios .login-card .err:empty{display:none}
+/* низкие экраны (iPhone SE и меньше) */
+@media (max-height:700px){
+  .app-ios .al-c1,.app-ios .al-c2{min-height:86px}
+  .app-ios .al-ic{width:52px;height:52px;border-radius:15px}
+  .app-ios .al-ct b{font-size:19px}
+  .app-ios .al-sheet{padding-top:20px}
+}
 
 /* ЭКРАН PIN-КОДА (js/36-app-lock.js): замок при входе и задание PIN. Размер клавиш считается
    от высоты экрана (--k), чтобы клавиатура целиком помещалась и на низком телефоне. */

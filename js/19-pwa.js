@@ -141,29 +141,58 @@
   // Автоматического показа полосы НЕТ — см. пункт 3. Чтобы вернуть: whenReady(showInstall).
 })();
 
-/* ЭКРАН ВХОДА В ПРИЛОЖЕНИИ ДЛЯ iPhone (макет владельца от 11.12.2026; прежние — 01.12 и 25.11.2026).
-   Разметка входа одна на браузер и приложение. Здесь добавляется то, чего в ней нет:
-   синяя «шапка» с логотипом и подписью, «глаз» у пароля, кнопка Face ID и ссылка
-   «Забыли пароль?». Вид — правила .app-ios в CSS, PIN-код и Face ID — js/36-app-lock.js. */
+/* ЭКРАН ВХОДА В ПРИЛОЖЕНИИ ДЛЯ iPhone — по векторному макету владельца от 12.12.2026
+   (jyldam_start_G2_vector.pdf; прежние — 11.12, 01.12 и 25.11.2026). Два шага:
+   1) стартовый экран (.al-start): «Жду посылку» → track.html, «Хочу отправить» → track.html#courier,
+      «Сотрудник или партнёр» → шаг 2; внизу «Есть вопрос? Напишите нам» (WhatsApp приёма заявок);
+   2) вход (.login-card): «‹ Назад», логотип, «Вход в кабинет», телефон и пароль, «Войти»,
+      «Нет доступа? Написать менеджеру».
+   Шаг — класс на #loginScreen: al-s1 / al-s2. Разметка входа одна на браузер и приложение,
+   здесь добавляется то, чего в ней нет. Вид — правила .app-ios в CSS, PIN-код и Face ID — js/36. */
 (function appLogin(){
   const inApp = /JyldamApp/i.test(navigator.userAgent || '') || /[?&]app=ios/.test(location.search);
   if(!inApp) return;
   document.documentElement.classList.add('app-ios');
+  const WA_CLIENT = '77072109898';   // «Напишите нам» — номер приёма заявок, как в track.html
+  const WA_STAFF = '77475785855';    // «Написать менеджеру» — как во входе partner.html и dds.html
+  const chev = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6l6 6-6 6"/></svg>';
+  const waIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 19.8l1.1-4A8.3 8.3 0 1 1 8.4 18.9z"/><path d="M9.2 8.6c.2-.4.5-.5.8-.5h.5c.2 0 .4.1.5.4l.7 1.6c.1.2 0 .5-.1.7l-.5.6c.6 1.2 1.6 2.1 2.8 2.7l.6-.6c.2-.2.4-.2.7-.1l1.6.7c.3.1.4.3.4.5v.5c0 .3-.2.6-.5.8-.6.4-1.4.5-2.2.2a8.6 8.6 0 0 1-4.9-4.9c-.3-.8-.2-1.6.2-2.2z" fill="currentColor" stroke="none"/></svg>';
   const setup = () => {
     const card = document.querySelector('.login-card');
     if(!card || card.dataset.app) return;
     card.dataset.app = '1';
     const wrap = card.parentNode;
-    const logo = card.querySelector('.login-logo-img');
+    const setStep = n => { wrap.classList.toggle('al-s1', n === 1); wrap.classList.toggle('al-s2', n === 2); };
+
+    /* ---- шаг 1: стартовый экран ---- */
+    const start = document.createElement('div');
+    start.className = 'al-start';
+    start.innerHTML = '<div class="al-top">'
+      + '<img class="al-logo" src="assets/logo-white.svg" alt="Jyldam Logistics">'
+      + '<div class="al-stitle">Доставка по всему Казахстану</div></div>'
+      + '<div class="al-sheet">'
+      + '<a class="al-card al-c1" href="track.html"><span class="al-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20 7v10l-8 4.2L4 17V7z"/><path d="M4 7l8 4.2L20 7M12 11.2v10"/></svg></span>'
+      + '<span class="al-ct"><b>Жду посылку</b><small>Узнать, где мой заказ</small></span><span class="al-go">' + chev + '</span></a>'
+      + '<a class="al-card al-c2" href="track.html#courier"><span class="al-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h11v9h-11z"/><path d="M13.5 9.5h4l3 3.2v2.8h-7z"/><circle cx="6.5" cy="17.2" r="1.8"/><circle cx="17" cy="17.2" r="1.8"/></svg></span>'
+      + '<span class="al-ct"><b>Хочу отправить</b><small>Вызвать курьера к себе</small></span><span class="al-go">' + chev + '</span></a>'
+      + '<button type="button" class="al-card al-c3" id="alToLogin"><span class="al-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15.5" r="3.6"/><path d="M10.6 12.9 19 4.5M16.4 7.1l2.2 2.2M14.3 9.2l1.6 1.6"/></svg></span>'
+      + '<span class="al-ct"><b>Сотрудник или партнёр</b><small>Войти в кабинет</small></span><span class="al-go">' + chev + '</span></button>'
+      + '<div class="al-help">Есть вопрос? <a href="https://wa.me/' + WA_CLIENT + '" target="_blank" rel="noopener">' + waIcon + 'Напишите нам</a></div>'
+      + '</div>';
+    wrap.insertBefore(start, card);
+
+    /* ---- шаг 2: вход ---- */
     const hero = document.createElement('div');
     hero.className = 'al-hero';
-    // Белый логотип — вектор assets/logo-white.svg (контуры из логотипа сайта): чёткий на любом экране.
-    hero.innerHTML = '<img class="al-hero-logo" src="assets/logo-white.svg" alt="Jyldam Logistics">'
-      + '<div class="al-hero-tag">Доставка по всему Казахстану</div>';
+    hero.innerHTML = '<button type="button" class="al-back" id="alBack"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6"/></svg>Назад</button>'
+      + '<img class="al-hero-logo" src="assets/logo-white.svg" alt="Jyldam Logistics">';
     wrap.insertBefore(hero, card);
-    const h = card.querySelector('h1'); if(h) h.textContent = 'Вход';
+    const h = card.querySelector('h1'); if(h) h.textContent = 'Вход в кабинет';
+    const sub = document.createElement('div'); sub.className = 'al-lsub';
+    sub.textContent = 'Для сотрудников, курьеров и партнёров Jyldam.';
+    if(h) h.parentNode.insertBefore(sub, h.nextSibling);
     const login = document.getElementById('email'), pass = document.getElementById('password');
-    if(login){ login.placeholder = 'Номер телефона'; login.setAttribute('inputmode', 'tel'); }
+    if(login){ login.placeholder = '+7 (___) ___-__-__'; login.setAttribute('inputmode', 'tel'); }
     if(pass){
       pass.placeholder = 'Пароль';
       const eye = document.createElement('button');
@@ -174,32 +203,33 @@
       pass.parentNode.appendChild(eye);
     }
     const btn = document.getElementById('loginBtn');
+    const err = document.getElementById('loginErr');
     if(btn){
       // Кнопка Face ID видна, только когда за экраном входа ждёт сессия под замком и
       // Face ID включён — этим управляет alBioPaint в js/36.
       const face = document.createElement('button');
       face.type = 'button'; face.className = 'al-face'; face.id = 'alFaceBtn'; face.hidden = true;
       face.onclick = () => { if(typeof appLockFaceLogin === 'function') appLockFaceLogin(); };
-      // «Забыли пароль?» убрана по макету 11.12.2026; вместо ссылки на отслеживание — кнопка.
-      const err = document.getElementById('loginErr');
       btn.parentNode.insertBefore(face, btn.nextSibling);
-      // По макету 11.12.2026 (вектор): внизу две кнопки — «Отследить посылку» и жёлтая «Вызвать курьера».
-      const tr = card.querySelector('a[href="track.html"]'), cr = card.querySelector('a[href="track.html#courier"]');
-      if(tr){
-        const row = document.createElement('div'); row.className = 'al-row';
-        tr.removeAttribute('style'); tr.className = 'al-track';
-        tr.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20 7v10l-8 4.2L4 17V7z"/><path d="M4 7l8 4.2L20 7M12 11.2v10"/></svg><span>Отследить посылку</span>';
-        row.appendChild(tr);
-        if(cr){
-          cr.removeAttribute('style'); cr.className = 'al-track al-courier';
-          cr.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h11v9h-11z"/><path d="M13.5 9.5h4l3 3.2v2.8h-7z"/><circle cx="6.5" cy="17" r="1.8"/><circle cx="17" cy="17" r="1.8"/></svg><span>Вызвать курьера</span>';
-          row.appendChild(cr);
-        }
-        btn.parentNode.insertBefore(row, face.nextSibling);
-      }
-      // сообщение об ошибке — сразу под «Войти», а не под ссылкой в самом низу
+      // сообщение об ошибке — сразу под «Войти»
       if(err) btn.parentNode.insertBefore(err, face);
+      const help = document.createElement('div'); help.className = 'al-help al-help2';
+      help.innerHTML = 'Нет доступа? <a href="https://wa.me/' + WA_STAFF + '" target="_blank" rel="noopener">Написать менеджеру</a>';
+      btn.parentNode.insertBefore(help, face.nextSibling);
     }
+    // ссылки «Где моя посылка» и «Вызвать курьера» из общей разметки — на стартовом экране
+    card.querySelectorAll('a[href^="track.html"]').forEach(a => { a.hidden = true; a.style.display = 'none'; });
+    // дуга тёмного круга шире экрана: без этого фокус в поле прокручивал закреплённый экран вбок и вверх
+    wrap.addEventListener('scroll', () => { if(wrap.scrollTop || wrap.scrollLeft){ wrap.scrollTop = 0; wrap.scrollLeft = 0; } });
+    document.getElementById('alToLogin').onclick = () => {
+      setStep(2);
+      setTimeout(() => { try{ if(login && (!login.value || /^\+7\s*$/.test(login.value))) login.focus(); }catch(e){} }, 60);
+    };
+    document.getElementById('alBack').onclick = () => { try{ document.activeElement && document.activeElement.blur(); }catch(e){} setStep(1); };
+    setStep(1);
+    // появилось сообщение (неверный пароль, нет связи, сохранённый вход не ответил) — его видно только на шаге 2
+    if(err) new MutationObserver(() => { if((err.textContent || '').trim()) setStep(2); })
+      .observe(err, {childList:true, characterData:true, subtree:true});
     /* Клавиатура. Карточка прижата к низу экрана, и клавиатура закрывала бы поля. Экран
        входа закреплён (position:fixed), поэтому подгоняем его под видимую часть окна сами:
        высота = то, что осталось над клавиатурой. Карточка встаёт вплотную над ней. */
