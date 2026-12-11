@@ -121,6 +121,11 @@
   .mini{display:inline-flex;gap:3px;align-items:center}
   .mini i{display:inline-block;height:6px;border-radius:99px}
   /* окно товара */
+  .st-perm{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;margin:2px 4px 2px 0;background:#eef2fb;color:#2546c9}
+  .st-perm.off{background:#f1f2f5;color:#9aa6bd;text-decoration:line-through}
+  .st-chk{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:6px 0;cursor:pointer;background:#fff;font-weight:500;font-size:14px;color:var(--ink)}
+  .st-chk input{width:18px;height:18px;margin:0;flex:none}
+  .st-chk small{display:block;font-weight:400;color:var(--muted);font-size:12px}
   .ov{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:50;display:flex;justify-content:flex-end}
   .drawer{background:#f6f8fc;width:min(860px,100%);height:100%;overflow-y:auto;box-shadow:-20px 0 40px -20px rgba(15,23,42,.4)}
   .drawer-h{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);padding:14px 18px;display:flex;align-items:center;gap:12px;z-index:2}
@@ -159,7 +164,7 @@
 <body>
 <div class="top"><div class="top-in">
   <div class="brand"><img src="assets/logo.png" alt="Jyldam Logistics" width="587" height="90"><small>Кабинет партнёра</small></div>
-  <div class="who hide" id="who"><span class="pn" id="whoName"></span><button class="btn" id="outBtn" type="button">Выйти</button></div>
+  <div class="who hide" id="who"><span class="pn" id="whoName"></span><span class="pn" id="whoUser" style="font-weight:400;color:var(--muted)"></span><button class="btn" id="outBtn" type="button">Выйти</button></div>
 </div></div>
 
 <div class="wrap">
@@ -178,6 +183,7 @@
       <button class="tab on" data-tab="orders" type="button">Заказы</button>
       <button class="tab" data-tab="products" type="button">Товары и склад</button>
       <button class="tab" data-tab="money" type="button">Движение денег</button>
+      <button class="tab hide" data-tab="staff" type="button">Сотрудники</button>
     </div>
 
     <div class="period" id="period">
@@ -225,6 +231,15 @@
       <p class="note">Нажмите на товар — откроется, в какие города и в какие заказы он ушёл, и журнал склада. «Доступно» — можно отгружать, «В резерве» — отложено под заказы, «В доставке» — у курьера или на почте, «Ждёт возврата» — заказ не выкуплен, товар едет обратно.</p>
     </div>
 
+    <!-- СОТРУДНИКИ (только директору) -->
+    <div class="hide" id="tabStaff">
+      <div class="card">
+        <div class="card-h"><h3>Сотрудники кабинета</h3><div class="sp" style="flex:1"></div><button class="btn pri" id="stAdd" type="button">＋ Сотрудник</button></div>
+        <div class="scroll"><div id="stBox"><div class="empty">Загружаем…</div></div></div>
+      </div>
+      <p class="note">Каждому сотруднику — свой логин и пароль и только те разделы, которые вы отметите: «Заказы», «Товары и склад», «Движение денег». Директор видит всё и один управляет сотрудниками. Отключённый сотрудник войти не сможет; сменили пароль или разделы — он войдёт заново.</p>
+    </div>
+
     <!-- ДЕНЬГИ -->
     <div class="hide" id="tabMoney">
       <div class="hero h3" id="monHero"></div>
@@ -265,6 +280,7 @@
   const P={from:'',to:'',kind:'month',by:'created'};                 // период — общий для вкладок
   const f={q:'',delivery:'',send:'',geo:'',offset:0};   // заказы
   const m={q:'',type:'',offset:0};                       // деньги
+  let me=null;try{me=JSON.parse(localStorage.getItem('fpMe')||'null');}catch(e){}
   let tab='orders',seq=0,mseq=0,products=null,prodSeq=0,qTimer=0,mqTimer=0,geoAll=false,lastGeos=[];
 
   async function call(body){
@@ -272,6 +288,7 @@
     let j=null;try{j=await r.json();}catch(e){}
     if(!j)throw new Error('Сервер не ответил, попробуйте ещё раз');
     if(j.error==='auth'){dropSession('Вход закончился — войдите ещё раз.');throw new Error('auth');}
+    if(j.denied&&j.perms){setMe(Object.assign({},me||{},{perms:j.perms}));if(!canTab(tab))setTimeout(()=>switchTab(firstTab()),0);}
     return j;
   }
   function show(logged){
@@ -280,10 +297,22 @@
     if(!logged)setTimeout(()=>$('lg').focus(),50);
   }
   function dropSession(text){
-    token='';try{localStorage.removeItem('fpToken');}catch(e){}
+    token='';me=null;try{localStorage.removeItem('fpToken');localStorage.removeItem('fpMe');}catch(e){}
     closeDrawer();show(false);
     if(text){$('lgMsg').textContent=text;$('lgMsg').classList.remove('hide');}
   }
+  const TAB_PERM={orders:'orders',products:'products',money:'finance',staff:'staff'};
+  const canTab=t=>!me||!me.perms||!!me.perms[TAB_PERM[t]];
+  function setMe(j){
+    if(!j||!j.perms)return;
+    me={role:j.role,name:j.name,perms:j.perms};try{localStorage.setItem('fpMe',JSON.stringify(me));}catch(e){}
+    paintTabs();
+  }
+  function paintTabs(){
+    document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hide',!canTab(x.dataset.tab)));
+    $('whoUser').textContent=me&&me.name?'· '+me.name:'';
+  }
+  function firstTab(){return ['orders','products','money','staff'].find(canTab)||'orders';}
   function setPartner(n){if(n&&n!==partner){partner=n;$('whoName').textContent=n;try{localStorage.setItem('fpPartner',n);}catch(e){}}}
 
   // ---- период
@@ -313,7 +342,7 @@
   document.querySelectorAll('#byBox button').forEach(b=>b.onclick=()=>{if(P.by===b.dataset.by)return;P.by=b.dataset.by;document.querySelectorAll('#byBox button').forEach(x=>x.classList.toggle('on',x===b));if(P.by==='pay')f.send='';onPeriod();});
   const isPay=()=>P.by==='pay';
   function onPeriod(){f.offset=0;m.offset=0;products=null;reload();}
-  function reload(){if(tab==='orders')loadOrders();else if(tab==='products')loadProducts();else loadMoney();}
+  function reload(){if(tab==='orders')loadOrders();else if(tab==='products')loadProducts();else if(tab==='staff')loadStaff();else loadMoney();}
 
   $('loginBox').addEventListener('submit',async e=>{
     e.preventDefault();
@@ -325,7 +354,8 @@
       if(!j.ok){$('lgMsg').textContent=j.error||'Неверный логин или пароль';$('lgMsg').classList.remove('hide');return;}
       token=j.token;partner=j.partner||'';
       try{localStorage.setItem('fpToken',token);localStorage.setItem('fpPartner',partner);}catch(e2){}
-      $('pw').value='';products=null;resetOrders();setPeriod('month');show(true);switchTab('orders');
+      setMe(j);
+      $('pw').value='';products=null;resetOrders();setPeriod('month');show(true);switchTab(firstTab());
     }catch(err){$('lgMsg').textContent=err.message;$('lgMsg').classList.remove('hide');}
     finally{b.disabled=false;b.textContent='Войти';}
   });
@@ -563,16 +593,66 @@
 
   // ---- вкладки
   function switchTab(t){
+    if(!canTab(t))t=firstTab();
     tab=t;
     document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.tab===t));
-    $('byBox').classList.toggle('hide',t==='money');
-    $('tabOrders').classList.toggle('hide',t!=='orders');$('tabProducts').classList.toggle('hide',t!=='products');$('tabMoney').classList.toggle('hide',t!=='money');
+    $('byBox').classList.toggle('hide',t==='money');$('period').classList.toggle('hide',t==='staff');
+    $('tabOrders').classList.toggle('hide',t!=='orders');$('tabProducts').classList.toggle('hide',t!=='products');$('tabMoney').classList.toggle('hide',t!=='money');$('tabStaff').classList.toggle('hide',t!=='staff');
     reload();
   }
   document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>switchTab(t.dataset.tab));
 
-  setPeriod('month');resetOrders();
-  if(token){show(true);switchTab('orders');}else show(false);
+  // ================= СОТРУДНИКИ =================
+  const PERMS=[['orders','Заказы','заказы, касса выкупа, куда едут'],['products','Товары и склад','товары, остатки, куда ушёл товар'],['finance','Движение денег','проводки, приход и расход, статьи']];
+  let staff=[];
+  async function loadStaff(){
+    $('stBox').innerHTML='<div class="empty">Загружаем…</div>';
+    let j;try{j=await call({action:'staff_list'});}catch(err){if(err.message!=='auth')$('stBox').innerHTML='<div class="empty">'+esc(err.message)+'</div>';return;}
+    if(j.error){$('stBox').innerHTML='<div class="empty">'+esc(j.error)+'</div>';return;}
+    staff=j.rows||[];
+    $('stBox').innerHTML='<table style="min-width:720px"><thead><tr><th>Сотрудник</th><th>Логин</th><th>Разделы</th><th>Последний вход</th><th></th></tr></thead><tbody>'
+      +staff.map(u=>{const dir=u.role==='director',pr=u.perms||{};
+        const chips=dir?'<span class="st-perm">все разделы</span><span class="st-perm">сотрудники</span>':PERMS.map(p=>'<span class="st-perm'+(pr[p[0]]?'':' off')+'">'+esc(p[1])+'</span>').join('');
+        return '<tr'+(u.active?'':' style="opacity:.55"')+'><td data-l="Сотрудник"><div><b>'+esc(u.name||u.login)+'</b><span class="sub">'+(dir?'директор':'сотрудник')+(u.active?'':' · отключён')+(u.locked?' · вход заблокирован на 15 мин':'')+(u.id===j.me?' · это вы':'')+'</span></div></td>'
+          +'<td data-l="Логин">'+esc(u.login)+'</td><td data-l="Разделы">'+chips+'</td>'
+          +'<td data-l="Последний вход">'+(u.last_login_at?esc(new Date(u.last_login_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})):'ещё не входил')+'</td>'
+          +'<td data-l=""><button class="btn" type="button" data-st="'+esc(u.id)+'">Изменить</button></td></tr>';}).join('')+'</tbody></table>';
+    $('stBox').querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>staffForm(staff.find(u=>u.id===b.dataset.st)));
+  }
+  function genPass(){const a='abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=new Uint32Array(10);crypto.getRandomValues(r);return Array.from(r,x=>a[x%a.length]).join('');}
+  function staffForm(u){
+    const isNew=!u,dir=u&&u.role==='director',pr=(u&&u.perms)||{orders:true,products:false,finance:false};
+    $('drawer').innerHTML='<div class="drawer-h"><h2>'+(isNew?'Новый сотрудник':esc(u.name||u.login))+'</h2><button class="x" type="button" id="dX">×</button></div>'
+      +'<div class="drawer-b"><div class="card" style="padding:16px 18px">'
+      +'<label for="sfN">Имя</label><input id="sfN" value="'+esc(u?u.name||'':'')+'" placeholder="например, Айгуль — бухгалтер">'
+      +'<label for="sfL">Логин</label><input id="sfL" value="'+esc(u?u.login:'')+'" autocapitalize="none" spellcheck="false" placeholder="латиница, цифры, точка">'
+      +'<label for="sfP">'+(isNew?'Пароль':'Новый пароль')+'</label><div style="display:flex;gap:8px"><input id="sfP" style="flex:1" placeholder="'+(isNew?'не короче 8 знаков':'оставьте пустым — пароль не изменится')+'" autocomplete="new-password"><button class="btn" type="button" id="sfG">Придумать</button></div>'
+      +(dir?'<p class="note" style="margin-top:14px">Директор видит все разделы и управляет сотрудниками. Логин и пароль директора меняет и менеджер Jyldam Logistics.</p>'
+        :'<label>Какие разделы видит</label>'+PERMS.map(p=>'<label class="st-chk"><input type="checkbox" data-sp="'+p[0]+'"'+(pr[p[0]]?' checked':'')+'><span>'+esc(p[1])+'<small>'+esc(p[2])+'</small></span></label>').join('')
+        +(isNew?'':'<label class="st-chk"><input type="checkbox" id="sfA"'+(u.active?' checked':'')+'><span>Может входить<small>снимите — сотрудник войти не сможет</small></span></label>'))
+      +'<div class="msg hide" id="sfM"></div><div class="msg hide" id="sfOk" style="background:#e8f5ec;color:#1f7a3a"></div>'
+      +'<button class="btn pri" type="button" id="sfS" style="width:100%;margin-top:16px;height:44px">Сохранить</button></div></div>';
+    $('ov').classList.remove('hide');document.body.style.overflow='hidden';$('dX').onclick=closeDrawer;
+    $('sfG').onclick=()=>{$('sfP').value=genPass();};
+    $('sfS').onclick=async()=>{
+      const perms={};document.querySelectorAll('[data-sp]').forEach(c=>perms[c.dataset.sp]=c.checked);
+      const pass=$('sfP').value,login=$('sfL').value.trim();
+      const body={action:'staff_save',id:u?u.id:'',name:$('sfN').value.trim(),login,password:pass,perms,active:$('sfA')?$('sfA').checked:true};
+      const b=$('sfS');b.disabled=true;$('sfM').classList.add('hide');
+      try{
+        const j=await call(body);
+        if(!j.ok){$('sfM').textContent=j.error||'Не сохранилось';$('sfM').classList.remove('hide');return;}
+        loadStaff();
+        if(pass){$('sfOk').innerHTML='Сохранено. Передайте сотруднику:<br>адрес — <b>'+esc(location.origin+location.pathname)+'</b><br>логин — <b>'+esc(login.toLowerCase())+'</b><br>пароль — <b>'+esc(pass)+'</b><br><span style="font-weight:400">Пароль показывается один раз.</span>';$('sfOk').classList.remove('hide');b.classList.add('hide');}
+        else closeDrawer();
+      }catch(err){if(err.message!=='auth'){$('sfM').textContent=err.message;$('sfM').classList.remove('hide');}}
+      finally{b.disabled=false;}
+    };
+  }
+  $('stAdd').onclick=()=>staffForm(null);
+
+  setPeriod('month');resetOrders();paintTabs();
+  if(token){show(true);switchTab(firstTab());call({action:'me'}).then(j=>{if(j&&j.ok){setMe(j);if(!canTab(tab))switchTab(firstTab());}}).catch(()=>{});}else show(false);
 })();
 </script>
 </body>

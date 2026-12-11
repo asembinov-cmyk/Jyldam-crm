@@ -1192,7 +1192,7 @@ function whPartnerModal(id){
     ${whPartnerCertReady()?`<div class="field full"><label>Ссылка на сертификат</label><input id="whp_cert" value="${esc(d.cert_url||'')}" inputmode="url" placeholder="https://…"><span class="hint">Печатается QR-кодом «Сертификат тут» на курьерской накладной заказов этого партнёра. Пусто — блока на накладной нет.</span></div>`:''}
     ${whPartnerStaffReady()?`<div class="field full"><label>Номер партнёра у KET</label><input id="whp_staff" value="${esc(d.ket_staff_ids||'')}" inputmode="numeric" placeholder="напр. 99906877"><span class="hint">Номер, под которым партнёр шлёт заказы в «CPA трафик» (staff_id). Если номеров несколько — через запятую. По паре «номер + тех название» заказу подбирается товар: одно и то же название у разных партнёров — разные товары. Пусто — товары партнёра подбираются только по названию.</span></div>`:''}
     ${id&&isAdmin()?`<div class="field full"><label>Приём заказов по API (прямая интеграция)</label><div id="whp_api_box" class="hint">Загружаем…</div></div>
-    <div class="field full"><label>Кабинет партнёра (его вход: только свои заказы и свои товары)</label><div id="whp_cab_box" class="hint">Загружаем…</div></div>`:''}
+    <div class="field full"><label>Кабинет партнёра — вход директора (видит всё и сам заводит своих сотрудников)</label><div id="whp_cab_box" class="hint">Загружаем…</div></div>`:''}
   </div>`;
   showModal(id?'Изменить партнёра CPA трафика':'Новый партнёр CPA трафика',body,async()=>{
     const name=val('whp_name').trim();if(!name){toast('Введите название');return false;}
@@ -1256,7 +1256,7 @@ async function whPartnerCabLoad(id){
   const url=location.origin+'/partner.html';
   let head;
   if(!d)head='Входа нет — партнёр в кабинет зайти не может.';
-  else if(d.active)head=`<b style="color:#1F7A3A">Вход включён</b> · логин «${esc(d.login||'')}» · последний вход: ${dt(d.last_login_at)}${d.locked?' · <b style="color:var(--rust)">временно заблокирован за неверные пароли</b>':''}`;
+  else if(d.active)head=`<b style="color:#1F7A3A">Вход директора включён</b> · логин «${esc(d.login||'')}» · последний вход: ${dt(d.last_login_at)}${d.locked?' · <b style="color:var(--rust)">временно заблокирован за неверные пароли</b>':''}${d.staff?` · сотрудников партнёра: ${d.staff_active} из ${d.staff}`:''}`;
   else head=`<b style="color:var(--rust)">Вход отключён</b> · логин «${esc(d.login||'')}»`;
   box.innerHTML=head+`<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px">
       <input id="whp_cab_login" placeholder="логин (латиница, цифры)" autocapitalize="none" autocomplete="off" spellcheck="false" value="${esc(d&&d.login||'')}">
@@ -1268,7 +1268,7 @@ async function whPartnerCabLoad(id){
       ${d&&d.active?'<button type="button" class="btn sm ghost" id="whp_cab_off">Отключить вход</button>':''}
       <a class="btn sm ghost" href="partner.html" target="_blank" rel="noopener" style="text-decoration:none">Открыть кабинет</a>
     </div>
-    <div style="margin-top:6px">Адрес для партнёра: <b>${esc(url)}</b>. Он видит только свои заказы и остатки своих товаров, менять ничего не может. Пароль не хранится в открытом виде — передайте его партнёру сразу; забыл — задайте новый.</div>`;
+    <div style="margin-top:6px">Адрес для партнёра: <b>${esc(url)}</b>. Директор видит только свои заказы, товары и деньги и во вкладке «Сотрудники» сам заводит логины сотрудникам, отмечая разделы (заказы, товары, деньги). «Отключить вход» закрывает кабинет всем сотрудникам партнёра. Пароль не хранится в открытом виде — передайте его партнёру сразу; забыл — задайте новый.</div>`;
   $('whp_cab_gen').onclick=()=>{
     // без похожих знаков (0/O, 1/l/I): пароль диктуют и переписывают руками
     const abc='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -1277,7 +1277,7 @@ async function whPartnerCabLoad(id){
   };
   $('whp_cab_save').onclick=()=>whPartnerCabSave(id,true);
   if($('whp_cab_off'))$('whp_cab_off').onclick=async()=>{
-    if(!confirm('Отключить вход партнёра в кабинет? Его открытые входы закроются сразу.'))return;
+    if(!confirm('Отключить кабинет партнёра? Войти не сможет ни директор, ни его сотрудники; открытые входы закроются сразу.'))return;
     const r=await sb.rpc('fp_user_off',{p_partner:id});
     if(r.error){toast('Не удалось: '+((typeof dbErrText==='function'&&dbErrText(r.error))||r.error.message),5000);return;}
     toast('Вход отключён');whPartnerCabLoad(id);
