@@ -24,6 +24,13 @@
   .top-in{max-width:720px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
   .top img{height:28px;width:auto;display:block}
   .top a.crm{margin-left:auto;font-size:13px;color:var(--muted);text-decoration:none;font-weight:600}
+  .top .back{margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px 0 10px;border-radius:999px;border:1px solid var(--line);
+    background:#fff;color:#1d3aa9;font-size:15px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .top .back svg{width:20px;height:20px;flex:none}
+  .top .back:active{background:#eef2fc}
+  #swipeHint{position:fixed;left:0;top:50%;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:#1d3aa9;color:#fff;display:flex;align-items:center;justify-content:center;
+    box-shadow:0 6px 18px rgba(14,24,54,.25);transform:translateX(-60px);opacity:0;z-index:50;pointer-events:none}
+  #swipeHint svg{width:22px;height:22px}
   .wrap{max-width:720px;margin:0 auto;padding:18px 16px 40px}
   .hero h1{font-size:28px;line-height:1.15;margin-bottom:6px}
   .hero p{margin:0 0 16px;color:var(--muted)}
@@ -132,7 +139,8 @@
 </style>
 </head>
 <body>
-<div class="top"><div class="top-in"><img src="assets/logo.png" alt="Jyldam Logistics"><a class="crm" href="./">Вход для сотрудников</a></div></div>
+<div id="swipeHint" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></div>
+<div class="top"><div class="top-in"><img src="assets/logo.png" alt="Jyldam Logistics"><button class="back" type="button" id="topBack" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Назад</button></div></div>
 <div class="wrap">
   <div class="hero"><h1 id="heroH">Где моя посылка?</h1><p id="heroP">Узнайте, где ваш заказ, по номеру — или посмотрите все свои посылки по номеру телефона.</p></div>
   <div class="tabs"><button class="tab on" data-t="track">По номеру</button><button class="tab" data-t="my">Мои посылки</button><button class="tab" data-t="courier">Вызвать курьера</button></div>
@@ -296,6 +304,28 @@
     </div>`;
   }
 
+  // ── телефон: «+7» по умолчанию и маска +7 XXX XXX XX XX ──
+  const PH_IDS = ['ph','ccPh','ccRph'];
+  function phMask(v){
+    let d = String(v || '').replace(/\D/g, '');
+    if (d[0] === '8' || d[0] === '7') d = d.slice(1);
+    if (d.length > 10 && (d[0] === '8' || d[0] === '7')) d = d.slice(1);
+    d = d.slice(0, 10);
+    let r = '+7';
+    if (d.length) r += ' ' + d.slice(0,3);
+    if (d.length > 3) r += ' ' + d.slice(3,6);
+    if (d.length > 6) r += ' ' + d.slice(6,8);
+    if (d.length > 8) r += ' ' + d.slice(8,10);
+    return r;
+  }
+  function phInit(){
+    PH_IDS.forEach(id => { const el = $(id); if (!el || el._ph) return; el._ph = 1;
+      if (!el.value) el.value = '+7 ';
+      el.addEventListener('input', () => { const m = phMask(el.value); el.value = m === '+7' ? '+7 ' : m; });
+      el.addEventListener('focus', () => { if (!el.value) el.value = '+7 '; setTimeout(() => { try { el.setSelectionRange(el.value.length, el.value.length); } catch(e) {} }, 0); });
+    });
+  }
+
   // ── вкладки ──
   let heroTxt = null;
   function tab(t){
@@ -309,7 +339,33 @@
     if (t === 'my') myOpen();
     if (t === 'courier') ccOpen();
   }
+  let curTab = 'track';
+  const navStack = [];
+  const tab0 = tab;
+  tab = function(t, noPush){ if (!noPush && t !== curTab) navStack.push({tab: curTab}); curTab = t; tab0(t); };
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => tab(b.dataset.t));
+
+  // ── «Назад» сверху и свайп от левого края: сначала шаг внутри «Вызвать курьера», потом прошлая вкладка, потом — на экран входа ──
+  function goBack(){
+    if (curTab === 'courier') {
+      const vis = id => !$(id).classList.contains('hide');
+      if (vis('ccForm') || vis('ccPartner') || vis('ccDone')) { try { if (vis('ccForm')) ccRead(); } catch(e) {} cc.who = ''; ccSave(); ccView('ccWho'); return; }
+    }
+    const prev = navStack.pop();
+    if (prev) { tab(prev.tab, true); return; }
+    location.href = './';
+  }
+  $('topBack').onclick = goBack;
+  (function(){
+    let sx = 0, sy = 0, on = false, dx = 0; const h = $('swipeHint');
+    document.addEventListener('touchstart', e => { const t = e.touches[0]; if (e.touches.length !== 1 || t.clientX > 32) { on = false; return; } on = true; sx = t.clientX; sy = t.clientY; dx = 0; }, {passive:true});
+    document.addEventListener('touchmove', e => { if (!on) return; const t = e.touches[0]; dx = t.clientX - sx; const dy = Math.abs(t.clientY - sy);
+      if (dy > 60 && dy > dx) { on = false; h.style.opacity = 0; h.style.transform = 'translateX(-60px)'; return; }
+      const k = Math.max(0, Math.min(1, dx / 90)); h.style.opacity = k; h.style.transform = 'translateX(' + (-60 + k * 76) + 'px)'; }, {passive:true});
+    document.addEventListener('touchend', () => { if (!on) return; on = false; h.style.transition = 'transform .2s, opacity .2s'; h.style.opacity = 0; h.style.transform = 'translateX(-60px)';
+      setTimeout(() => { h.style.transition = ''; }, 220); if (dx > 80) goBack(); }, {passive:true});
+  })();
+
 
   // ── по номеру ──
   function looksPhone(q){
@@ -432,7 +488,7 @@
     ccView('ccPartner');
   }
   const CC_IN = {ccFrom:'from', ccName:'name', ccPh:'ph', ccRname:'rname', ccRph:'rph', ccAddr:'addr', ccIdx:'idx'};
-  function ccFillInputs(){ Object.keys(CC_IN).forEach(id => { const el = $(id); if (el && !el.value) el.value = cc[CC_IN[id]] || ''; }); }
+  function ccFillInputs(){ Object.keys(CC_IN).forEach(id => { const el = $(id); if (el && (!el.value || el.value === '+7 ') && cc[CC_IN[id]]) el.value = PH_IDS.includes(id) ? phMask(cc[CC_IN[id]]) : cc[CC_IN[id]]; }); phInit(); }
   function ccFormShow(){ ccView('ccForm'); ccFillInputs(); ccFormPaint(); }
   function ccFormPaint(){
     const segOn = (id, v) => $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
@@ -509,7 +565,7 @@
         + (ccPh.length && !j.photos ? '<br><span style="color:#b4231a">Фото не загрузились — покажите посылку курьеру.</span>' : '')
         + '<br>Где посылка — смотрите во вкладке «По номеру» по номеру заказа.';
       cc = Object.assign({}, cc, {who:'', size:'S', day:'', rname:'', rph:'', addr:'', idx:''}); ccPh = []; ccSave();
-      ['ccRname','ccRph','ccAddr','ccIdx'].forEach(id => $(id).value = '');
+      ['ccRname','ccRph','ccAddr','ccIdx'].forEach(id => $(id).value = id === 'ccRph' ? '+7 ' : '');
       ccView('ccDone');
     } catch(e) { show($('ccMsg'), 'Нет связи с сервером. Попробуйте ещё раз.'); }
     finally { $('ccGo').disabled = false; $('ccGo').textContent = 'Вызвать курьера'; }
@@ -518,11 +574,12 @@
   $('ccCBack').onclick = () => ccFormShow();
   $('ccAgain').onclick = () => { cc.who = 'private'; ccSave(); ccFormShow(); };
 
+  phInit();
   // ── адрес вида track.html?q=НОМЕР, #my или #courier ──
   const sp = new URLSearchParams(location.search);
   if (sp.get('q')) { $('q').value = sp.get('q'); track(); }
-  else if (location.hash === '#courier') tab('courier');
-  else if (location.hash === '#my' || localStorage.getItem(LS)) tab('my');
+  else if (location.hash === '#courier') tab('courier', true);
+  else if (location.hash === '#my' || localStorage.getItem(LS)) tab('my', true);
 })();
 </script>
 </body>
