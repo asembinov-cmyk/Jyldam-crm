@@ -459,7 +459,7 @@ function drawPickups(){
     <tbody>${rows.map(p=>`<tr data-prow="${p.id}" style="cursor:pointer" class="${p.partner_id?'pickup-row-qr':''}" title="${p.partner_id?'Пришла от партнёра через кабинет (QR)':''}">
       <td data-label="Дата">${esc(fmtDate(p.pickup_date))}${p.created_at?`<small class="cell-time">создана ${esc(fmtDateTime(p.created_at))}</small>`:''}</td>
       <td data-label="Город">${cityPill(p.city_id)}</td>
-      <td data-label="Наименование"><strong>${esc(p.name)}</strong>${(p.pack_size||p.auto_created||p.ai_created||p.client_created)?`<small class="cell-time">${[p.pack_size?('📦 пакет '+esc(p.pack_size)):'',p.auto_created?'создана автоматом':'',p.ai_created?'🤖 создана ассистентом WhatsApp':'',p.client_created?'📱 вызов курьера клиентом':''].filter(Boolean).join(' · ')}</small>`:''}</td>
+      <td data-label="Наименование"><strong>${esc(p.name)}</strong>${(p.pack_size||p.auto_created||p.ai_created||p.client_created||p.shop_created)?`<small class="cell-time">${[p.pack_size?('📦 пакет '+esc(p.pack_size)):'',p.auto_created?'создана автоматом':'',p.ai_created?'🤖 создана ассистентом WhatsApp':'',p.client_created?'📱 вызов курьера клиентом':'',p.shop_created?'🏪 из кабинета магазина':''].filter(Boolean).join(' · ')}</small>`:''}</td>
       <td data-label="Адрес">${esc(p.address)||'—'}</td>
       <td data-label="Номер">${phoneLink(p.phone)}</td>
       <td data-label="Район">${esc(districtName(p.district_id))}</td>

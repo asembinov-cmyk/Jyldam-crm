@@ -129,6 +129,15 @@
   .sum b{font-family:'Fraunces',serif;font-size:24px}
   .btn.yel{background:#ffc21a;border-color:#ffc21a;color:#0e1836;font-size:17px;height:54px;border-radius:14px;width:100%;margin-top:14px}
   .btn.yel:hover{background:#ffb800}
+  input.pw{letter-spacing:.02em}
+  .pa-h{display:flex;align-items:center;gap:8px}
+  .pa-h h2{font-size:20px;margin:0}
+  .pa-sec{margin-top:22px;font-size:16px;font-weight:800}
+  .pa-it{border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin-top:8px;background:#fff}
+  .pa-it .r1{display:flex;gap:8px;align-items:baseline;font-weight:700}
+  .pa-it .r1 .s{margin-left:auto;font-size:12.5px;font-weight:700;color:#1d3aa9;background:#eef2fc;border-radius:999px;padding:2px 9px;white-space:nowrap}
+  .pa-it .r2{font-size:13px;color:var(--muted);margin-top:3px}
+  .pa-ok{margin-top:12px;padding:10px 12px;border-radius:12px;background:#e7f6ec;color:#17733a;font-weight:600}
   .me2{display:flex;align-items:center;gap:8px;height:48px;padding:0 14px;border-radius:12px;background:var(--ok-bg);color:var(--ok);font-weight:600}
   .me2 button{margin-left:auto;border:0;background:none;color:var(--blue);font-weight:600;cursor:pointer;font-size:13px}
   .done-ic{font-size:46px;text-align:center}
@@ -186,13 +195,26 @@
       </div>
     </div>
     <div id="ccPartner" class="box hide">
-      <h2 style="font-size:20px">Для магазинов-партнёров</h2>
-      <div class="hint" id="ccPartnerNote" style="margin-top:6px">Заявку на забор для магазина примет наш ассистент в WhatsApp или менеджер по телефону — по вашим тарифам из договора.</div>
-      <div class="acts" style="flex-direction:column">
-        <a class="btn wa" id="ccPartnerWa" target="_blank" rel="noopener">Написать в WhatsApp</a>
-        <a class="btn" id="ccPartnerCall" href="tel:+77072109898">Позвонить +7 707 210 98 98</a>
-        <button class="btn sm" type="button" data-ccback>← Назад</button>
+      <div id="paAuth">
+        <div class="pa-h"><h2>Кабинет магазина</h2><button class="btn sm" type="button" data-ccback style="margin-left:auto">Назад</button></div>
+        <div class="hint" id="ccPartnerNote" style="margin-top:6px">Войдите по номеру телефона и паролю. Нет кабинета — зарегистрируйте магазин за минуту.</div>
+        <div class="seg" id="paMode" style="margin-top:12px"><button type="button" data-v="login" class="on">Вход</button><button type="button" data-v="reg">Регистрация</button></div>
+        <div id="paRegF" class="hide">
+          <div class="fl"><label for="paName">Название магазина</label><input id="paName" placeholder="Как вас называть в накладных" autocomplete="organization"></div>
+          <div class="fl"><label>Город</label><div class="seg" id="paCity"><button type="button" data-v="Астана" class="on">Астана</button><button type="button" data-v="Алматы">Алматы</button></div></div>
+          <div class="fl"><label for="paAddr">Адрес, откуда забирать посылки</label><input id="paAddr" placeholder="Улица, дом, офис" autocomplete="street-address"></div>
+        </div>
+        <div class="fl"><label for="paPh">Номер телефона</label><input id="paPh" placeholder="+7 7__ ___ __ __" inputmode="tel" autocomplete="tel"></div>
+        <div class="fl"><label for="paPw" id="paPwL">Пароль</label><input id="paPw" class="pw" type="password" placeholder="Пароль" autocomplete="current-password"></div>
+        <div id="paMsg" class="msg hide"></div>
+        <button class="btn yel" type="button" id="paGo">Войти</button>
+        <div class="hint" id="paHint">Забыли пароль? Позвоните: <a href="tel:+77072109898" style="color:#1d3aa9;font-weight:700">+7 707 210 98 98</a></div>
+        <div class="acts" style="flex-direction:column;margin-top:14px">
+          <a class="btn wa" id="ccPartnerWa" target="_blank" rel="noopener">Заявку можно и в WhatsApp</a>
+          <a class="btn" id="ccPartnerCall" href="tel:+77072109898">Позвонить +7 707 210 98 98</a>
+        </div>
       </div>
+      <div id="paCab" class="hide"></div>
     </div>
     <div id="ccForm" class="box hide">
       <div style="display:flex;align-items:center;gap:8px"><h2 style="font-size:20px">Вызов курьера</h2><button class="btn sm" type="button" data-ccback style="margin-left:auto">Назад</button></div>
@@ -305,7 +327,7 @@
   }
 
   // ── телефон: «+7» по умолчанию и маска +7 XXX XXX XX XX ──
-  const PH_IDS = ['ph','ccPh','ccRph'];
+  const PH_IDS = ['ph','ccPh','ccRph','paPh'];
   function phMask(v){
     let d = String(v || '').replace(/\D/g, '');
     if (d[0] === '8' || d[0] === '7') d = d.slice(1);
@@ -480,13 +502,112 @@
     $('ccPartnerWa').href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Здравствуйте! Нужен курьер на забор.');
     $('ccPartnerCall').href = 'tel:+77072109898';
   }
+  // ── кабинет магазина (db/184): вход по телефону и паролю, регистрация, вызов курьера, заявки и заказы ──
+  const PAT = 'jyShopTok';
+  let paMode = 'login', paCityV = 'Астана', paMeV = null, paDay = '';
   function ccPartnerShow(name){
     ccPartnerLinks();
-    $('ccPartnerNote').textContent = name
-      ? 'Ваш номер записан у магазина «' + name + '». Заявку на забор для магазина примет наш ассистент в WhatsApp или менеджер по телефону — по тарифам из договора.'
-      : 'Заявку на забор для магазина примет наш ассистент в WhatsApp или менеджер по телефону — по вашим тарифам из договора.';
     ccView('ccPartner');
+    if (localStorage.getItem(PAT)) return paLoad();
+    $('paAuth').classList.remove('hide'); $('paCab').classList.add('hide');
+    if (name) $('ccPartnerNote').textContent = 'Ваш номер записан у магазина «' + name + '». Войдите или зарегистрируйтесь с этим номером — менеджер подтвердит вход.';
+    paModePaint(); phInit();
   }
+  function paModePaint(){
+    const reg = paMode === 'reg';
+    $('paMode').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === paMode));
+    $('paCity').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === paCityV));
+    $('paRegF').classList.toggle('hide', !reg);
+    $('paPwL').textContent = reg ? 'Придумайте пароль (не короче 6 знаков)' : 'Пароль';
+    $('paPw').autocomplete = reg ? 'new-password' : 'current-password';
+    $('paGo').textContent = reg ? 'Зарегистрироваться' : 'Войти';
+    $('paHint').innerHTML = reg ? 'Если ваш номер уже записан у магазина, с которым мы работаем, вход откроется после проверки менеджером.'
+      : 'Забыли пароль? Позвоните: <a href="tel:+77072109898" style="color:#1d3aa9;font-weight:700">+7 707 210 98 98</a>';
+    show($('paMsg'), '');
+  }
+  $('paMode').onclick = e => { const b = e.target.closest('button'); if (!b) return; paMode = b.dataset.v; paModePaint(); };
+  $('paCity').onclick = e => { const b = e.target.closest('button'); if (!b) return; paCityV = b.dataset.v; paModePaint(); };
+  $('paGo').onclick = async () => {
+    const reg = paMode === 'reg', d10 = String($('paPh').value).replace(/\D/g, '').slice(-10), pw = $('paPw').value;
+    if (!/^7\d{9}$/.test(d10)) return show($('paMsg'), 'Укажите мобильный номер.');
+    if (pw.length < (reg ? 6 : 1)) return show($('paMsg'), reg ? 'Пароль — не короче 6 знаков.' : 'Введите пароль.');
+    $('paGo').disabled = true; show($('paMsg'), '');
+    try {
+      const j = await api(reg ? {action:'pa_register', phone: d10, password: pw, data: {name: $('paName').value.trim(), city: paCityV, address: $('paAddr').value.trim()}}
+                              : {action:'pa_login', phone: d10, password: pw});
+      if (j.error) return show($('paMsg'), j.error);
+      localStorage.setItem(PAT, j.token); $('paPw').value = '';
+      paMeV = j; paCab();
+    } catch(e) { show($('paMsg'), 'Нет связи с сервером. Попробуйте ещё раз.'); }
+    finally { $('paGo').disabled = false; }
+  };
+  async function paLoad(){
+    $('paAuth').classList.add('hide'); $('paCab').classList.remove('hide');
+    $('paCab').innerHTML = '<div class="note">Загружаем кабинет…</div>';
+    try {
+      const j = await api({action:'pa_me', token: localStorage.getItem(PAT)});
+      if (j._status === 401) { localStorage.removeItem(PAT); return ccPartnerShow(''); }
+      if (j.error) { $('paCab').innerHTML = '<div class="msg">' + esc(j.error) + '</div>'; return; }
+      paMeV = j; paCab();
+    } catch(e) { $('paCab').innerHTML = '<div class="msg">Нет связи с сервером.</div>'; }
+  }
+  async function paLogout(){ const t = localStorage.getItem(PAT); localStorage.removeItem(PAT); paMeV = null; ccPartnerShow(''); if (t) { try { await api({action:'pa_logout', token: t}); } catch(e) {} } }
+  function paCab(){
+    $('paAuth').classList.add('hide'); $('paCab').classList.remove('hide');
+    const m = paMeV || {};
+    const head = (t) => `<div class="pa-h"><h2>${t}</h2><button class="btn sm" type="button" id="paOut" style="margin-left:auto">Выйти</button></div>`;
+    if (m.status !== 'active') {
+      $('paCab').innerHTML = head('Кабинет магазина')
+        + `<div class="pa-ok" style="background:#fff6df;color:#7a5600">Номер ${esc(fmtPh(m.phone))} записан у магазина, с которым мы работаем. Вход откроется после проверки менеджером — обычно в течение рабочего дня.</div>`
+        + `<div class="hint">Срочно нужен курьер? Позвоните: <a href="tel:+77072109898" style="color:#1d3aa9;font-weight:700">+7 707 210 98 98</a></div>`
+        + `<button class="btn" type="button" id="paRe" style="margin-top:12px;width:100%">Проверить ещё раз</button>`;
+      $('paOut').onclick = paLogout; $('paRe').onclick = paLoad; return;
+    }
+    const p = m.partner || {};
+    const todayOk = !!m.today_ok; if (!paDay || (paDay === 'today' && !todayOk)) paDay = todayOk ? 'today' : 'tomorrow';
+    $('paCab').innerHTML = head(esc(p.name || 'Кабинет магазина'))
+      + `<div class="hint" style="margin-top:4px">${esc([p.city, p.address].filter(Boolean).join(', '))} · ${esc(fmtPh(m.phone))}</div>`
+      + (p.standard ? `<div class="pa-ok" style="background:#eef2fc;color:#1d3aa9">До проверки менеджером — стандартные цены: курьерская ${money(p.tariff_courier)}, почтовая ${money(p.tariff_post)}. После проверки встанут цены из договора.</div>` : '')
+      + `<div class="pa-sec">Вызвать курьера</div>`
+      + `<div class="fl"><label>Когда забрать</label><div class="seg" id="paDayS"><button type="button" data-v="today" ${todayOk ? '' : 'disabled'}>Сегодня<small>заявки до 12:00</small></button><button type="button" data-v="tomorrow">Завтра<small>${esc(ruDay(m.tomorrow))}</small></button></div></div>`
+      + `<div class="fl"><label for="paCnt">Сколько посылок <span style="font-weight:500">(если знаете)</span></label><input id="paCnt" inputmode="numeric" placeholder="Например, 5"></div>`
+      + `<div class="fl"><label for="paCAddr">Откуда забрать</label><input id="paCAddr" value="${esc(p.address || '')}"></div>`
+      + `<div class="fl"><label for="paCm">Комментарий для курьера <span style="font-weight:500">(необязательно)</span></label><input id="paCm" placeholder="Этаж, ориентир, время"></div>`
+      + `<div id="paCMsg" class="msg hide"></div><button class="btn yel" type="button" id="paCGo">Вызвать курьера</button>`
+      + `<div class="hint">Курьер приедет с 11:00 до 16:00. Данные получателей внесите по заявке, как обычно.</div>`
+      + `<div class="pa-sec">Мои заявки</div><div id="paPk"><div class="note">Загружаем…</div></div>`
+      + `<div class="pa-sec">Мои заказы за 30 дней</div><div id="paOr"><div class="note">Загружаем…</div></div>`;
+    $('paOut').onclick = paLogout;
+    const segP = () => $('paDayS').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === paDay));
+    segP(); $('paDayS').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; paDay = b.dataset.v; segP(); };
+    $('paCGo').onclick = paCreate;
+    paLists();
+  }
+  async function paCreate(){
+    show($('paCMsg'), ''); $('paCGo').disabled = true;
+    try {
+      const j = await api({action:'pa_create', token: localStorage.getItem(PAT), data: {day: paDay, orders: $('paCnt').value, address: $('paCAddr').value.trim(), comment: $('paCm').value.trim()}});
+      if (j._status === 401) { localStorage.removeItem(PAT); return ccPartnerShow(''); }
+      if (j.error) return show($('paCMsg'), j.error);
+      $('paCMsg').className = 'pa-ok'; $('paCMsg').textContent = '✅ Курьер вызван на ' + ruDay(j.day) + ', ' + (j.window || 'с 11:00 до 16:00') + '.';
+      $('paCnt').value = ''; $('paCm').value = ''; paLists();
+    } catch(e) { show($('paCMsg'), 'Нет связи с сервером. Попробуйте ещё раз.'); }
+    finally { $('paCGo').disabled = false; }
+  }
+  const SEND_RU = {'0':'Отправлен','5':'Оплачен','6':'На отправку','8':'Отказ'};
+  async function paLists(){
+    const t = localStorage.getItem(PAT);
+    try {
+      const [pk, od] = await Promise.all([api({action:'pa_pickups', token: t}), api({action:'pa_orders', token: t})]);
+      $('paPk').innerHTML = (pk.items || []).length ? pk.items.slice(0, 20).map(k => `<div class="pa-it"><div class="r1">${esc(fmtD(k.date))}<span class="s">${esc(k.status || 'Новая')}</span></div>`
+        + `<div class="r2">${esc(k.address || '')}${k.orders ? ' · посылок: ' + k.orders : ''}${k.made ? ' · заказов: ' + k.made : ''}${k.courier ? ' · курьер ' + esc(k.courier) : ''}</div></div>`).join('')
+        : '<div class="note">Заявок пока нет.</div>';
+      $('paOr').innerHTML = (od.items || []).length ? od.items.slice(0, 100).map(o => `<div class="pa-it"><div class="r1">№ ${esc(o.code)}<span class="s">${esc(o.courier_status || SEND_RU[o.send] || o.status || '—')}</span></div>`
+        + `<div class="r2">${esc(o.client || 'получатель не указан')} · ${o.kind === 'post' ? 'почта' : 'курьер' + (o.city ? ', ' + esc(o.city) : '')}${o.track ? ' · ' + esc(o.track) : ''} · ${esc(fmtD(o.created_at))}${o.sum != null ? ' · ' + money(o.sum) : ''}</div></div>`).join('')
+        : '<div class="note">Заказов за 30 дней нет.</div>';
+    } catch(e) { $('paPk').innerHTML = $('paOr').innerHTML = '<div class="note">Не удалось загрузить.</div>'; }
+  }
+  const fmtPh = d => { d = String(d || ''); return d.length === 10 ? '+7 ' + d.slice(0,3) + ' ' + d.slice(3,6) + ' ' + d.slice(6,8) + ' ' + d.slice(8) : d; };
   const CC_IN = {ccFrom:'from', ccName:'name', ccPh:'ph', ccRname:'rname', ccRph:'rph', ccAddr:'addr', ccIdx:'idx'};
   function ccFillInputs(){ Object.keys(CC_IN).forEach(id => { const el = $(id); if (el && (!el.value || el.value === '+7 ') && cc[CC_IN[id]]) el.value = PH_IDS.includes(id) ? phMask(cc[CC_IN[id]]) : cc[CC_IN[id]]; }); phInit(); }
   function ccFormShow(){ ccView('ccForm'); ccFillInputs(); ccFormPaint(); }

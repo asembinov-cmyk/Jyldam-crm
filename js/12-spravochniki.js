@@ -597,7 +597,8 @@ function partnerModal(id){
       </div>
       <small style="color:var(--muted);font-size:12px">Партнёр сможет присылать готовые заказы напрямую через API — они автоматически попадут в «Заказы» с заявкой на забор, выделены другим цветом. Перевыпуск токена отзывает старый — если у партнёра уже настроена интеграция, старый токен перестанет работать.</small>
       <div id="p_token_reveal"></div>
-    </div>`:''}`,
+    </div>`:''}
+    ${id?`<div class="field" id="p_shopacc"></div>`:''}`,
     async()=>{
       // проверка обязательных полей (кроме QR-кода)
       // Имя берём из ПОЛЯ, а не из p: партнёра могли только что переименовать в физ. лицо
@@ -763,6 +764,7 @@ function partnerModal(id){
     if(!qrInp.value.trim()){toast('Сначала выдайте код');return;}
     paintQr();
   };
+  if(id)partnerShopAccLoad(id);
   const genBtn=$('p_gen_token');
   if(genBtn)genBtn.onclick=async()=>{
     if(p.api_token_hash&&!confirm('Старый токен перестанет работать, если у партнёра уже настроена интеграция. Продолжить?'))return;
@@ -1327,3 +1329,27 @@ function dirArchivedBlock(cfg){
     const u=await dbUpdate(cfg.table,b.dataset.unarch,{archived:false});if(u){if(it)it.archived=false;toast('Возвращено');render();}
   });
 }
+
+/* КАБИНЕТ МАГАЗИНА (db/184, 11.12.2026): входы магазина по телефону и паролю (track.html → «Вызвать курьера» →
+   «Магазин-партнёр»). Номер, уже записанный у партнёра, входит только после подтверждения здесь. */
+async function partnerShopAccLoad(pid){
+  const box=$('p_shopacc');if(!box)return;
+  let list=[];
+  try{const r=await sb.rpc('pa_admin_list',{p_partner:pid});if(r.error)throw r.error;list=r.data||[];}catch(e){box.innerHTML='';return;}
+  const mayEdit=isAdmin()||can('partners','edit')||can('directories','edit');
+  const ST={pending:'⏳ ждёт подтверждения',active:'✅ вход открыт',off:'⛔ вход отключён'};
+  box.innerHTML=`<label>Кабинет магазина (вход по телефону)</label>`+(list.length?list.map(a=>`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px">
+      <b>+7 ${esc(a.phone.slice(0,3)+' '+a.phone.slice(3,6)+' '+a.phone.slice(6,8)+' '+a.phone.slice(8))}</b>
+      <span class="wh-cat">${ST[a.status]||esc(a.status)}</span>
+      <small style="color:var(--muted)">${a.is_new?'магазин зарегистрировался сам':'вход в эту карточку'} · ${esc(fmtDateTime(a.created_at))}${a.approved_by?' · подтвердил '+esc(a.approved_by):''}</small>
+      ${mayEdit?(a.status!=='active'?`<button type="button" class="btn sm" data-paset="${a.id}" data-st="active">Открыть вход</button>`:`<button type="button" class="btn ghost sm" data-paset="${a.id}" data-st="off">Отключить</button>`):''}
+    </div>`).join(''):`<small style="color:var(--muted);font-size:12px">Входа нет. Магазин может зарегистрироваться сам: «Вызвать курьера» → «Магазин-партнёр» на экране входа в приложении.</small>`)
+    +(list.some(a=>a.status==='pending')?`<small style="color:var(--muted);font-size:12px;display:block;margin-top:4px">Перед тем как открыть вход, убедитесь, что номер правда этого магазина: откроются его заказы с данными получателей.</small>`:'');
+  box.querySelectorAll('[data-paset]').forEach(b=>b.onclick=async()=>{
+    b.disabled=true;
+    const r=await sb.rpc('pa_admin_set',{p_id:b.dataset.paset,p_status:b.dataset.st});
+    if(r.error||(r.data&&r.data.error)){toast('Не удалось: '+((r.error&&r.error.message)||r.data.error));b.disabled=false;return;}
+    toast(b.dataset.st==='active'?'Вход в кабинет магазина открыт':'Вход отключён');partnerShopAccLoad(pid);
+  });
+}
+
