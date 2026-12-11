@@ -88,7 +88,7 @@
 
   <div id="pTrack">
     <div class="box">
-      <div class="row"><input id="q" placeholder="Номер заказа или трек-номер" autocomplete="off" inputmode="text"><button class="btn pri" id="go">Найти</button></div>
+      <div class="row"><input id="q" placeholder="Номер заказа или трек-номер (не телефон)" autocomplete="off" inputmode="text"><button class="btn pri" id="go">Найти</button></div>
       <div class="hint">Номер заказа — из сообщения о заказе, трек-номер почты — вида QE501234567KZ.</div>
       <div id="tMsg" class="msg hide"></div>
     </div>
@@ -176,6 +176,10 @@
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => tab(b.dataset.t));
 
   // ── по номеру ──
+  function looksPhone(q){
+    const d = q.replace(/\D/g, '');
+    return /^\s*\+/.test(q) || (d.length === 11 && /^[78]/.test(d)) || (d.length === 10 && d[0] === '7') || /[\s()-]/.test(q.trim()) && d.length >= 10;
+  }
   async function track(){
     const q = $('q').value.trim();
     show($('tMsg'), '');
@@ -185,6 +189,12 @@
       const j = await api({action:'track', q});
       if (j.error) { show($('tMsg'), j.error); return; }
       const items = j.items || [];
+      if (!items.length && looksPhone(q)) {
+        // ввели телефон — по телефону посылки ищутся во «Мои посылки» (там подтверждение номера)
+        $('ph').value = q; tab('my');
+        if (!localStorage.getItem(LS)) show($('mMsg'), 'По номеру телефона посылки смотрятся здесь. Нажмите «Продолжить» — подтвердим, что номер ваш, и покажем все ваши посылки.', true);
+        return;
+      }
       if (!items.length) { show($('tMsg'), 'Посылка с таким номером не найдена. Проверьте номер — или найдите все свои посылки по телефону во вкладке «Мои посылки».', true); return; }
       $('tList').innerHTML = items.map(o => card(o, false)).join('');
       try { history.replaceState(null, '', '?q=' + encodeURIComponent(q)); } catch(e) {}
