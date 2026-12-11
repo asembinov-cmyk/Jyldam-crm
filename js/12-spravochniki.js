@@ -1342,9 +1342,21 @@ async function partnerShopAccLoad(pid){
       <b>+7 ${esc(a.phone.slice(0,3)+' '+a.phone.slice(3,6)+' '+a.phone.slice(6,8)+' '+a.phone.slice(8))}</b>
       <span class="wh-cat">${ST[a.status]||esc(a.status)}</span>
       <small style="color:var(--muted)">${a.is_new?'магазин зарегистрировался сам':'вход в эту карточку'} · ${esc(fmtDateTime(a.created_at))}${a.approved_by?' · подтвердил '+esc(a.approved_by):''}</small>
-      ${mayEdit?(a.status!=='active'?`<button type="button" class="btn sm" data-paset="${a.id}" data-st="active">Открыть вход</button>`:`<button type="button" class="btn ghost sm" data-paset="${a.id}" data-st="off">Отключить</button>`):''}
+      ${mayEdit?(a.status!=='active'?`<button type="button" class="btn sm" data-paset="${a.id}" data-st="active">Открыть вход</button>`:`<button type="button" class="btn ghost sm" data-paset="${a.id}" data-st="off">Отключить</button>`)+` <button type="button" class="btn ghost sm" data-papw="${a.id}">🔑 Сменить пароль</button>`:''}
     </div>`).join(''):`<small style="color:var(--muted);font-size:12px">Входа нет. Магазин может зарегистрироваться сам: «Вызвать курьера» → «Магазин-партнёр» на экране входа в приложении.</small>`)
     +(list.some(a=>a.status==='pending')?`<small style="color:var(--muted);font-size:12px;display:block;margin-top:4px">Перед тем как открыть вход, убедитесь, что номер правда этого магазина: откроются его заказы с данными получателей.</small>`:'');
+  box.querySelectorAll('[data-papw]').forEach(b=>b.onclick=async()=>{
+    const gen=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('');
+    const pw=prompt('Новый пароль для кабинета магазина (не короче 6 знаков).\nМожно оставить придуманный:',gen);
+    if(pw==null)return;
+    if(pw.trim().length<6){toast('Пароль — не короче 6 знаков');return;}
+    b.disabled=true;
+    const r=await sb.rpc('pa_admin_password',{p_id:b.dataset.papw,p_password:pw.trim()});
+    b.disabled=false;
+    if(r.error||(r.data&&r.data.error)){toast('Не удалось: '+((r.error&&r.error.message)||r.data.error));return;}
+    const ph=(list.find(a=>a.id===b.dataset.papw)||{}).phone||'';
+    alert('Пароль изменён. Передайте магазину:\n\nАдрес: '+location.origin+'/track.html#courier → «Магазин-партнёр»\nНомер: +7'+ph+'\nПароль: '+pw.trim()+'\n\nОткрытые входы магазина закрыты — войти нужно заново.');
+  });
   box.querySelectorAll('[data-paset]').forEach(b=>b.onclick=async()=>{
     b.disabled=true;
     const r=await sb.rpc('pa_admin_set',{p_id:b.dataset.paset,p_status:b.dataset.st});
