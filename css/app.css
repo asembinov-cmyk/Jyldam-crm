@@ -2510,7 +2510,7 @@ input[type=datetime-local]::-webkit-date-and-time-value,input[type=month]::-webk
 .app-ios .login-wrap{position:fixed;left:0;right:0;top:var(--al-top,0px);bottom:auto;height:var(--al-h,100dvh);min-height:0;
   overflow:hidden;overscroll-behavior:none;touch-action:manipulation;padding:0;place-items:stretch;
   grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
-  background:#0a2a8c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 440 420' preserveAspectRatio='none'%3E%3Cpath d='M0 0H440V168C392 150 340 176 282 204C204 242 128 226 66 258C38 272 16 290 0 304Z' fill='%231b3aab'/%3E%3Cpath d='M0 0H226C204 40 170 72 122 96C72 121 30 138 0 168Z' fill='%235a79d3'/%3E%3C/svg%3E") left top/100% min(420px,52vh) no-repeat}
+  background:#0d2a8a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 520' preserveAspectRatio='none'%3E%3Crect width='400' height='420' fill='%232442b4'/%3E%3Ccircle cx='30' cy='-30' r='395' fill='%235b7ad2'/%3E%3Cellipse cx='250' cy='520' rx='390' ry='170' fill='%230d2a8a'/%3E%3C/svg%3E") left top/100% min(560px,64vh) no-repeat}
 .app-ios .login-wrap::before,.app-ios .login-wrap::after{content:none}
 /* Пока открыт экран входа, сама страница под ним не прокручивается и не «пружинит»:
    иначе закреплённый экран катался вверх-вниз вместе с ней (снимок владельца 11.12.2026). */
@@ -2518,9 +2518,9 @@ html.app-ios:has(#loginScreen:not([style*="none"])),html.app-ios:has(#loginScree
   overflow:hidden;height:100%;overscroll-behavior:none}
 html.app-ios:has(#loginScreen:not([style*="none"])) body{position:fixed;inset:0;width:100%}
 .al-hero{display:none}
-.app-ios .al-hero{display:block;min-height:0;overflow:hidden;padding:calc(env(safe-area-inset-top,0px) + clamp(40px,9vh,92px)) 32px 0}
-.app-ios .al-hero-logo{height:40px;width:auto;display:block}
-.app-ios .al-hero-tag{margin-top:clamp(18px,3.4vh,34px);max-width:340px;color:#fff;font-weight:800;font-size:clamp(24px,7.6vw,31px);line-height:1.16;letter-spacing:-.01em}
+.app-ios .al-hero{display:block;min-height:0;overflow:hidden;padding:calc(env(safe-area-inset-top,0px) + clamp(36px,7.5vh,80px)) 28px 0}
+.app-ios .al-hero-logo{height:auto;width:min(84%,340px);display:block}
+.app-ios .al-hero-tag{margin-top:clamp(18px,3.4vh,34px);max-width:380px;color:#fff;font-weight:800;font-size:clamp(28px,9vw,40px);line-height:1.14;letter-spacing:-.01em}
 .app-ios .login-wrap.al-kb .al-hero{visibility:hidden}
 .app-ios .login-card{width:auto;max-width:none;align-self:end;justify-self:stretch;box-sizing:border-box;margin:0;
   padding:28px 26px calc(env(safe-area-inset-bottom,0px) + 18px);background:#fff;border:0;border-radius:30px 30px 0 0;
@@ -2548,6 +2548,10 @@ html.app-ios:has(#loginScreen:not([style*="none"])) body{position:fixed;inset:0;
 .app-ios .al-face svg{width:26px;height:26px;flex:0 0 auto}
 .app-ios .login-forgot{display:block;margin:10px auto 0;background:none;border:0;font:inherit;font-size:17px;font-weight:700;color:#1d3aa9;
   text-decoration:none;min-height:44px;cursor:pointer}
+.app-ios .al-track{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:58px;margin-top:14px;box-sizing:border-box;
+  border-radius:18px;background:#e7ecfb;color:#1d3aa9;font-size:19px;font-weight:700;text-decoration:none;-webkit-tap-highlight-color:transparent}
+.app-ios .al-track:active{background:#d8e0f8}
+.app-ios .al-track svg{width:24px;height:24px;flex:0 0 auto}
 .app-ios .login-card .err{text-align:center;margin-top:10px}
 .app-ios .login-card .err:empty{display:none}
 

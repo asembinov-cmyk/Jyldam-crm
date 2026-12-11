@@ -141,7 +141,7 @@
   // Автоматического показа полосы НЕТ — см. пункт 3. Чтобы вернуть: whenReady(showInstall).
 })();
 
-/* ЭКРАН ВХОДА В ПРИЛОЖЕНИИ ДЛЯ iPhone (макет владельца от 01.12.2026; первый — 25.11.2026).
+/* ЭКРАН ВХОДА В ПРИЛОЖЕНИИ ДЛЯ iPhone (макет владельца от 11.12.2026; прежние — 01.12 и 25.11.2026).
    Разметка входа одна на браузер и приложение. Здесь добавляется то, чего в ней нет:
    синяя «шапка» с логотипом и подписью, «глаз» у пароля, кнопка Face ID и ссылка
    «Забыли пароль?». Вид — правила .app-ios в CSS, PIN-код и Face ID — js/36-app-lock.js. */
@@ -181,13 +181,15 @@
       const face = document.createElement('button');
       face.type = 'button'; face.className = 'al-face'; face.id = 'alFaceBtn'; face.hidden = true;
       face.onclick = () => { if(typeof appLockFaceLogin === 'function') appLockFaceLogin(); };
-      const f = document.createElement('button');
-      f.type = 'button'; f.className = 'login-forgot'; f.textContent = 'Забыли пароль?';
-      // Сброса пароля по ссылке в CRM нет: пароль меняет администратор в карточке сотрудника.
-      f.onclick = () => alert('Пароль меняет администратор.\n\nНапишите своему руководителю или в поддержку: +7 747 578 58 55');
+      // «Забыли пароль?» убрана по макету 11.12.2026; вместо ссылки на отслеживание — кнопка.
       const err = document.getElementById('loginErr');
       btn.parentNode.insertBefore(face, btn.nextSibling);
-      btn.parentNode.insertBefore(f, face.nextSibling);
+      const tr = card.querySelector('a[href="track.html"]');
+      if(tr){
+        tr.removeAttribute('style'); tr.className = 'al-track';
+        tr.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20 7v10l-8 4.2L4 17V7z"/><path d="M4 7l8 4.2L20 7M12 11.2v10"/></svg>Отследить посылку';
+        btn.parentNode.insertBefore(tr, face.nextSibling);
+      }
       // сообщение об ошибке — сразу под «Войти», а не под ссылкой в самом низу
       if(err) btn.parentNode.insertBefore(err, face);
     }
