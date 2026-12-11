@@ -2512,6 +2512,11 @@ input[type=datetime-local]::-webkit-date-and-time-value,input[type=month]::-webk
   grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
   background:#0a2a8c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 440 420' preserveAspectRatio='none'%3E%3Cpath d='M0 0H440V168C392 150 340 176 282 204C204 242 128 226 66 258C38 272 16 290 0 304Z' fill='%231b3aab'/%3E%3Cpath d='M0 0H226C204 40 170 72 122 96C72 121 30 138 0 168Z' fill='%235a79d3'/%3E%3C/svg%3E") left top/100% min(420px,52vh) no-repeat}
 .app-ios .login-wrap::before,.app-ios .login-wrap::after{content:none}
+/* Пока открыт экран входа, сама страница под ним не прокручивается и не «пружинит»:
+   иначе закреплённый экран катался вверх-вниз вместе с ней (снимок владельца 11.12.2026). */
+html.app-ios:has(#loginScreen:not([style*="none"])),html.app-ios:has(#loginScreen:not([style*="none"])) body{
+  overflow:hidden;height:100%;overscroll-behavior:none}
+html.app-ios:has(#loginScreen:not([style*="none"])) body{position:fixed;inset:0;width:100%}
 .al-hero{display:none}
 .app-ios .al-hero{display:block;min-height:0;overflow:hidden;padding:calc(env(safe-area-inset-top,0px) + clamp(40px,9vh,92px)) 32px 0}
 .app-ios .al-hero-logo{height:40px;width:auto;display:block}
