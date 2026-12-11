@@ -157,9 +157,8 @@
     const logo = card.querySelector('.login-logo-img');
     const hero = document.createElement('div');
     hero.className = 'al-hero';
-    // Белый логотип — отдельный файл assets/logo-white.png: синий из разметки, перекрашенный
-    // фильтром, давал рваные края букв (в исходной картинке полупрозрачный «мусор» по краям).
-    hero.innerHTML = '<img class="al-hero-logo" src="assets/logo-white.png" alt="Jyldam Logistics">'
+    // Белый логотип — вектор assets/logo-white.svg (контуры из логотипа сайта): чёткий на любом экране.
+    hero.innerHTML = '<img class="al-hero-logo" src="assets/logo-white.svg" alt="Jyldam Logistics">'
       + '<div class="al-hero-tag">Доставка по всему Казахстану</div>';
     wrap.insertBefore(hero, card);
     const h = card.querySelector('h1'); if(h) h.textContent = 'Вход';
@@ -184,11 +183,19 @@
       // «Забыли пароль?» убрана по макету 11.12.2026; вместо ссылки на отслеживание — кнопка.
       const err = document.getElementById('loginErr');
       btn.parentNode.insertBefore(face, btn.nextSibling);
-      const tr = card.querySelector('a[href="track.html"]');
+      // По макету 11.12.2026 (вектор): внизу две кнопки — «Отследить посылку» и жёлтая «Вызвать курьера».
+      const tr = card.querySelector('a[href="track.html"]'), cr = card.querySelector('a[href="track.html#courier"]');
       if(tr){
+        const row = document.createElement('div'); row.className = 'al-row';
         tr.removeAttribute('style'); tr.className = 'al-track';
-        tr.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20 7v10l-8 4.2L4 17V7z"/><path d="M4 7l8 4.2L20 7M12 11.2v10"/></svg>Отследить посылку';
-        btn.parentNode.insertBefore(tr, face.nextSibling);
+        tr.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 20 7v10l-8 4.2L4 17V7z"/><path d="M4 7l8 4.2L20 7M12 11.2v10"/></svg><span>Отследить посылку</span>';
+        row.appendChild(tr);
+        if(cr){
+          cr.removeAttribute('style'); cr.className = 'al-track al-courier';
+          cr.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.5h11v9h-11z"/><path d="M13.5 9.5h4l3 3.2v2.8h-7z"/><circle cx="6.5" cy="17" r="1.8"/><circle cx="17" cy="17" r="1.8"/></svg><span>Вызвать курьера</span>';
+          row.appendChild(cr);
+        }
+        btn.parentNode.insertBefore(row, face.nextSibling);
       }
       // сообщение об ошибке — сразу под «Войти», а не под ссылкой в самом низу
       if(err) btn.parentNode.insertBefore(err, face);
