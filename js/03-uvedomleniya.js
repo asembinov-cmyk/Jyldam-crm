@@ -561,6 +561,7 @@ let nfWaErr='';         // текст беды, если таблицы или �
    по смене вкладки, а не сам раздел: перерисовка тут случается и от Realtime, и панель
    закрывалась бы под руками (та же механика, что у таблиц «Статистики»). */
 let nfWaOpen=false;
+let nfHoOpen=false;   // «Не переданы партнёром» — при заходе в раздел свёрнута (просьба владельца 11.12.2026)
 const NF_WA_LIMIT=50;      // людей на экране
 const NF_WA_FETCH=400;     // строк из базы: у одного человека их бывает десяток
 
@@ -686,8 +687,9 @@ function handoverPanelHtml(){
   const shops=new Set(rows.map(r=>r.sender||'')).size;
   const noFn=/chat_handover_list|schema cache|PGRST202/i.test(nfHoErr);
   return `
-    <div class="panel" id="nfHoPanel" style="margin-bottom:18px">
-      <div class="panel-head"><h2>📭 Не переданы партнёром</h2><span class="count">${nfHoRows===null?'':rows.length}</span></div>
+    <div class="panel dash-fold${nfHoOpen?' open':''}" id="nfHoPanel" style="margin-bottom:18px">
+      <button type="button" class="panel-head dash-fold-head" data-nffold="ho"><h2>📭 Не переданы партнёром</h2><span class="count"${bad?' style="color:var(--rust)"':''}>${nfHoRows===null?'':rows.length+(bad?' · менеджер: '+bad:'')}</span><i class="dash-fold-ar">▾</i></button>
+      <div class="dash-fold-body">
       <div class="hint" style="margin:0 20px 10px;color:var(--muted)">
         Заказы из чата WhatsApp: курьер забор сделал, а склад посылку не принял. Утром в 10:00 ассистент
         сам спрашивает партнёра: «отправлю» — заказ переходит в следующую заявку, «отмените» — удаляется.
@@ -713,6 +715,7 @@ function handoverPanelHtml(){
         <td data-label=""><button class="btn sm ghost" data-nfhoclose="${esc(r.order_id)}" data-code="${esc(r.code||'')}">Закрыть вопрос</button></td>
       </tr>`;}).join('')}
       </tbody></table></div>`}
+      </div>
     </div>`;
 }
 function nfHoRedraw(){
@@ -726,6 +729,8 @@ function nfHoRedraw(){
 function bindHandoverPanel(){
   const box=$('nfHoPanel');
   if(!box)return;
+  const fold=box.querySelector('[data-nffold="ho"]');
+  if(fold)fold.onclick=()=>{nfHoOpen=!nfHoOpen;box.classList.toggle('open',nfHoOpen);};
   box.querySelectorAll('[data-nfhoopen]').forEach(a=>a.onclick=ev=>{ev.preventDefault();orderModal(a.dataset.nfhoopen);});
   box.querySelectorAll('[data-nfhoclose]').forEach(b=>b.onclick=async()=>{
     if(!confirm(`Закрыть вопрос по заказу ${b.dataset.code}?\n\nЗаказ уйдёт из этого списка, партнёра по нему больше спрашивать не будем. Сам заказ не меняется: если посылки нет — удалите его в карточке.`))return;
@@ -970,7 +975,7 @@ function render(){
   // закрывалась бы под руками. Стоит ДО цепочки if/else ниже, чтобы её не разорвать.
   if(S.tab==='sorting'&&_lastTab!=='sorting'&&typeof sortPrintOpen!=='undefined')sortPrintOpen=false;
   // «Вопросы клиентов без ответа» в Центре контроля — то же правило: при заходе свёрнута.
-  if(S.tab==='notify'&&_lastTab!=='notify')nfWaOpen=false;
+  if(S.tab==='notify'&&_lastTab!=='notify'){nfWaOpen=false;nfHoOpen=false;}
   // «Финансы» при каждом входе открываются с датой «с» = сегодня (просьба владельца 05.12.2026)
   // Администратору Jyldam и Fullfilment при каждом входе (и после обновления страницы) открываются с «Оплата: сегодня»,
   // сохранённые фильтры ему не возвращаются (просьба владельца 10.12.2026)
