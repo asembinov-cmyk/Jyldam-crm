@@ -58,7 +58,7 @@ function cdParamsText(p){
   const kz=nm(p.status_kz,c=>KET_STATUS_KZ[c]||c);if(kz.length)out.push('статус посылки: '+kz.join(', '));
   const pt=nm(p.partners,id=>((S.warehouse_partners||[]).find(x=>x.id===id)||{}).name);if(pt.length)out.push('партнёры: '+pt.join(', '));
   if((p.ket_delivery||[]).length)out.push('город доставки: '+p.ket_delivery.join(', '));
-  out.push('попыток '+(p.max_attempts||3)+', повтор через '+(p.retry_min||30)+' мин, '+(p.hours_from||'09:00')+'–'+(p.hours_to||'20:00'));
+  out.push('попыток '+(p.max_attempts||3)+', повтор через '+cdRetryText(p)+', '+(p.hours_from||'09:00')+'–'+(p.hours_to||'20:00'));
   return out.join(' · ');
 }
 async function cdLoad(){
@@ -195,7 +195,7 @@ function cdModal(id){
     <div class="cd-hint">В каждом блоке: ничего не отмечено — подходит любое значение; отмечено несколько — любое из них.</div>
     <div class="grid2" style="margin-top:10px">
       <div class="field"><label>Попыток дозвона на заказ</label><input id="cd_att" type="number" min="1" max="10" value="${p.max_attempts||3}"></div>
-      <div class="field"><label>Повторный звонок через, мин</label><input id="cd_retry" type="number" min="5" step="5" value="${p.retry_min||30}"></div>
+      <div class="field"><label>Повторный звонок через</label><div style="display:flex;gap:8px"><input id="cd_retry" type="number" min="1" value="${cdRetryVal(p).v}" style="flex:1"><select id="cd_retry_u" style="width:110px"><option value="s"${cdRetryVal(p).u==='s'?' selected':''}>секунд</option><option value="m"${cdRetryVal(p).u==='m'?' selected':''}>минут</option></select></div></div>
       <div class="field"><label>Звонить с</label><input id="cd_hf" type="time" value="${esc(p.hours_from||'09:00')}"></div>
       <div class="field"><label>Звонить до</label><input id="cd_ht" type="time" value="${esc(p.hours_to||'20:00')}"></div>
       <div class="field full" style="grid-column:1/-1"><label>Комментарий</label><input id="cd_comment" value="${esc(s.comment||'')}" placeholder="что говорить, кому"></div>
@@ -233,9 +233,15 @@ function cdReadParams(og){
     ket_delivery:String(val('cd_kd')||'').split(/[,;\s]+/).map(x=>x.trim().toUpperCase()).filter(Boolean),
     order_status:groups.flatMap(g=>g.ids),order_status_names:groups.map(g=>g.name),
     courier_status:cdPicked('cs'),send_status:cdPicked('ss'),status_kz:cdPicked('kz'),partners:cdPicked('pt'),
-    max_attempts:Math.max(1,num('cd_att',3)),retry_min:Math.max(5,num('cd_retry',30)),
+    max_attempts:Math.max(1,num('cd_att',3)),...cdRetryRead(num('cd_retry',30),val('cd_retry_u')),
     hours_from:val('cd_hf')||'09:00',hours_to:val('cd_ht')||'20:00'};
 }
+/* Повторный звонок: в params — retry_sec (секунды, не меньше 10); retry_min оставлен для старых сценариев.
+   Сервер (cpa_dial_report) берёт retry_sec, а без него retry_min × 60. */
+function cdRetrySec(p){ const s=parseInt(p&&p.retry_sec,10); if(s>0) return Math.max(10,s); return Math.max(1,parseInt(p&&p.retry_min,10)||30)*60; }
+function cdRetryVal(p){ const s=cdRetrySec(p); return (s%60===0&&s>=60)?{v:s/60,u:'m'}:{v:s,u:'s'}; }
+function cdRetryText(p){ const r=cdRetryVal(p); return r.v+(r.u==='m'?' мин':' сек'); }
+function cdRetryRead(n,u){ const sec=Math.max(10,Math.round((n>0?n:30)*(u==='m'?60:1))); return {retry_sec:sec,retry_min:Math.max(1,Math.ceil(sec/60))}; }
 async function cdBuild(id,btn){
   const s=(cdScen||[]).find(x=>x.id===id);if(!s)return;
   const st=cdStats[id]||{},waiting=(st.pending||0)+(st.no_answer||0)+(st.busy||0)+(st.failed||0);
