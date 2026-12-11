@@ -10,14 +10,14 @@
   /* КАБИНЕТ ДДС ПАРТНЁРА (10.12.2026). Отдельная страница: кода CRM здесь нет и входа в базу у партнёра нет.
      Логин и пароль проверяет функция fin-cabinet, она же отдаёт и пишет ТОЛЬКО проводки партнёров этого входа.
      Остатков касс здесь нет намеренно: кассы общие с компанией. Стили — как у partner.html. */
-  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Spline+Sans:wght@400;500;600;700&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
   :root{--ink:#16213a;--card:#fff;--line:#dde3ee;--soft:#f3f6fc;--blue:#2546c9;--blue-dk:#1c37a0;--muted:#6b7488;
     --ok:#1f7a3a;--ok-bg:#e6f4ea;--warn:#9a5b00;--warn-bg:#fdf1dd;--err:#c0392b;--err-bg:#fce8e6;--info-bg:#e8eefc;
     --cash:#0f8a5f;--kaspi:#e3342f;--post:#7a4fd6}
   *{box-sizing:border-box}
   body{margin:0;background:linear-gradient(160deg,#eef3fb 0%,#f7f9fc 55%,#e9eef7 100%);min-height:100vh;color:var(--ink);
-    font-family:'Spline Sans',system-ui,sans-serif;font-size:14.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
-  h1,h2,h3{font-family:'Fraunces',serif;letter-spacing:-.01em;margin:0}
+    font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;font-size:14.5px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  h1,h2,h3{font-family:'Inter',system-ui,sans-serif;letter-spacing:-.01em;margin:0}
   button,input,select{font:inherit;color:inherit}
   .hide{display:none!important}
   .top{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
@@ -62,7 +62,7 @@
   .hero.h3{grid-template-columns:1.35fr repeat(3,minmax(0,1fr))}
   .hc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0;position:relative;overflow:hidden}
   .hc .k{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-  .hc .v{font-family:'Fraunces',serif;font-weight:800;font-size:25px;line-height:1.2;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  .hc .v{font-family:'Inter',system-ui,sans-serif;font-weight:800;font-size:25px;line-height:1.2;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
   .hc .s{font-size:12.5px;color:var(--muted);margin-top:2px}
   .hc .bar{height:6px;border-radius:99px;background:#edf0f6;margin-top:10px;overflow:hidden}
   .hc .bar i{display:block;height:100%;border-radius:99px;background:var(--blue)}
@@ -79,7 +79,7 @@
   /* статусы-фильтры */
   .sts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
   .st{border:1px solid var(--line);background:#fff;border-radius:12px;padding:7px 12px;cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px}
-  .st b{font-family:'Fraunces',serif;font-size:16px}
+  .st b{font-family:'Inter',system-ui,sans-serif;font-size:16px}
   .st i{width:9px;height:9px;border-radius:50%;background:#9aa6bd;display:inline-block}
   .st.on{border-color:var(--blue);box-shadow:0 0 0 2px rgba(37,70,201,.15)}
   /* блок «куда» */
@@ -146,7 +146,7 @@
   .seg{display:inline-flex;padding:3px;background:#e3e9f5;border-radius:12px;gap:3px;width:100%}
   .seg button{flex:1;border:0;background:transparent;height:40px;border-radius:9px;font-weight:700;color:var(--muted);cursor:pointer}
   .seg button.on.inc{background:var(--ok);color:#fff}.seg button.on.exp{background:var(--err);color:#fff}
-  .amt{font-family:'Fraunces',serif;font-size:28px;font-weight:800;height:58px;text-align:right}
+  .amt{font-family:'Inter',system-ui,sans-serif;font-size:28px;font-weight:800;height:58px;text-align:right}
   textarea{width:100%;min-height:80px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--soft);font:inherit;font-size:15px;outline:none;resize:vertical}
   textarea:focus{border-color:var(--blue);background:#fff}
   tr.nrow td{background:#eef4ff;vertical-align:middle}
@@ -169,6 +169,69 @@
   .ok-msg{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--ok-bg);color:var(--ok);font-weight:600}
   @media(max-width:1100px){.flt5{grid-template-columns:1fr 1fr 1fr}.flt5 .wide{grid-column:1/-1}}
   @media(max-width:760px){.flt5{grid-template-columns:1fr 1fr}}
+  /* ВХОД — ПО ВЕКТОРНОМУ МАКЕТУ ВЛАДЕЛЬЦА (11.12.2026): слева синяя панель, справа форма */
+  body.pl-on .top{display:none}
+  body.pl-on .wrap{padding:0}
+  .pl{display:grid;grid-template-columns:minmax(0,49fr) minmax(0,51fr);min-height:100vh;min-height:100dvh;background:#fff}
+  .pl-l{position:relative;overflow:hidden;color:#fff;background:linear-gradient(165deg,#2343b4 0%,#173596 45%,#0c2780 100%);padding:66px 80px 60px;display:flex;flex-direction:column}
+  .pl-wm{position:absolute;right:-12%;bottom:-24%;width:88%;max-width:640px;fill:#fff;opacity:.055;pointer-events:none}
+  .pl-logo{position:relative;height:48px;width:auto;align-self:flex-start}
+  .pl-mid{position:relative;margin:auto 0}
+  .pl-eye{color:#ffc21a;font-weight:800;font-size:15px;letter-spacing:.09em;text-transform:uppercase}
+  .pl-l h1{font-size:60px;line-height:1.04;font-weight:800;letter-spacing:-.03em;margin:18px 0 38px}
+  .pl-feats{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:24px}
+  .pl-feats li{display:flex;align-items:center;gap:16px}
+  .pl-ic{width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.12);color:#ffc21a;display:flex;align-items:center;justify-content:center;flex:none}
+  .pl-ic svg{width:20px;height:20px}
+  .pl-feats b{display:block;font-size:17px;font-weight:700}
+  .pl-feats small{display:block;font-size:14.5px;color:rgba(214,224,255,.78);margin-top:2px}
+  .pl-foot{position:relative;color:rgba(214,224,255,.62);font-size:14.5px;font-weight:600}
+  .pl-r{display:flex;align-items:center;justify-content:center;padding:48px 32px}
+  .pl-form{width:100%;max-width:426px}
+  .pl-form h2{font-size:34px;font-weight:800;letter-spacing:-.02em;color:#0f1a3a}
+  .pl-sub{margin:10px 0 26px;color:#5d6984;font-size:16px}
+  .pl-lb{display:block;font-size:14px;font-weight:700;color:#0f1a3a;margin:18px 0 8px;text-transform:none;letter-spacing:0}
+  .pl-f{position:relative;display:flex;align-items:center;height:54px;border:1.5px solid #dfe4f0;border-radius:14px;background:#f5f7fc;transition:border-color .15s,box-shadow .15s,background .15s}
+  .pl-f:focus-within{border-color:#2c46c8;background:#fff;box-shadow:0 0 0 4px rgba(44,70,200,.12)}
+  .pl-f>svg{width:20px;height:20px;color:#7c87a3;margin:0 4px 0 16px;flex:none}
+  .pl-f input{flex:1;height:100%;border:0;background:transparent;box-shadow:none;font-size:16.5px;padding:0 12px;color:#0f1a3a;min-width:0}
+  .pl-f input:focus{background:transparent;box-shadow:none}
+  .pl-f input::placeholder{color:#97a1b8}
+  .pl-show{width:46px;height:46px;border:0;background:transparent;color:#7c87a3;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-right:4px;border-radius:10px}
+  .pl-show svg{width:21px;height:21px}
+  .pl-show.on{color:#2c46c8}
+  .pl-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+  .pl-chk{display:flex;align-items:center;gap:9px;margin:0;font-size:14.5px;font-weight:600;color:#33405e;cursor:pointer;text-transform:none;letter-spacing:0}
+  .pl-chk input{position:absolute;opacity:0;width:1px;height:1px}
+  .pl-chk span{width:20px;height:20px;border-radius:6px;border:1.5px solid #c7cfe0;background:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+  .pl-chk input:checked+span{background:#2c46c8;border-color:#2c46c8;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");background-size:14px;background-repeat:no-repeat;background-position:center}
+  .pl-chk input:focus-visible+span{box-shadow:0 0 0 4px rgba(44,70,200,.18)}
+  .pl-link{color:#2c46c8;font-weight:700;font-size:14.5px;text-decoration:none}
+  .pl-link:hover{text-decoration:underline}
+  .pl-btn{width:100%;height:56px;margin-top:22px;border:0;border-radius:14px;background:#2c46c8;color:#fff;font-size:17px;font-weight:800;cursor:pointer;box-shadow:0 16px 30px -16px rgba(44,70,200,.8);transition:background .15s,transform .05s}
+  .pl-btn:hover{background:#2238a8}
+  .pl-btn:active{transform:translateY(1px)}
+  .pl-btn:disabled{opacity:.6;cursor:default}
+  .pl-sep{height:1px;background:#e4e8f1;margin:24px 0 20px}
+  .pl-wa{display:flex;align-items:flex-start;gap:14px;font-size:14.5px;color:#46526d;line-height:1.5}
+  .pl-wa-i{width:36px;height:36px;border-radius:10px;background:#e4f4e9;color:#16692f;display:flex;align-items:center;justify-content:center;flex:none}
+  .pl-wa-i svg{width:20px;height:20px}
+  .pl-wa a{color:#16692f;font-weight:800;text-decoration:none}
+  .pl-wa a:hover{text-decoration:underline}
+  @media(max-width:1100px){.pl-l{padding:52px 48px 48px}.pl-l h1{font-size:50px}}
+  @media(max-width:860px){
+    .pl{grid-template-columns:1fr;min-height:0}
+    .pl-l{padding:32px 24px 34px}
+    .pl-logo{height:36px}
+    .pl-mid{margin:30px 0 0}
+    .pl-l h1{font-size:38px;margin:12px 0 24px}
+    .pl-feats{gap:16px}
+    .pl-foot{margin-top:26px}
+    .pl-wm{width:120%;right:-40%;bottom:-40%}
+    .pl-r{padding:30px 22px 44px;align-items:flex-start}
+    .pl-form h2{font-size:28px}
+  }
+  @media(max-width:600px){.pl-feats,.pl-foot{display:none}.pl-l h1{margin-bottom:0}.pl-mid{margin-top:24px}}
 </style>
 </head>
 <body>
@@ -178,15 +241,37 @@
 </div></div>
 
 <div class="wrap">
-  <form class="login hide" id="loginBox" autocomplete="on">
-    <h1>Движение денег</h1>
-    <p>Ваши проводки в учёте Jyldam Logistics.</p>
-    <label for="lg">Логин</label><input id="lg" name="username" autocomplete="username" autocapitalize="none" spellcheck="false">
-    <label for="pw">Пароль</label><input id="pw" name="password" type="password" autocomplete="current-password">
-    <div class="msg hide" id="lgMsg"></div>
-    <button class="btn pri" id="lgBtn" type="submit" style="width:100%;margin-top:16px;height:46px">Войти</button>
-    <p class="note" style="margin-top:14px">Логин и пароль выдаёт администратор Jyldam Logistics.</p>
-  </form>
+  <div class="pl hide" id="loginBox">
+    <aside class="pl-l">
+      <svg class="pl-wm" viewBox="0 0 270 270" aria-hidden="true"><path fill-rule="evenodd" d="m 6,6 h 220.5 l 39,39 V 261 H 46.5 L 6,220.5 Z m 28.5,27 h 158.25 l 43.5,42.75 -156,156 L 36,187.5 130.5,93 h -96 z m 142.5,102 60,60 v 37.5 h -60 z"/></svg>
+      <img class="pl-logo" src="assets/logo-white.svg" alt="Jyldam Logistics">
+      <div class="pl-mid">
+        <div class="pl-eye">Кабинет партнёра</div>
+        <h1>Движение<br>денег</h1>
+        <ul class="pl-feats">
+          <li><span class="pl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg></span><div><b>Проводки по вашим кассам</b><small>Приход и расход — каждая операция с датой и статьёй</small></div></li>
+          <li><span class="pl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><div><b>Новая проводка за минуту</b><small>Касса, сумма, статья — и готово</small></div></li>
+          <li><span class="pl-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><div><b>Итоги за период</b><small>Приход, расход и разбивка по статьям</small></div></li>
+        </ul>
+      </div>
+      <div class="pl-foot">13 лет на рынке · 28 городов курьером</div>
+    </aside>
+    <main class="pl-r">
+      <form class="pl-form" id="loginForm" autocomplete="on">
+        <h2>Вход</h2>
+        <p class="pl-sub">Введите логин и пароль от кабинета ДДС.</p>
+        <label class="pl-lb" for="lg">Логин</label>
+        <div class="pl-f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg><input id="lg" name="username" placeholder="Логин" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+        <label class="pl-lb" for="pw">Пароль</label>
+        <div class="pl-f"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><input id="pw" name="password" type="password" placeholder="Введите пароль" autocomplete="current-password"><button type="button" class="pl-show" id="pwEye" aria-label="Показать пароль"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+        <div class="pl-row"><label class="pl-chk"><input type="checkbox" id="lgRem" checked><span></span>Запомнить меня</label><a class="pl-link" href="https://wa.me/77475785855?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%20%D0%97%D0%B0%D0%B1%D1%8B%D0%BB%20%D0%BF%D0%B0%D1%80%D0%BE%D0%BB%D1%8C%20%D0%BE%D1%82%20%D0%BA%D0%B0%D0%B1%D0%B8%D0%BD%D0%B5%D1%82%D0%B0%20%D0%94%D0%94%D0%A1." target="_blank" rel="noopener">Забыли пароль?</a></div>
+        <div class="msg hide" id="lgMsg"></div>
+        <button class="pl-btn" id="lgBtn" type="submit">Войти</button>
+        <div class="pl-sep"></div>
+        <div class="pl-wa"><span class="pl-wa-i"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.2a9.7 9.7 0 0 0-8.4 14.6L2.2 21.8l5.1-1.3A9.7 9.7 0 1 0 12 2.2zm0 17.7a8 8 0 0 1-4.1-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8 8 0 1 1 12 19.9zm4.4-6c-.2-.1-1.4-.7-1.7-.8-.2-.1-.4-.1-.5.1l-.8.9c-.1.2-.3.2-.5.1a6.5 6.5 0 0 1-3.2-2.8c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.5-.4h-.5a.9.9 0 0 0-.6.3 2.7 2.7 0 0 0-.9 2c0 1.2.9 2.3 1 2.5.1.2 1.7 2.6 4.2 3.7 1.6.7 2.2.7 3 .6.5-.1 1.4-.6 1.6-1.1.2-.6.2-1 .1-1.1l-.6-.5z"/></svg></span><div>Нет доступа? Логин и пароль выдаёт администратор —<br><a href="https://wa.me/77475785855?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5!%20%D0%9D%D1%83%D0%B6%D0%B5%D0%BD%20%D0%B4%D0%BE%D1%81%D1%82%D1%83%D0%BF%20%D0%B2%20%D0%BA%D0%B0%D0%B1%D0%B8%D0%BD%D0%B5%D1%82%20%D0%94%D0%94%D0%A1." target="_blank" rel="noopener">написать в WhatsApp</a></div></div>
+      </form>
+    </main>
+  </div>
 
   <div class="hide" id="app">
     <div class="period" id="period">
@@ -234,7 +319,7 @@
   const money=n=>nf(n)+' ₸';
   const dmy=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?m[3]+'.'+m[2]+'.'+m[1]:'';};
   const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  let token='';try{token=localStorage.getItem('ffcToken')||'';}catch(e){}
+  let token='';try{token=localStorage.getItem('ffcToken')||sessionStorage.getItem('ffcToken')||'';}catch(e){}
   let partner='';try{partner=localStorage.getItem('ffcPartner')||'';}catch(e){}
   const P={from:'',to:'',kind:'month'};
   const f={q:'',type:'',partner:'',kassa:'',cat:'',mine:false,offset:0};
@@ -249,12 +334,12 @@
     return j;
   }
   function show(logged){
-    $('loginBox').classList.toggle('hide',logged);$('app').classList.toggle('hide',!logged);$('who').classList.toggle('hide',!logged);
+    $('loginBox').classList.toggle('hide',logged);$('app').classList.toggle('hide',!logged);document.body.classList.toggle('pl-on',!logged);$('who').classList.toggle('hide',!logged);
     $('whoName').textContent=partner;
     if(!logged)setTimeout(()=>$('lg').focus(),50);
   }
   function dropSession(text){
-    token='';meta=null;try{localStorage.removeItem('ffcToken');}catch(e){}
+    token='';meta=null;try{localStorage.removeItem('ffcToken');sessionStorage.removeItem('ffcToken');}catch(e){}
     closeDrawer();show(false);
     if(text){$('lgMsg').textContent=text;$('lgMsg').classList.remove('hide');}
   }
@@ -283,7 +368,8 @@
   function setPeriodKeep(){document.querySelectorAll('#period .chip').forEach(c=>c.classList.remove('on'));f.offset=0;load();}
 
   // ---- вход
-  $('loginBox').addEventListener('submit',async e=>{
+  $('pwEye').onclick=()=>{const p=$('pw'),on=p.type==='password';p.type=on?'text':'password';$('pwEye').classList.toggle('on',on);$('pwEye').setAttribute('aria-label',on?'Скрыть пароль':'Показать пароль');};
+  $('loginForm').addEventListener('submit',async e=>{
     e.preventDefault();
     const b=$('lgBtn');b.disabled=true;b.textContent='Входим…';$('lgMsg').classList.add('hide');
     try{
@@ -292,7 +378,7 @@
       if(!j)throw new Error('Сервер не ответил, попробуйте ещё раз');
       if(!j.ok){$('lgMsg').textContent=j.error||'Неверный логин или пароль';$('lgMsg').classList.remove('hide');return;}
       token=j.token;partner=j.partner||'';
-      try{localStorage.setItem('ffcToken',token);localStorage.setItem('ffcPartner',partner);}catch(e2){}
+      try{if($('lgRem').checked){localStorage.setItem('ffcToken',token);sessionStorage.removeItem('ffcToken');}else{sessionStorage.setItem('ffcToken',token);localStorage.removeItem('ffcToken');}localStorage.setItem('ffcPartner',partner);}catch(e2){}
       $('pw').value='';start();
     }catch(err){$('lgMsg').textContent=err.message;$('lgMsg').classList.remove('hide');}
     finally{b.disabled=false;b.textContent='Войти';}
