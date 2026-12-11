@@ -623,6 +623,19 @@ async function signInPatient(email,password){
   const second=sb.auth.signInWithPassword({email,password});second.catch(()=>{});
   return {res:await authWait(Promise.race([first,second]),LOGIN_WAIT_MS-LOGIN_TRY_MS),tries:2};
 }
+// Вход магазина-партнёра с общего экрана входа: тот же номер и пароль, что в кабинете магазина на track.html.
+async function shopLoginTry(phone10,password){
+  try{
+    const r=await fetch(SUPABASE_URL+'/functions/v1/client-track',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({action:'pa_login',phone:phone10,password})});
+    const j=await r.json();
+    if(!j||!j.token)return false;
+    localStorage.setItem('jyShopTok',j.token);
+    loginMsg('Входим в кабинет магазина…',true);
+    location.href='track.html#shop';
+    return true;
+  }catch(e){return false;}
+}
 async function doLogin(){
   if(_loginBusy)return;   // Enter в поле пароля во время входа второй вход не начинает
   let login=$('email').value.trim();const password=$('password').value;
@@ -657,7 +670,11 @@ async function doLogin(){
     }
     if(error){
       const m=String(error.message||'');
-      if(/invalid login/i.test(m))loginMsg('Неверный логин или пароль.');
+      if(/invalid login/i.test(m)){
+        // не сотрудник — может быть кабинет магазина (вход по телефону, db/184): пускаем туда же с этого экрана
+        if(/^7\d{9}$/.test(email.replace('@jyldam.local',''))&&await shopLoginTry(email.replace('@jyldam.local',''),password))return;
+        loginMsg('Неверный логин или пароль.');
+      }
       else if(/not confirmed/i.test(m))loginMsg('Аккаунт не подтверждён в Supabase.');
       else if(/disabled/i.test(m))loginMsg('Вход по email отключён в Supabase.');
       else if(/failed to fetch|networkerror|load failed|network request/i.test(m))loginMsg('Нет связи с сервером. Проверьте интернет и нажмите «Войти» ещё раз.');

@@ -699,6 +699,7 @@
   // ── адрес вида track.html?q=НОМЕР, #my или #courier ──
   const sp = new URLSearchParams(location.search);
   if (sp.get('q')) { $('q').value = sp.get('q'); track(); }
+  else if (location.hash === '#shop') { tab('courier', true); ccPartnerShow(''); }
   else if (location.hash === '#courier') tab('courier', true);
   else if (location.hash === '#my' || localStorage.getItem(LS)) tab('my', true);
 })();
