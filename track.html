@@ -105,8 +105,9 @@
     <div id="mCode" class="box hide" style="text-align:center">
       <div class="hint" style="margin:0">Отправьте нам этот код в WhatsApp с номера <b id="cPh"></b></div>
       <div class="code" id="cCode"></div>
-      <a class="btn wa" id="cWa" target="_blank" rel="noopener" style="width:100%;margin-top:10px">Отправить код в WhatsApp</a>
-      <div class="hint">Откроется WhatsApp с готовым сообщением — просто нажмите «Отправить» и вернитесь сюда.</div>
+      <a class="btn wa" id="cWa" style="width:100%;margin-top:10px">Отправить код в WhatsApp</a>
+      <div class="hint">Откроется WhatsApp с готовым сообщением <b>«Вход в Jyldam: <span id="cCode2"></span>»</b> — нажмите в нём «Отправить» и вернитесь сюда. Страница откроется сама.</div>
+      <div class="hint" style="margin-top:8px">Не открылся WhatsApp? Напишите этот код сами на номер <a id="cNum" style="font-weight:700;color:#1d3aa9"></a> в WhatsApp — или <a id="cWa2" target="_blank" rel="noopener" style="color:#1d3aa9">откройте через сайт</a>.</div>
       <div class="wait" id="cWait"><span class="dot"></span>Ждём сообщение…</div>
       <div id="cMsg" class="msg hide"></div>
       <button class="btn sm" id="cBack" style="margin-top:12px">Другой номер</button>
@@ -231,9 +232,15 @@
       const j = await api({action:'start', phone:$('ph').value});
       if (j.error) { show($('mMsg'), j.error); return; }
       vid = j.id;
-      $('cPh').textContent = $('ph').value.trim();
+      { const d = $('ph').value.replace(/\D/g, '').slice(-10); $('cPh').textContent = d.length === 10 ? ('+7 ' + d.slice(0,3) + ' ' + d.slice(3,6) + ' ' + d.slice(6,8) + ' ' + d.slice(8)) : $('ph').value.trim(); }
       $('cCode').textContent = j.code;
-      $('cWa').href = j.link;
+      const wa = String(j.wa || '').replace(/\D/g, ''), txt = j.text || ('Вход в Jyldam: ' + j.code);
+      // приложение WhatsApp напрямую (надёжнее, чем через сайт wa.me); сайт — запасной путь
+      $('cWa').href = 'whatsapp://send?phone=' + wa + '&text=' + encodeURIComponent(txt);
+      $('cWa2').href = j.link;
+      $('cCode2').textContent = j.code;
+      $('cNum').textContent = wa.length === 11 ? ('+' + wa[0] + ' ' + wa.slice(1,4) + ' ' + wa.slice(4,7) + ' ' + wa.slice(7,9) + ' ' + wa.slice(9)) : ('+' + wa);
+      $('cNum').href = j.link;
       show($('cMsg'), ''); $('cWait').classList.remove('hide');
       myView('mCode');
       pollUntil = Date.now() + 15 * 60e3; stopPoll(); pollT = setTimeout(poll, 4000);
