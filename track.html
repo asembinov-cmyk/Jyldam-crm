@@ -130,6 +130,31 @@
   .btn.yel{background:#ffc21a;border-color:#ffc21a;color:#0e1836;font-size:17px;height:54px;border-radius:14px;width:100%;margin-top:14px}
   .btn.yel:hover{background:#ffb800}
   input.pw{letter-spacing:.02em}
+  .pa-tabs{display:flex;gap:6px;padding:4px;background:#e9eef8;border-radius:13px;margin-top:14px}
+  .pa-tabs button{flex:1;border:0;background:transparent;border-radius:10px;min-height:44px;font-weight:700;color:var(--muted);cursor:pointer;font-size:15px}
+  .pa-tabs button.on{background:#fff;color:var(--ink);box-shadow:0 2px 8px -4px rgba(20,30,60,.35)}
+  .chat{margin-top:10px;border:1px solid var(--line);border-radius:16px;background:var(--soft);padding:10px;max-height:52vh;min-height:150px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+  .cm{max-width:88%;padding:9px 12px;border-radius:14px;font-size:14.5px;line-height:1.4;white-space:normal;word-wrap:break-word}
+  .cm.ai{background:#fff;border:1px solid var(--line);align-self:flex-start;border-bottom-left-radius:4px}
+  .cm.me{background:#1d3aa9;color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+  .cm.err{background:#fde9e7;color:#9a1d12;border-color:#f3c3bd}
+  .cm.typing{color:var(--muted);font-style:italic}
+  .co{margin-top:7px;padding:8px 10px;border-radius:10px;background:#eaf7ee;color:#14532d;font-size:13.5px}
+  .co b{font-size:15px;letter-spacing:.02em}
+  .chat-in{display:flex;gap:8px;margin-top:8px;align-items:flex-end}
+  .chat-in textarea{flex:1;min-height:48px;max-height:160px;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;font-size:16px;resize:none;background:#fff;outline:none}
+  .chat-in .btn{height:48px;min-width:48px;padding:0 14px}
+  .pk-day{margin-top:14px;font-size:13px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .pa-it.pk{cursor:pointer}
+  .pa-it.pk .r1 .arr{margin-left:6px;color:var(--muted);transition:transform .15s}
+  .pa-it.pk.open .r1 .arr{transform:rotate(90deg)}
+  .pk-ords{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
+  .pk-o{padding:7px 0;border-bottom:1px solid #eef1f7;font-size:13.5px}
+  .pk-o:last-child{border-bottom:0}
+  .pk-o .t{display:flex;gap:8px;font-weight:700}
+  .pk-o .t .s{margin-left:auto;font-weight:600;color:#1d3aa9;font-size:12.5px;text-align:right}
+  .pk-o .d{color:var(--muted);margin-top:2px}
+  .tabs.only{display:none}
   .pa-h{display:flex;align-items:center;gap:8px}
   .pa-h h2{font-size:20px;margin:0}
   .pa-sec{margin-top:22px;font-size:16px;font-weight:800}
@@ -180,6 +205,7 @@
       <div id="cMsg" class="msg hide"></div>
       <button class="btn sm" id="cBack" style="margin-top:12px">Другой номер</button>
     </div>
+    <div id="mShop" class="box hide"></div>
     <div id="mList" class="hide">
       <div class="me"><span>Телефон</span><span class="ph" id="mPh"></span><button class="btn sm" id="mOut">Выйти</button></div>
       <div id="mItems" class="list"></div>
@@ -369,6 +395,8 @@
 
   // ── «Назад» сверху и свайп от левого края: сначала шаг внутри «Вызвать курьера», потом прошлая вкладка, потом — на экран входа ──
   function goBack(){
+    // «Назад» ведёт на экран входа приложения (просьба владельца 11.12.2026)
+    if (true) { location.href = './'; return; }
     if (curTab === 'courier') {
       const vis = id => !$(id).classList.contains('hide');
       if (vis('ccForm') || vis('ccPartner') || vis('ccDone')) { try { if (vis('ccForm')) ccRead(); } catch(e) {} cc.who = ''; ccSave(); ccView('ccWho'); return; }
@@ -421,9 +449,10 @@
   // ── мои посылки ──
   let vid = null, pollT = null, pollUntil = 0;
   function stopPoll(){ if (pollT) clearTimeout(pollT); pollT = null; }
-  function myView(v){ ['mLogin','mCode','mList'].forEach(id => $(id).classList.toggle('hide', id !== v)); }
+  function myView(v){ ['mLogin','mCode','mList','mShop'].forEach(id => $(id).classList.toggle('hide', id !== v)); }
 
   async function myOpen(){
+    if (localStorage.getItem('jyShopTok')) { myView('mShop'); return paMyInto($('mShop')); }
     const tok = localStorage.getItem(LS);
     if (!tok) { if (!vid) myView('mLogin'); return; }
     myView('mList'); $('mItems').innerHTML = '<div class="empty">Загружаем…</div>';
@@ -494,6 +523,7 @@
   async function ccOpen(){
     // Каждый раз начинаем с выбора «Частное лицо / Магазин-партнёр» (жалоба владельца 11.12.2026).
     // Набранные в форме данные сохраняются.
+    if (localStorage.getItem('jyShopTok')) { ccPartnerShow(''); return; }
     cc.who = ''; ccSave(); ccView('ccWho');
     try { const j = await api({action:'courier_info', token: localStorage.getItem(LS) || ''}); if (!j.error) { ccInfo = j; if (j.phone && !cc.ph) cc.ph = j.phone; if (cc.who === 'private' && !$('ccForm').classList.contains('hide')) { ccFillInputs(); ccFormPaint(); } ccPartnerLinks(); } } catch(e) {}
   }
@@ -568,20 +598,98 @@
     $('paCab').innerHTML = head(esc(p.name || 'Кабинет магазина'))
       + `<div class="hint" style="margin-top:4px">${esc([p.city, p.address].filter(Boolean).join(', '))} · ${esc(fmtPh(m.phone))}</div>`
       + (p.standard ? `<div class="pa-ok" style="background:#eef2fc;color:#1d3aa9">До проверки менеджером — стандартные цены: курьерская ${money(p.tariff_courier)}, почтовая ${money(p.tariff_post)}. После проверки встанут цены из договора.</div>` : '')
-      + `<div class="pa-sec">Вызвать курьера</div>`
-      + `<div class="fl"><label>Когда забрать</label><div class="seg" id="paDayS"><button type="button" data-v="today" ${todayOk ? '' : 'disabled'}>Сегодня<small>заявки до 12:00</small></button><button type="button" data-v="tomorrow">Завтра<small>${esc(ruDay(m.tomorrow))}</small></button></div></div>`
-      + `<div class="fl"><label for="paCnt">Сколько посылок <span style="font-weight:500">(если знаете)</span></label><input id="paCnt" inputmode="numeric" placeholder="Например, 5"></div>`
-      + `<div class="fl"><label for="paCAddr">Откуда забрать</label><input id="paCAddr" value="${esc(p.address || '')}"></div>`
-      + `<div class="fl"><label for="paCm">Комментарий для курьера <span style="font-weight:500">(необязательно)</span></label><input id="paCm" placeholder="Этаж, ориентир, время"></div>`
-      + `<div id="paCMsg" class="msg hide"></div><button class="btn yel" type="button" id="paCGo">Вызвать курьера</button>`
-      + `<div class="hint">Курьер приедет с 11:00 до 16:00. Данные получателей внесите по заявке, как обычно.</div>`
-      + `<div class="pa-sec">Мои заявки</div><div id="paPk"><div class="note">Загружаем…</div></div>`
-      + `<div class="pa-sec">Мои заказы за 30 дней</div><div id="paOr"><div class="note">Загружаем…</div></div>`;
+      + `<div class="pa-tabs" id="paTabs"><button type="button" data-v="work">Курьер и заказы</button><button type="button" data-v="my">Мои посылки</button></div>`
+      + `<div id="paWork">`
+      +   `<div class="pa-sec">1. Вызвать курьера</div>`
+      +   `<div class="fl"><label>Когда забрать</label><div class="seg" id="paDayS"><button type="button" data-v="today" ${todayOk ? '' : 'disabled'}>Сегодня<small>заявки до 12:00</small></button><button type="button" data-v="tomorrow">Завтра<small>${esc(ruDay(m.tomorrow))}</small></button></div></div>`
+      +   `<div class="fl"><label for="paCAddr">Откуда забрать</label><input id="paCAddr" value="${esc(p.address || '')}"></div>`
+      +   `<details style="margin-top:10px"><summary style="cursor:pointer;color:#1d3aa9;font-weight:600;font-size:14px">Сколько посылок и комментарий (необязательно)</summary>`
+      +     `<div class="fl"><label for="paCnt">Сколько посылок</label><input id="paCnt" inputmode="numeric" placeholder="Например, 5"></div>`
+      +     `<div class="fl"><label for="paCm">Комментарий для курьера</label><input id="paCm" placeholder="Этаж, ориентир, время"></div></details>`
+      +   `<div id="paCMsg" class="msg hide"></div><button class="btn yel" type="button" id="paCGo">Вызвать курьера</button>`
+      +   `<div class="hint">Курьер приедет с 11:00 до 16:00. Заказы ниже можно добавлять и после вызова — они встанут в эту же заявку.</div>`
+      +   `<div class="pa-sec">2. Создать заказы</div>`
+      +   `<div class="hint" style="margin-top:4px">Вставьте данные получателей — можно сразу несколько, как скопировали из таблицы или WhatsApp. Ассистент создаст заказы и пришлёт ID — его пишут на пакете, бланк не нужен.</div>`
+      +   `<div class="chat" id="paChatLog"></div>`
+      +   `<div class="chat-in"><textarea id="paChatIn" rows="2" placeholder="ФИО, телефон, курьер или почта, город, адрес"></textarea><button class="btn pri" type="button" id="paChatGo" aria-label="Отправить">➤</button></div>`
+      +   `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><span class="hint" style="margin:0">Чего не хватит — ассистент спросит.</span><button class="btn sm" type="button" id="paChatClr">Очистить чат</button></div>`
+      + `</div>`
+      + `<div id="paMy" class="hide"></div>`;
     $('paOut').onclick = paLogout;
     const segP = () => $('paDayS').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === paDay));
     segP(); $('paDayS').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; paDay = b.dataset.v; segP(); };
     $('paCGo').onclick = paCreate;
-    paLists();
+    const tabP = () => { $('paTabs').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === paSub)); $('paWork').classList.toggle('hide', paSub !== 'work'); $('paMy').classList.toggle('hide', paSub !== 'my'); if (paSub === 'my') paMyInto($('paMy')); };
+    $('paTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; paSub = b.dataset.v; tabP(); };
+    tabP();
+    paChatLoad(); paChatPaint();
+    $('paChatGo').onclick = paChatSend;
+    $('paChatIn').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); paChatSend(); } });
+    $('paChatIn').addEventListener('input', () => { const t = $('paChatIn'); t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; });
+    $('paChatClr').onclick = () => { if (paChatBusy) return; paChat = []; paChatSave(); paChatPaint(); };
+  }
+  // ── чат заказов: история живёт в браузере (sessionStorage), на сервер уходит целиком ──
+  const PCH = 'jyShopChat';
+  let paSub = 'work', paChat = [], paChatBusy = false;
+  function paChatLoad(){ try { paChat = JSON.parse(sessionStorage.getItem(PCH) || '[]'); if (!Array.isArray(paChat)) paChat = []; } catch(e) { paChat = []; } }
+  function paChatSave(){ try { sessionStorage.setItem(PCH, JSON.stringify(paChat.slice(-40))); } catch(e) {} }
+  function paChatPaint(){
+    const box = $('paChatLog'); if (!box) return;
+    const hello = '<div class="cm ai">Здравствуйте! Пришлите данные получателя: <b>ФИО, телефон, курьер или почта, город и адрес</b> (для почты — <b>индекс</b>), при желании размер пакета S, M или L. Можно сразу список.</div>';
+    const ord = o => `<div class="co"><b>№ ${esc(o.code)}</b> · ${esc(o.client || '')}<br>${o.delivery === 'post' ? 'почта, индекс ' + esc(o.to || '') : 'курьер, ' + esc(o.to || '')}${o.sum != null ? ' · ' + money(o.sum) : ''}${o.track ? '<br>трек ' + esc(o.track) : ''}</div>`;
+    box.innerHTML = hello + paChat.map(m => `<div class="cm ${m.role === 'user' ? 'me' : 'ai'}${m.err ? ' err' : ''}">${esc(m.text).replace(/\n/g, '<br>')}${(m.orders || []).map(ord).join('')}</div>`).join('')
+      + (paChatBusy ? '<div class="cm ai typing">Ассистент разбирает данные…</div>' : '');
+    box.scrollTop = box.scrollHeight;
+  }
+  async function paChatSend(){
+    const inp = $('paChatIn'), t = inp.value.trim();
+    if (!t || paChatBusy) return;
+    paChat.push({role:'user', text: t}); inp.value = ''; inp.style.height = 'auto';
+    paChatBusy = true; $('paChatGo').disabled = true; paChatSave(); paChatPaint();
+    try {
+      const j = await api({action:'pa_chat', token: localStorage.getItem(PAT), history: paChat.filter(m => !m.err).map(m => ({role: m.role, text: m.text}))});
+      if (j._status === 401) { localStorage.removeItem(PAT); paChatBusy = false; return ccPartnerShow(''); }
+      if (j.error) paChat.push({role:'assistant', text: j.error, err: true});
+      else paChat.push({role:'assistant', text: j.reply || '', orders: j.orders || []});
+    } catch(e) { paChat.push({role:'assistant', text: 'Нет связи с сервером. Отправьте ещё раз.', err: true}); }
+    finally { paChatBusy = false; const g = $('paChatGo'); if (g) g.disabled = false; paChatSave(); paChatPaint(); }
+  }
+  // ── мои посылки магазина: заявки по дням, нажатие раскрывает заказы заявки ──
+  async function paMyInto(el){
+    el.innerHTML = '<div class="note">Загружаем…</div>';
+    try {
+      const pk = await api({action:'pa_pickups', token: localStorage.getItem(PAT)});
+      if (pk._status === 401) { localStorage.removeItem(PAT); el.innerHTML = '<div class="note">Войдите в кабинет заново.</div>'; return; }
+      if (pk.error) { el.innerHTML = '<div class="note">' + (pk.error === 'pending' ? 'Вход ещё не подтверждён менеджером.' : esc(pk.error)) + '</div>'; return; }
+      const items = pk.items || [];
+      if (!items.length) { el.innerHTML = '<div class="note">Заявок за 30 дней нет. Вызовите курьера во вкладке «Курьер и заказы».</div>'; return; }
+      const today = paMeV && paMeV.today, tomorrow = paMeV && paMeV.tomorrow;
+      const dayName = d => d === today ? 'Сегодня, ' + ruDay(d) : d === tomorrow ? 'Завтра, ' + ruDay(d) : fmtD(d);
+      let html = '', last = '';
+      for (const k of items) {
+        if (k.date !== last) { html += `<div class="pk-day">${esc(dayName(k.date))}</div>`; last = k.date; }
+        html += `<div class="pa-it pk" data-pk="${esc(k.id)}"><div class="r1">Заказов: ${k.made || 0}<span class="s">${esc(k.status || 'Новая')}</span><span class="arr">›</span></div>`
+          + `<div class="r2">${esc(k.address || '')}${k.courier ? ' · курьер ' + esc(k.courier) : ''}</div><div class="pk-ords hide"></div></div>`;
+      }
+      el.innerHTML = html;
+      el.onclick = e => { const it = e.target.closest('[data-pk]'); if (it) paPkToggle(it); };
+    } catch(e) { el.innerHTML = '<div class="note">Нет связи с сервером.</div>'; }
+  }
+  async function paPkToggle(it){
+    const box = it.querySelector('.pk-ords'), open = !it.classList.contains('open');
+    it.classList.toggle('open', open); box.classList.toggle('hide', !open);
+    if (!open || box.dataset.ok) return;
+    box.innerHTML = '<div class="note">Загружаем заказы…</div>';
+    try {
+      const j = await api({action:'pa_pickup_orders', token: localStorage.getItem(PAT), pickup: it.dataset.pk});
+      if (j.error) { box.innerHTML = '<div class="note">' + esc(j.error) + '</div>'; return; }
+      const xs = j.items || [];
+      box.dataset.ok = '1';
+      box.innerHTML = xs.length ? xs.map(o => `<div class="pk-o"><div class="t">№ ${esc(o.code)}<span class="s">${esc(o.courier_status || SEND_RU[o.send] || (o.at_warehouse ? 'На складе' : o.status) || '—')}</span></div>`
+        + `<div class="d">${esc(o.client || 'получатель не указан')} · ${o.kind === 'post' ? 'почта' + (o.index ? ', ' + esc(o.index) : '') : 'курьер' + (o.city ? ', ' + esc(o.city) : '')}${o.sum != null ? ' · ' + money(o.sum) : ''}`
+        + `${o.track ? ' · <a href="?q=' + encodeURIComponent(o.track) + '" style="color:#1d3aa9">' + esc(o.track) + '</a>' : ''}</div></div>`).join('')
+        : '<div class="note">В заявке пока нет заказов — добавьте их через «Создать заказы».</div>';
+    } catch(e) { box.innerHTML = '<div class="note">Нет связи с сервером.</div>'; }
   }
   async function paCreate(){
     show($('paCMsg'), ''); $('paCGo').disabled = true;
@@ -590,7 +698,7 @@
       if (j._status === 401) { localStorage.removeItem(PAT); return ccPartnerShow(''); }
       if (j.error) return show($('paCMsg'), j.error);
       $('paCMsg').className = 'pa-ok'; $('paCMsg').textContent = '✅ Курьер вызван на ' + ruDay(j.day) + ', ' + (j.window || 'с 11:00 до 16:00') + '.';
-      $('paCnt').value = ''; $('paCm').value = ''; paLists();
+      $('paCnt').value = ''; $('paCm').value = '';
     } catch(e) { show($('paCMsg'), 'Нет связи с сервером. Попробуйте ещё раз.'); }
     finally { $('paCGo').disabled = false; }
   }
@@ -699,8 +807,7 @@
   // ── адрес вида track.html?q=НОМЕР, #my или #courier ──
   const sp = new URLSearchParams(location.search);
   if (sp.get('q')) { $('q').value = sp.get('q'); track(); }
-  else if (location.hash === '#shop') { tab('courier', true); ccPartnerShow(''); }
-  else if (location.hash === '#courier') tab('courier', true);
+  else if (location.hash === '#shop' || location.hash === '#courier') { document.querySelector('.tabs').classList.add('only'); tab('courier', true); }
   else if (location.hash === '#my' || localStorage.getItem(LS)) tab('my', true);
 })();
 </script>
