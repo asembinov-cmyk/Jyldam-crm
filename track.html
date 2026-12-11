@@ -74,6 +74,20 @@
   .me{display:flex;align-items:center;gap:10px;margin-bottom:4px}
   .me .ph{font-weight:700}
   .me .btn{margin-left:auto}
+  .tl{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+  .tl h3{font-size:14px;margin:0 0 8px;font-weight:700}
+  .tl .day{font-size:12px;font-weight:700;color:var(--muted);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+  .ev{position:relative;padding:0 0 12px 22px}
+  .ev:before{content:'';position:absolute;left:5px;top:6px;bottom:-6px;width:2px;background:#e3e9f5}
+  .ev:last-child:before{display:none}
+  .ev:after{content:'';position:absolute;left:0;top:4px;width:12px;height:12px;border-radius:50%;background:#c7d2ec;border:2px solid #fff;box-shadow:0 0 0 1px #c7d2ec}
+  .ev.first:after{background:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+  .card.done .ev.first:after{background:var(--ok);box-shadow:0 0 0 1px var(--ok)}
+  .ev .t{font-weight:600;font-size:14.5px}
+  .ev .t small{font-weight:500;color:var(--muted);margin-left:6px}
+  .ev .pl{font-size:13px;color:var(--muted);margin-top:1px}
+  .ev .rs{font-size:13px;color:var(--err);margin-top:2px}
+  .tl .more{border:0;background:none;color:var(--blue);font-weight:600;padding:2px 0;cursor:pointer;font-size:13.5px}
   .empty{text-align:center;color:var(--muted);padding:24px 8px}
   .foot{margin-top:28px;font-size:12.5px;color:var(--muted);text-align:center}
   .foot a{color:var(--muted)}
@@ -137,6 +151,27 @@
   }
   function show(el, text, info){ el.textContent = text || ''; el.classList.toggle('hide', !text); el.classList.toggle('info', !!info); }
 
+  // история Казпочты — как на post.kz: новые события сверху, по дням
+  function timeline(o){
+    const ev = o.events;
+    if (!o.track || !Array.isArray(ev)) return '';
+    if (!ev.length) return '<div class="tl"><h3>Движение посылки</h3><div class="note">Казпочта ещё не отметила посылку — история появится после приёма на почте.</div></div>';
+    const one = (e, i) => `<div class="ev ${i === 0 ? 'first' : ''}"><div class="t">${esc(e.text)}<small>${esc(e.time)}</small></div>`
+      + `<div class="pl">${esc(e.place)}${e.city && e.city !== e.place ? ' · ' + esc(e.city) : ''}</div>`
+      + (e.reason ? `<div class="rs">${esc(e.reason)}</div>` : '') + '</div>';
+    const SHOW = 4;
+    const html = (list) => { let d = '', out = ''; list.forEach((e, i) => { if (e.date !== d) { d = e.date; out += `<div class="day">${esc(d)}</div>`; } out += one(e, i); }); return out; };
+    return `<div class="tl"><h3>Движение посылки</h3><div class="tl-b">${html(ev.slice(0, SHOW))}</div>`
+      + (ev.length > SHOW ? `<button class="more" type="button" data-all="${esc(encodeURIComponent(JSON.stringify(ev)))}">Показать всю историю (${ev.length})</button>` : '') + '</div>';
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.tl .more'); if (!b) return;
+    const ev = JSON.parse(decodeURIComponent(b.dataset.all));
+    let d = '', out = '';
+    ev.forEach((x, i) => { if (x.date !== d) { d = x.date; out += `<div class="day">${esc(d)}</div>`; }
+      out += `<div class="ev ${i === 0 ? 'first' : ''}"><div class="t">${esc(x.text)}<small>${esc(x.time)}</small></div><div class="pl">${esc(x.place)}${x.city && x.city !== x.place ? ' · ' + esc(x.city) : ''}</div>${x.reason ? `<div class="rs">${esc(x.reason)}</div>` : ''}</div>`; });
+    b.previousElementSibling.innerHTML = out; b.remove();
+  });
   function card(o, full){
     const labels = o.kind === 'mail' ? ['Оформлен','Отправлен','В отделении','Вручён'] : ['Оформлен','В пути','У курьера','Доставлен'];
     const st = o.cancel ? 4 : (+o.stage || 0);
@@ -162,6 +197,7 @@
       <div class="slbl">${labels.map(l => `<span>${l}</span>`).join('')}</div>
       <div class="kv">${kv.map(([k, v]) => `<b>${k}</b><div>${v}</div>`).join('')}</div>
       ${full && o.pay ? `<div class="pay">К оплате при получении: ${money(o.pay)}</div>` : ''}
+      ${timeline(o)}
       ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
       ${o.call ? `<div class="hint">Звоните с номера, указанного в заказе, — звонок соединит вас с курьером.</div>` : ''}
     </div>`;
