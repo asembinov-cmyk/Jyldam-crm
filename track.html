@@ -400,9 +400,9 @@
   function ccView(v){ ['ccWho','ccPartner','ccForm','ccCode','ccDone'].forEach(id => $(id).classList.toggle('hide', id !== v)); }
   async function ccOpen(){
     if (ccVid || cc.vid) { ccVid = ccVid || cc.vid; ccView('ccCode'); ccPoll(); return; }
-    if (!cc.who) { ccView('ccWho'); }
-    else if (cc.who === 'partner') { ccPartnerShow(''); }
-    else ccFormShow();
+    // Каждый раз начинаем с выбора «Частное лицо / Магазин-партнёр» (жалоба владельца 11.12.2026:
+    // прошлый выбор запоминался, и экран выбора «исчезал»). Набранные в форме данные сохраняются.
+    cc.who = ''; ccSave(); ccView('ccWho');
     try { const j = await api({action:'courier_info', token: localStorage.getItem(LS) || ''}); if (!j.error) { ccInfo = Object.assign({}, j, {phone: j.phone || (ccInfo && ccInfo.phone) || null}); if (cc.who === 'private' && !$('ccForm').classList.contains('hide')) ccFormPaint(); ccPartnerLinks(); } } catch(e) {}
   }
   function ccPartnerLinks(){
