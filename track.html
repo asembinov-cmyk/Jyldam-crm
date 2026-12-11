@@ -172,7 +172,7 @@
       <div class="hint" id="ccPartnerNote" style="margin-top:6px">Заявку на забор для магазина примет наш ассистент в WhatsApp или менеджер по телефону — по вашим тарифам из договора.</div>
       <div class="acts" style="flex-direction:column">
         <a class="btn wa" id="ccPartnerWa" target="_blank" rel="noopener">Написать в WhatsApp</a>
-        <a class="btn" id="ccPartnerCall">Позвонить +7 771 938 46 30</a>
+        <a class="btn" id="ccPartnerCall" href="tel:+77072109898">Позвонить +7 707 210 98 98</a>
         <button class="btn sm" type="button" data-ccback>← Назад</button>
       </div>
     </div>
@@ -408,7 +408,7 @@
   function ccPartnerLinks(){
     const wa = String((ccInfo && ccInfo.wa) || '77072109898').replace(/\D/g, '');
     $('ccPartnerWa').href = 'https://wa.me/' + wa + '?text=' + encodeURIComponent('Здравствуйте! Нужен курьер на забор.');
-    $('ccPartnerCall').href = 'tel:' + CALL;
+    $('ccPartnerCall').href = 'tel:+77072109898';
   }
   function ccPartnerShow(name){
     ccPartnerLinks();
