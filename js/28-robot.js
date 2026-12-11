@@ -295,8 +295,8 @@ function robotScriptModal(id){
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
       <div class="field"><label>На каком языке говорить</label>
         <select id="rs_lang">${Object.keys(ROBOT_LANG).map(k=>`<option value="${k}" ${k===s.lang?'selected':''}>${ROBOT_LANG[k]}</option>`).join('')}</select></div>
-      <div class="field"><label>Русский голос</label>
-        <select id="rs_voice"><option value="irina" ${s.voice_ru!=='ruslan'?'selected':''}>женский</option><option value="ruslan" ${s.voice_ru==='ruslan'?'selected':''}>мужской</option></select></div>
+      <div class="field"><label>Голос</label>
+        <select id="rs_voice"><option value="irina" ${!['ruslan','eleven'].includes(s.voice_ru)?'selected':''}>женский</option><option value="ruslan" ${s.voice_ru==='ruslan'?'selected':''}>мужской</option><option value="eleven" ${s.voice_ru==='eleven'?'selected':''}>ElevenLabs · Tatyana (как в записях)</option></select></div>
     </div>
     <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <button type="button" class="btn ghost sm" id="rs_listen">🔊 Послушать</button>
@@ -394,7 +394,7 @@ function robotReadForm(){
     h1=int('rs_h1',0,23,'«Звонить с»'),h2=int('rs_h2',1,24,'«Звонить до»');
   for(const v of [rep,att,retry,h1,h2])if(v&&v.bad)return {error:v.bad};
   if(h2<=h1)return {error:'«Звонить до» должно быть позже, чем «звонить с»'};
-  return {data:{name,src,auto_filter,text_ru:text_ru||null,text_kz:text_kz||null,lang,voice_ru:val('rs_voice')==='ruslan'?'ruslan':'irina',keys,audio,
+  return {data:{name,src,auto_filter,text_ru:text_ru||null,text_kz:text_kz||null,lang,voice_ru:['ruslan','eleven'].includes(val('rs_voice'))?val('rs_voice'):'irina',keys,audio,
     repeat_times:rep,max_attempts:att,retry_minutes:retry,hour_from:h1,hour_to:h2,
     trigger_status_id:src==='cpa'?null:(val('rs_trig')||null),noanswer_status_id:src==='cpa'?null:(val('rs_noans')||null),
     active:$('rs_active').checked,updated_at:new Date(nowMs()).toISOString()}};
