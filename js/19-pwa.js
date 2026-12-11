@@ -213,6 +213,22 @@
       };
       vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
     }
+    /* Масштаб на экране входа закреплён (жалоба владельца 11.12.2026): в приложении страницу
+       можно было сжать двумя пальцами, и экран входа съёживался в левый угол, а справа и снизу
+       оставалась пустая полоса. Пока экран входа виден, viewport запрещает масштаб (WKWebView
+       это соблюдает) и жесты щипка гасятся; в самой CRM масштаб прежний. */
+    const vm = document.querySelector('meta[name=viewport]');
+    const vmBase = vm ? vm.getAttribute('content') : '';
+    const lockOn = () => wrap.style.display !== 'none' && getComputedStyle(wrap).display !== 'none';
+    const lockApply = () => {
+      if(!vm) return;
+      const want = lockOn() ? 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover' : vmBase;
+      if(vm.getAttribute('content') !== want) vm.setAttribute('content', want);
+    };
+    lockApply();
+    new MutationObserver(lockApply).observe(wrap, {attributes:true, attributeFilter:['style','class']});
+    ['gesturestart','gesturechange'].forEach(ev => document.addEventListener(ev, e => { if(lockOn()) e.preventDefault(); }, {passive:false}));
+    document.addEventListener('touchmove', e => { if(lockOn() && e.touches && e.touches.length > 1) e.preventDefault(); }, {passive:false});
   };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
 })();
