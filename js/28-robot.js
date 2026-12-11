@@ -109,7 +109,7 @@ function robotDraw(){
       <td data-label="Язык">${esc(ROBOT_LANG[s.lang]||s.lang)}${(s.audio&&(s.audio.ru||s.audio.kz))?'<div class="hint" style="margin:2px 0 0">🎙 своя запись</div>':''}</td>
       <td data-label="Кнопки">${(Array.isArray(s.keys)?s.keys:[]).map(k=>`<b>${esc(k.digit)}</b> — ${esc(k.label||'')}`).join('<br>')||'без кнопок — только сообщает'}</td>
       <td data-label="Автозапуск">${(s.src==='cpa')?robotCpaFilterText(s.auto_filter):s.trigger_status_id?('по статусу «'+esc(robotStatusName(s.trigger_status_id)||'статус удалён')+'»'):'только вручную'}</td>
-      <td data-label="Часы">${s.hour_from}:00–${s.hour_to}:00</td>
+      <td data-label="Часы">${s.hour_from}:00–${s.hour_to}:${String(s.minute_to||0).padStart(2,'0')}</td>
       <td data-label="Состояние">${s.active?'включён':'<span class="hint" style="margin:0">выключен</span>'}</td>
     </tr>`).join('');
   const jobs=(robotJobs||[]).map(j=>{
@@ -313,7 +313,7 @@ function robotScriptModal(id){
       <div class="field"><label>Попыток дозвона</label><input id="rs_att" inputmode="numeric" value="${esc(String(s.max_attempts))}"></div>
       <div class="field"><label>Пауза между попытками</label><input id="rs_retry" inputmode="numeric" value="${esc(String(s.retry_minutes))}"><span class="hint" style="font-size:12px">минут</span></div>
       <div class="field"><label>Звонить с</label><input id="rs_h1" inputmode="numeric" value="${esc(String(s.hour_from))}"><span class="hint" style="font-size:12px">час, по Астане</span></div>
-      <div class="field"><label>…до</label><input id="rs_h2" inputmode="numeric" value="${esc(String(s.hour_to))}"></div>
+      <div class="field"><label>…до</label><input id="rs_h2" value="${esc(String(s.hour_to)+(s.minute_to?':'+String(s.minute_to).padStart(2,'0'):''))}"><span class="hint" style="font-size:12px">час или ЧЧ:ММ, например 19:45</span></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
       <div class="field rob-ord"><label>Автозапуск: звонить, когда заказ получил статус</label>
@@ -391,11 +391,14 @@ function robotReadForm(){
   }
   const int=(id,min,max,label)=>{const v=parseInt(val(id),10);return (v>=min&&v<=max)?v:{bad:`${label}: от ${min} до ${max}`};};
   const rep=int('rs_rep',1,4,'Повторов фразы'),att=int('rs_att',1,10,'Попыток дозвона'),retry=int('rs_retry',5,1440,'Пауза между попытками'),
-    h1=int('rs_h1',0,23,'«Звонить с»'),h2=int('rs_h2',1,24,'«Звонить до»');
+    h1=int('rs_h1',0,23,'«Звонить с»');
+  const m2=/^\s*(\d{1,2})(?:[:.](\d{2}))?\s*$/.exec(val('rs_h2')||'');
+  const h2=m2&&+m2[1]>=1&&+m2[1]<=24&&(!m2[2]||+m2[2]<60)&&!(+m2[1]===24&&+m2[2])?+m2[1]:{bad:'«Звонить до»: час от 1 до 24 или время ЧЧ:ММ'},
+    mi2=m2&&m2[2]?+m2[2]:0;
   for(const v of [rep,att,retry,h1,h2])if(v&&v.bad)return {error:v.bad};
-  if(h2<=h1)return {error:'«Звонить до» должно быть позже, чем «звонить с»'};
+  if(h2*60+mi2<=h1*60)return {error:'«Звонить до» должно быть позже, чем «звонить с»'};
   return {data:{name,src,auto_filter,text_ru:text_ru||null,text_kz:text_kz||null,lang,voice_ru:['ruslan','eleven'].includes(val('rs_voice'))?val('rs_voice'):'irina',keys,audio,
-    repeat_times:rep,max_attempts:att,retry_minutes:retry,hour_from:h1,hour_to:h2,
+    repeat_times:rep,max_attempts:att,retry_minutes:retry,hour_from:h1,hour_to:h2,minute_to:mi2,
     trigger_status_id:src==='cpa'?null:(val('rs_trig')||null),noanswer_status_id:src==='cpa'?null:(val('rs_noans')||null),
     active:$('rs_active').checked,updated_at:new Date(nowMs()).toISOString()}};
 }
