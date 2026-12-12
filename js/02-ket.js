@@ -831,6 +831,25 @@ async function loadAll(){
   // и справочники денег не запрашиваем: они ему не нужны, а это полтора десятка запросов на каждое обновление
   const lite=typeof histNone==='function'&&histNone();
   const dl=(t,o,empty)=>lite?Promise.resolve(empty):dbList(t,o).catch(()=>empty);
+  /* (12.12.2026) ЗАКАЗЫ И ЗАЯВКИ НАЧИНАЮТ ГРУЗИТЬСЯ СРАЗУ, ВМЕСТЕ С НОРМАТИВАМИ И СКЛАДОМ, а не после них.
+     Раньше запросы шли строго по очереди: справочники → два десятка таблиц «хвоста» → и только потом
+     заказы. Человек ждал хвост (отправки, товары, справочники денег), хотя заказам он не нужен.
+     Запросы стартуют здесь, а их результат кладётся в память НИЖЕ, после хвоста: отрисовка по готовности
+     заказов не должна застать S.shipments и S.products ещё пустыми. */
+  S.pickups=S.pickups||[];S.orders=S.orders||[];
+  const _todayISO=localToday();
+  // Метку для дельта-синхронизации берём ДО запросов: всё, что запишут пока история
+  // грузится, попадёт в первую же дельту. Наоборот — эти правки потерялись бы.
+  const _syncMark=new Date(nowMs()-60000).toISOString();
+  // Курьеру с узким охватом «всё за сегодня» не нужно и не положено: его загрузка и так мала.
+  const _quickP=((histNarrow()||histNone())?Promise.resolve(null):Promise.all([
+    // заявки — фильтруем по ДАТЕ ЗАБОРА (pickup_date), а не по дате создания записи: заявка могла
+    // быть создана вчера вечером, но назначена на сегодня — по created_at она бы потерялась
+    dbList('pickups',{order:'created_at',asc:false,gte:{col:'pickup_date',val:_todayISO}}),
+    dbList('orders',{order:'created_at',asc:false,gte:{col:'created_at',val:_todayISO}}),
+  ])).catch(e=>{console.error('quick today load',e);return null;});
+  // Не вся история, а охват: курьеру — своё, сотруднику — последние дни (js/29-istoriya.js).
+  const _heavyP=histLoadInitial().then(r=>({ok:r}),e=>({err:e}));
   const tail=await Promise.all([
     can('users','view')?dbList('profiles',{order:'created_at',asc:true}):Promise.resolve(null),
     dl('calc_settings',{},[]),
@@ -863,29 +882,17 @@ async function loadAll(){
   S.shipments=tail[6];S.warehouses=tail[7]||[];S.products=tail[8]||[];S.warehouse_partners=tail[9]||[];S.wh_moves=tail[10]||[];S.wh_order_items=tail[11]||[];S.wh_reservations=tail[12]||[];
   S.finance_kassa=tail[13]||[];S.finance_categories=tail[14]||[];S.finance_income_categories=tail[15]||[];S.finance_partners=tail[16]||[];S.finance_entries=tail[17]||[];
   S.pricing=(tail[18]&&tail[18][0])||null; // null = таблицы ещё нет, действуют значения из кода
-  // ТЯЖЁЛОЕ (заказы + заявки, тысячи строк за всё время) грузим ПАРАЛЛЕЛЬНО с ядром,
-  // но вход их НЕ ждёт — стартуем загрузку и продолжаем.
-  // Сначала — быстрый узкий запрос ТОЛЬКО за сегодня (большинство экранов по умолчанию и
-  // показывают только сегодня), чтобы не сидеть с пустым/загружающимся экраном, пока грузится
-  // вся история. Полная история докачивается следом и подменяет данные, когда будет готова.
-  S.pickups=S.pickups||[];S.orders=S.orders||[];
-  const _todayISO=localToday();
-  // Курьеру с узким охватом «всё за сегодня» не нужно и не положено: его загрузка и так мала.
-  ((histNarrow()||histNone())?Promise.resolve([S.pickups,S.orders]):Promise.all([
-    // заявки — фильтруем по ДАТЕ ЗАБОРА (pickup_date), а не по дате создания записи: заявка могла
-    // быть создана вчера вечером, но назначена на сегодня — по created_at она бы потерялась
-    dbList('pickups',{order:'created_at',asc:false,gte:{col:'pickup_date',val:_todayISO}}),
-    dbList('orders',{order:'created_at',asc:false,gte:{col:'created_at',val:_todayISO}}),
-  ])).then(([pickupsToday,ordersToday])=>{
-    if(S._heavyLoaded)return; // полная история уже подъехала — быстрые «сегодняшние» данные больше не нужны
-    S.pickups=pickupsToday;S.orders=ordersToday;
+  // Заказы и заявки уже едут (запросы начаты выше, вместе с хвостом) — здесь только кладём результат.
+  // Сначала быстрый «за сегодня» (большинство экранов по умолчанию показывают сегодня), следом — охват
+  // последних дней: он подменяет данные, когда готов.
+  _quickP.then(q=>{
+    if(!q||S._heavyLoaded)return; // полная история уже подъехала — быстрые «сегодняшние» данные больше не нужны
+    S.pickups=q[0];S.orders=q[1];
     try{if(typeof render==='function')render();if(typeof buildNav==='function')buildNav({skipTabFix:true});}catch(e){}
-  }).catch(e=>console.error('quick today load',e));
-  // Метку для дельта-синхронизации берём ДО запросов: всё, что запишут пока история
-  // грузится, попадёт в первую же дельту. Наоборот — эти правки потерялись бы.
-  const _syncMark=new Date(nowMs()-60000).toISOString();
-  // Не вся история, а охват: курьеру — своё, сотруднику — последние дни (js/29-istoriya.js).
-  S._heavyLoading=histLoadInitial().then(([pickups,orders])=>{
+  });
+  S._heavyLoading=_heavyP.then(h=>{
+    if(h.err){console.error('heavy load',h.err);return;}
+    const [pickups,orders]=h.ok;
     S.pickups=pickups;S.orders=orders;S._heavyLoaded=true;S._deltaSince=_syncMark;
     /* Данные только что прочитаны целиком — отмечаем это, иначе первый же догон
        (возврат на вкладку через пару минут) перекачал бы их заново: `_lastFullSync`
@@ -893,7 +900,7 @@ async function loadAll(){
     _lastFullSync=nowMs();
     // перерисуем текущий экран, когда тяжёлые данные пришли
     try{if(typeof render==='function')render();if(typeof buildNav==='function')buildNav({skipTabFix:true});}catch(e){}
-  }).catch(e=>{console.error('heavy load',e);});
+  });
 }
 
 // Подтягивает свежие данные с сервера для выбранной вкладки (без перезагрузки страницы)

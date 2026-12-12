@@ -523,7 +523,11 @@ function inboundApplyServerFilters(q){
   const qs=(inbFilter.q||'').trim();
   // длинный список значений ищет отдельная функция базы (inbBulkSearch в js/37-cpa.js): в адрес он не помещается
   if(qs&&!(typeof inbBulkTermsOf==='function'&&inbBulkTermsOf(qs))){
-    const terms=qs.split(/[\s,;]+/).filter(Boolean).map(inbEsc).filter(Boolean);
+    let terms=qs.split(/[\s,;]+/).filter(Boolean).map(inbEsc).filter(Boolean);
+    // (12.12.2026) Кусок короче трёх знаков («+7», «ул», «д») индекс поиска взять не может — из-за него
+    // база перебирала все заказы (до 8 секунд и обрыв по времени). Если в строке есть куски длиннее,
+    // короткие не ищем: «+7 701 234 56 78» по-прежнему находится по цифрам номера целиком (ниже).
+    {const long=terms.filter(t=>t.length>=3);if(long.length)terms=long;}
     const parts=[];
     for(const t of terms){
       parts.push(`code.ilike.%${t}%`,`external_id.ilike.%${t}%`,`client.ilike.%${t}%`,`phone.ilike.%${t}%`,`kz_code.ilike.%${t}%`,`partner_ext_id.ilike.%${t}%`);
