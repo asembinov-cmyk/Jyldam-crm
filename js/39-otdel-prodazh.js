@@ -1,4 +1,4 @@
-/* Отдел продаж. Виден и доступен только с аккаунта +77070000001.
+/* Отдел продаж. Модуль «Ролей и прав» (ключ sales): администратору и ролям, которым он выдан.
    Сюда грузят анкеты потенциальных партнёров (Excel или CSV).
    Дальше заявки распределяют между менеджерами и связываются из карточки. */
 
@@ -25,32 +25,29 @@ let salesF={q:'',city:'',manager:'',status:'',file:''};
 let salesBusy=false;
 let salesFiltersOpen=true;
 
-// «Отдел продаж»: аккаунт +77070000001, администраторы и роль «Менеджер по продажам…» (07.12.2026).
-// То же правило в базе — jyldam_is_sales_head() (правило таблицы sales_leads).
+// «Отдел продаж» — модуль «Ролей и прав» (ключ sales, 12.12.2026): администратор и роли, которым он выдан,
+// плюс служебный аккаунт +77070000001. То же правило в базе — jyldam_is_sales_head() (правило таблицы sales_leads).
 function salesHead(){
   const me=S.me||{};
   const raw=String(me.phone||me.email||'');
   if(raw.replace(/\D/g,'').slice(-10)==='7070000001')return true;
-  if(typeof isAdmin==='function'&&isAdmin())return true;
-  const r=(S.roles||[]).find(x=>x.id===me.role_id);
-  return !!r&&/^менеджер\s+по\s+продажам/i.test(String(r.name||'').trim());
+  return typeof canMod==='function'&&canMod('sales');
 }
+const salesCan=act=>(typeof isAdmin==='function'&&isAdmin())||(typeof can==='function'&&can('sales',act))
+  ||String((S.me&&(S.me.phone||S.me.email))||'').replace(/\D/g,'').slice(-10)==='7070000001';
 function salesStatusName(code){
   const row=SALES_STATUSES.find(s=>s[0]===code);
   return row?row[1]:(code||'Новая');
 }
-function salesManagers(){
-  const baseOf=p=>{
-    const role=(S.roles||[]).find(r=>r.id===p.role_id);
-    return (role&&role.base_type)||p.role||'';
-  };
-  return (S.profiles||[]).filter(p=>baseOf(p)==='staff'||baseOf(p)==='admin')
-    .sort((a,b)=>String(a.full_name||a.email||'').localeCompare(String(b.full_name||b.email||''),'ru'));
-}
+/* МЕНЕДЖЕРЫ — ТОЛЬКО РОЛЬ «МЕНЕДЖЕР ПО ПРОДАЖАМ» (просьба владельца 12.12.2026), а не все сотрудники.
+   Список отдаёт база (sales_managers_list): роль с «менеджер … продаж» в названии и те, на ком анкеты уже
+   стоят (у них is_manager=false — в выборе их нет, имя в строке показывается). S.profiles не годится:
+   он грузится только по праву «Сотрудники». */
+function salesManagers(){return (S.salesMgrs||[]).filter(p=>p.is_manager);}
 function salesManagerName(id){
   if(!id)return '';
-  const p=(S.profiles||[]).find(x=>x.id===id);
-  return p?(p.full_name||p.email||''):'';
+  const p=(S.salesMgrs||[]).find(x=>x.id===id);
+  return p?(p.full_name||''):'';
 }
 
 function salesHeaderIndex(headers){
@@ -133,12 +130,17 @@ function salesLeadKey(row){
 async function loadSalesLeads(){
   if(!salesHead())return;
   S.salesLeads=await dbList('sales_leads',{order:'created_at',asc:false});
-  if(!S.profiles||!S.profiles.length){
-    try{S.profiles=await dbList('profiles',{order:'full_name'});}catch(e){S.profiles=S.profiles||[];}
-  }
-  if(!S.roles||!S.roles.length){
-    try{S.roles=await dbList('roles',{order:'created_at',asc:true});}catch(e){}
-  }
+  try{const r=await sb.rpc('sales_managers_list');S.salesMgrs=r.error?(S.salesMgrs||[]):(r.data||[]);}catch(e){S.salesMgrs=S.salesMgrs||[];}
+}
+/* ЗВОНОК ПО АНКЕТЕ — телефоном CRM (js/24): тот же звонок через станцию, что из карточки заказа, с записью.
+   Нужен внутренний номер («Настройки» → «Звонки» → «Операторы») и выход на линию — кнопка телефона справа внизу
+   видна и в этом разделе. Телефона CRM у сотрудника нет — остаётся обычная ссылка tel: (звонок с мобильного). */
+function salesCallHtml(phone,big){
+  const d=typeof phoneStored==='function'?phoneStored(String(phone||'')):'';
+  if(!d)return '';
+  const viaCrm=typeof sfOp!=='undefined'&&!!sfOp;
+  if(viaCrm)return `<button type="button" class="${big?'btn sm':'sales-call'}" data-call="${esc(d)}" data-salescall="1" title="Позвонить через CRM — разговор записывается">📞 ${big?'Позвонить':'звонить'}</button>`;
+  return `<a class="${big?'btn sm':''}" href="tel:+7${esc(d)}" title="Звонок с вашего телефона. Чтобы звонить через CRM, попросите добавить вас в «Настройки» → «Операторы»">${big?'Позвонить':'звонить'}</a>`;
 }
 
 function salesFiltered(){
@@ -293,7 +295,7 @@ function salesOpen(id){
     <div class="field"><label>Комментарий из файла</label><textarea id="slComment" rows="2">${esc(row.comment||'')}</textarea></div>
     <div class="field"><label>Заметка менеджера</label><textarea id="slNote" rows="3">${esc(row.note||'')}</textarea></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0 12px">
-      ${phone?`<a class="btn sm" href="tel:+7${esc(phoneStored(row.phone))}">Позвонить</a>`:''}
+      ${salesCallHtml(row.phone,true)}
       ${wa?`<a class="btn sm primary" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:''}
       ${href?`<a class="btn sm ghost" href="${esc(href)}" target="_blank" rel="noopener">Открыть ссылку</a>`:''}
     </div>
@@ -342,13 +344,14 @@ function renderSalesDesk(){
   const mine=all.filter(r=>!r.manager_id).length;
   const opt=(val,label,cur)=>`<option value="${esc(val)}" ${cur===val?'selected':''}>${esc(label)}</option>`;
   const statusOpts=cur=>SALES_STATUSES.map(s=>opt(s[0],s[1],cur)).join('');
-  const managerOpts=(cur,empty)=>`<option value="">${esc(empty)}</option>`+managers.map(p=>opt(p.id,p.full_name||p.email||'Менеджер',cur)).join('');
+  const managerOpts=(cur,empty)=>`<option value="">${esc(empty)}</option>`+managers.map(p=>opt(p.id,p.full_name||'Менеджер',cur)).join('')
+    +(cur&&!managers.some(p=>p.id===cur)?opt(cur,(salesManagerName(cur)||'сотрудник')+' · не менеджер по продажам',cur):'');
   const nFilt=['city','manager','status','file'].filter(k=>salesF[k]).length;
   const anyF=!!(nFilt||salesF.q);
   $('main').innerHTML=`
     <div class="page-head"><div><h1>Отдел продаж</h1>
       <p>${all.length} заявок, новых ${fresh}, без менеджера ${mine}. Загрузите анкету — менеджер свяжется и предложит услуги.</p></div>
-      <div><button class="btn primary" id="salesUpload" ${salesBusy?'disabled':''}>Загрузить файл</button>
+      <div>${salesCan('create')?`<button class="btn primary" id="salesUpload" ${salesBusy?'disabled':''}>Загрузить файл</button>`:''}
         <input id="salesFile" type="file" accept=".xlsx,.xls,.csv,text/csv" multiple hidden></div>
     </div>
     <div class="panel">
@@ -361,7 +364,7 @@ function renderSalesDesk(){
         <div class="filters-body${salesFiltersOpen?' open':''}" id="salesFiltersBody">
           <div class="of-grid">
             <select id="salesCity"><option value="">Город: все</option>${cities.map(v=>opt(v,v,salesF.city)).join('')}</select>
-            <select id="salesManager"><option value="">Менеджер: все</option><option value="none" ${salesF.manager==='none'?'selected':''}>Без менеджера</option>${managers.map(p=>opt(p.id,p.full_name||p.email,salesF.manager)).join('')}</select>
+            <select id="salesManager"><option value="">Менеджер: все</option><option value="none" ${salesF.manager==='none'?'selected':''}>Без менеджера</option>${managers.map(p=>opt(p.id,p.full_name||'',salesF.manager)).join('')}</select>
             <select id="salesStatus"><option value="">Статус: все</option>${statusOpts(salesF.status)}</select>
             <select id="salesFileF"><option value="">Файл: все</option>${files.map(v=>opt(v,v,salesF.file)).join('')}</select>
             ${anyF?'<button type="button" class="of-resetall" id="salesReset">Сбросить</button>':''}
@@ -372,7 +375,7 @@ function renderSalesDesk(){
         <select id="salesGive">${managerOpts('','Назначить менеджера…')}</select>
         <button class="btn sm" id="salesGiveBtn">Распределить</button>
         <select id="salesSetStatus"><option value="">Статус отмеченных…</option>${statusOpts('')}</select>
-        <button class="btn ghost sm" id="salesDel">Удалить</button>
+        ${salesCan('delete')?'<button class="btn ghost sm" id="salesDel">Удалить</button>':''}
       </div>
       <p style="color:var(--muted);font-size:12px;margin:0;padding:0 20px 12px">Колонки файла: имя, телефон, город, товар, ссылка, комментарий. Остальные колонки сохраняются и открываются в карточке.</p>
       ${rows.length?`<div class="table-scroll"><table class="resp-table sales-tbl"><thead><tr>
@@ -388,7 +391,7 @@ function renderSalesDesk(){
             <td data-label="№" class="ord-n">${rows.length-i}</td>
             <td><input type="checkbox" data-chk="${r.id}" ${salesSel.has(r.id)?'checked':''}></td>
             <td><a href="#" data-open="${r.id}"><b>${esc(r.name||'Без имени')}</b></a>${r.note?`<small class="cell-time">${esc(r.note)}</small>`:''}</td>
-            <td>${phone?esc(phone):'—'}${phone?`<div style="margin-top:4px"><a href="tel:+7${esc(phoneStored(r.phone))}">звонить</a>${wa?` · <a href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`:''}</td>
+            <td>${phone?esc(phone):'—'}${phone?`<div class="sales-acts">${salesCallHtml(r.phone)}${wa?`<a href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`:''}</td>
             <td>${esc(r.city||'—')}</td>
             <td>${esc(r.niche||'—')}</td>
             <td>${href?`<a href="${esc(href)}" target="_blank" rel="noopener">${esc(r.contact)}</a>`:esc(r.contact||'—')}</td>
@@ -408,7 +411,7 @@ function renderSalesDesk(){
   $('salesManager').onchange=()=>{salesF.manager=$('salesManager').value;renderSalesDesk();};
   $('salesStatus').onchange=()=>{salesF.status=$('salesStatus').value;renderSalesDesk();};
   $('salesFileF').onchange=()=>{salesF.file=$('salesFileF').value;renderSalesDesk();};
-  $('salesUpload').onclick=()=>$('salesFile').click();
+  if($('salesUpload'))$('salesUpload').onclick=()=>$('salesFile').click();
   $('salesFile').onchange=()=>{
     const list=[...$('salesFile').files];
     $('salesFile').value='';
@@ -419,7 +422,7 @@ function renderSalesDesk(){
     const v=$('salesSetStatus').value;
     if(v)salesStatusSelected(v);
   };
-  $('salesDel').onclick=salesDeleteSelected;
+  if($('salesDel'))$('salesDel').onclick=salesDeleteSelected;
   const allBox=$('salesAll');
   if(allBox)allBox.onclick=()=>{
     if(allBox.checked)rows.forEach(r=>salesSel.add(r.id));

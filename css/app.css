@@ -4967,3 +4967,63 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .fs2-more:hover{background:#F6F8FC}
 @media(max-width:1200px){.fs2-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}.fs2-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.fs2-kpi,.fs2-cols{grid-template-columns:1fr}.fs2-bar .fs2-ref{margin-left:0}}
+
+/* «Партнёры»: период для столбца «Заказов» (12.12.2026). Одна строка на компьютере; на телефоне — подпись,
+   две даты в ряд, две равные кнопки. У input[type=date] на iPhone box-sizing всегда content-box — ширину даёт flex. */
+.ptcnt{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.ptcnt-lbl{font-weight:600;font-size:14px}
+.ptcnt-dates{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.ptcnt-dates input[type=date]{box-sizing:content-box;height:20px;padding:8px 10px;width:128px;min-width:0;border:1px solid var(--line);border-radius:9px;background:#fff;font:inherit;font-size:13px;color:var(--ink)}
+.ptcnt-btns{display:flex;gap:8px}
+.ptcnt-note{color:var(--muted);font-size:13px}
+@media(max-width:760px){
+  .ptcnt{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px}
+  .ptcnt-dates input[type=date]{flex:1 1 0;width:auto;height:26px;padding:9px 10px;font-size:16px}
+  .ptcnt-btns{display:grid;grid-template-columns:1fr 1fr}
+  .ptcnt-btns .btn{min-height:44px;justify-content:center;text-align:center}
+}
+/* «Заполнение» → «Заказы из чата» → «По партнёрам»: сворачиваемый блок */
+.fc-parts{margin:16px 0 4px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.fc-parts>summary{cursor:pointer;padding:12px 14px;list-style:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#f6f8fc;user-select:none}
+.fc-parts>summary::-webkit-details-marker{display:none}
+.fc-parts>summary::before{content:'▸';color:var(--muted);font-size:12px;transition:transform .15s}
+.fc-parts[open]>summary::before{transform:rotate(90deg)}
+.fc-parts-ttl{font-weight:700;font-size:15px}
+.fc-parts[open]>summary{border-bottom:1px solid var(--line)}
+
+/* Fullfilment на телефоне: компактная карточка заказа (12.12.2026). Свёрнуто — только шапка .inb-mini,
+   «Все поля» раскрывает остальные ячейки. На компьютере ячейки .inb-mini нет. */
+.inb-table td.inb-mini{display:none}
+@media(max-width:760px){
+  #inboundTable .inb-table tbody tr[data-inbrow]{display:flex;flex-direction:column}
+  #inboundTable .inb-table tbody tr[data-inbrow] td.inb-mini{display:block;order:-1;padding:12px 14px;border-bottom:0}
+  #inboundTable .inb-table tbody tr[data-inbrow] td.inb-mini::before{display:none}
+  #inboundTable .inb-table tbody tr[data-inbrow].inb-open td.inb-mini{border-bottom:1px solid #e4e9f2}
+  #inboundTable .inb-table tbody tr[data-inbrow]:not(.inb-open) td:not(.inb-mini){display:none}
+  .inm-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .inm-id{font-size:16px;letter-spacing:.01em}
+  .inm-sum{margin-left:auto;font-weight:700;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .inm-name{margin-top:6px;font-weight:600;font-size:15px;overflow-wrap:anywhere}
+  .inm-sub{margin-top:3px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+  .inm-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .inm-chip{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:#EEF1F8;color:#33405e;font-size:12px;font-weight:600}
+  .inm-act{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .inm-act .btn{min-height:40px;flex:1 1 0;justify-content:center}
+  .inm-act .call-btn{flex:0 0 44px;width:44px;height:40px}
+  .inm-more-b{display:none}
+  tr.inb-open .inm-more-a{display:none}
+  tr.inb-open .inm-more-b{display:inline}
+}
+
+/* «Отдел продаж»: звонок и WhatsApp под номером анкеты (12.12.2026) */
+.sales-acts{display:flex;align-items:center;gap:10px;margin-top:4px;flex-wrap:wrap}
+.sales-call{border:0;background:none;padding:0;color:var(--rust);font:inherit;cursor:pointer;text-decoration:underline}
+@media(max-width:760px){.sales-acts{gap:14px}.sales-call,.sales-acts a{min-height:32px;display:inline-flex;align-items:center}}
+
+/* Карточка сотрудника — вкладки сверху (12.12.2026) */
+.st-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card,#fff);z-index:3}
+.st-tabs button{font:inherit;font-size:13.5px;font-weight:700;cursor:pointer;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink,#1b2440);white-space:nowrap}
+.st-tabs button:hover{border-color:var(--rust)}
+.st-tabs button.on{background:var(--rust);border-color:var(--rust);color:#fff}
+.st-card>.st-off{display:none!important}
+@media(max-width:760px){.st-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 -4px 14px;padding:0 4px 10px}.st-tabs::-webkit-scrollbar{display:none}.st-tabs button{min-height:40px;flex:0 0 auto}}

@@ -751,12 +751,16 @@ function fillChatHtml(){
       ФИО, адрес или тип доставки. В счёт менеджеров эти заказы не идут. Заказы, которые партнёр отменил, не считаются.</div>`;
 }
 
+let fillChatPartsOpen = false;
 // Разбивка заказов из чата по партнёрам — под таблицей по дням, за тот же период.
 function fillChatPartsHtml(parts, total){
   if(!parts.length) return '';
   parts.sort((x, y) => y.all - x.all || x.name.localeCompare(y.name, 'ru'));
   const pct = n => total ? Math.round(n * 1000 / total) / 10 : 0;
-  return `<h3 style="margin:18px 0 8px;font-size:15px">По партнёрам <span class="fc-sub">· партнёров ${parts.length} · заказов ${total}</span></h3>
+  // сворачивается и при входе в раздел свёрнут (просьба владельца 12.12.2026): партнёров десятки, таблица длинная.
+  // Раскрыл — остаётся раскрытым, пока открыта вкладка (fillChatPartsOpen): блок перерисовывается при смене периода.
+  return `<details class="fc-parts"${fillChatPartsOpen ? ' open' : ''} ontoggle="fillChatPartsOpen=this.open">
+    <summary><span class="fc-parts-ttl">По партнёрам</span> <span class="fc-sub">· партнёров ${parts.length} · заказов ${total}</span></summary>
     <div class="table-scroll"><table class="resp-table ft-tbl"><thead><tr>
       <th>#</th><th>Партнёр</th><th>Заказов</th><th>Доля</th><th>Курьерских</th><th>Почтовых</th><th>Ждут данных</th>
     </tr></thead><tbody>
@@ -769,7 +773,7 @@ function fillChatPartsHtml(parts, total){
       <td data-label="Почтовых">${r.post || '—'}</td>
       <td data-label="Ждут данных">${r.wait ? `<span class="ft-chip warn">${r.wait}</span>` : '—'}</td>
     </tr>`).join('')}
-    </tbody></table></div>`;
+    </tbody></table></div></details>`;
 }
 
 /* ---------- экран ---------- */

@@ -1486,8 +1486,8 @@ const INB_COLUMNS=[
   // Внутренний ID — наш номер заказа CPA (db/89): у разных партнёров внешние номера могут совпасть
   {key:'code',label:'Внутренний ID',text:o=>o.code||'',
     cell:o=>`<td data-label="Внутренний ID"><span class="id-copy"><strong>${esc(o.code||'—')}</strong>${o.code&&typeof copyBtn==='function'?copyBtn(o.code,'Скопировать внутренний ID'):''}</span></td>`},
-  {key:'external_id',label:'Внешний ID',text:o=>(o.external_id||'')+' '+(o.source||''),
-    cell:o=>`<td data-label="Внешний ID"><span class="id-copy"><strong>${esc(o.external_id||'—')}</strong>${o.external_id&&typeof copyBtn==='function'?copyBtn(o.external_id,'Скопировать внешний ID'):''}</span><div class="wh-cat">${esc(o.source||'')}</div></td>`},
+  // колонки «Внешний ID» (номер заказа у KET) в гриде нет с 12.12.2026 (просьба владельца): остались наш внутренний ID
+  // и внешний ID партнёра. Поиск по номеру KET работает, как раньше.
   // внешний ID заказа у самого партнёра (staff_order.ext_id KET) — привозит ket-sync.py, db: partner_ext_id
   {key:'partner_ext_id',label:'Внешний ID партнёра',text:o=>o.partner_ext_id||'',
     cell:o=>`<td data-label="Внешний ID партнёра"><span class="id-copy"><strong>${esc(o.partner_ext_id||'—')}</strong>${o.partner_ext_id&&typeof copyBtn==='function'?copyBtn(o.partner_ext_id,'Скопировать внешний ID партнёра'):''}</span></td>`},
@@ -1781,11 +1781,46 @@ function inbRowHtml(o,ctx){
   // меню строки (открыть заказ, удалить) — inbRowMenu в js/37-cpa.js
   // статус курьера с зелёной отметкой (ОПЛ…, ВЫЕЗД ДВАЖДЫ…) — заказ доставлен: строка зелёная целиком
   const _cs=o.courier_status_id&&(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
-  return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}${_cs&&_cs.tone==='green'?' inb-done':''}${String(o.send_status==null?'':o.send_status)==='5'?' inb-paid':''}" style="cursor:pointer">
+  return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}${_inbOpenRows.has(o.id)?' inb-open':''}${_cs&&_cs.tone==='green'?' inb-done':''}${String(o.send_status==null?'':o.send_status)==='5'?' inb-paid':''}" style="cursor:pointer">
           ${ctx.selOn?`<td class="inb-chk" onclick="event.stopPropagation()"><input type="checkbox" class="inbChk" data-inbchk="${o.id}" ${inbSelected.has(o.id)?'checked':''}></td>`:''}
           ${ctx.cols.map(c=>c.cell(o)).join('').replace(/>—<\/td>/g,' data-e="1">—</td>')}
           <td data-label="" class="cell-actions inb-rowact"><button type="button" class="inb-more" data-inbmore="${o.id}" data-candel="${ctx.admin?1:''}" title="Действия с заказом">⋯</button></td>
+          <td data-label="" class="inb-mini">${inbMiniHtml(o)}</td>
         </tr>`;
+}
+/* КОМПАКТНАЯ КАРТОЧКА ЗАКАЗА НА ТЕЛЕФОНЕ (просьба владельца 12.12.2026). На узком экране строка таблицы — карточка,
+   и в ней стояли все 36 полей заказа подряд: один заказ занимал три экрана. Теперь свёрнутая карточка — только
+   главное (номер, сумма, клиент, город и дата доставки, курьер, статусы, «Позвонить» и «Открыть»), а нажатие
+   раскрывает все поля, где их можно менять. Ячейка .inb-mini на компьютере скрыта (css), в строке стоит ПОСЛЕДНЕЙ,
+   чтобы не сдвигать остальные; на телефоне поднимается наверх через order. Какие карточки раскрыты, помнит
+   _inbOpenRows — перерисовка списка их не сворачивает. */
+const _inbOpenRows=new Set();
+const inbIsPhone=()=>{try{return window.matchMedia('(max-width:760px)').matches;}catch(e){return false;}};
+function inbMiniHtml(o){
+  const money=v=>Math.round(+v).toLocaleString('ru-RU')+' ₸';
+  const tot=o.total_price!=null?o.total_price:o.price;
+  const mail=inboundDeliveryType(o)==='mail';
+  const dd=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):'';
+  const cour=typeof inbCourierLabel==='function'?inbCourierLabel(o.courier_no):(o.courier_no||'');
+  const cs=o.courier_status_id&&typeof extraStatusObj==='function'?extraStatusObj(o.courier_status_id):null;
+  const sub=[mail?(o.index?'индекс '+o.index:''):(o.city||o.ket_delivery||''),dd?'доставка '+fmtDate(dd):'',cour?'курьер '+cour:''].filter(Boolean);
+  const chips=[];
+  if(o.send_status!=null&&o.send_status!=='')chips.push(`<span class="inm-chip">${esc(ketSendLabel(o.send_status))}</span>`);
+  if(o.status_kz!=null&&o.status_kz!=='')chips.push(`<span class="inm-chip">${esc(ketKzLabel(o.status_kz))}</span>`);
+  if(cs)chips.push(`<span class="status-badge" style="${typeof extraStatusStyle==='function'?extraStatusStyle(cs):''}">${esc(cs.name||'')}</span>`);
+  // кнопка звонка — та же, что в колонке «Звонок» (один номер звонит сразу, два — спрашивает, на какой)
+  const callCol=INB_COLUMNS.find(c=>c.key==='call');
+  const call=callCol?callCol.cell(o).replace(/^<td[^>]*>/,'').replace(/<\/td>$/,'').replace(/^—$/,''):'';
+  return `<div class="inm-top"><b class="inm-id">${esc(o.code||'—')}</b><span class="pill ${mail?'gold':'moss'}">${esc(inboundDeliveryLabel(o))}</span><span class="inm-sum">${tot!=null?money(tot):'—'}</span></div>
+    <div class="inm-name">${esc(o.client||'—')}</div>
+    ${sub.length?`<div class="inm-sub">${esc(sub.join(' · '))}</div>`:''}
+    ${o.partner_ext_id?`<div class="inm-sub">внешний ID партнёра ${esc(o.partner_ext_id)}</div>`:''}
+    ${chips.length?`<div class="inm-chips">${chips.join('')}</div>`:''}
+    <div class="inm-act">${call}<button type="button" class="btn sm ghost inm-open" data-inmopen="${o.id}">Открыть</button><button type="button" class="btn sm ghost inm-more" data-inmmore="${o.id}"><span class="inm-more-a">Все поля ▾</span><span class="inm-more-b">Свернуть ▴</span></button></div>`;
+}
+function inbMiniRefresh(tr){
+  const o=(S.inbound_orders||[]).find(x=>x.id===tr.dataset.inbrow),td=tr.querySelector('td.inb-mini');
+  if(o&&td)td.innerHTML=inbMiniHtml(o);
 }
 function inbRowBind(tr,ctx){
   // двойной клик по строке — открыть карточку заказа (одиночный клик по кнопкам/чекбоксу не мешает)
@@ -1793,6 +1828,19 @@ function inbRowBind(tr,ctx){
     if(e.target.closest('button,input,select,textarea,a,.inb-lz,.inb-cmt'))return;
     inboundOrderModal(tr.dataset.inbrow);
   };
+  // телефон: «Все поля» раскрывает и сворачивает карточку, «Открыть» — карточку заказа; после правки поля в
+  // раскрытой карточке её шапка (статусы, курьер, сумма) перечитывается из памяти
+  tr.onclick=e=>{
+    const t=e.target;if(!t||!t.closest)return;
+    if(t.closest('[data-inmopen]')){e.stopPropagation();inboundOrderModal(tr.dataset.inbrow);return;}
+    const more=t.closest('[data-inmmore]');
+    const mini=t.closest('td.inb-mini');
+    if(!more&&!(mini&&inbIsPhone()&&!t.closest('button,a,input,select,textarea')))return;
+    const id=tr.dataset.inbrow,open=!tr.classList.contains('inb-open');
+    tr.classList.toggle('inb-open',open);
+    if(open)_inbOpenRows.add(id);else{_inbOpenRows.delete(id);inbMiniRefresh(tr);}
+  };
+  tr.addEventListener('change',()=>{if(inbIsPhone())setTimeout(()=>{if(tr.isConnected)inbMiniRefresh(tr);},700);});
   const c=ctx.selOn?tr.querySelector('.inbChk'):null;
   if(c)c.onchange=()=>{
     const id=c.dataset.inbchk;

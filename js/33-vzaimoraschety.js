@@ -1481,12 +1481,16 @@ function stKeepPayExtras(prev, next) {
   next.kaspi_kassa = prev.kaspi_kassa;
   next.kaspi_invoices = prev.kaspi_invoices;
   next.kaspi_loaded = prev.kaspi_loaded;
-  const known = new Map((prev.obligations || []).filter((o) => o.delivery_id).map((o) => [o.order_id, o.delivery_id]));
+  // stAttachDelivery кладёт НАЗВАНИЕ типа в o.delivery. Раньше здесь искали o.delivery_id, которого
+  // нет, — «не хватает» выходило всегда, и каждое тихое обновление заново читало типы всех заказов.
+  const known = new Map((prev.obligations || []).filter((o) => o.order_id && o.delivery != null).map((o) => [o.order_id, o.delivery]));
   let missing = false;
   (next.obligations || []).forEach((o) => {
-    if (known.has(o.order_id)) o.delivery_id = known.get(o.order_id);
+    if (o.delivery) return;
+    if (known.has(o.order_id)) o.delivery = known.get(o.order_id);
     else if (o.order_id) missing = true;
   });
+  next._booted = prev._booted;
   next.delivery_loaded = !!prev.delivery_loaded && !missing;
   return missing;
 }
@@ -1615,6 +1619,71 @@ function stWatchPayments() {
   if (away) stPullPayment();
 }
 
+/* БЫСТРОЕ ОТКРЫТИЕ (12.12.2026, жалоба владельца «всё равно грузится долго»).
+   1) сводка и счета Kaspi читаются одновременно, а не друг за другом;
+   2) тип доставки заказов (stAttachDelivery) экран не ждёт — дорисовывается на месте;
+   3) сводка читается заранее, через несколько секунд после входа (stPrefetch, зовёт enterApp),
+      у тех, кому раздел открыт: к моменту нажатия на пункт меню она уже в памяти. */
+let stLoadP = null;
+function stLoadModel() {
+  if (stLoadP) return stLoadP;
+  const p = (async () => {
+    const [res, kaspi] = await Promise.all([
+      callEdge("settlements", { action: "summary" }).catch(() => null),
+      settlementsLoadKaspi().catch(() => ({})),
+    ]);
+    let model;
+    if (!res || res.error || res.success === false) {
+      const why = (res && (res.error || res.message)) || "Функция взаиморасчётов ещё не опубликована";
+      model = {
+        mode: "off", stored_mode: "off", effective_from: null, armed: false,
+        debt: 0, partners: 0, pickup_couriers: 0, delivery_couriers: 0, admins: 0,
+        ready: 0, invoiced: 0, paid: 0, awaiting_price: 0, forgotten: [], invoices: [], obligations: [], awaiting: [],
+        load_error: why,
+      };
+    } else model = res;
+    if (model && !model.preview && !model.kaspi_loaded) Object.assign(model, kaspi || {});
+    return model;
+  })();
+  stLoadP = p;
+  p.then(() => { if (stLoadP === p) stLoadP = null; }, () => { if (stLoadP === p) stLoadP = null; });
+  return p;
+}
+// То, что делается один раз на загруженную сводку и НЕ задерживает показ экрана.
+function stBootModel(model) {
+  if (!model || model._booted || model.preview) return;
+  model._booted = true;
+  if (!model.delivery_loaded) {
+    stAttachDelivery(model).then(() => {
+      if (settlementsModel === model && typeof S !== "undefined" && S.tab === "settlements" && settlementsPane !== "bar") stPaintInPlace();
+    }).catch(() => {});
+  }
+  // Суммы сверяем уже ПОСЛЕ показа экрана: исправление на сервере идёт долго, и ждать его
+  // с пустым экраном незачем. Нашлось что править — сводка перечитается на месте.
+  if (!model.load_error) {
+    setTimeout(async () => {
+      if (settlementsModel !== model || stIssueWaiting) return;
+      const fixed = await stSyncFees(model);
+      if (!fixed) return;
+      if (typeof toast === "function") toast(`Суммы долга приведены к цене из заказа: ${fixed}`, 6000);
+      await stRefreshQuiet();
+    }, 0);
+  }
+}
+function stPrefetch() {
+  try {
+    if (settlementsModel || stLoadP) return;
+    if (typeof canMod !== "function" || !(canMod("settlements") || (typeof isAdmin === "function" && isAdmin()))) return;
+    if (!stMainAllowed()) return;
+    if (typeof document !== "undefined" && document.hidden) return;
+    stLoadModel().then((m) => {
+      if (settlementsModel || !m || m.load_error) return;
+      settlementsModel = m;
+      stPayAway = true;   // при открытии раздела сводка сразу тихо перечитается
+    }).catch(() => {});
+  } catch (e) { /* заранее не прочитали — прочитаем при открытии */ }
+}
+
 async function renderSettlements() {
   const main = $("main");
   if (typeof canMod === "function" && !canMod("settlements") && !(typeof isAdmin === "function" && isAdmin())) {
@@ -1637,37 +1706,16 @@ async function renderSettlements() {
   }
   if (!settlementsModel) {
     main.innerHTML = '<div class="empty"><div class="big">Загружаем взаиморасчёты…</div></div>';
-    /* Сверку оплат (reconcile) при открытии НЕ ждём. Сервер после неё записывает весь учёт
-       построчно — это 13–17 секунд, а сама сводка читается за секунду. Оплаты и без того
-       сверяет планировщик каждую минуту (задание settlement-reconcile); немедленная проверка —
-       кнопкой «Обновить». */
-    const res = await callEdge("settlements", { action: "summary" });
-    if (!res || res.error || res.success === false) {
-      const why = (res && (res.error || res.message)) || "Функция взаиморасчётов ещё не опубликована";
-      settlementsModel = {
-        mode: "off", stored_mode: "off", effective_from: null, armed: false,
-        debt: 0, partners: 0, pickup_couriers: 0, delivery_couriers: 0, admins: 0,
-        ready: 0, invoiced: 0, paid: 0, awaiting_price: 0, forgotten: [], invoices: [], obligations: [], awaiting: [],
-        load_error: why,
-      };
-    } else settlementsModel = res;
-    if (settlementsModel && !settlementsModel.preview && !settlementsModel.kaspi_loaded) {
-      Object.assign(settlementsModel, await settlementsLoadKaspi());
-    }
-    if (settlementsModel && !settlementsModel.preview) await stAttachDelivery(settlementsModel);
-    // Суммы сверяем уже ПОСЛЕ показа экрана: исправление на сервере идёт долго, и ждать его
-    // с пустым экраном незачем. Нашлось что править — сводка перечитается на месте.
-    if (settlementsModel && !settlementsModel.preview && !settlementsModel.load_error) {
-      const loaded = settlementsModel;
-      setTimeout(async () => {
-        if (settlementsModel !== loaded || stIssueWaiting) return;
-        const fixed = await stSyncFees(loaded);
-        if (!fixed) return;
-        if (typeof toast === "function") toast(`Суммы долга приведены к цене из заказа: ${fixed}`, 6000);
-        await stRefreshQuiet();
-      }, 0);
-    }
+    /* Сверку оплат (reconcile) при открытии НЕ ждём: оплаты сверяет планировщик каждую минуту
+       (задание settlement-reconcile); немедленная проверка — кнопкой «Обновить».
+       Загрузка одна на все перерисовки раздела (stLoadModel): render() приходит на каждое
+       событие Realtime, и раньше каждая перерисовка во время загрузки звала сервер заново. */
+    const model = await stLoadModel();
+    if (!settlementsModel) settlementsModel = model;
+    if (typeof S !== "undefined" && S.tab !== "settlements") return;   // ушли из раздела, пока грузилось
+    if (settlementsPane === "bar") return;
   }
+  stBootModel(settlementsModel);
   main.innerHTML = settlementsMarkup(settlementsModel);
   settlementsBind(main);
   if (settlementsModel && !settlementsModel.preview && !settlementsModel.load_error) stWatchPayments();
@@ -1678,11 +1726,15 @@ async function stAttachDelivery(model) {
   const ids = [...new Set((model.obligations || []).map((o) => o.order_id).filter(Boolean))];
   const byOrder = new Map();
   if (typeof sb !== "undefined" && sb && ids.length) {
-    for (let i = 0; i < ids.length; i += 80) {
-      try {
-        const q = await sb.from("orders").select("id,delivery_id").in("id", ids.slice(i, i + 80));
-        if (!q.error) (q.data || []).forEach((row) => byOrder.set(row.id, row.delivery_id || ""));
-      } catch (e) { /* тип останется пустым, сводка всё равно откроется */ }
+    const parts = [];
+    for (let i = 0; i < ids.length; i += 80) parts.push(ids.slice(i, i + 80));
+    for (let i = 0; i < parts.length; i += 6) {
+      await Promise.all(parts.slice(i, i + 6).map(async (part) => {
+        try {
+          const q = await sb.from("orders").select("id,delivery_id").in("id", part);
+          if (!q.error) (q.data || []).forEach((row) => byOrder.set(row.id, row.delivery_id || ""));
+        } catch (e) { /* тип останется пустым, сводка всё равно откроется */ }
+      }));
     }
   }
   const types = (typeof S !== "undefined" && Array.isArray(S.delivery)) ? S.delivery : [];

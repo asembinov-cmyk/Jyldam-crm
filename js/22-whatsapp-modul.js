@@ -1180,7 +1180,8 @@ function renderWhatsapp(){
   // закрытый раздел до перезагрузки (та же механика, что у вкладки Барахолки в Статистике).
   if(!subs.some(x=>x[0]===waModSub))waModSub='dialogs';
   $('main').innerHTML=`
-    <div class="page-head"><div><h1>WhatsApp СЗК</h1></div>
+    ${typeof waJySwitch==='function'?waJySwitch():''}
+    <div class="page-head"><div><h1>WhatsApp JYLDAM</h1><p>Клиенты · СЗК — переписка с получателями</p></div>
       <div class="head-actions"><span class="hint" id="waModSync" style="margin-right:10px">${esc(waModSyncText())}</span>${waModSub==='dialogs'&&canCfg?'<button class="btn ghost" id="waModBack24" style="margin-right:8px">⟲ Добрать переписку</button>':''}<button class="btn ghost" id="waModReload">⟳ Обновить</button></div>
     </div>
     <div class="filters wam-tabs" style="margin-bottom:14px">

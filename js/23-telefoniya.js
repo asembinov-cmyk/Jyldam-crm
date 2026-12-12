@@ -182,7 +182,11 @@ async function telStatsLoad(){
       cnt(q=>q.in('status',TEL_MISSED)),
       cnt(q=>q.eq('direction','in')),
       cnt(q=>q.eq('direction','out')),
-      cnt(q=>q.eq('direction','robot')),
+      // РОБОТ В ЖУРНАЛ ЗВОНКОВ НЕ ПИШЕТ — у него своя очередь (tel_robot_jobs). Число «звонил робот» с самого начала
+      // считалось по журналу и всегда было нулём (вопрос владельца 12.12.2026). Теперь — клиенты, которым робот
+      // сегодня звонил: строки очереди, взятые в работу сегодня хотя бы одной попыткой.
+      (async()=>{const {count,error}=await sb.from('tel_robot_jobs').select('id',{count:'exact',head:true}).gte('claimed_at',a).lte('claimed_at',b).gt('attempts',0);
+        if(error)throw error;return count||0;})(),
     ]);
     telStats={all,missed,inc,out,robot};
   }catch(e){telStats=null;}
@@ -402,12 +406,12 @@ function telCbsHtml(){
   if(telCbs===null)return '<div class="hint" style="margin:0 20px 14px">Загружаем…</div>';
   if(telCbsErr)return `<div class="hint" style="margin:0 20px 14px;color:var(--rust)">${esc(telCbsErr)}</div>`;
   if(!telCbs.length)return `<div class="empty" style="margin:0 20px 18px"><div class="big">Перезванивать некому</div>
-    Сюда сам встаёт каждый пропущенный входящий звонок и сам уходит, когда с этим номером состоялся разговор.</div>`;
+    Сюда сам встаёт каждый пропущенный входящий звонок и сам уходит, когда на этот номер перезвонили.</div>`;
   const now=nowMs();
   const edit=telCanEdit();
   // Один номер — одна строка: сколько раз звонил и когда в последний раз. Строка уходит сама,
   // когда с этим номером состоялся разговор (триггер базы tel_calls_callback_auto, db/139).
-  return `<div class="hint" style="margin:0 20px 10px">Пропущенные входящие. Перезвонили и поговорили — номер уйдёт из списка сам; «✓ Перезвонили» убирает его вручную.</div>
+  return `<div class="hint" style="margin:0 20px 10px">Пропущенные входящие. Оператор перезвонил на номер — он уходит из списка сам, дозвонился или нет; «✓ Перезвонили» убирает вручную, без звонка.</div>
     <div class="table-scroll"><table class="resp-table"><thead><tr>
       <th>Перезвонить до</th><th>Номер</th><th>Кто</th><th>Звонил</th><th></th>
     </tr></thead><tbody>${telCbs.map(c=>{

@@ -59,7 +59,8 @@ async function sfBoot(){
     sfGoOnline();
     return;
   }
-  if(sfOp||!S.me||!canMod('telephony'))return;
+  // телефон CRM — по праву на «Звонки» или на «Отдел продаж» (12.12.2026: менеджеры звонят по анкетам)
+  if(sfOp||!S.me||!(canMod('telephony')||canMod('sales')))return;
   try{
     const {data,error}=await sb.from('tel_operators').select('extension,webrtc_enabled').eq('user_id',S.me.id).maybeSingle();
     if(error||!data||!data.webrtc_enabled)return;
@@ -497,7 +498,7 @@ function sfSyncTab(){
   const r=document.getElementById('sfRoot');
   // кнопка телефона видна в «Звонках» у всех, а в Fullfilment — только операторам логистики и входящей линии
   // Fullfilment (09.12.2026, решение владельца); остальным ролям в Fullfilment кнопки нет
-  if(r)r.classList.toggle('sf-home',typeof S!=='undefined'&&(S.tab==='telephony'||(S.tab==='ket_orders'&&sfFfCaller())));
+  if(r)r.classList.toggle('sf-home',typeof S!=='undefined'&&(S.tab==='telephony'||S.tab==='sales'||(S.tab==='ket_orders'&&sfFfCaller())));
 }
 function sfFfCaller(){
   try{

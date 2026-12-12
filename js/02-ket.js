@@ -1022,6 +1022,8 @@ async function enterApp(){
   // Кнопка телефона — только у операторов (раздел 15 в CLAUDE.md). Файл js/24 подключён
   // ниже, поэтому зовём по имени с проверкой: к этому моменту он уже загружен.
   try{ if(!_imp&&typeof sfBoot==='function')sfBoot(); }catch(e){ console.error('sfBoot',e); }
+  // «Взаиморасчёты»: сводка читается заранее, чтобы раздел открывался сразу (stPrefetch, js/33)
+  try{ if(typeof stPrefetch==='function')setTimeout(()=>{try{stPrefetch();}catch(e){}},7000); }catch(e){}
   try{ if(typeof alarmBoot==='function')alarmBoot(); }catch(e){ console.error('alarmBoot',e); }
   try{ if(typeof impBanner==='function')impBanner(); }catch(e){}
 }
@@ -1681,7 +1683,7 @@ function canMod(key){
   if(S.myPerms[permKey]&&typeof S.myPerms[permKey].view!=='undefined')return !!S.myPerms[permKey].view;
   // фолбэк: старая привязка модулей к базовым правам
   const fb={dashboard:'orders',pickups:'pickups',orders:'orders',courier:'orders',mail:'orders',
-    baraholka:null,whatsapp:null,greenapi:null,telephony:null,settlements:null,
+    baraholka:null,whatsapp:null,greenapi:null,telephony:null,settlements:null,sales:null,
     intercity:null,cash:null,sorting:null,filling:null,finance:null,calc:null,partners:'directories',history:null,notify:'orders',
     users:'users',settings:'directories'};
   const base=fb[key];
@@ -1799,6 +1801,8 @@ const ICONS={
   whatsapp:'<svg viewBox="0 0 24 24" fill="none"><path d="M20.2 11.7a8.2 8.2 0 01-11.9 7.3L4 20.4l1.4-4.2a8.2 8.2 0 1114.8-4.5z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.2 9.1c.3-.6.7-.6 1-.6.3 0 .5.1.7.5l.5 1c.1.3.1.5-.1.7l-.4.5c-.1.2-.2.4 0 .7.4.7 1.1 1.4 1.9 1.8.3.1.5.1.7-.1l.5-.5c.2-.2.4-.2.7-.1l1 .5c.3.2.4.4.4.7 0 .3-.1.7-.6 1-.5.4-1.2.5-2 .2-1.6-.5-3.4-2.3-3.9-3.9-.3-.8-.2-1.5.2-2z" fill="currentColor"/></svg>',
   baraholka:'<svg viewBox="0 0 24 24" fill="none"><path d="M3.3 9.3l2.4-5a1 1 0 01.9-.6h10.8a1 1 0 01.9.6l2.4 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.9 9.3h18.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9.3 3.7L8.5 9.3M14.7 3.7l.8 5.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M5.3 9.3v10.4M18.7 9.3v10.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="8.7" y="13.3" width="6.6" height="6.4" rx="1.1" stroke="currentColor" stroke-width="1.7"/></svg>',
   orders:'<svg viewBox="0 0 24 24" fill="none"><path d="M12.6 2.6l8.8 8.8a2 2 0 010 2.8l-6.2 6.2a2 2 0 01-2.8 0L3.6 11.6A2 2 0 013 10.2V4a1 1 0 011-1h6.2a2 2 0 011.4.6z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="7.6" cy="7.6" r="1.4" stroke="currentColor" stroke-width="1.7"/></svg>',
+  // «Отдел продаж» (12.12.2026): мишень со стрелой в центре — «попали в цель, продали»
+  sales:'<svg viewBox="0 0 24 24" fill="none"><circle cx="10.5" cy="13.5" r="7.6" stroke="currentColor" stroke-width="1.7"/><circle cx="10.5" cy="13.5" r="3.5" stroke="currentColor" stroke-width="1.7"/><path d="M10.5 13.5L18.2 5.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M16.8 4.2l.5 2.5 2.5.5 2-2-2.4-.6-.6-2.4-2 2z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
   handshake:'<svg viewBox="0 0 24 24" fill="none"><path d="M2 12l5-4 4 3 3-2 5 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 8l3.5 3.5a1.8 1.8 0 002.5 0v0a1.8 1.8 0 000-2.5L9 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 12v5a1 1 0 001 1h2M22 12v5a1 1 0 01-1 1h-2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="16" y="7" width="4" height="9" rx="1" stroke="currentColor" stroke-width="1.7"/><rect x="4" y="7" width="4" height="9" rx="1" stroke="currentColor" stroke-width="1.7"/></svg>',
   today:'<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M3 9h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="15" r="2" fill="currentColor"/></svg>',
   mail:'<svg viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M4 7l8 6 8-6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
@@ -1891,8 +1895,35 @@ function navItemActive(k){
   if(k==='citytomorrow')return S.tab==='citycab'&&gcTom;
   if(k==='citycab')return S.tab==='citycab'&&!gcTom;
   if(k==='mydelivery')return S.tab==='mydelivery'&&!(isCourierBase()&&navTomorrowView());
+  if((k==='whatsapp'||k==='greenapi')&&(S.tab==='whatsapp'||S.tab==='greenapi'))return true;   // один пункт «WhatsApp JYLDAM»
   return S.tab===k||(k==='orders'&&(S.tab==='baraholka'||S.tab==='ket_orders'||S.tab==='orders_all'));
 }
+/* «WhatsApp JYLDAM» — ОДИН ПУНКТ МЕНЮ НА ДВА МОДУЛЯ (просьба владельца 12.12.2026). Модули и права прежние:
+   whatsapp — переписка с клиентами через Kelesu (СЗК), greenapi — ассистент приёма заявок от партнёров.
+   В меню один пункт (открывает тот раздел, где человек был в прошлый раз), а внутри — переключатель;
+   у кого открыт один модуль из двух, переключателя нет. */
+function waJyItems(){
+  const a=[];
+  if(canMod('whatsapp'))a.push(['whatsapp','Клиенты · СЗК']);
+  if(canMod('greenapi'))a.push(['greenapi','Партнёры · Ассистент приёма заявок']);
+  return a;
+}
+function waJyHome(){
+  const a=waJyItems();if(!a.length)return '';
+  if(a.some(x=>x[0]===S.tab))return S.tab;
+  let last='';try{last=localStorage.getItem('waJyTab')||'';}catch(e){}
+  return a.some(x=>x[0]===last)?last:a[0][0];
+}
+function waJySwitch(){
+  const a=waJyItems();if(a.length<2)return '';
+  return `<div class="orders-views wajy">${a.map(([k,l])=>`<button type="button" data-wajy="${k}" class="${S.tab===k?'on':''}">${l}</button>`).join('')}</div>`;
+}
+function waJyOpen(k){
+  if(S.tab===k||!canMod(k))return;
+  S.tab=k;try{localStorage.setItem('waJyTab',k);}catch(e){}
+  saveNav();writeTabUrl(S.tab);buildNav();render();
+}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-wajy]');if(b)waJyOpen(b.dataset.wajy);});
 function buildNav(opts){
   opts=opts||{};
   if(S.tab==='barsettlements'){
@@ -1922,10 +1953,10 @@ function buildNav(opts){
     else if(canMod('ket_orders'))main.push({k:'ket_orders',label:'Заказы',icon:'orders'});
     // «Звонки» (бывшая «Телефония») — в «Основном», сразу под «Заказами» (просьба владельца 07.12.2026)
     if(canMod('telephony'))main.push({k:'telephony',label:'Звонки',icon:'phone'});
-    // «Отдел продаж» — аккаунту +77070000001, администраторам и роли «Менеджер по продажам» (salesHead, js/39); вернул в меню по просьбе владельца 04.12.2026
-    if(typeof salesHead==='function'&&salesHead())main.push({k:'sales',label:'Отдел продаж',icon:'handshake'});
-    if(canMod('whatsapp'))main.push({k:'whatsapp',label:'WhatsApp СЗК',icon:'whatsapp'});
-    if(canMod('greenapi'))main.push({k:'greenapi',label:'WhatsApp Ассистент приёма заявок',icon:'assistant'});
+    // «Отдел продаж» — модуль «Ролей и прав» (ключ sales, 12.12.2026): администратору и ролям, которым он выдан (salesHead, js/39)
+    if(typeof salesHead==='function'&&salesHead())main.push({k:'sales',label:'Отдел продаж',icon:'sales'});
+    // «WhatsApp JYLDAM» — ОДИН пункт на два модуля (12.12.2026): СЗК (whatsapp) и ассистент (greenapi) делятся внутри
+    if(waJyHome())main.push({k:waJyHome(),label:'WhatsApp JYLDAM',icon:'whatsapp'});
     if(main.length)groups.push({title:'Основное',items:main});
 
     const money=[];
@@ -1996,7 +2027,10 @@ function buildNav(opts){
     ];
     COURIER_EXTRA.forEach(([k,label,icon])=>{
       const p=S.myPerms&&S.myPerms[k];
-      if(p&&p.view)items.push({k,label,icon});
+      if(!(p&&p.view))return;
+      // два модуля WhatsApp — одним пунктом «WhatsApp JYLDAM», как у сотрудников
+      if(k==='whatsapp'||k==='greenapi'){if(!items.some(x=>x.wajy))items.push({k:waJyHome()||k,label:'WhatsApp JYLDAM',icon:'whatsapp',wajy:1});return;}
+      items.push({k,label,icon});
     });
     if(typeof deptIsHead==='function'&&deptIsHead())items.push({k:'mydept',label:'Мой отдел',icon:'users'});
     groups.push({title:'',items});
@@ -2013,6 +2047,7 @@ function buildNav(opts){
   // вкладка и прямая ссылка остаются рабочими.
   if((isAdmin()||canMod('ket_orders'))&&!activeKeys.includes('mydelivery'))activeKeys.push('mydelivery');
   if(typeof salesHead==='function'&&salesHead()&&!activeKeys.includes('sales'))activeKeys.push('sales');
+  ['whatsapp','greenapi'].forEach(k=>{if(canMod(k)&&!activeKeys.includes(k))activeKeys.push(k);});
   // «Курьеры города» (js/50) в боковом меню НЕТ (решение владельца 07.12.2026: «не создавая доп. модуль»).
   // Городскому администратору это единственный экран — он открывается сразу после входа; администратор и
   // руководитель отдела открывают его вкладкой внутри Fullfilment.

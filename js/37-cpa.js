@@ -414,7 +414,7 @@ function inbCardModal(id){
   const body=`
     <div class="inbc-ids">
       <div><span>Внутренний ID</span><b>${esc(o.code||'—')}</b>${o.code&&typeof copyBtn==='function'?copyBtn(o.code,'Скопировать внутренний ID'):''}</div>
-      <div><span>Внешний ID партнёра</span><b>${esc(o.partner_ext_id||'—')}</b>${o.partner_ext_id&&typeof copyBtn==='function'?copyBtn(String(o.partner_ext_id),'Скопировать внешний ID партнёра'):''}<i>${o.external_id?'№ KET '+esc(o.external_id):esc(o.source||'')}</i></div>
+      <div><span>Внешний ID партнёра</span><b>${esc(o.partner_ext_id||'—')}</b>${o.partner_ext_id&&typeof copyBtn==='function'?copyBtn(String(o.partner_ext_id),'Скопировать внешний ID партнёра'):''}</div>
       <div><span>Дата добавления</span><b>${o.created_at?esc(fmtDateTime(o.created_at)):'—'}</b></div>
       <div><span>Партнёр</span><b>${esc(inboundOrderShopLabel(o))}</b></div>
     </div>
@@ -1512,7 +1512,7 @@ async function inbNobuyRegistry(){
     const sorted=[...rows].sort((a,b)=>cour(a).localeCompare(cour(b),'ru')
       ||extraStatusName(a.courier_status_id).localeCompare(extraStatusName(b.courier_status_id),'ru')
       ||String(b.created_at||'').localeCompare(String(a.created_at||'')));
-    const head=['№','Курьер','Статус курьера','Статус поставлен','Внутренний ID','Внешний ID','Партнёр','Клиент','Город доставки','Адрес','Товар','Кол-во товаров','Сумма итого','Дата доставки','Дата добавления','Комментарий курьера','Комментарий'];
+    const head=['№','Курьер','Статус курьера','Статус поставлен','Внутренний ID','Внешний ID партнёра','Партнёр','Клиент','Город доставки','Адрес','Товар','Кол-во товаров','Сумма итого','Дата доставки','Дата добавления','Комментарий курьера','Комментарий'];
     const aoa=[head];let noGoods=0,sum=0;
     const goods=new Map(),byC=new Map();
     sorted.forEach((o,i)=>{
@@ -1529,7 +1529,7 @@ async function inbNobuyRegistry(){
       const c=cour(o),bc=byC.get(c)||{n:0,sum:0,qty:0};bc.n++;bc.sum+=amt;bc.qty+=qty;byC.set(c,bc);
       const dd=inbDeliveryDay(o);
       aoa.push([i+1,c,extraStatusName(o.courier_status_id),o.courier_status_at?fmtDateTime(o.courier_status_at):'',
-        o.code||'',o.external_id||'',shop,o.client||'',o.city||o.ket_delivery||'',o.address||'',txt,qty||'',amt||'',
+        o.code||'',o.partner_ext_id||'',shop,o.client||'',o.city||o.ket_delivery||'',o.address||'',txt,qty||'',amt||'',
         dd?fmtDate(dd):'',o.created_at?fmtDateTime(o.created_at):'',o.courier_note||'',o.comment||'']);
     });
     aoa.push([]);aoa.push(['','','','','','','','','','','Итого заказов: '+sorted.length,'',sum]);
@@ -3439,7 +3439,7 @@ async function inbCallHistModal(o){
     <aside class="inb-ch-side">
       <h4>Заказ</h4>
       ${sideRow('ID заказа',idv?`<span class="id-copy"><span class="idc-t">${esc(idv)}</span>${typeof copyBtn==='function'?copyBtn(idv,'Скопировать ID заказа'):''}</span>`:'—')}
-      ${sideRow('Внешний ID',o.external_id?`<span class="id-copy"><span class="idc-t">${esc(o.external_id)}</span>${typeof copyBtn==='function'?copyBtn(String(o.external_id),'Скопировать внешний ID'):''}</span>`:'—')}
+      ${sideRow('Внешний ID партнёра',o.partner_ext_id?`<span class="id-copy"><span class="idc-t">${esc(o.partner_ext_id)}</span>${typeof copyBtn==='function'?copyBtn(String(o.partner_ext_id),'Скопировать внешний ID партнёра'):''}</span>`:'—')}
       ${sideRow('ФИО',esc(o.client||'—'))}
       ${sideRow('Адрес',esc(o.address||'—'))}
       ${sideRow('Цена',esc(price))}

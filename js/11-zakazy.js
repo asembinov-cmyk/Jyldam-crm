@@ -3456,7 +3456,7 @@ async function exportInboundToExcel(rows){
   refreshInboundLookups();
   const data=rows.map(o=>({
     'Внутренний ID':o.code||'',
-    'Внешний ID':o.external_id||'',
+    'Внешний ID партнёра':o.partner_ext_id||'',
     'Клиент':o.client||'',
     // номер клиента в CPA видит только администратор (04.12.2026) — и в файл он идёт только ему
     ...(isAdmin()?{'Телефон':o.phone?phoneDisplay(o.phone):''}:{}),

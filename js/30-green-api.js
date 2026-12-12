@@ -900,7 +900,8 @@ function renderGreen(){
   if(!subs.some(x=>x[0]===gaSub))gaSub='dialogs';
   const canSend=can('greenapi','create');
   $('main').innerHTML=`
-    <div class="page-head"><div><h1>WhatsApp Ассистент приёма заявок</h1></div>
+    ${typeof waJySwitch==='function'?waJySwitch():''}
+    <div class="page-head"><div><h1>WhatsApp JYLDAM</h1><p>Партнёры · Ассистент приёма заявок</p></div>
       <div class="head-actions">
         ${gaSub==='dialogs'?`<span class="hint" id="gaSync" style="margin-right:10px">${esc(gaSyncText())}</span>`:''}
         ${gaPillHtml()}

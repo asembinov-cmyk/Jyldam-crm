@@ -8,6 +8,7 @@ const MODULES=[
   ['whatsapp','WhatsApp СЗК'],
   ['greenapi','WhatsApp Ассистент приёма заявок'],
   ['telephony','Звонки'],
+  ['sales','Отдел продаж'],
   ['filling','Заполнение'],
   ['ket_orders','Fullfilment'],
   ['courier','Курьерская доставка'],
@@ -962,15 +963,15 @@ function staffModal(id){
       const emailChanged=newEmail!==(u.email||'')&&newEmail!=='';
       if(phoneChanged||emailChanged){
         const tAdm=u.role==='admin'||((S.roles.find(r=>r.id===u.role_id)||{}).base_type==='admin');
-        if(!isAdmin()&&!(can('users','edit')&&!tAdm&&id!==S.me?.id)){toast('Менять логин может только администратор (остальным сотрудникам — и тот, у кого право «Сотрудники → редактирование»)');return false;}
+        if(!isAdmin()&&!(can('users','edit')&&!tAdm&&id!==S.me?.id)){stTabShow('main');toast('Менять логин может только администратор (остальным сотрудникам — и тот, у кого право «Сотрудники → редактирование»)');return false;}
         toast('Обновляем данные входа…');
         const payload={user_id:id};
         if(phoneChanged&&newPhone)payload.phone=newPhone;
         if(emailChanged)payload.email=newEmail;
         const out=await callUpdateUser(payload);
         if(out.error){
-          if(staffPhoneTaken(out.error)&&phoneChanged){alert(staffTakenMessage(newPhone));return false;}
-          alert('Не удалось изменить логин:\n\n'+out.error);return false;
+          if(staffPhoneTaken(out.error)&&phoneChanged){stTabShow('main');alert(staffTakenMessage(newPhone));return false;}
+          stTabShow('main');alert('Не удалось изменить логин:\n\n'+out.error);return false;
         }
         // подхватываем новый email из ответа
         if(out.email)u.email=out.email;
@@ -978,21 +979,21 @@ function staffModal(id){
       /* не администратор правит карточку НЕ курьера: база даёт ему только логин (его записал update-user),
          остальные поля этой карточки меняет администратор */
       if(!cOk){if(phoneChanged||emailChanged){u.phone=newPhone;toast('Номер для входа сохранён · остальные поля этой карточки меняет администратор');renderStaff&&renderStaff();return true;}
-        toast('Эту карточку меняет администратор — здесь можно сменить только номер для входа');return false;}
+        stTabShow('main');toast('Эту карточку меняет администратор — здесь можно сменить только номер для входа');return false;}
       const row={full_name:val('u_name').trim(),phone:newPhone,city_id:val('u_city')||null,
         position:val('u_pos').trim(),...($('u_pos2')?{extra_positions:staffPosList($('u_pos2').value).filter(x=>x!==val('u_pos').trim())}:{}),role_id:roleId||null,role:legacy,courier_kind,
         works_baraholka:!!($('u_bar')&&$('u_bar').checked)};
       // номер курьера — у доставщика и у заборщика; пустое поле база заполнит следующим свободным
       if(baseType==='courier'&&cOk&&$('u_cno')){
         const no=staffCourierNoVal('u_cno');
-        if(no===null){toast('Номер курьера — целое число');return false;}
-        if(no){const hb=staffCourierNoBusy(no,id);if(hb){toast('Номер '+no+' уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
+        if(no===null){stTabShow('access');toast('Номер курьера — целое число');return false;}
+        if(no){const hb=staffCourierNoBusy(no,id);if(hb){stTabShow('access');toast('Номер '+no+' уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
         if((no||null)!==(u.courier_no||null))row.courier_no=no||null;
       }
       // звонки из приложения — и доставщику, и заборщику; меняет администратор
       if(isAdmin()&&$('u_dept'))row.department_id=val('u_dept')||null;
       if(isAdmin()&&$('u_zpresp')){const el=$('u_zpresp');const rid=el.value.trim()?(el.dataset.selid||''):'';
-        if(el.value.trim()&&!rid){toast('Ответственного по ЗП выберите из списка или очистите поле');return false;}
+        if(el.value.trim()&&!rid){stTabShow('zp');toast('Ответственного по ЗП выберите из списка или очистите поле');return false;}
         row.salary_resp_id=rid||null;}
       if(isAdmin()&&$('u_payper'))row.pay_period=val('u_payper')||null;
       // отделы дополнительных должностей: пусто — «как у основной», запись не нужна
@@ -1011,22 +1012,22 @@ function staffModal(id){
           if(el.dataset.udeptpctmain==='1'||(row.extra_positions||u.extra_positions||[]).includes(key))pmap[key]=el.value;});
         if(JSON.stringify(pmap)!==JSON.stringify(u.pct_dept_by_position||{}))row.pct_dept_by_position=pmap;}
       if(baseType==='courier'&&cOk&&$('u_ctariff')){const t=val('u_ctariff').replace(/\s/g,'').replace(',','.');
-        if(t&&!(/^\d+(\.\d+)?$/.test(t))){toast('Тариф курьера — число');return false;}
+        if(t&&!(/^\d+(\.\d+)?$/.test(t))){stTabShow('access');toast('Тариф курьера — число');return false;}
         const tv=t?+t:null;if(tv!==(u.courier_tariff!=null?+u.courier_tariff:null))row.courier_tariff=tv;}
       if(cOk&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
       let ketBackfill=false;
       if(cOk&&$('u_ketcno')){const v=val('u_ketcno').split(/[\s,;]+/).filter(Boolean);
-        if(v.some(x=>!/^\d{1,9}$/.test(x))){toast('Номер курьера в KET — числа через запятую');return false;}
+        if(v.some(x=>!/^\d{1,9}$/.test(x))){stTabShow('access');toast('Номер курьера в KET — числа через запятую');return false;}
         const j=v.join(', ')||null;
         if(j){const hb=(S.profiles||[]).find(p=>p.id!==id&&String(p.ket_courier_ids||'').split(/[\s,;]+/).some(x=>v.includes(x)));
-          if(hb){toast('Номер KET уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
+          if(hb){stTabShow('access');toast('Номер KET уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
         if(j!==(u.ket_courier_ids||null)){row.ket_courier_ids=j;ketBackfill=!!j;}}
       let ketLogBackfill=false;
       if(isAdmin()&&$('u_ketlog')){const v=val('u_ketlog').split(/[\s,;]+/).filter(Boolean);
-        if(v.some(x=>!/^\d{1,9}$/.test(x))){toast('Номер в KET — числа через запятую');return false;}
+        if(v.some(x=>!/^\d{1,9}$/.test(x))){stTabShow('access');toast('Номер в KET — числа через запятую');return false;}
         const j=v.join(', ')||null;
         if(j){const hb=(S.profiles||[]).find(p=>p.id!==id&&String(p.ket_logist_ids||'').split(/[\s,;]+/).some(x=>v.includes(x)));
-          if(hb){toast('Этот номер KET уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
+          if(hb){stTabShow('access');toast('Этот номер KET уже у сотрудника «'+(hb.full_name||'—')+'»');return false;}}
         if(j!==(u.ket_logist_ids||null)){row.ket_logist_ids=j;ketLogBackfill=!!j;}}
       if(isAdmin()&&$('u_acity')){const ids=[...$('u_acity').querySelectorAll('input:checked')].map(x=>x.value);
         const was=(u.admin_city_ids||[]).slice().sort().join(','),now=ids.slice().sort().join(',');
@@ -1054,9 +1055,9 @@ function staffModal(id){
       }
       // ЗП (блок «Зарплата», 05.12.2026): числа проверяем ДО любой записи
       const zpChk=$('u_zpbox')&&staffZpApi?staffZpApi.check():null;
-      if(zpChk&&zpChk.error){toast(zpChk.error);return false;}
+      if(zpChk&&zpChk.error){stTabShow('zp');toast(zpChk.error);return false;}
       const salChk=$('u_zpbox')?staffSalaryRead():{};
-      if(salChk.error){toast(salChk.error);return false;}
+      if(salChk.error){stTabShow('zp');toast(salChk.error);return false;}
       const u2=await dbUpdate('profiles',id,row);if(!u2)return false;Object.assign(u,u2);
       // номер KET вписали — уже присланные заказы этого курьера без номера получают наш номер
       if(ketBackfill){try{const {data:nb,error:eb}=await sb.rpc('ket_courier_backfill',{p_profile:id});
@@ -1098,18 +1099,18 @@ function staffModal(id){
       const kaspiPhone=(kEl0&&!kEl0.disabled&&phoneVal('u_kaspi')!==(kEl0.dataset.loaded||''))?phoneVal('u_kaspi'):'';
       if(kaspiPhone&&typeof settlementsSaveKaspi==='function'){
         const holder=staffKaspiHolder(id,courier_kind);
-        if(!holder&&baseType==='admin'){toast('Номер Kaspi администратора сохраните в разделе «Взаиморасчёты с отправителями Jyldam»');return false;}
+        if(!holder&&baseType==='admin'){stTabShow('kaspi');toast('Номер Kaspi администратора сохраните в разделе «Взаиморасчёты с отправителями Jyldam»');return false;}
         // без карточки в справочнике курьеров номер взаиморасчётов записать некуда — карточку
         // сотрудника это не останавливает (поле в таком случае и не показывается)
         if(holder){const ph=await settlementsSaveKaspi(holder[0],holder[1],kaspiPhone);
-          if(ph&&ph.error){toast('Карточка сохранена, но номер Kaspi для взаиморасчётов не записан: '+ph.error);return false;}}
+          if(ph&&ph.error){stTabShow('kaspi');toast('Карточка сохранена, но номер Kaspi для взаиморасчётов не записан: '+ph.error);return false;}}
       }
       // терминал Kaspi Pay курьера: нижняя «Сохранить» карточки записывает и его поля (галочку
       // «Принимать платежи», кассира, ИП), если их меняли — раньше их сохраняла только своя кнопка блока
       const ktSave=$('u_kterm')&&$('u_kterm').querySelector('[id^="kaspiSave_"]');
       let ktNote='';
       if(ktSave&&ktSave._dirty&&ktSave._dirty()){
-        if(!(await ktSave._save())){toast('Карточка сохранена, но терминал Kaspi Pay не сохранён — причина выше');return false;}
+        if(!(await ktSave._save())){stTabShow('kaspi');toast('Карточка сохранена, но терминал Kaspi Pay не сохранён — причина выше');return false;}
         ktNote='терминал Kaspi Pay сохранён';}
       if(id===S.me.id){await loadMe({user:{id:S.me.id,email:S.me.email}});buildNav();}
       if(ktNote)zpNote=(zpNote?zpNote+', ':'')+ktNote;
@@ -1173,6 +1174,50 @@ function staffModal(id){
   if($('u_cno'))$('u_cno').oninput=paintUCno;
   if($('u_kind'))$('u_kind').onchange=toggleUKind;
   ur.onchange=()=>{toggleUKind();staffPosFromRole(ur,$('u_pos'));};toggleUKind();
+  staffCardTabs();
+}
+/* КАРТОЧКА СОТРУДНИКА — ВКЛАДКАМИ (просьба владельца 12.12.2026: «одна длинная карточка, каша»).
+   Поля НЕ переписаны и не вырезаны: сохранение читает их по id, поэтому вкладка только прячет
+   чужие поля классом st-off. Раздел (.st-sec) определяет вкладку всех полей под ним; исключения —
+   «Ответственный по ЗП» и «Расчётный период ЗП» (стоят под «Должностью», а относятся к зарплате)
+   и «Что видит» (своя вкладка). Вкладки без полей не показываются. Открытая вкладка помнится,
+   пока открыта страница. При отказе сохранения карточка сама переходит на вкладку с ошибкой (stTabShow). */
+const ST_TABS=[['main','Основное'],['job','Должность и отдел'],['zp','Зарплата'],['access','Роль и доступ'],['view','Что видит'],['kaspi','Kaspi Pay']];
+const ST_SEC_TAB={'сотрудник':'main','вход в crm':'main','должность и отдел':'job','зарплата':'zp','роль и доступ':'access'};
+let stTabLast='main';
+function staffCardTabs(){
+  const card=document.querySelector('.modal .st-card');if(!card||card.dataset.tabs)return;
+  card.dataset.tabs='1';
+  let cur='main';const secs={};
+  [...card.children].forEach(el=>{
+    if(el.classList.contains('st-sec')){
+      const t=el.textContent.trim().toLowerCase();
+      cur=ST_SEC_TAB[t]||(/kaspi|взаиморасч/i.test(t)?'kaspi':cur);
+      el.dataset.sttab=cur;el.dataset.stsec='1';secs[cur]=(secs[cur]||0)+1;return;
+    }
+    let k=cur;
+    if(el.id==='u_vp')k='view';
+    else if(el.querySelector&&el.querySelector('#u_zpresp,#u_payper'))k='zp';
+    el.dataset.sttab=k;
+  });
+  // заголовок раздела нужен только там, где на вкладке разделов несколько
+  card.querySelectorAll('[data-stsec]').forEach(el=>{if((secs[el.dataset.sttab]||0)<2)el.dataset.sthead='0';});
+  const has=k=>[...card.children].some(el=>el.dataset.sttab===k&&!el.dataset.stsec);
+  const tabs=ST_TABS.filter(([k])=>has(k));
+  const bar=document.createElement('div');bar.className='st-tabs';bar.id='stTabs';
+  bar.innerHTML=tabs.map(([k,l])=>`<button type="button" data-sttabbtn="${k}">${l}</button>`).join('');
+  card.parentNode.insertBefore(bar,card);
+  bar.onclick=e=>{const b=e.target.closest('[data-sttabbtn]');if(b)stTabShow(b.dataset.sttabbtn);};
+  stTabShow(tabs.some(([k])=>k===stTabLast)?stTabLast:'main');
+}
+function stTabShow(key){
+  const card=document.querySelector('.modal .st-card'),bar=document.getElementById('stTabs');if(!card||!bar)return;
+  if(!bar.querySelector(`[data-sttabbtn="${key}"]`))return;
+  stTabLast=key;
+  bar.querySelectorAll('[data-sttabbtn]').forEach(b=>b.classList.toggle('on',b.dataset.sttabbtn===key));
+  [...card.children].forEach(el=>el.classList.toggle('st-off',el.dataset.sttab!==key||el.dataset.sthead==='0'));
+  const vp=document.getElementById('u_vp');if(vp&&key==='view')vp.open=true;
+  const m=card.closest('.modal-body')||card.parentNode;if(m&&m.scrollTop)m.scrollTop=0;
 }
 
 /* ---- РОЛИ И ПРАВА ---- */
@@ -1190,7 +1235,7 @@ const PERM_LEVEL_LABEL={none:'нет доступа',view:'только прос
 // растянула бы шапку вдвое. Полное название всё равно видно в подсказке ячейки.
 const MODULE_SHORT={pickups:'Заявки',orders:'Jyldam',ket_orders:'Fullfilment',courier:'Курьерская',
   mail:'Почтовая',intercity:'Межгород',cash:'Склад',notify:'Контроль',history:'История',
-  directories:'Настройки',finance:'ДДС',greenapi:'Green API'};
+  directories:'Настройки',finance:'ДДС',greenapi:'Green API',sales:'Продажи'};
 const moduleShort=(m,lbl)=>MODULE_SHORT[m]||lbl;
 // Точный состав прав — в подсказке при наведении: в таблице он занимал бы место,
 // а нужен редко.

@@ -375,14 +375,15 @@ const ptCnt={from:'',to:'',map:null,key:'',busy:false};
 function ptCntOf(p){return (ptCnt.map&&ptCnt.map[p.id])||0;}
 function ptCntBarHtml(){
   if(!ptCnt.from){ptCnt.to=localToday();ptCnt.from=ptCnt.to.slice(0,8)+'01';}
-  return `<div class="filters" style="align-items:center;gap:8px;margin-bottom:12px">
-    <span style="font-weight:600">Заказы созданы с</span>
-    <input type="date" id="ptCntFrom" value="${esc(ptCnt.from)}" style="max-width:170px">
-    <span>по</span>
-    <input type="date" id="ptCntTo" value="${esc(ptCnt.to)}" style="max-width:170px">
-    <button class="btn ghost sm" id="ptCntToday">Сегодня</button>
-    <button class="btn ghost sm" id="ptCntMonth">Этот месяц</button>
-    <span id="ptCntNote" style="color:var(--muted);font-size:13px"></span></div>`;
+  // своя разметка (.ptcnt в конце css/app.css), а не общий .filters: на телефоне поля и кнопки вставали столбиком
+  // разной ширины по центру (жалоба владельца 12.12.2026). Теперь: подпись, две даты в ряд, две равные кнопки.
+  return `<div class="ptcnt">
+    <span class="ptcnt-lbl">Заказы созданы</span>
+    <div class="ptcnt-dates"><span>с</span><input type="date" id="ptCntFrom" value="${esc(ptCnt.from)}">
+      <span>по</span><input type="date" id="ptCntTo" value="${esc(ptCnt.to)}"></div>
+    <div class="ptcnt-btns"><button type="button" class="btn ghost sm" id="ptCntToday">Сегодня</button>
+      <button type="button" class="btn ghost sm" id="ptCntMonth">Этот месяц</button></div>
+    <span id="ptCntNote" class="ptcnt-note"></span></div>`;
 }
 function ptCntBind(){
   const go=()=>{const f=$('ptCntFrom').value,t=$('ptCntTo').value;
