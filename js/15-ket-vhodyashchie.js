@@ -1785,9 +1785,25 @@ function inbRowHtml(o,ctx){
           ${ctx.selOn?`<td class="inb-chk" onclick="event.stopPropagation()"><input type="checkbox" class="inbChk" data-inbchk="${o.id}" ${inbSelected.has(o.id)?'checked':''}></td>`:''}
           ${ctx.cols.map(c=>c.cell(o)).join('').replace(/>—<\/td>/g,' data-e="1">—</td>')}
           <td data-label="" class="cell-actions inb-rowact"><button type="button" class="inb-more" data-inbmore="${o.id}" data-candel="${ctx.admin?1:''}" title="Действия с заказом">⋯</button></td>
-          <td data-label="" class="inb-mini">${inbMiniHtml(o)}</td>
+          <td data-label="" class="inb-mini">${inbIsPhone()?inbMiniHtml(o):''}</td>
         </tr>`;
 }
+/* ТАБЛИЦА КУСКАМИ (12.12.2026, вторая жалоба «у администратора логистики зависает»). На странице 500 строк × 36
+   колонок — 50 тысяч элементов. Сервер отвечал быстро, а браузер на слабом ноутбуке после каждой отрисовки 5–6 секунд
+   раскладывал и рисовал ВСЕ строки, включая те, что далеко за экраном, и потом ещё несколько раз — после каждой
+   дорисовки (счётчики звонков, статус оплаты, имена курьеров). В это время страница не отвечала на нажатия.
+   Теперь строки лежат кусками по INB_CHUNK: каждый кусок — своя таблица с теми же ширинами колонок в обёртке
+   .inb-ck (content-visibility:auto, css/app.css). Кусок за экраном браузер не раскладывает и не рисует, пока до
+   него не докрутили; все строки при этом в документе — поиск по странице, «Следующий клиент», галочки работают.
+   Высота невидимого куска — оценка (число строк × высота строки) либо то, что кусок занимал при прошлой отрисовке
+   той же страницы: иначе после перерисовки список уезжал бы под рукой. На телефоне (карточки) — один кусок, как раньше. */
+const INB_CHUNK=50;
+let _inbCkMem={key:'',n:[]};
+function inbTableW(selOn){return (selOn?48:0)+inbColumnsInOrder().reduce((s,c)=>s+(+inbColWidth(c.key)||0),0)+72;}
+try{window.matchMedia('(max-width:760px)').addEventListener('change',()=>{
+  // перешли границу «телефон / компьютер»: шапка-карточка строки и нарезка кусками у них разные
+  try{if(S.tab==='ket_orders'&&$('inboundTable')&&(typeof inbSub==='undefined'||inbSub==='orders'))drawInboundOrders();}catch(e){}
+});}catch(e){}
 /* КОМПАКТНАЯ КАРТОЧКА ЗАКАЗА НА ТЕЛЕФОНЕ (просьба владельца 12.12.2026). На узком экране строка таблицы — карточка,
    и в ней стояли все 36 полей заказа подряд: один заказ занимал три экрана. Теперь свёрнутая карточка — только
    главное (номер, сумма, клиент, город и дата доставки, курьер, статусы, «Позвонить» и «Открыть»), а нажатие
@@ -1897,6 +1913,8 @@ function drawInboundOrders(){
      отрисовки и возвращаем после; если раздел только открыли, запоминать нечего. */
   const _keepBox=$('inboundTable');
   const _keepX=_keepBox?_keepBox.scrollLeft:0,_keepY=_keepBox?window.scrollY:-1;
+  // высоты кусков таблицы до перерисовки — чтобы та же страница после неё заняла ровно то же место
+  const _ckOldH=_keepBox?[..._keepBox.querySelectorAll('.inb-ck')].map(e=>e.offsetHeight):[];
   if(typeof inbHiddenClear==='function')inbHiddenClear();      // фильтры, скрытые сотруднику, заодно сбрасываются
   refreshInboundLookups();
   const anyFilter=inboundHasActiveFilters()||inboundColFiltersActive();
@@ -1925,7 +1943,20 @@ function drawInboundOrders(){
   if(inbSelectAll)allRows.forEach(o=>inbSelected.add(o.id));
   const colCount=inbColumnsInOrder().length+1+(selOn?1:0);
   // всё, что нужно одной строке: по нему же строка перерисовывается отдельно, когда заказ изменил кто-то другой (inbRtRowPatch)
-  const _rowCtx=_inbRowCtx={selOn,admin,cols:inbColumnsInOrder(),rows:allRows};
+  const _rowCtx=_inbRowCtx={selOn,admin,cols:inbColumnsInOrder(),rows:allRows,page:rows};
+  // строки — кусками по INB_CHUNK (см. выше); на телефоне один кусок
+  const _phone=inbIsPhone();
+  const _cks=[];
+  if(_phone||rows.length<=INB_CHUNK)_cks.push(rows);else for(let i=0;i<rows.length;i+=INB_CHUNK)_cks.push(rows.slice(i,i+INB_CHUNK));
+  const _ckKey=[inbPage,inbPerPage,_phone?'m':'d',rows.length].join('|');
+  const _ckSame=_inbCkMem.key===_ckKey;
+  const _ckH=i=>{
+    const n=_cks[i].length;
+    if(_ckSame&&_inbCkMem.n[i]===n&&_ckOldH[i]>0)return _ckOldH[i];
+    return n*60+(i===0?52:0);
+  };
+  _inbCkMem={key:_ckKey,n:_cks.map(p=>p.length)};
+  const _cg=`<colgroup>${selOn?'<col style="width:48px">':''}${inbColumnsInOrder().map(c=>`<col style="width:${inbColWidth(c.key)}px">`).join('')}<col style="width:72px"></colgroup>`;
   // итоги «Сумма» и «Сумма итого» под таблицей — по странице и по всему отбору (inbTotalsHtml, js/37)
   const _sum=typeof inbTotalsHtml==='function'?inbTotalsHtml(rows,allRows,lazy,totalCount,selOn):{foot:'',bar:'',need:false};
   // касса выкупа: отобраны оплаченные статусы курьера — суммы стоят в синей плашке, строк итогов под таблицей нет
@@ -1988,14 +2019,14 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
       ${/* ТАБЛИЦА С ПОЛНОЙ СЕТКОЙ (макет, вариант A). Обёртка нужна ради скруглённой рамки и тени
           справа — подсказки, что таблица прокручивается вбок; сам прокручиваемый блок прежний. */''}
       <div class="inb2-tablewrap" id="inbTableWrap">
-      <div class="table-scroll" id="inboundTable"><table class="resp-table inb-table"><colgroup>${selOn?'<col style="width:48px">':''}${inbColumnsInOrder().map(c=>`<col style="width:${inbColWidth(c.key)}px">`).join('')}<col style="width:72px"></colgroup><thead><tr>
+      <div class="table-scroll" id="inboundTable"><div class="inb-chunks" style="--inb-w:${inbTableW(selOn)}px"><div class="inb-ck" style="contain-intrinsic-block-size:auto ${_ckH(0)}px"><table class="resp-table inb-table">${_cg}<thead><tr>
         ${selOn?'<th class="inb-chk" style="width:48px"><input type="checkbox" id="inbChkAll" title="Выбрать все"></th>':''}
         ${inbColumnsInOrder().map(c=>{const active=c.key==='delivery'?!!inbFilter.delivery:c.key==='city'?!!(inbColFilters.city||(inbFilter.cities||[]).length):c.key==='send_status'?!!inbFilter.status:c.key==='status_kz'?!!inbFilter.statusKz:c.key==='ket_delivery'?!!(inbColFilters.ket_delivery||(inbFilter.ketTypes||[]).length):c.key==='check_status'?!!(inbColFilters.check_status||inbXPicked('check').length):c.key==='control_status'?!!(inbColFilters.control_status||inbXPicked('control').length):c.key==='post_status'?!!inbPostPicked().length:c.key==='sender_ip'?!!inbPostIpPicked().length:c.key==='district'?!!(inbColFilters.district||inbDistrictPicked().length):c.key==='shop'?!!(inbColFilters.shop||inbFilter.partner):c.key==='courier_status'?!!(inbColFilters.courier_status||inbFilter.courierStatus):c.key==='courier_no'?!!(inbColFilters.courier_no||String(inbFilter.courierNo||'').trim()):c.key==='logist_admin'?!!(inbColFilters.logist_admin||(inbFilter.admins||[]).length):!!inbColFilters[c.key];
           return `<th draggable="true" class="inb-th ${active?'inb-th-filtered':''}" data-colkey="${c.key}" title="Перетащите, чтобы переставить · нажмите, чтобы найти по столбцу · стрелки — сортировка">${esc(c.label)}${active?' 🔎':''}${inbSortBtn(c.key)}<span class="inb-col-resize" data-inbresize="${c.key}"></span></th>`;}).join('')}
         <th></th>
       </tr></thead><tbody>
-      ${rows.length?rows.map(o=>inbRowHtml(o,_rowCtx)).join(''):`<tr><td colspan="${colCount}"><div class="empty"><div class="big">${list.length?'Ничего не найдено':'Пока нет заказов из KET'}</div>${list.length?'Измените фильтры.':'Заказы появятся здесь, когда KET начнёт их присылать.'}</div></td></tr>`}
-      </tbody>${_sum.foot}</table></div>${_sum.bar}
+      ${rows.length?_cks[0].map(o=>inbRowHtml(o,_rowCtx)).join(''):`<tr><td colspan="${colCount}"><div class="empty"><div class="big">${list.length?'Ничего не найдено':'Пока нет заказов из KET'}</div>${list.length?'Измените фильтры.':'Заказы появятся здесь, когда KET начнёт их присылать.'}</div></td></tr>`}
+      </tbody>${_cks.length<2?_sum.foot:''}</table></div>${_cks.slice(1).map((part,j)=>`<div class="inb-ck" style="contain-intrinsic-block-size:auto ${_ckH(j+1)}px"><table class="resp-table inb-table">${_cg}<tbody>${part.map(o=>inbRowHtml(o,_rowCtx)).join('')}</tbody>${j===_cks.length-2?_sum.foot:''}</table></div>`).join('')}</div></div>${_sum.bar}
       </div>
     </div>`;
   $('main').querySelectorAll('[data-inbdel]').forEach(b=>b.onclick=()=>delInboundOrder(b.dataset.inbdel));
@@ -2245,13 +2276,15 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
       const onMove=mv=>{
         const w=Math.max(70,startW+(mv.clientX-startX));
         inbColWidths[key]=w;
-        const table=document.querySelector('#inboundTable table');
-        if(table){
-          const idx=inbColumnsInOrder().findIndex(c=>c.key===key);
-          const offset=selOn?1:0; // если есть чекбокс-колонка — сдвиг на 1
-          const col=table.querySelector('colgroup').children[idx+offset];
+        // таблица лежит кусками (INB_CHUNK) — ширина столбца меняется во всех сразу
+        const idx=inbColumnsInOrder().findIndex(c=>c.key===key);
+        const offset=selOn?1:0; // если есть чекбокс-колонка — сдвиг на 1
+        document.querySelectorAll('#inboundTable table.inb-table').forEach(table=>{
+          const cg=table.querySelector('colgroup'),col=cg&&cg.children[idx+offset];
           if(col)col.style.width=w+'px';
-        }
+        });
+        const cks=document.querySelector('#inboundTable .inb-chunks');
+        if(cks)cks.style.setProperty('--inb-w',inbTableW(selOn)+'px');
       };
       const onUp=()=>{
         handle.classList.remove('inb-resizing');

@@ -2469,8 +2469,9 @@ async function inbCourierDirLoad(){
   _inbCourierDirBusy=false;
   inbCourierDatalist();
   // имена курьеров — подсказкой у уже нарисованных полей
+  const _byId=new Map((S.inbound_orders||[]).map(x=>[x.id,x]));
   document.querySelectorAll('#inboundTable [data-inbrow] .inb-lz[data-lz="c"]').forEach(c=>{
-    const tr=c.closest('[data-inbrow]'),o=(S.inbound_orders||[]).find(x=>x.id===tr.dataset.inbrow);
+    const tr=c.closest('[data-inbrow]'),o=_byId.get(tr.dataset.inbrow);
     const v=c.querySelector('.inb-cellval');if(o&&v&&o.courier_no)v.textContent=inbCourierLabel(o.courier_no);
     const sl=c.querySelector('select');if(sl&&o)sl.innerHTML=inbCourierSelectOptions(o.courier_no);});
   const f=$('inbcourierno');if(f&&f.tagName==='SELECT')f.innerHTML=inbCourierFilterOptions();else if(f)f.textContent=inbCourierNoLabel();

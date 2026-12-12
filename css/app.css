@@ -5027,3 +5027,14 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .st-tabs button.on{background:var(--rust);border-color:var(--rust);color:#fff}
 .st-card>.st-off{display:none!important}
 @media(max-width:760px){.st-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 -4px 14px;padding:0 4px 10px}.st-tabs::-webkit-scrollbar{display:none}.st-tabs button{min-height:40px;flex:0 0 auto}}
+
+/* Fullfilment: таблица кусками (12.12.2026). Строки страницы лежат по 50 в отдельных таблицах с одними и теми же
+   ширинами колонок; кусок за экраном браузер не раскладывает и не рисует, пока до него не докрутили —
+   страница на 500 строк перестала занимать экран на секунды после каждой отрисовки. Только на компьютере:
+   на телефоне строки — карточки разной высоты, там кусок один. */
+@media(min-width:761px){
+  #inboundTable .inb-chunks{width:var(--inb-w,auto);min-width:100%}
+  #inboundTable .inb-ck{content-visibility:auto}
+  /* нижняя линия последней строки куска: следующий кусок продолжает ту же сетку */
+  .inb2 #inboundTable .inb-ck:not(:last-child) tbody tr:last-child td{border-bottom:1px solid #E6E9F4}
+}
