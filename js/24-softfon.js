@@ -54,6 +54,7 @@ async function sfBoot(){
   if(sfCourierWanted()){
     if(sfCourier&&sfUA)return;
     sfCourier=true;sfMount();
+    if(sfIceBadAt)setTimeout(()=>sfIceProbe('вход'),2500);   // отметка «интернет-звонок не работает» с прошлой загрузки — проверяем, не прошло ли
     const r=document.getElementById('sfRoot');if(r)r.classList.add('sf-courier');
     sfNativeSend('callCaps');
     sfGoOnline();
@@ -95,6 +96,71 @@ let sfProg=false;                 // станция ответила «вызы�
    адреса, 'sent' — вызов ушёл на станцию. Не сдвинулся за несколько секунд — sfStuck говорит
    экрану, что показать ('mic' — разрешите микрофон, 'net' — вызов не уходит), и в журнал моста
    идёт событие stuck с шагом. */
+/* (12.12.2026) ИНТЕРНЕТ-ЗВОНОК НА ЭТОМ ТЕЛЕФОНЕ СЕЙЧАС НЕ РАБОТАЕТ — помним это и не заставляем
+   курьера ждать впустую. Повод: iPhone курьера за день восемь раз подряд не выдал ни одного
+   сетевого адреса (вызов с телефона не уходит вовсе), перезагрузка страницы не помогала; с того же
+   телефона накануне всё звонило. Причина на стороне телефона, кодом не лечится, поэтому:
+     · после такого сбоя ставим отметку (sfIceBad) — кабинет рисует «Позвонить» ссылкой обычного
+       звонка через номер компании, без семи секунд ожидания;
+     · отметку снимает ПРОБА (sfIceProbe): пустое соединение без микрофона — выдал телефон хоть
+       один адрес или нет. Проба идёт при входе, при возврате в приложение и раз в минуту, пока
+       отметка стоит. Сама проба отметку НЕ ставит (её ставит только настоящий сорвавшийся звонок) —
+       иначе ложная тревога пробы увела бы на сим-карту тех, у кого звонок работает.
+   Отметка переживает перезагрузку страницы (localStorage), но не дольше шести часов. */
+const SF_ICE_KEY='sfIceBad',SF_ICE_MAX_MS=6*3600*1000;
+let sfIceBadAt=0,sfIceProbing=false,sfIceT=null;
+/* Проба, сделанная ПРЯМО ВО ВРЕМЯ сорвавшегося звонка, адреса получила — значит она на этом телефоне
+   не показатель, и снимать по ней отметку нельзя (звонок опять зависнет на семь секунд, и так по
+   кругу). Тогда отметку снимает срок: 15 минут. */
+let sfIceNoTrust=false;
+const SF_ICE_HOLD_MS=15*60*1000;
+try{const v=+localStorage.getItem(SF_ICE_KEY)||0;if(v&&Date.now()-v<SF_ICE_MAX_MS)sfIceBadAt=v;else if(v)localStorage.removeItem(SF_ICE_KEY);}catch(e){}
+function sfIceBad(){return sfCourier&&!!sfIceBadAt;}
+function sfIceMark(bad,why){
+  const was=!!sfIceBadAt;
+  sfIceBadAt=bad?(sfIceBadAt||Date.now()):0;
+  if(!bad)sfIceNoTrust=false;
+  try{if(bad)localStorage.setItem(SF_ICE_KEY,String(sfIceBadAt));else localStorage.removeItem(SF_ICE_KEY);}catch(e){}
+  clearTimeout(sfIceT);sfIceT=null;
+  if(bad)sfIceT=setTimeout(()=>sfIceProbe('минута'),60000);
+  if(was===bad)return;
+  sfDiag('icebad',{bad,why:String(why||'')});
+  if(typeof window.sfIceHook==='function'){try{window.sfIceHook(bad);}catch(e){}}
+}
+/* Проба: отдаёт телефон сетевые адреса или нет. Возвращает {ok, n, kinds, ms, end}. */
+function sfIceProbe(why){
+  if(!sfCourier||(sfSession&&why!=='сбой')||sfIceProbing||typeof RTCPeerConnection!=='function')return Promise.resolve(null);
+  if(document.hidden&&why!=='сбой'){if(sfIceBadAt){clearTimeout(sfIceT);sfIceT=setTimeout(()=>sfIceProbe('минута'),60000);}return Promise.resolve(null);}
+  sfIceProbing=true;
+  return new Promise(res=>{
+    let pc=null,done=false,n=0;const kinds={},t0=Date.now();
+    const fin=end=>{
+      if(done)return;done=true;sfIceProbing=false;
+      try{if(pc){pc.onicecandidate=null;pc.onicegatheringstatechange=null;pc.close();}}catch(e){}
+      const r={ok:n>0,n,kinds:Object.keys(kinds).map(k=>k+':'+kinds[k]).join(' '),ms:Date.now()-t0,end};
+      // в журнал — пробы по поводу (сбой, отметка стоит, возврат), а не каждую удачную при входе
+      if(sfIceBadAt||!r.ok||why==='сбой')sfDiag('probe',Object.assign({why:String(why||'')},r));
+      if(why==='сбой'&&r.ok)sfIceNoTrust=true;
+      if(sfIceBadAt&&!sfSession&&(sfIceNoTrust?Date.now()-sfIceBadAt>SF_ICE_HOLD_MS:r.ok))sfIceMark(false,sfIceNoTrust?'срок':'проба');
+      else if(sfIceBadAt){clearTimeout(sfIceT);sfIceT=setTimeout(()=>sfIceProbe('минута'),60000);}
+      res(r);
+    };
+    try{
+      pc=new RTCPeerConnection(SF_PC_COURIER);
+      pc.createDataChannel('p');
+      pc.onicecandidate=e=>{
+        const c=String((e&&e.candidate&&e.candidate.candidate)||'');
+        if(!c)return;
+        n++;const m=c.match(/ typ ([a-z]+)/);let k=m?m[1]:'?';if(k==='host'&&/\.local /.test(c))k='mdns';kinds[k]=(kinds[k]||0)+1;
+        // одного адреса достаточно; ещё полсекунды ждём остальные — для журнала
+        setTimeout(()=>fin('адрес'),500);
+      };
+      pc.onicegatheringstatechange=()=>{if(pc&&pc.iceGatheringState==='complete')setTimeout(()=>fin('сбор закончен'),50);};
+      pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(e=>fin('ошибка: '+String((e&&e.name)||e).slice(0,40)));
+    }catch(e){fin('ошибка: '+String((e&&e.name)||e).slice(0,40));return;}
+    setTimeout(()=>fin('время'),5000);
+  });
+}
 let sfStuck='';
 let sfStage='',sfWatchT=null;
 function sfWatchCall(s){
@@ -108,6 +174,8 @@ function sfWatchCall(s){
   // какие адреса отдал телефон: свои (host), скрытые именем (mdns), внешние через STUN (srflx)
   const cn={};
   const cands=()=>Object.keys(cn).map(k=>k+':'+cn[k]).join(' ');
+  let rawN=0;
+  try{if(s.connection)s.connection.addEventListener('icecandidate',e=>{if(e&&e.candidate&&e.candidate.candidate)rawN++;});}catch(e){}
   s.on('icecandidate',e=>{
     if(sfSession!==s)return;
     if(sfStage!=='sent')sfStage='ice';
@@ -119,7 +187,7 @@ function sfWatchCall(s){
       cn[k]=(cn[k]||0)+1;
     }catch(x){}
   });
-  s.on('sending',()=>{if(sfSession!==s)return;sfStage='sent';sfDiag('sent',{ms:Date.now()-t0,cands:cands()});if(sfStuck){sfStuck='';hook();}});
+  s.on('sending',()=>{if(sfSession!==s)return;sfStage='sent';sfDiag('sent',{ms:Date.now()-t0,cands:cands()});if(sfIceBadAt&&cands())sfIceMark(false,'звонок ушёл');if(sfStuck){sfStuck='';hook();}});
   /* (12.12.2026) ТРИ РАЗНЫХ СЛУЧАЯ, раньше два последних показывались одним «Звонок не уходит»:
        'ice'  — вызов НЕ ушёл с телефона: микрофон есть, а сетевых адресов телефон не выдал;
        'net'  — вызов ушёл, но станция не подтвердила приём (связь с телефонией оборвалась);
@@ -142,7 +210,12 @@ function sfWatchCall(s){
       let ice='';try{ice=String((s.connection&&s.connection.iceGatheringState)||'');}catch(e){}
       let ws='';try{ws=sfUA&&sfUA.isConnected()?'да':'нет';}catch(e){}
       let sip=-1;try{sip=typeof s.status==='number'?s.status:-1;}catch(e){}
-      sfDiag(st==='slow'?'slow':'stuck',{stage:sfStage||'нет микрофона',kind:st,sip,ms:Date.now()-t0,perm,ice,ws,cands:cands(),md:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)});
+      // что с соединением в момент сбоя: принято ли своё описание (sld), состояния, сколько адресов видел сам браузер (raw)
+      let more={};
+      try{const pc=s.connection;if(pc)more={sld:pc.localDescription&&pc.localDescription.type?'да':'нет',sig:String(pc.signalingState||''),ics:String(pc.iceConnectionState||''),raw:rawN,on:navigator.onLine?'да':'нет'};}catch(e){}
+      sfDiag(st==='slow'?'slow':'stuck',Object.assign({stage:sfStage||'нет микрофона',kind:st,sip,ms:Date.now()-t0,perm,ice,ws,cands:cands(),md:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)},more));
+      // телефон не выдал НИ ОДНОГО адреса — интернет-звонок на нём сейчас не работает: запоминаем (см. sfIceBad)
+      if(st==='ice'&&!cands()&&!rawN){sfIceMark(true,'звонок');sfIceProbe('сбой');}
       if(sfSession===s&&sfCall==='out')hook();
     }
     if(n<4)sfWatchT=setTimeout(()=>check(n+1),8000);
@@ -602,6 +675,7 @@ document.addEventListener('visibilitychange',()=>{
   if(!sfCourier)return;
   if(document.hidden){sfHiddenAt=Date.now();return;}
   const away=sfHiddenAt?Date.now()-sfHiddenAt:0;sfHiddenAt=0;
+  if(sfIceBadAt&&!sfSession)setTimeout(()=>sfIceProbe('возврат'),800);
   if(away<20000||sfSession)return;
   sfReTries=0;
   sfLineCheck('возврат');

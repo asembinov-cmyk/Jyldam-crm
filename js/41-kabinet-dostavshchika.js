@@ -556,11 +556,16 @@ function dcabDraw(force){
      полминуты-минуту (свежие заказы, проверка счёта Kaspi) — и во время прокрутки пальцем откатывала экран
      туда, где он был в момент перерисовки. Теперь: ничего не изменилось — не перерисовываем вовсе; палец
      на экране или страница ещё едет по инерции — перерисовка ждёт. */
-  const html=`<div class="dc2">${top}${body}</div>`;
+  const html=`<div class="dc2">${top}${dcabVoipDownHtml()}${body}</div>`;
   if(main._dcabHtml===html&&main.firstElementChild&&main.firstElementChild.classList.contains('dc2')){dcabOvRender();return;}
   if(dcabScrolling()){clearTimeout(dcabDrawT);dcabDrawT=setTimeout(()=>dcabDraw(force),400);return;}
   const keepY=window.scrollY;
   main.innerHTML=html;main._dcabHtml=html;
+  {const ic=$('dcabIceCheck');if(ic)ic.onclick=async()=>{
+    ic.disabled=true;ic.textContent='Проверяем…';
+    const r=typeof sfIceProbe==='function'?await sfIceProbe('кнопка'):null;
+    if(dcabVoipDown()){toast(r&&r.ok?'Проверим ещё раз через несколько минут — пока звоните обычным звонком':'Пока не работает. Закройте приложение полностью и откройте заново или перезагрузите телефон',6000);ic.disabled=false;ic.textContent='Проверить';}
+  };}
   if(dcabLockY==null&&window.scrollY!==keepY)window.scrollTo(0,keepY);
   main.querySelectorAll('[data-dcabv]').forEach(b=>b.onclick=()=>{const v=b.dataset.dcabv,was=dcabF.view;dcabF.view=(v!=='all'&&dcabF.view===v)?'all':v;dcabDraw(true);
     // пункт меню «Заказы на завтра» подсвечен, пока стоит этот отбор
@@ -752,7 +757,24 @@ const DCAB_CALL_FALLBACK=false;
 let dcabCallOn=false,dcabCallInfo=null,dcabCallCloseT=null,dcabCallMin=false,dcabCallPick=false,dcabVoipWait=false;
 const DCAB_ROUTE_RU={receiver:'в трубке',speaker:'на громкой связи',bluetooth:'в гарнитуре',headphones:'в наушниках'};
 const DCAB_SINK_RU={receiver:'Телефон (трубка)',speaker:'Громкая связь',bluetooth:'Гарнитура',headphones:'Наушники'};
-function dcabVoip(){return !dcabIsOffice()&&!!(S.me&&S.me.app_calls)&&typeof sfDialOrder==='function';}
+/* (12.12.2026) Интернет-звонок на этом телефоне сейчас не работает (телефон не выдаёт сетевые адреса —
+   отметка sfIceBad в js/24): «Позвонить» рисуется ссылкой обычного звонка через номер компании, как у
+   курьеров без галочки «Звонки через приложение». Отметку ставит сорвавшийся звонок, снимает проба. */
+function dcabVoipDown(){return typeof sfIceBad==='function'&&sfIceBad();}
+function dcabVoip(){return !dcabIsOffice()&&!!(S.me&&S.me.app_calls)&&typeof sfDialOrder==='function'&&!dcabVoipDown();}
+// хвост своего номера из карточки сотрудника: станция узнаёт курьера по номеру, с которого он звонит
+function dcabMyTail(){const d=String((S.me&&S.me.phone)||'').replace(/\D/g,'');return d.length>=10?'…'+d.slice(-4):'';}
+function dcabSimHint(){const t=dcabMyTail();return 'Звоните с сим-карты, номер которой записан в вашей карточке сотрудника'+(t?' ('+t+')':'')+' — по нему станция узнаёт вас и соединяет с клиентом.';}
+// полоса над списком, пока отметка стоит
+function dcabVoipDownHtml(){
+  if(dcabIsOffice()||!(S.me&&S.me.app_calls)||!dcabVoipDown())return '';
+  return `<div class="dc2-voipdown"><div><b>Звонок через интернет на этом телефоне сейчас не работает.</b> Кнопка «Позвонить» звонит обычным звонком через номер компании. ${esc(dcabSimHint())}<small>Обычно помогает: полностью закрыть приложение и открыть заново, либо перезагрузить телефон.</small></div><button type="button" id="dcabIceCheck">Проверить</button></div>`;
+}
+window.sfIceHook=function(bad){
+  if(dcabIsOffice())return;
+  toast(bad?'Звонок через интернет сейчас не работает — «Позвонить» звонит обычным звонком через номер компании':'Звонок через интернет снова работает',bad?7000:3500);
+  if(S.tab==='mydelivery')dcabDraw(true);
+};
 function dcabVoipCall(btn){
   const [id,w]=String(btn.dataset.dcabvoip||'').split(':');
   if(!id)return;
@@ -898,7 +920,7 @@ function dcabCallRender(){
      «Звонки через приложение»). Та же кнопка остаётся на экране, когда звонок сорвался. */
   const stuck=live&&!talk&&typeof sfStuck==='string'&&sfStuck;
   const warn=stuck==='mic'?'Телефон не даёт микрофон. Если на экране вопрос про микрофон — нажмите «Разрешить». Если вопроса нет: Настройки телефона → Jyldam (или Safari / Chrome) → Микрофон → включить, потом позвоните ещё раз.'
-    :stuck==='ice'?'Телефон не может начать интернет-звонок: он не выдаёт сетевые адреса. Интернет при этом может работать. Нажмите «Позвонить обычным звонком» — звонок пойдёт с вашей сим-карты через номер компании.'
+    :stuck==='ice'?'Телефон не может начать интернет-звонок: он не выдаёт сетевые адреса. Интернет при этом может работать. Нажмите «Позвонить обычным звонком» — звонок пойдёт с вашей сим-карты через номер компании. '+dcabSimHint()
     :stuck==='net'?'Станция не отвечает — связь с телефонией оборвалась. Нажмите «Завершить» и позвоните ещё раз или позвоните обычным звонком.'
     :stuck==='slow'?'Станция набирает клиента, оператор связи пока не отвечает — так бывает, когда телефон клиента выключен или вне сети. Подождите или завершите звонок.':'';
   // звонок сорвался из-за микрофона — на экране шаги, как его разрешить, и кнопка проверки (08.12.2026)

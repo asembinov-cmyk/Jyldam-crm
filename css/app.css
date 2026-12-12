@@ -5047,3 +5047,11 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .tel-sum tbody tr:hover td{background:#f7f9fe}
 .tel-sum tbody tr.tel-sum-pick td{background:#eef2ff}
 @media(max-width:760px){.tel-rc{margin:0 12px 12px}.tel-rc-b{width:100%}.tel-rc-b .btn{flex:1 1 0;min-height:44px}}
+
+/* Кабинет доставщика: интернет-звонок на телефоне не работает — полоса над списком (12.12.2026) */
+.dc2-voipdown{display:flex;gap:12px;align-items:center;margin:0 0 12px;padding:12px 14px;border-radius:14px;background:#FFF4DE;border:1px solid #F0D49A;color:#5B4307;font-size:13.5px;line-height:1.4}
+.dc2-voipdown>div{flex:1;min-width:0}
+.dc2-voipdown small{display:block;margin-top:4px;font-size:12px;opacity:.85}
+.dc2-voipdown button{flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid #D9B45A;background:#fff;color:#5B4307;font:inherit;font-weight:600}
+.dc2-voipdown button:disabled{opacity:.6}
+@media(max-width:420px){.dc2-voipdown{flex-direction:column;align-items:stretch}.dc2-voipdown button{width:100%}}
