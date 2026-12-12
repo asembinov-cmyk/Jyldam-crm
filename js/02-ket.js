@@ -1409,8 +1409,20 @@ function applyRealtime(table,payload){
       // В «CPA трафике» в памяти лежит одна страница. Правка заказа, которого на ней нет,
       // раньше докладывала его в память — и он появлялся в списке не на своём месте. С ночным
       // сбросом статусов (db/100) так в открытую вкладку съезжались бы тысячи заказов.
-      if(i>=0)Object.assign(arr[i],row);
+      if(i>=0){
+        /* (12.12.2026) Fullfilment: если в строке не изменилось ничего из того, что видно на экране
+           (синхронизация с KET и приём заказов переписывают служебные поля), список не перерисовываем. */
+        const same=key==='inbound_orders'&&rtInbSame(arr[i],row);
+        Object.assign(arr[i],row);
+        if(same)return;
+      }
       else if(key!=='inbound_orders'||S.inbound_full_loaded)arr.unshift(row);
+      /* (12.12.2026) Правка заказа Fullfilment, которого НЕТ на странице сотрудника, в памяти ничего не
+         меняет — и перерисовывать нечего. Раньше любое изменение любого из девяноста тысяч заказов
+         (статусы ставят курьеры, операторы, синхронизация с KET, роботы) перерисовывало открытый список
+         целиком, до раза в четыре секунды: страница на 500 строк от этого «зависала», а список статуса,
+         открытый в ячейке, закрывался под рукой. */
+      else return;
     }else if(payload.eventType==='DELETE'){
       const i=arr.findIndex(x=>x.id===row.id);
       if(i>=0)arr.splice(i,1);
@@ -1457,6 +1469,24 @@ function notifyNewPickup(p){
   if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
     try{new Notification(title,{body:p.address||'',icon:'',tag:'pickup-'+p.id});}catch(e){}
   }
+}
+/* Изменилось ли в заказе Fullfilment что-то, кроме служебных полей (их на экране нет). Сравниваем только
+   поля, пришедшие в событии; при любом сомнении отвечаем «изменилось» — тогда список перерисуется, как раньше. */
+const RT_INB_QUIET={updated_at:1,raw:1,ket_price_last:1,ket_total_last:1,ket_dd_last:1,ket_cur_last:1,ket_chk_last:1,ket_ctl_last:1,ket_send_last:1,ket_sender_last:1,ket_admin:1,ket_operator:1,ket_courier:1,sum_before_zero:1};
+function rtInbSame(old,row){
+  try{
+    for(const k in row){
+      if(RT_INB_QUIET[k])continue;
+      const a=old[k],b=row[k];
+      if(a===b||(a==null&&b==null))continue;
+      if(a!=null&&b!=null&&typeof a==='object'&&typeof b==='object'){if(JSON.stringify(a)===JSON.stringify(b))continue;return false;}
+      // число и его запись строкой, отметки времени в разной записи — одно и то же значение
+      if(a!=null&&b!=null&&String(a)===String(b))continue;
+      if(typeof a==='string'&&typeof b==='string'&&a.length>18&&b.length>18&&a[4]==='-'&&b[4]==='-'){const ta=Date.parse(a),tb=Date.parse(b);if(ta===tb&&!isNaN(ta))continue;}
+      return false;
+    }
+    return true;
+  }catch(e){return false;}
 }
 // перерисовка с небольшой задержкой (чтобы не дёргать экран при пачке изменений)
 let _rtInboundTimer=null,_rtInboundLastRun=0;

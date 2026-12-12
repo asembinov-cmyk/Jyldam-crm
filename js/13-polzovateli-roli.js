@@ -366,6 +366,8 @@ function staffViewPrefsHtml(u){
     const chk=(val,label,on,attr)=>`<label class="vp-chk"><input type="checkbox" ${attr}="${esc(val)}" ${on?'checked':''}><span>${label}</span></label>`;
     // в CPA статуса заказа на экране нет (INB_ORDER_STATUS_ON) — остаются только фильтры
     if(mod==='cpa'&&!INB_ORDER_STATUS_ON)return `<div class="vp-col" data-vpmod="${mod}"><h5>${title}</h5>
+      <div class="vp-sub">Какие заказы видит</div>
+      <select data-vpdk style="width:100%;margin-bottom:8px"><option value="">Все — курьерские и почтовые</option><option value="courier" ${cur.dk==='courier'?'selected':''}>Только курьерские</option><option value="mail" ${cur.dk==='mail'?'selected':''}>Только почтовые</option></select>
       <div class="vp-sub">Фильтры, которые показываются</div>
       <div class="vp-list">${VIEW_FILTERS[mod].map(([k,l])=>chk(k,esc(l),!hide.has(k),'data-vpf')).join('')}</div></div>`;
     return `<div class="vp-col" data-vpmod="${mod}"><h5>${title}</h5>
@@ -388,7 +390,9 @@ function staffViewPrefsRead(){
     const hide=[...col.querySelectorAll('[data-vpf]')].filter(c=>!c.checked).map(c=>c.dataset.vpf);
     // отмечены все или ни одного — ограничения нет
     const o={};if(st.length&&st.length<all)o.st=st;if(hide.length)o.hide=hide;
-    if(o.st||o.hide)out[col.dataset.vpmod]=o;
+    const dkEl=col.querySelector('[data-vpdk]'),dk=dkEl?dkEl.value:'';
+    if(dk==='courier'||dk==='mail')o.dk=dk;
+    if(o.st||o.hide||o.dk)out[col.dataset.vpmod]=o;
   });
   return Object.keys(out).length?out:null;
 }

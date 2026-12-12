@@ -383,7 +383,8 @@ function viewPrefs(mod){
   const p=(!admin&&me.view_prefs&&me.view_prefs[mod])||{};
   // в CPA статуса заказа на экране нет — и ограничения по нему тоже (иначе заказы прятались бы без объяснения)
   const stOn=mod!=='cpa'||INB_ORDER_STATUS_ON;
-  return {st:stOn&&Array.isArray(p.st)&&p.st.length?new Set(p.st):null,hide:new Set(Array.isArray(p.hide)?p.hide:[])};
+  // dk — какие заказы Fullfilment открыты сотруднику по типу доставки: 'courier', 'mail' или '' (все) — 12.12.2026
+  return {st:stOn&&Array.isArray(p.st)&&p.st.length?new Set(p.st):null,hide:new Set(Array.isArray(p.hide)?p.hide:[]),dk:(p.dk==='courier'||p.dk==='mail')?p.dk:''};
 }
 function viewStatusOk(mod,statusId){const v=viewPrefs(mod);return !v.st||v.st.has(statusId||'none');}
 /* <option>-ы для списка статусов. Когда в одном списке оказались два набора (тип доставки

@@ -377,7 +377,16 @@ function inboundNeedsFullLoad(){
 // экранируем то, что PostgREST разбирает как разделители внутри or(...)
 function inbEsc(v){return String(v).replace(/[(),*]/g,' ').trim();}
 // накладываем на запрос всё, что можно посчитать в базе
+/* (12.12.2026) СОТРУДНИКУ МОГУТ БЫТЬ ОТКРЫТЫ ТОЛЬКО КУРЬЕРСКИЕ (или только почтовые) ЗАКАЗЫ —
+   карточка сотрудника → «Что видит» → Fullfilment → «Какие заказы видит» (view_prefs.cpa.dk).
+   Правило держится на одном поле: фильтр «Тип доставки» у такого сотрудника всегда равен
+   разрешённому типу и с экрана не меняется. Через него идут страница, счётчики, касса, карточки
+   партнёров, «выбрать все» и отбор найденного поиском — отдельно ограничивать их не нужно.
+   Это ограничение экрана, как и остальное в «Что видит»: правила базы прежние. */
+function inbDkLock(){try{return viewPrefs('cpa').dk||'';}catch(e){return '';}}
+function inbDkEnforce(){const l=inbDkLock();if(l&&inbFilter.delivery!==l)inbFilter.delivery=l;return l;}
 function inboundApplyServerFilters(q){
+  inbDkEnforce();
   // статусы, открытые сотруднику: остальных заказов для него в разделе нет (viewPrefs, js/01-yadro.js)
   {const vp=viewPrefs('cpa');
     if(vp.st){
@@ -552,6 +561,7 @@ function inboundApplyServerFilters(q){
 // целиком, как раньше: лучше подождать, чем показать неполный список.
 let _inbRedrawSeq=0,_inbQTimer=null;      // перерисовка по фильтрам: номер последней и таймер поиска
 async function inboundApplyFilterChange(){
+  inbDkEnforce();
   const gen=++_inbLoadGen;     // прежние загрузки с этого момента устарели
   inbPage=1;
   inbSelectAll=false;
@@ -630,6 +640,14 @@ async function loadInboundCounts(gen){
   // счётчики считаем по тем же условиям, что и сам список — иначе «Всего» не сойдётся
   const build=()=>inboundApplyServerFilters(sb.from('inbound_orders').select(inbSel('id'),{count:'exact',head:true}));
   try{
+    const lock=inbDkLock();
+    if(lock){   // открыт один тип доставки: весь отбор и есть этот тип, двух лишних запросов не делаем
+      const tot=await build();
+      if(gen!=null&&gen!==_inbLoadGen)return;
+      const n=tot.count||0;
+      _inboundCounts={total:n,courier:lock==='courier'?n:0,mail:lock==='mail'?n:0};
+      return;
+    }
     const [tot,cou,mai]=await Promise.all([build(),inbDeliveryQ(build(),'courier'),inbDeliveryQ(build(),'mail')]);
     if(gen!=null&&gen!==_inbLoadGen)return;      // ответ устаревшего запроса
     _inboundCounts={total:tot.count||0,courier:cou.count||0,mail:mai.count||0};
@@ -994,6 +1012,7 @@ let inbPerPage=50;  // заказов КЕТ на страницу
 const inbSelected=new Set(); // id выбранных заказов КЕТ (для массовых действий, живёт между страницами)
 let inbSelectAll=false;      // отмечены ли «все на всех страницах»
 function filteredInbound(){
+  inbDkEnforce();
   refreshInboundLookups();
   const q=inbFilter.q.toLowerCase().trim();
   const vpSt=viewPrefs('cpa').st;      // статусы, открытые сотруднику (карточка сотрудника)
@@ -1655,6 +1674,7 @@ function openInboundColFilter(th,key){
   if(key==='city'&&typeof inbCityFilterPop==='function'){inbCityFilterPop(th);return;}
   // «Город доставки» (тип доставки KET) — такой же список с галочками
   // «Тип доставки» — тоже список с галочками: курьерская / почтовая с числом заказов (js/37)
+  if(key==='delivery'&&inbDkLock()){toast(inbDkLock()==='courier'?'Вам открыты только курьерские заказы':'Вам открыты только почтовые заказы',3500);return;}
   if(key==='delivery'&&typeof inbDeliveryFilterPop==='function'){inbDeliveryFilterPop(th);return;}
   // «Статус отправки» и «Статус посылки» (статусы KET) — тот же список с галочками, что у кнопок над таблицей
   if((key==='send_status'||key==='status_kz')&&typeof inbKetStatusPop==='function'){inbKetStatusPop(th,key==='send_status'?'status':'statusKz');return;}
@@ -1748,6 +1768,7 @@ function drawInboundOrders(){
   if(typeof inbSub!=='undefined'&&inbSub==='gc'){if(typeof gcabCan==='function'&&gcabCan()){renderCityCab();return;}inbSub='orders';}
   if(typeof inbSub!=='undefined'&&inbSub==='ops'){if(typeof inbOpsCan==='function'&&inbOpsCan()){inbOpsRender();return;}inbSub='orders';}
   inbColsSync();     // свой порядок и ширина колонок сотрудника
+  inbDkEnforce();    // открыт один тип доставки — фильтр «Тип доставки» всегда равен ему
   // если попап фильтра по столбцу ещё «числится» открытым (например, перерисовка вызвана не через
   // штатное закрытие попапа) — сначала аккуратно закрываем его, чтобы не остался висеть обработчик
   // на document, который иначе будет мешать следующему открытию/закрытию
@@ -1876,6 +1897,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if(typeof inbBindCells==='function')inbBindCells();
   if(typeof cdBind==='function')cdBind();
   if(typeof inbHiddenDom==='function')inbHiddenDom();
+  if(inbDkLock()&&$('inbdelivery'))$('inbdelivery').style.display='none';   // тип доставки задан карточкой сотрудника
   if(typeof inbCallsLoad==='function')inbCallsLoad();
   if(typeof kpsLoad==='function')kpsLoad('cpa',$('inboundTable'));
   if(_sum.need&&typeof inbSumsLoad==='function')inbSumsLoad(totalCount);
