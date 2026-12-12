@@ -925,6 +925,7 @@ function inbRoleDefaults(){
   inbFilter.delivery='courier';
   if(typeof inbHiddenClear==='function')inbHiddenClear();   // фильтр, скрытый этому сотруднику, не должен отбирать молча
 }
+let _inbFirstLoad=null;   // идущая первая загрузка раздела
 async function renderInboundOrders(){
   if(!isAdmin()&&!canMod('ket_orders')){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
   if(!inbStateRestore())inbRoleDefaults();   // фильтры сотрудника после обновления страницы — как он их оставил
@@ -932,8 +933,14 @@ async function renderInboundOrders(){
   // (это и было основной нагрузкой). Более широкий набор подгружается только когда реально нужен —
   // при поиске/фильтре (см. redraw() ниже) или по явному нажатию «Все даты».
   if(!S.inbound_orders){
+    /* ПЕРВАЯ ЗАГРУЗКА — ОДНА (12.12.2026). При входе раздел рисуют дважды подряд (сама отрисовка и повтор после
+       обновления счётчиков), и оба вызова, не найдя заказов в памяти, качали страницу и состав заново, а потом
+       каждый рисовал список. На странице в 500 заказов это два скачивания по мегабайту и четыре перерисовки —
+       на слабом ноутбуке страница в это время не отвечала на нажатия. Второй вызов теперь ждёт первый. */
     $('main').innerHTML=`<div class="page-head">${typeof ordersViewSwitch==='function'?ordersViewSwitch(false):''}<div><h1>Fullfilment</h1><p>Входящие заказы, полученные от KET и партнёров</p></div></div><div class="panel"><div class="empty"><div class="big">Загрузка…</div></div></div>`;
     document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
+    if(_inbFirstLoad)return _inbFirstLoad;
+    _inbFirstLoad=(async()=>{
     try{
       if(!S.inbound_partners)S.inbound_partners=await dbList('inbound_partners',{order:'partner_name'}).catch(()=>[]);
       await loadInboundCounts();
@@ -943,10 +950,11 @@ async function renderInboundOrders(){
       // точечно при сохранении товара (см. matchInboundItemsForCodes), а тут уже не нужна на
       // каждый заход
     }catch(e){S.inbound_orders=[];S.inbound_items=[];}
-    drawInboundOrders();
-    // лёгкий счётчик «всего в системе за всё время» — один быстрый count-запрос, не тянет сами
-    // заказы, только для уголка статистики
-    loadInboundAllTimeTotal().then(()=>{if(S.tab==='ket_orders')drawInboundOrders();}).catch(()=>{});
+    })();
+    try{await _inbFirstLoad;}finally{_inbFirstLoad=null;}
+    // пока грузили, человек мог уйти в другой раздел — чужой экран списком не затираем
+    if(S.tab==='ket_orders')drawInboundOrders();
+    // «всего в системе за всё время» больше нигде не показывается — отдельный счётчик и перерисовка ради него убраны
     return;
   }
   drawInboundOrders();
@@ -1762,6 +1770,66 @@ function openInboundColFilter(th,key){
   document.addEventListener('click',onDocClick,{capture:true});
   _inbColFilterClose=close;
 }
+/* СТРОКА ГРИДА — ОТДЕЛЬНОЙ ФУНКЦИЕЙ (12.12.2026). Жалоба: у администратора логистики «всё зависло» — на странице
+   500 заказов, и любое изменение любого из них (курьер поставил статус, пришла синхронизация) перерисовывало
+   ВЕСЬ список: 500 строк × 37 колонок, на слабом ноутбуке это секунды, в которые страница не отвечает на
+   нажатия. Теперь изменился один заказ — перерисовывается одна его строка (inbRtRowPatch, зовёт applyRealtime
+   в js/02). ctx — то, что знает отрисовка списка: есть ли галочки, право удаления, порядок колонок, строки отбора. */
+let _inbRowCtx=null,_inbPatchT=0;
+function inbRowHtml(o,ctx){
+  // пустые ячейки («—») помечаются data-e — в сетке они серые; «⋯» в конце строки открывает
+  // меню строки (открыть заказ, удалить) — inbRowMenu в js/37-cpa.js
+  // статус курьера с зелёной отметкой (ОПЛ…, ВЫЕЗД ДВАЖДЫ…) — заказ доставлен: строка зелёная целиком
+  const _cs=o.courier_status_id&&(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
+  return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}${_cs&&_cs.tone==='green'?' inb-done':''}${String(o.send_status==null?'':o.send_status)==='5'?' inb-paid':''}" style="cursor:pointer">
+          ${ctx.selOn?`<td class="inb-chk" onclick="event.stopPropagation()"><input type="checkbox" class="inbChk" data-inbchk="${o.id}" ${inbSelected.has(o.id)?'checked':''}></td>`:''}
+          ${ctx.cols.map(c=>c.cell(o)).join('').replace(/>—<\/td>/g,' data-e="1">—</td>')}
+          <td data-label="" class="cell-actions inb-rowact"><button type="button" class="inb-more" data-inbmore="${o.id}" data-candel="${ctx.admin?1:''}" title="Действия с заказом">⋯</button></td>
+        </tr>`;
+}
+function inbRowBind(tr,ctx){
+  // двойной клик по строке — открыть карточку заказа (одиночный клик по кнопкам/чекбоксу не мешает)
+  tr.ondblclick=e=>{
+    if(e.target.closest('button,input,select,textarea,a,.inb-lz,.inb-cmt'))return;
+    inboundOrderModal(tr.dataset.inbrow);
+  };
+  const c=ctx.selOn?tr.querySelector('.inbChk'):null;
+  if(c)c.onchange=()=>{
+    const id=c.dataset.inbchk;
+    if(c.checked)inbSelected.add(id);else{inbSelected.delete(id);inbSelectAll=false;}
+    const trSel=c.closest('tr');if(trSel)trSel.classList.toggle('is-sel',c.checked);   // подсветка выбранной строки
+    updateInbAllChk(ctx.rows);
+    if(typeof inbUpdateActBtn==='function')inbUpdateActBtn();
+  };
+}
+// заказ на странице изменил кто-то другой — перерисовываем только его строку. true — строка обновлена (или её
+// сейчас правят и трогать нельзя), false — строки на экране нет или что-то не так: тогда список рисуется целиком, как раньше
+function inbRtRowPatch(id){
+  try{
+    const ctx=_inbRowCtx,box=$('inboundTable');
+    if(!ctx||!box||S.tab!=='ket_orders'||(typeof inbSub!=='undefined'&&inbSub!=='orders'))return false;
+    const o=(S.inbound_orders||[]).find(x=>x.id===id);if(!o)return false;
+    let tr=null;
+    for(const x of box.querySelectorAll('tr[data-inbrow]'))if(x.dataset.inbrow===String(id)){tr=x;break;}
+    if(!tr)return false;
+    // человек сейчас работает в этой строке (открыт список статуса, пишет комментарий) — не трогаем:
+    // в памяти заказ уже свежий, строка обновится при следующей отрисовке
+    const ae=document.activeElement;
+    if(ae&&ae!==document.body&&tr.contains(ae))return true;
+    const tb=document.createElement('tbody');tb.innerHTML=inbRowHtml(o,ctx);
+    const nt=tb.firstElementChild;if(!nt)return false;
+    if(tr.classList.contains('inb-calling'))nt.classList.add('inb-calling');   // по этому заказу сейчас звонят
+    tr.replaceWith(nt);inbRowBind(nt,ctx);
+    // счётчики звонков и статус оплаты Pay в новой строке — из памяти; одним проходом на пачку изменений
+    clearTimeout(_inbPatchT);
+    _inbPatchT=setTimeout(()=>{try{
+      if(S.tab!=='ket_orders')return;
+      if(typeof inbCallsLoad==='function')inbCallsLoad();
+      if(typeof kpsLoad==='function')kpsLoad('cpa',$('inboundTable'));
+    }catch(e){}},600);
+    return true;
+  }catch(e){console.error('inbRtRowPatch',e);return false;}
+}
 function drawInboundOrders(){
   if(typeof inbSub!=='undefined'&&inbSub==='cityadm'&&typeof inbCityAdminsRender==='function'){inbCityAdminsRender();return;}
   // вкладка «Операторы»: кто на линии и предиктивный обзвон (07.12.2026) — только тем, кому открыт обзвон
@@ -1808,6 +1876,8 @@ function drawInboundOrders(){
   const selOn=typeof inbCanSelect==='function'?inbCanSelect():admin;
   if(inbSelectAll)allRows.forEach(o=>inbSelected.add(o.id));
   const colCount=inbColumnsInOrder().length+1+(selOn?1:0);
+  // всё, что нужно одной строке: по нему же строка перерисовывается отдельно, когда заказ изменил кто-то другой (inbRtRowPatch)
+  const _rowCtx=_inbRowCtx={selOn,admin,cols:inbColumnsInOrder(),rows:allRows};
   // итоги «Сумма» и «Сумма итого» под таблицей — по странице и по всему отбору (inbTotalsHtml, js/37)
   const _sum=typeof inbTotalsHtml==='function'?inbTotalsHtml(rows,allRows,lazy,totalCount,selOn):{foot:'',bar:'',need:false};
   // касса выкупа: отобраны оплаченные статусы курьера — суммы стоят в синей плашке, строк итогов под таблицей нет
@@ -1876,17 +1946,7 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
           return `<th draggable="true" class="inb-th ${active?'inb-th-filtered':''}" data-colkey="${c.key}" title="Перетащите, чтобы переставить · нажмите, чтобы найти по столбцу · стрелки — сортировка">${esc(c.label)}${active?' 🔎':''}${inbSortBtn(c.key)}<span class="inb-col-resize" data-inbresize="${c.key}"></span></th>`;}).join('')}
         <th></th>
       </tr></thead><tbody>
-      ${rows.length?rows.map(o=>{
-        // пустые ячейки («—») помечаются data-e — в сетке они серые; «⋯» в конце строки открывает
-        // меню строки (открыть заказ, удалить) — inbRowMenu в js/37-cpa.js
-        // статус курьера с зелёной отметкой (ОПЛ…, ВЫЕЗД ДВАЖДЫ…) — заказ доставлен: строка зелёная целиком
-        const _cs=o.courier_status_id&&(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
-        return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}${_cs&&_cs.tone==='green'?' inb-done':''}${String(o.send_status==null?'':o.send_status)==='5'?' inb-paid':''}" style="cursor:pointer">
-          ${selOn?`<td class="inb-chk" onclick="event.stopPropagation()"><input type="checkbox" class="inbChk" data-inbchk="${o.id}" ${inbSelected.has(o.id)?'checked':''}></td>`:''}
-          ${inbColumnsInOrder().map(c=>c.cell(o)).join('').replace(/>—<\/td>/g,' data-e="1">—</td>')}
-          <td data-label="" class="cell-actions inb-rowact"><button type="button" class="inb-more" data-inbmore="${o.id}" data-candel="${admin?1:''}" title="Действия с заказом">⋯</button></td>
-        </tr>`;
-      }).join(''):`<tr><td colspan="${colCount}"><div class="empty"><div class="big">${list.length?'Ничего не найдено':'Пока нет заказов из KET'}</div>${list.length?'Измените фильтры.':'Заказы появятся здесь, когда KET начнёт их присылать.'}</div></td></tr>`}
+      ${rows.length?rows.map(o=>inbRowHtml(o,_rowCtx)).join(''):`<tr><td colspan="${colCount}"><div class="empty"><div class="big">${list.length?'Ничего не найдено':'Пока нет заказов из KET'}</div>${list.length?'Измените фильтры.':'Заказы появятся здесь, когда KET начнёт их присылать.'}</div></td></tr>`}
       </tbody>${_sum.foot}</table></div>${_sum.bar}
       </div>
     </div>`;
@@ -1902,18 +1962,9 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
   if(typeof kpsLoad==='function')kpsLoad('cpa',$('inboundTable'));
   if(_sum.need&&typeof inbSumsLoad==='function')inbSumsLoad(totalCount);
   ketHiddenLoad();
-  $('main').querySelectorAll('[data-inbrow]').forEach(tr=>tr.ondblclick=e=>{
-    if(e.target.closest('button,input,select,textarea,a,.inb-lz,.inb-cmt'))return;
-    inboundOrderModal(tr.dataset.inbrow);
-  });
+  // двойной клик по строке и галочка — inbRowBind (он же привязывает строку, перерисованную отдельно)
+  $('main').querySelectorAll('[data-inbrow]').forEach(tr=>inbRowBind(tr,_rowCtx));
   if(selOn){
-    $('main').querySelectorAll('.inbChk').forEach(c=>c.onchange=()=>{
-      const id=c.dataset.inbchk;
-      if(c.checked)inbSelected.add(id);else{inbSelected.delete(id);inbSelectAll=false;}
-      const trSel=c.closest('tr');if(trSel)trSel.classList.toggle('is-sel',c.checked);   // подсветка выбранной строки
-      updateInbAllChk(allRows);
-      if(typeof inbUpdateActBtn==='function')inbUpdateActBtn();
-    });
     const chkAll=$('inbChkAll');
     if(chkAll)chkAll.onchange=async e=>{
       /* «ВЫБРАТЬ ВСЕ» — ЭТО ВСЕ ЗАКАЗЫ ПО ОТБОРУ, А НЕ СТРАНИЦА (просьба владельца 05.12.2026). В быстром

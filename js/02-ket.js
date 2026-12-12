@@ -1400,6 +1400,12 @@ function applyRealtime(table,payload){
       return;
     }
     if(payload.eventType==='INSERT'){
+      /* (12.12.2026) Новый заказ Fullfilment в открытую СТРАНИЦУ не кладём. Страница отобрана базой — фильтрами
+         сотрудника, типом доставки, порядком по статусу курьера — и новый заказ вставал первой строкой, даже
+         когда под отбор не подходил (почтовый у того, кому открыты только курьерские), а список на 500 строк
+         из-за него перерисовывался целиком. Он появится при обновлении списка или смене фильтра. Когда в памяти
+         вся история (отбор идёт в браузере), заказ добавляется, как раньше. */
+      if(key==='inbound_orders'&&!S.inbound_full_loaded)return;
       if(!arr.find(x=>x.id===row.id)){
         arr.unshift(row);
         if(table==='pickups')notifyNewPickup(row); // новая заявка — звук + уведомление
@@ -1415,6 +1421,8 @@ function applyRealtime(table,payload){
         const same=key==='inbound_orders'&&rtInbSame(arr[i],row);
         Object.assign(arr[i],row);
         if(same)return;
+        // изменился один заказ — перерисовываем одну его строку, а не весь список (inbRtRowPatch, js/15)
+        if(key==='inbound_orders'&&typeof inbRtRowPatch==='function'&&inbRtRowPatch(row.id))return;
       }
       else if(key!=='inbound_orders'||S.inbound_full_loaded)arr.unshift(row);
       /* (12.12.2026) Правка заказа Fullfilment, которого НЕТ на странице сотрудника, в памяти ничего не
