@@ -2702,6 +2702,15 @@ async function inbBulkEditApply(ids){
       if(r.error){fail=dbErrText(r.error);break;}
       dated+=(+r.data||0);
     }
+    /* (12.12.2026) Что база записала на самом деле — читаем и кладём в память. Иначе в списке, найденном
+       поиском по номеру (в памяти найденное, заново оно не читается), статусы и курьер обновлялись, а дата
+       оставалась прежней — и выглядело так, будто «дата не ставится», хотя в базе она стояла. */
+    for(let i=0;i<ids.length&&i<4000;i+=200){
+      try{
+        const r=await sb.from('inbound_orders').select('id,date_delivery,carry_days,edited_fields,status_kz,courier_status_id,courier_status_at,courier_time,control_status_id,logistics_operator').in('id',ids.slice(i,i+200));
+        if(!r.error)(r.data||[]).forEach(x=>changed.set(x.id,Object.assign(changed.get(x.id)||{},x)));
+      }catch(e){}
+    }
   }
   (S.inbound_orders||[]).forEach(o=>{const x=changed.get(o.id);if(x)Object.assign(o,x);});
   const total=Math.max(done,dated);
