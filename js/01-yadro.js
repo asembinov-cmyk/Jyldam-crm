@@ -643,12 +643,16 @@ function mergeRows(arr,rows){
   if(!Array.isArray(arr)||!Array.isArray(rows))return {added,updated};
   const idx=new Map();
   for(let i=0;i<arr.length;i++)if(arr[i]&&arr[i].id!=null)idx.set(arr[i].id,i);
-  const fresh=[];
+  const fresh=[],seen=new Map();
   for(const row of rows){
     if(!row||row.id==null)continue;
     const i=idx.get(row.id);
-    if(i!=null){Object.assign(arr[i],row);updated++;}
-    else fresh.push(row);
+    if(i!=null){Object.assign(arr[i],row);updated++;continue;}
+    // (12.12.2026) один и тот же id дважды в самой выдаче (страницы сдвинулись, пока шла загрузка):
+    // раньше обе строки вставали в память, и грид показывал заказ двумя строками
+    const f=seen.get(row.id);
+    if(f){Object.assign(f,row);continue;}
+    seen.set(row.id,row);fresh.push(row);
   }
   // Пачками по тысяче: `unshift(...fresh)` на десятках тысяч строк роняет стек.
   // Последнюю пачку вставляем первой, тогда итоговый порядок равен порядку выдачи.
@@ -656,6 +660,30 @@ function mergeRows(arr,rows){
   for(let i=Math.ceil(fresh.length/CH)-1;i>=0;i--)arr.unshift(...fresh.slice(i*CH,(i+1)*CH));
   added=fresh.length;
   return {added,updated};
+}
+/* Положить ОДНУ строку в массив памяти по id: есть — обновить на месте, нет — поставить первой.
+   Вместо голого `arr.unshift(row)`: событие Realtime о вставке иногда приходит раньше ответа
+   самого запроса вставки, и тогда строка уже лежит в памяти — второй unshift давал дубль в гриде. */
+function rowPut(arr,row){
+  if(!Array.isArray(arr)||!row||row.id==null)return row;
+  const cur=arr.find(x=>x&&x.id===row.id);
+  if(cur){Object.assign(cur,row);return cur;}
+  arr.unshift(row);return row;
+}
+/* Страховка от дублей в памяти: оставляет по одной строке на id (первую по порядку — на ней могут
+   висеть ссылки), вливая в неё поля более свежей копии (по updated_at). Возвращает число убранных. */
+function rowsDedup(arr){
+  if(!Array.isArray(arr)||arr.length<2)return 0;
+  const first=new Map();let dup=0;
+  for(let i=0;i<arr.length;i++){
+    const r=arr[i];if(!r||r.id==null)continue;
+    const f=first.get(r.id);
+    if(f===undefined){first.set(r.id,r);continue;}
+    if(f!==r&&String(r.updated_at||'')>String(f.updated_at||''))Object.assign(f,r);
+    arr[i]=null;dup++;
+  }
+  if(dup){let w=0;for(let i=0;i<arr.length;i++)if(arr[i]!==null)arr[w++]=arr[i];arr.length=w;}
+  return dup;
 }
 // точечная загрузка строк таблицы по значению одного поля, мимо общего кэша S — используется там,
 // где важна свежесть данных именно сейчас (например, подсчёт заказов по заявке перед массовым созданием)

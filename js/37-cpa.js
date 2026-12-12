@@ -2715,8 +2715,35 @@ async function inbBulkEditApply(ids){
   const bits=[];
   if(Object.keys(patch).length)bits.push('статусы и курьер — заказов: '+done+(done<ids.length?' (не изменено '+(ids.length-done)+(patch.status_kz&&myOp?': заказ закреплён за другим оператором, удалён или нет прав':': заказ удалён или нет прав')+')':''));
   if(d)bits.push('дата доставки '+fmtDate(d)+' — заказов: '+dated+(dated<ids.length?' (у остальных она уже стояла, заказ доставлен'+(myOp?' или закреплён за другим оператором':'')+')':''));
+  // (12.12.2026) дату просили, а встала не у всех — называем, у каких заказов и почему
+  if(d&&dated<ids.length){
+    let miss=null;try{miss=await inbDateMissed(ids,d);}catch(e){miss=null;}
+    if(miss&&miss.length){
+      const grp={};miss.forEach(m=>{(grp[m.why]=grp[m.why]||[]).push(m.code);});
+      const blk=Object.keys(grp).map(w=>`<div style="margin-top:10px"><b>${esc(w)}: ${grp[w].length}</b><div style="font-size:12.5px;color:var(--muted);margin-top:3px;word-break:break-word">${grp[w].slice(0,40).map(esc).join(', ')}${grp[w].length>40?' … и ещё '+(grp[w].length-40):''}</div></div>`).join('');
+      showInfo('Дата доставки встала не у всех',`<div class="hint">${esc(bits.join(' · '))}</div>${blk}`);
+      return true;
+    }
+  }
   toast(total?'Изменено: '+bits.join(' · '):'Ни один заказ не изменён',8000);
   return true;
+}
+/* У каких из заказов дата доставки НЕ равна d — и почему база её не поставила (правила inb_bulk_delivery_date). */
+async function inbDateMissed(ids,d){
+  const out=[];
+  for(let i=0;i<ids.length&&i<4000;i+=200){
+    const {data,error}=await sb.from('inbound_orders').select('id,code,date_delivery,courier_status_id,logistics_operator,status_kz').in('id',ids.slice(i,i+200));
+    if(error)throw error;
+    (data||[]).forEach(o=>{
+      if(String(o.date_delivery||'').slice(0,10)===d)return;
+      const st=(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
+      const why=st&&st.opl_common?'Доставлены («ОПЛ…») — дату меняют в карточке заказа'
+        :(String(o.logistics_operator||'').trim()&&String(o.status_kz)!=='0')?'Закреплены за оператором логистики и не в «Обработке»'
+        :'Дата не поставлена — нет прав или заказ изменился';
+      out.push({code:o.code||'—',why});
+    });
+  }
+  return out;
 }
 function inbBulkStatusModal(){
   const ids=[...inbSelected];
@@ -2899,22 +2926,29 @@ async function inbHistoryLoad(o,box){
    Раньше колонки показывали поля отправителя, которые он не заполняет. Числа приходят одним
    запросом на страницу (tel_call_counts, db/95) уже после отрисовки и вписываются в ячейки
    на месте; минуту помнятся, чтобы перерисовка не спрашивала базу заново. */
-const _inbCalls=new Map();          // последние 10 цифр номера → {total,today,at}
+const _inbCalls=new Map();          // последние 10 цифр номера → {total,today,admin,adminToday,at}
 const INB_CALLS_TTL=60000;
 let _inbCallsBusy=false;
 function inbPhone10(v){const d=String(v||'').replace(/\D/g,'');return d.length>=10?d.slice(-10):'';}
 function inbCallsOf(o){
   const ps=[...new Set([inbPhone10(o.phone),inbPhone10(o.phone2)].filter(Boolean))];
-  if(!ps.length)return {total:0,today:0};
-  let t=0,d=0;
-  for(const p of ps){const c=_inbCalls.get(p);if(!c)return null;t+=c.total;d+=c.today;}
-  return {total:t,today:d};
+  if(!ps.length)return {total:0,today:0,admin:0,adminToday:0};
+  let t=0,d=0,a=0,ad=0;
+  for(const p of ps){const c=_inbCalls.get(p);if(!c)return null;t+=c.total;d+=c.today;a+=c.admin||0;ad+=c.adminToday||0;}
+  return {total:t,today:d,admin:a,adminToday:ad};
 }
 function inbCallsText(o,kind){const c=inbCallsOf(o);return c&&c[kind]?String(c[kind]):'';}
+/* «Звонков админ» (12.12.2026): сколько раз клиенту звонили администраторы логистики Fullfilment —
+   всего, а под числом — сколько из них сегодня. Считает база (tel_call_counts2) по роли звонившего. */
+function inbCallsInner(c,kind){
+  if(!c[kind])return '—';
+  if(kind==='admin'&&c.adminToday)return '<b>'+c.admin+'</b><div style="font-size:11px;color:var(--muted);line-height:1.2">сегодня '+c.adminToday+'</div>';
+  return '<b>'+c[kind]+'</b>';
+}
 function inbCallsCell(o,kind){
-  const label=kind==='today'?'Звонков сегодня':'Всего звонков';
+  const label=kind==='today'?'Звонков сегодня':kind==='admin'?'Звонков админ':'Всего звонков';
   const c=inbCallsOf(o);
-  return `<td data-label="${label}" data-inbcalls="${kind}">${c?(c[kind]?'<b>'+c[kind]+'</b>':'—'):'…'}</td>`;
+  return `<td data-label="${label}" data-inbcalls="${kind}">${c?inbCallsInner(c,kind):'…'}</td>`;
 }
 async function inbCallsLoad(){
   const box=$('inboundTable');if(!box||_inbCallsBusy)return;
@@ -2930,21 +2964,23 @@ async function inbCallsLoad(){
     try{
       for(let i=0;i<list.length;i+=1000){
         const part=list.slice(i,i+1000);
-        const {data,error}=await sb.rpc('tel_call_counts',{p_phones:part});
+        let {data,error}=await sb.rpc('tel_call_counts2',{p_phones:part});
+        // прежняя функция — если новой в базе нет: без счёта звонков админов
+        if(error&&/PGRST202|tel_call_counts2/i.test(String(error.code||'')+' '+String(error.message||''))){const r0=await sb.rpc('tel_call_counts',{p_phones:part});data=r0.data;error=r0.error;}
         if(error)throw error;
-        part.forEach(p=>_inbCalls.set(p,{total:0,today:0,at:now}));
-        (data||[]).forEach(r=>_inbCalls.set(r.phone10,{total:+r.total||0,today:+r.today||0,at:now}));
+        part.forEach(p=>_inbCalls.set(p,{total:0,today:0,admin:0,adminToday:0,at:now}));
+        (data||[]).forEach(r=>_inbCalls.set(r.phone10,{total:+r.total||0,today:+r.today||0,admin:+r.admin||0,adminToday:+r.admin_today||0,at:now}));
       }
     }catch(e){
       // журнал звонков недоступен — показываем прочерк, а не вечное «…»
-      list.forEach(p=>{if(!_inbCalls.has(p))_inbCalls.set(p,{total:0,today:0,at:now});});
+      list.forEach(p=>{if(!_inbCalls.has(p))_inbCalls.set(p,{total:0,today:0,admin:0,adminToday:0,at:now});});
     }finally{_inbCallsBusy=false;}
   }
   const cur=$('inboundTable');if(!cur)return;
   cur.querySelectorAll('[data-inbrow]').forEach(tr=>{
     const o=byId.get(tr.dataset.inbrow);if(!o)return;
     const c=inbCallsOf(o);if(!c)return;
-    tr.querySelectorAll('[data-inbcalls]').forEach(td=>{const v=c[td.dataset.inbcalls];td.innerHTML=v?'<b>'+v+'</b>':'—';});
+    tr.querySelectorAll('[data-inbcalls]').forEach(td=>{td.innerHTML=inbCallsInner(c,td.dataset.inbcalls);});
   });
 }
 /* ВЫБОР НОМЕРА ПРИ ЗВОНКЕ ИЗ ГРИДА: у клиента записан доп. номер — спрашиваем, на какой звонить. */

@@ -827,25 +827,29 @@ async function loadAll(){
   ]);
   Object.assign(S,{cities,districts,couriers,order_couriers,sales,processors,partners,statuses,orderStatuses,delivery,courier_cities,post_ips,extraStatuses});
   // нормативы и склады — тоже лёгкие, параллельно
+  // (12.12.2026) кому открыты только Fullfilment и «Звонки» — калькуляцию, отправки, движения склада
+  // и справочники денег не запрашиваем: они ему не нужны, а это полтора десятка запросов на каждое обновление
+  const lite=typeof histNone==='function'&&histNone();
+  const dl=(t,o,empty)=>lite?Promise.resolve(empty):dbList(t,o).catch(()=>empty);
   const tail=await Promise.all([
     can('users','view')?dbList('profiles',{order:'created_at',asc:true}):Promise.resolve(null),
-    dbList('calc_settings',{}).catch(()=>[]),
-    dbList('calc_city_norms',{}).catch(()=>[]),
-    dbList('calc_courier_norms',{}).catch(()=>[]),
-    dbList('calc_sales_norms',{}).catch(()=>[]),
-    dbList('calc_processor_norms',{}).catch(()=>null), // null = таблицы нет, считаем по общей строке
+    dl('calc_settings',{},[]),
+    dl('calc_city_norms',{},[]),
+    dl('calc_courier_norms',{},[]),
+    dl('calc_sales_norms',{},[]),
+    dl('calc_processor_norms',{},null), // null = таблицы нет, считаем по общей строке
     // null, а не [] — чтобы отличить «отправок нет» от «не смогли прочитать»
-    dbList('shipments',{}).catch(()=>null),
+    dl('shipments',{},null),
     dbList('warehouses',{order:'name'}).catch(()=>[]),
     dbList('products',{order:'name',select:PRODUCT_LIST_COLS}).catch(()=>[]),
     dbList('warehouse_partners',{order:'name'}).catch(()=>[]),
-    dbList('wh_moves',{order:'created_at',asc:false}).catch(()=>[]),
-    dbList('wh_order_items',{}).catch(()=>[]),
-    dbList('wh_reservations',{order:'created_at',asc:false}).catch(()=>[]),
-    dbList('finance_kassa',{order:'name'}).catch(()=>[]),
-    dbList('finance_categories',{order:'name'}).catch(()=>[]),
-    dbList('finance_income_categories',{order:'name'}).catch(()=>[]),
-    dbList('finance_partners',{order:'name'}).catch(()=>[]),
+    dl('wh_moves',{order:'created_at',asc:false},[]),
+    dl('wh_order_items',{},[]),
+    dl('wh_reservations',{order:'created_at',asc:false},[]),
+    dl('finance_kassa',{order:'name'},[]),
+    dl('finance_categories',{order:'name'},[]),
+    dl('finance_income_categories',{order:'name'},[]),
+    dl('finance_partners',{order:'name'},[]),
     // проводки финансов при входе не грузятся (05.12.2026, 2,5 млн строк) — «Финансы» читают их страницами
     Promise.resolve([]),
     // Цены размеров пакета и перевеса. Грузим ВСЕМ, а не по праву «Калькуляция»:
@@ -867,7 +871,7 @@ async function loadAll(){
   S.pickups=S.pickups||[];S.orders=S.orders||[];
   const _todayISO=localToday();
   // Курьеру с узким охватом «всё за сегодня» не нужно и не положено: его загрузка и так мала.
-  (histNarrow()?Promise.resolve([S.pickups,S.orders]):Promise.all([
+  ((histNarrow()||histNone())?Promise.resolve([S.pickups,S.orders]):Promise.all([
     // заявки — фильтруем по ДАТЕ ЗАБОРА (pickup_date), а не по дате создания записи: заявка могла
     // быть создана вчера вечером, но назначена на сегодня — по created_at она бы потерялась
     dbList('pickups',{order:'created_at',asc:false,gte:{col:'pickup_date',val:_todayISO}}),

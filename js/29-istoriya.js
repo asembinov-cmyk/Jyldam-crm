@@ -36,6 +36,22 @@ function histNarrow(){
   const p=S.myPerms||{};
   return !HIST_WIDE_MODULES.some(k=>p[k]&&p[k].view);
 }
+/* (12.12.2026) Сотруднику, которому открыты ТОЛЬКО разделы без заказов Jyldam (Fullfilment и
+   «Звонки» — администраторы и операторы логистики Fullfilment), заказы и заявки Jyldam в память
+   не грузим вовсе. Раньше каждое обновление страницы скачивало им заказы Jyldam за две недели
+   (десятки мегабайт, 30–40 раз в день) — отсюда «всё долго грузит». Заказ Jyldam, который им
+   всё же понадобился (карточка при входящем звонке), достаётся из базы обёрткой orderModal. */
+const HIST_NONE_MODULES=['ket_orders','telephony'];
+function histNone(){
+  try{
+    if(typeof isStaff!=='function'||!isStaff())return false;
+    if(typeof isAdminBase==='function'&&isAdminBase())return false;
+    if(typeof MODULES==='undefined'||typeof canMod!=='function'||!S.myPerms)return false;
+    if(typeof gcabCan==='function'&&gcabCan())return false;       // городскому администратору нужны отправки и склад
+    const open=MODULES.map(m=>m[0]).filter(k=>canMod(k));
+    return open.length>0&&open.every(k=>HIST_NONE_MODULES.includes(k));
+  }catch(e){return false;}
+}
 /* Местная полночь дня → отметка времени по Гринвичу: created_at в базе по UTC, а «день»
    у нас астанинский. Без этого окно начиналось бы в 05:00 по-местному. */
 const histDayTs=day=>new Date(day+'T00:00:00').toISOString();
@@ -70,6 +86,7 @@ function histCourierFilter(table){
    старого заказа, догруженного ради Калькуляции, должна доехать. */
 function histFilter(table,mode){
   if(table!=='orders'&&table!=='pickups')return null;
+  if(histNone())return false;
   if(histNarrow())return histCourierFilter(table);
   if(mode!=='load'||_hist.all)return null;
   const day=_hist.from||histDayShift(localToday(),-HIST_DAYS);
@@ -96,6 +113,8 @@ function histAfterReload(){_hist.keys.clear();_hist.searched.clear();_hist.all=f
 
 /* ---------- Realtime: чужое курьеру в память не кладём ---------- */
 function histAccepts(key,row){
+  // без заказов Jyldam в памяти: событие кладём, только если такая строка уже лежит (открывали карточку)
+  if(histNone())return (S[key]||[]).some(x=>x&&x.id===row.id);
   if(!histNarrow())return true;
   if(key==='pickups'){
     const ok=myPickupCourierIds().includes(row.courier_id);
@@ -152,7 +171,7 @@ function histKey(kind,arg){
 }
 /* 'ok' — данные есть; 'loading' — идёт загрузка; 'need' — нужно догрузить; 'error' — не вышло */
 function histState(kind,arg){
-  if(typeof histNarrow!=='function'||histNarrow()||_hist.all)return 'ok';
+  if(typeof histNarrow!=='function'||histNarrow()||histNone()||_hist.all)return 'ok';
   if(!S._heavyLoaded)return 'loading';
   const key=histKey(kind,arg);
   if(_hist.keys.has(key))return 'ok';

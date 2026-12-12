@@ -339,7 +339,8 @@ async function ordersBulkStatusApply(rows){
   }
   (S.orders||[]).forEach(o=>{const x=got.get(o.id);if(x)Object.assign(o,x);});
   if(done)logAction('status','orders',{entity_label:`Заказы: ${label.toLowerCase()} «${name}» — заказов ${done}`,meta:{count:done,what}});
-  drawOrders();
+  if(done){ketSelected.clear();ketSelectAll=false;}
+  drawOrders();try{updateSelBtns();}catch(e){}
   if(fail){showInfo('Статус изменён не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
   const skipped=ids.length-done;
   toast(done?`${label} «${name}»: ${done}`+(skipped>0?` · не изменено ${skipped} (${what==='courier'?'статус «ОПЛ…» меняет только администратор или администратор логистики, ':''}заказ удалён или нет прав)`:''):'Ни один заказ не изменён — '+(isKet?'отмеченных заказов ещё нет в KET':isX?'нет прав или заказ удалён':'нет прав или статус закрыт для изменения'),skipped>0||!done?7000:undefined);
@@ -388,6 +389,9 @@ async function ordersBulkEditApply(rows){
   // доставленный заказ: статус курьера и дату меняют только администратор и администратор логистики
   const guard=('deliver_date' in patch)||('courier_status_id' in patch);
   let pool=rows.filter(o=>!courOnly||(o.delivery_id&&isCourierDelivery(o.delivery_id)));
+  // (12.12.2026) кого пропускаем — называем поимённо: раньше почтовые и заказы без типа доставки выпадали молча
+  const skipType=rows.filter(o=>!pool.includes(o));
+  const skipDone=guard?pool.filter(o=>(('deliver_date' in patch)?courierStatusLockedId(o.courier_status_id):courierStatusFrozen(o))):[];
   // у оплаченного заказа («ОПЛ…») дата доставки — день, когда его доставили: массово её не меняет никто (08.12.2026)
   const frozenOf=o=>('deliver_date' in patch)?courierStatusLockedId(o.courier_status_id):courierStatusFrozen(o);
   const frozen=guard?pool.filter(frozenOf).length:0;
@@ -405,7 +409,23 @@ async function ordersBulkEditApply(rows){
   }
   (S.orders||[]).forEach(o=>{const x=got.get(o.id);if(x)Object.assign(o,x);});
   if(done)logAction('update','orders',{entity_label:`Массовые изменения: ${parts.join(', ')} — заказов ${done}`,meta:{count:done,patch}});
-  drawOrders();
+  // отметки снимаем: иначе следующее массовое действие захватило бы и эти заказы
+  if(done){ketSelected.clear();ketSelectAll=false;}
+  drawOrders();try{updateSelBtns();}catch(e){}
+  // дату просили, а в ответе базы она другая (правило базы её не приняло) — тоже называем
+  const dateOff=d?pool.filter(o=>{const x=got.get(o.id);return x&&String(x.deliver_date||'').slice(0,10)!==d;}):[];
+  const noRow=pool.filter(o=>!got.has(o.id));
+  if(!fail&&(skipType.length||skipDone.length||dateOff.length||noRow.length)){
+    const codes=a=>a.slice(0,40).map(o=>esc(o.code||'—')).join(', ')+(a.length>40?' … и ещё '+(a.length-40):'');
+    const blk=(t,a)=>a.length?`<div style="margin-top:10px"><b>${t}: ${a.length}</b><div style="font-size:12.5px;color:var(--muted);margin-top:3px;word-break:break-word">${codes(a)}</div></div>`:'';
+    showInfo('Массовые изменения — изменено '+done+' из '+rows.length,
+      `<div class="hint">${esc(parts.join(', '))}.</div>`
+      +blk('Не курьерские — пропущены (стояла галочка «только курьерским заказам»)',skipType)
+      +blk(('deliver_date' in patch)?'Доставлены («ОПЛ…») — дата доставки у них массово не меняется':'Доставлены («ОПЛ…») — меняет администратор или администратор логистики',skipDone)
+      +blk('Дата не встала — база оставила другую',dateOff)
+      +blk('Не изменены — нет прав или заказ удалён',noRow));
+    return true;
+  }
   if(fail){showInfo('Изменено не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
   toast(done?`Изменено заказов: ${done} — ${parts.join(', ')}`+(frozen?` · пропущено доставленных: ${frozen}`:'')+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён',7000);
   return true;
@@ -611,9 +631,11 @@ function ordersDeliveryDateModal(){
       }
       (S.orders||[]).forEach(o=>{if(got.has(o.id))o.deliver_date=d;});
       if(done)logAction('update','orders',{entity_label:`Дата доставки ${fmtDate(d)} — заказов ${done}`,meta:{count:done,deliver_date:d}});
-      drawOrders();
+      if(done){ketSelected.clear();ketSelectAll=false;}
+      drawOrders();try{updateSelBtns();}catch(e){}
+      const skipT=courOnly?rows.filter(o=>!(o.delivery_id&&isCourierDelivery(o.delivery_id))).length:0;
       if(fail){showInfo('Дата изменена не всем',`<div class="hint">Изменено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
-      toast(done?`Дата доставки ${fmtDate(d)} — заказов: ${done}`+(frozen?` · пропущено доставленных («ОПЛ…»): ${frozen}`:'')+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён');
+      toast(done?`Дата доставки ${fmtDate(d)} — заказов: ${done}`+(skipT?` · не курьерских пропущено: ${skipT}`:'')+(frozen?` · пропущено доставленных («ОПЛ…»): ${frozen}`:'')+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён');
       return true;
     },{mid:true});
   document.querySelectorAll('[data-oddset]').forEach(b=>b.onclick=()=>{const i=$('ordDelDate');if(i)i.value=b.dataset.oddset;});
@@ -648,7 +670,8 @@ async function ordersAssignCourierModal(){
       }
       (S.orders||[]).forEach(o=>{const x=got.get(o.id);if(x)Object.assign(o,x);});
       if(done)logAction('update','orders',{entity_label:`Курьер «${no?orderCourierText(no):'снят'}» — заказов ${done}`,meta:{count:done,courier_no:no||null}});
-      drawOrders();
+      if(done){ketSelected.clear();ketSelectAll=false;}
+      drawOrders();try{updateSelBtns();}catch(e){}
       if(fail){showInfo('Назначено не всем',`<div class="hint">Назначено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
       toast(done?(no?`Курьеру ${orderCourierText(no)} назначено заказов: ${done}`:`Курьер снят: ${done}`)+(done<ids.length?` · не изменено ${ids.length-done} (нет прав или заказ удалён)`:''):'Ни один заказ не изменён — нет прав или заказы удалены',6000);
       return true;
@@ -910,7 +933,7 @@ async function insertOrderRows(rows){
     const chunk=rows.slice(i,i+CHUNK);
     const {data:inserted,error}=await sb.from('orders').insert(chunk).select();
     if(!error){
-      if(inserted){inserted.forEach(u=>S.orders.unshift(u));made.push(...inserted);}
+      if(inserted){inserted.forEach(u=>rowPut(S.orders,u));made.push(...inserted);}
       continue;
     }
     console.error('bulk insert orders',error);
@@ -919,7 +942,7 @@ async function insertOrderRows(rows){
     for(const row of chunk){
       const {data:one,error:e1}=await sb.from('orders').insert(row).select();
       if(e1){rejected++;console.error('insert order',e1);hardFail=hardFail||(dbErrText?dbErrText(e1):(e1.message||''));continue;}
-      if(one&&one[0]){S.orders.unshift(one[0]);made.push(one[0]);}
+      if(one&&one[0]){rowPut(S.orders,one[0]);made.push(one[0]);}
     }
     if(rejected)toast(`База отклонила строк: ${rejected} — остальные созданы`,6000);
   }
@@ -3728,6 +3751,8 @@ function ordersKassaPaint(rows){
     </div>`).join('')}</div>`;
 }
 function drawOrders(){
+  // (12.12.2026) один заказ двумя строками в гриде: в памяти оказались две копии. Убираем перед отрисовкой.
+  try{const dd=rowsDedup(S.orders);if(dd)console.warn('orders: убрано дублей в памяти',dd);}catch(e){}
   ordersStateSave();
   const el=$('orderTable');const allRows=filteredOrders();
   ordersKassaPaint(allRows);try{ordersCstPaint();}catch(e){console.warn('ordersCst',e);}
@@ -5104,7 +5129,7 @@ function orderModal(id,readonly){
           logAction('dup_check','orders',{entity_label:orderLabel(row),meta:{matched:dupWarn.matchedCode,manager:dupWarn.managerName,decision:proceed?'created':'cancelled'}});
           if(!proceed)return false; // менеджер передумал — не создаём
         }
-        const u=await dbInsert('orders',row);if(!u)return false;S.orders.unshift(u);
+        const u=await dbInsert('orders',row);if(!u)return false;rowPut(S.orders,u);
         saved=u;
         await logAction('create','orders',{entity_id:u.id,entity_label:orderLabel(u)});}
       toast(id?'Заказ сохранён':'Заказ создан');
