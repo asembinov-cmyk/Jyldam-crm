@@ -321,14 +321,18 @@ function cdCallOpen(c){
    оператор взял трубку — карточка самого свежего заказа открывается сама (если не открыто другое окно).
    Номер звонящего — то, что прислала станция; короче 10 цифр (внутренний номер) не ищем. */
 let cdAny=null;   // {sess, rows, list:[], open:false}
-async function cdIncomingAny(num,sess){
+// rc — звонок автоперезвона ({n, at}: сколько раз клиент звонил и когда в последний раз): полоса показывается сразу,
+// ещё до ответа базы, и остаётся даже когда заказ по номеру не нашёлся — оператор должен знать, что это перезвон.
+async function cdIncomingAny(num,sess,rc){
   const p10=String(num||'').replace(/\D/g,'').slice(-10);
   cdAny=null;
   if(p10.length<10)return;
-  const mine=cdAny={sess,rows:null};
+  const mine=cdAny={sess,rows:null,recall:rc||null};
+  if(rc)cdAnyBar(mine);
   let data=null;
   try{const r=await sb.rpc('tel_incoming_orders',{p_phone:p10});if(!r.error)data=r.data;}catch(e){}
-  if(cdAny!==mine||!data||!data.length)return;
+  if(cdAny!==mine)return;
+  if(!data||!data.length){if(rc){mine.rows=[];cdAnyBar(mine);}return;}
   data.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
   mine.rows=data;
   const st=typeof sfCall!=='undefined'?sfCall:'';
@@ -336,6 +340,7 @@ async function cdIncomingAny(num,sess){
 }
 function cdOnTalk(sess){
   if(!cdAny||cdAny.sess!==sess||!cdAny.rows)return;   // ответ базы ещё не пришёл — откроем по приходу
+  if(!cdAny.rows.length)return;                        // перезвон, а заказа по номеру нет — остаётся полоса
   cdAnyOpen(cdAny);
 }
 async function cdAnyOpen(c){
@@ -358,9 +363,13 @@ async function cdAnyGo(r){
 function cdAnyBar(c){
   let b=document.getElementById('cdCallBar');
   if(!b){b=document.createElement('div');b.id='cdCallBar';b.className='cd-callbar';document.body.appendChild(b);}
-  const rows=c.rows.slice(0,4);
+  const rows=(c.rows||[]).slice(0,4);
   const lbl=r=>(r.kind==='cpa'?'CPA ':'')+(r.code||'')+(r.client?' · '+r.client:'');
-  b.innerHTML=`<span>📞 Звонит клиент · ${rows.length>1?'заказов: '+c.rows.length:'заказ <b>'+esc(rows[0].code||'')+'</b>'+(rows[0].client?' · '+esc(rows[0].client):'')}</span>
+  const rc=c.recall;
+  const rcN=rc?(+rc.n||1):0;
+  const head=rc?`📞 <b>Перезвон</b>: клиент звонил ${rcN} ${rcN%10>=2&&rcN%10<=4&&(rcN%100<10||rcN%100>=20)?'раза':'раз'}${rc.at?', последний в '+esc(rc.at):''}, ему не ответили`:'📞 Звонит клиент';
+  const tail=c.rows===null?(rc?' · ищем заказ…':''):!rows.length?' · заказ по номеру не найден':rows.length>1?' · заказов: '+c.rows.length:' · заказ <b>'+esc(rows[0].code||'')+'</b>'+(rows[0].client?' · '+esc(rows[0].client):'');
+  b.innerHTML=`<span>${head}${tail}</span>
     ${rows.map((r,i)=>`<button type="button" class="btn sm ${i?'':'primary'}" data-cdany="${i}">${rows.length>1?esc(lbl(r)):'Открыть заказ'}</button>`).join('')}
     <button type="button" class="btn sm ghost" id="cdCallX">✕</button>`;
   b.querySelectorAll('[data-cdany]').forEach(x=>x.onclick=()=>{

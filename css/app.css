@@ -5038,3 +5038,12 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
   /* нижняя линия последней строки куска: следующий кусок продолжает ту же сетку */
   .inb2 #inboundTable .inb-ck:not(:last-child) tbody tr:last-child td{border-bottom:1px solid #E6E9F4}
 }
+
+/* Звонки: автоперезвон пропущенным и сводка линии (12.12.2026) */
+.tel-rc{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:0 20px 14px;padding:12px 14px;border:1px solid var(--line,#e5e7eb);border-radius:12px;background:#f8fafc}
+.tel-rc.on{background:#f0fdf4;border-color:#bbf7d0}
+.tel-rc-t{flex:1 1 320px;min-width:0;font-size:13.5px;line-height:1.4}
+.tel-rc-b{display:flex;gap:8px;flex-wrap:wrap}
+.tel-sum tbody tr:hover td{background:#f7f9fe}
+.tel-sum tbody tr.tel-sum-pick td{background:#eef2ff}
+@media(max-width:760px){.tel-rc{margin:0 12px 12px}.tel-rc-b{width:100%}.tel-rc-b .btn{flex:1 1 0;min-height:44px}}

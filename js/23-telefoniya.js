@@ -27,7 +27,7 @@ const TEL_OP_RU     = {online:['на линии','#16a34a'], talking:['разг�
 // «Пропущенный» для человека — это и «не ответили», и «не дождался в очереди».
 const TEL_MISSED = ['missed','abandoned'];
 
-let telSub='calls';        // calls | callbacks | operators | black
+let telSub='calls';        // calls | callbacks | summary
 let telCallOrd={};      // id звонка → {src, oid, code, pext}: заказ звонка (09.12.2026)
 let telCalls=null;         // строки текущей страницы (null — ещё не грузили)
 let telCallsErr='';
@@ -36,6 +36,8 @@ let telPage=1;
 let telF=null;             // фильтры журнала; создаются ЛЕНИВО, см. telFilters()
 let telStats=null;         // счётчики за сегодня
 let telCbs=null, telCbsErr='';
+let telRc=null;            // настройки автоперезвона (tel_recall_config, db/188); null — таблицы нет или не прочиталась
+let telSum=null, telSumErr='', telSumDays=7, telSumDay='';   // сводка линии по дням
 let telOps=null, telOpsErr='';
 let telBlack=null, telBlackErr='';
 let telBusy=false;
@@ -196,11 +198,21 @@ async function telCbsLoad(){
   telCbsErr='';
   try{
     const {data,error}=await sb.from('tel_callbacks')
-      .select('id,phone10,caller_name,due_at,status,created_at,missed_count,last_call_at,order_code,order_kind').eq('status','open')
+      .select('*').eq('status','open')
       .order('due_at',{ascending:true}).limit(200);
     if(error)throw error;
     telCbs=data||[];
   }catch(e){telCbs=[];telCbsErr=telErr(e);}
+  // настройки автоперезвона: таблицы может не быть (db/188 не выполнен) — тогда блока на экране просто нет
+  try{const r=await sb.from('tel_recall_config').select('*').eq('id',1).maybeSingle();telRc=r.error?null:(r.data||null);}catch(e){telRc=null;}
+}
+async function telSumLoad(){
+  telSumErr='';
+  try{
+    const {data,error}=await sb.rpc('tel_line_summary',{p_from:localDaysAgo(telSumDays-1),p_to:localToday()});
+    if(error)throw error;
+    telSum=data||{days:[],ops:[]};
+  }catch(e){telSum={days:[],ops:[]};telSumErr=telErr(e);}
 }
 
 async function telOpsLoad(){
@@ -402,16 +414,89 @@ async function telWhoModal(){
 
 /* ---------- Перезвонить ---------- */
 
+/* АВТОПЕРЕЗВОН (12.12.2026, db/188, служба jyldam-recall на станции). Станция сама перезванивает номерам из этого
+   списка, когда свободен оператор входящей линии, и соединяет ответившего клиента с ним. Операторам ничего
+   нажимать не нужно — достаточно быть на линии. Здесь: включён ли он, жива ли служба, настройки. */
+function telRcMin(t){const m=/^(\d{1,2}):(\d{2})/.exec(String(t||''));return m?(+m[1])*60+(+m[2]):0;}
+function telRcNowMin(){const d=new Date(nowMs()+5*3600*1000);return d.getUTCHours()*60+d.getUTCMinutes();}   // Астана, UTC+5 круглый год
+function telRcHtml(){
+  const c=telRc;if(!c)return '';
+  const edit=telCanEdit();
+  const seen=c.station_seen_at?new Date(c.station_seen_at).getTime():0;
+  const alive=seen&&(nowMs()-seen)<90000;
+  const tf=String(c.time_from||'').slice(0,5),tt=String(c.time_to||'').slice(0,5);
+  const nowM=telRcNowMin(),inHours=nowM>=telRcMin(tf)&&nowM<telRcMin(tt);
+  let st;
+  if(!c.enabled)st='<b>Автоперезвон выключен</b> — пропущенные ждут, пока оператор перезвонит сам.';
+  else if(!seen)st='<b style="color:var(--rust)">Автоперезвон включён, но служба на станции ещё не отмечалась</b> — перезванивать некому.';
+  else if(!alive)st=`<b style="color:var(--rust)">Автоперезвон включён, но служба на станции не отвечает с ${esc(fmtDateTime(c.station_seen_at))}</b> — перезвоны стоят.`;
+  else if(!inHours)st=`<b>Автоперезвон включён</b>, сейчас вне часов работы — начнёт в ${esc(tf)}.`;
+  else st='<b style="color:#15803d">● Автоперезвон работает</b> — станция сама перезванивает и соединяет клиента со свободным оператором входящей линии.';
+  const rule=`Перезванивает через ${+c.delay_sec||0} с после пропущенного, до ${+c.max_attempts||0} попыток с перерывом ${+c.retry_min||0} мин, с ${esc(tf)} до ${esc(tt)}; пропущенные старше ${+c.max_age_hours||0} ч не трогает. Когда на входящей линии нет ни одного оператора, очередь ждёт.`;
+  return `<div class="tel-rc${c.enabled&&alive&&inHours?' on':''}">
+    <div class="tel-rc-t">${st}<div class="hint" style="margin:4px 0 0">${rule}${alive&&c.station_note?' <span style="opacity:.7">· '+esc(String(c.station_note))+'</span>':''}</div></div>
+    ${edit?`<div class="tel-rc-b"><button type="button" class="btn sm ${c.enabled?'ghost':'primary'}" id="telRcToggle">${c.enabled?'Выключить':'Включить автоперезвон'}</button><button type="button" class="btn sm ghost" id="telRcCfg">⚙ Настройки</button></div>`:''}
+  </div>`;
+}
+// что автоперезвон уже сделал с этой строкой
+function telRcRowHtml(c){
+  if(!telRc)return '';
+  const n=+c.auto_attempts||0,max=+telRc.max_attempts||0;
+  if(c.auto_state==='calling')return '<div class="hint" style="margin:2px 0 0;color:#15803d">автоперезвон: звоним сейчас…</div>';
+  if(!n&&!c.auto_result)return '';
+  const nx=c.auto_next_at&&n<max&&new Date(c.auto_next_at).getTime()>nowMs()?' · следующая в '+esc(fmtDateTime(c.auto_next_at).slice(-5)):'';
+  return `<div class="hint" style="margin:2px 0 0">автоперезвон: попыток ${n}${max?' из '+max:''}${c.auto_result?' · '+esc(String(c.auto_result)):''}${nx}</div>`;
+}
+async function telRcSave(patch,label){
+  const {data,error}=await sb.from('tel_recall_config').update(Object.assign({updated_at:new Date(nowMs()).toISOString(),updated_by_name:telMe()},patch)).eq('id',1).select('*');
+  if(error||!data||!data.length){toast(error?telErr(error,'save'):'Не сохранено: нет прав на настройки автоперезвона',5000);return false;}
+  telRc=data[0];
+  logAction('update','tel_recall_config',{entity_label:label,meta:patch});
+  return true;
+}
+function telRcCfgModal(){
+  const c=telRc;if(!c)return;
+  const f=(id,l,v,h)=>`<div class="field"><label>${l}</label><input id="${id}" value="${esc(String(v==null?'':v))}" inputmode="numeric">${h?`<div class="hint">${h}</div>`:''}</div>`;
+  const ov=showModal('Автоперезвон пропущенным',`
+    <div class="hint" style="margin:0 0 12px">Станция сама перезванивает клиентам, которым не ответили на входящей линии, и соединяет их со свободным оператором входящей линии. Один перезвон на одного свободного оператора: клиент не услышит «все заняты».</div>
+    <div class="grid2">
+      ${f('trc_delay','Через сколько секунд после пропущенного',c.delay_sec,'30–3600. Клиент часто перезванивает сам в первую минуту.')}
+      ${f('trc_max','Сколько попыток',c.max_attempts,'1–6. После последней номер уходит из списка с пометкой «не дозвонились».')}
+      ${f('trc_retry','Перерыв между попытками, мин',c.retry_min,'1–240')}
+      ${f('trc_age','Не перезванивать пропущенным старше, часов',c.max_age_hours,'1–72. Старые остаются в списке — их перезванивают вручную.')}
+      <div class="field"><label>Часы перезвона: с</label><input id="trc_from" type="time" value="${esc(String(c.time_from||'09:00').slice(0,5))}"></div>
+      <div class="field"><label>до</label><input id="trc_to" type="time" value="${esc(String(c.time_to||'20:00').slice(0,5))}"><div class="hint">По Астане. Вне этих часов очередь ждёт.</div></div>
+      ${f('trc_ring','Сколько секунд ждать ответа клиента',c.ring_sec,'10–60')}
+      ${f('trc_wrap','Пауза оператору после разговора, сек',c.wrap_sec,'0–120. В это время перезвонов ему нет.')}
+      ${f('trc_lines','Не больше перезвонов одновременно',c.max_lines,'1–10')}
+    </div>`,
+    async()=>{
+      const num=(id,lo,hi,name)=>{const v=parseInt(String(ov.querySelector('#'+id).value).trim(),10);if(!(v>=lo&&v<=hi)){toast(name+': число от '+lo+' до '+hi);ov.querySelector('#'+id).focus();return null;}return v;};
+      const delay=num('trc_delay',30,3600,'Задержка');if(delay==null)return false;
+      const max=num('trc_max',1,6,'Попыток');if(max==null)return false;
+      const retry=num('trc_retry',1,240,'Перерыв');if(retry==null)return false;
+      const age=num('trc_age',1,72,'Возраст пропущенного');if(age==null)return false;
+      const ring=num('trc_ring',10,60,'Ожидание ответа');if(ring==null)return false;
+      const wrap=num('trc_wrap',0,120,'Пауза оператору');if(wrap==null)return false;
+      const lines=num('trc_lines',1,10,'Перезвонов одновременно');if(lines==null)return false;
+      const tf=ov.querySelector('#trc_from').value,tt=ov.querySelector('#trc_to').value;
+      if(!/^\d{2}:\d{2}$/.test(tf)||!/^\d{2}:\d{2}$/.test(tt)||telRcMin(tt)<=telRcMin(tf)){toast('Часы перезвона: «до» должно быть позже «с»');return false;}
+      if(!await telRcSave({delay_sec:delay,max_attempts:max,retry_min:retry,max_age_hours:age,ring_sec:ring,wrap_sec:wrap,max_lines:lines,time_from:tf,time_to:tt},'Звонки: настройки автоперезвона'))return false;
+      toast('Сохранено. Станция подхватит настройки в течение 10 секунд');
+      if(S.tab==='telephony')renderTelephony();
+      return true;
+    },{mid:true});
+}
 function telCbsHtml(){
   if(telCbs===null)return '<div class="hint" style="margin:0 20px 14px">Загружаем…</div>';
   if(telCbsErr)return `<div class="hint" style="margin:0 20px 14px;color:var(--rust)">${esc(telCbsErr)}</div>`;
-  if(!telCbs.length)return `<div class="empty" style="margin:0 20px 18px"><div class="big">Перезванивать некому</div>
+  if(!telCbs.length)return telRcHtml()+`<div class="empty" style="margin:0 20px 18px"><div class="big">Перезванивать некому</div>
     Сюда сам встаёт каждый пропущенный входящий звонок и сам уходит, когда на этот номер перезвонили.</div>`;
   const now=nowMs();
   const edit=telCanEdit();
   // Один номер — одна строка: сколько раз звонил и когда в последний раз. Строка уходит сама,
   // когда с этим номером состоялся разговор (триггер базы tel_calls_callback_auto, db/139).
-  return `<div class="hint" style="margin:0 20px 10px">Пропущенные входящие. Оператор перезвонил на номер — он уходит из списка сам, дозвонился или нет; «✓ Перезвонили» убирает вручную, без звонка.</div>
+  return telRcHtml()+`<div class="hint" style="margin:0 20px 10px">Пропущенные входящие. Оператор перезвонил на номер — он уходит из списка сам, дозвонился или нет; «✓ Перезвонили» убирает вручную, без звонка.</div>
     <div class="table-scroll"><table class="resp-table"><thead><tr>
       <th>Перезвонить до</th><th>Номер</th><th>Кто</th><th>Звонил</th><th></th>
     </tr></thead><tbody>${telCbs.map(c=>{
@@ -423,12 +508,23 @@ function telCbsHtml(){
         <td data-label="Перезвонить до"><span style="${late?'color:#dc2626;font-weight:600':''}">${esc(fmtDateTime(c.due_at))}</span>${late?'<div class="hint" style="margin:2px 0 0;color:#dc2626">просрочено</div>':''}</td>
         <td data-label="Номер">${telNumCell(p10)}</td>
         <td data-label="Кто">${esc(c.caller_name||'—')}${ord}</td>
-        <td data-label="Звонил">${n>1?`<b>${n} ${n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'раза':'раз'}</b>`:'1 раз'}<div class="hint" style="margin:2px 0 0">последний — ${esc(fmtDateTime(c.last_call_at||c.created_at))}</div></td>
+        <td data-label="Звонил">${n>1?`<b>${n} ${n%10>=2&&n%10<=4&&(n%100<10||n%100>=20)?'раза':'раз'}</b>`:'1 раз'}<div class="hint" style="margin:2px 0 0">последний — ${esc(fmtDateTime(c.last_call_at||c.created_at))}</div>${telRcRowHtml(c)}</td>
         <td data-label="">${edit?`<button class="btn sm ghost" data-telcb="${esc(String(c.id))}">✓ Перезвонили</button>`:''}</td>
       </tr>`;
     }).join('')}</tbody></table></div>`;
 }
 function telCbsBind(){
+  if($('telRcCfg'))$('telRcCfg').onclick=telRcCfgModal;
+  if($('telRcToggle'))$('telRcToggle').onclick=async()=>{
+    const on=!(telRc&&telRc.enabled);
+    if(on){
+      const fresh=(telCbs||[]).filter(c=>(nowMs()-new Date(c.last_call_at||c.created_at).getTime())<(+telRc.max_age_hours||12)*3600*1000).length;
+      if(!confirm('Включить автоперезвон?\n\nСтанция начнёт сама перезванивать пропущенным и соединять клиентов со свободными операторами входящей линии.'+(fresh?'\n\nСейчас в списке свежих пропущенных: '+fresh+' — она пойдёт по ним, начиная с самых новых.':'')))return;
+    }
+    $('telRcToggle').disabled=true;
+    if(await telRcSave({enabled:on},'Звонки: автоперезвон '+(on?'включён':'выключен')))toast(on?'Автоперезвон включён':'Автоперезвон выключен');
+    if(S.tab==='telephony')renderTelephony();
+  };
   // «заказ N» — карточка самого свежего заказа этого номера (CPA или «Заказы»), как при входящем звонке
   $('main').querySelectorAll('[data-telcbord]').forEach(b=>b.onclick=async()=>{
     b.disabled=true;
@@ -447,6 +543,74 @@ function telCbsBind(){
     telCbs=(telCbs||[]).filter(x=>String(x.id)!==b.dataset.telcb);
     renderTelephony();
   });
+}
+
+/* ---------- Сводка линии по дням (12.12.2026, tel_line_summary, db/188) ---------- */
+/* Сколько входящих пропущено, скольким перезвонили и за сколько минут, сколько рабочего времени на входящей линии
+   был хотя бы один оператор и кто сколько часов провёл на линии. Только тем, кто видит все звонки. Время «на линии»
+   копит станция (служба jyldam-presence → tel_ops_station) — оно есть только с дня, когда учёт включили. */
+function telHm(sec){sec=Math.max(0,Math.round(+sec||0));const h=Math.floor(sec/3600),m=Math.round((sec%3600)/60);return h?h+' ч '+(m<10?'0':'')+m+' мин':m+' мин';}
+function telSumHtml(){
+  if(telSum===null)return '<div class="hint" style="margin:0 20px 14px">Считаем…</div>';
+  if(telSumErr)return `<div class="hint" style="margin:0 20px 14px;color:var(--rust)">${esc(telSumErr)}</div>`;
+  const days=telSum.days||[],since=String(telSum.presence_since||'');
+  const per=`<div class="filters" style="margin:0 20px 12px">${[7,14,30].map(n=>`<button type="button" class="btn ghost${telSumDays===n?' active':''}" data-telsumd="${n}">${n} дней</button>`).join('')}</div>`;
+  const pct=(a,b)=>b>0?Math.round(a*100/b)+' %':'—';
+  const sum=k=>days.reduce((a,d)=>a+(+d[k]||0),0);
+  const dayRow=d=>{
+    const hasCov=since&&String(d.day)>=since&&d.covered_sec!=null;
+    const cov=hasCov?`<b>${pct(Math.min(+d.covered_sec||0,+d.work_sec||0),+d.work_sec||0)}</b><div class="hint" style="margin:2px 0 0">${telHm(d.covered_sec)} из ${telHm(d.work_sec)}</div>`:'<span class="hint" style="margin:0">учёта ещё не было</span>';
+    const called=(+d.by_recall||0)+(+d.by_operator||0);
+    return `<tr class="${telSumDay===String(d.day)?'tel-sum-pick':''}" data-telsumday="${esc(String(d.day))}" style="cursor:pointer" title="Показать операторов за этот день">
+      <td data-label="День"><b>${esc(fmtDate(d.day))}</b></td>
+      <td data-label="Входящих">${+d.in_total||0}</td>
+      <td data-label="Ответили">${+d.in_answered||0}<div class="hint" style="margin:2px 0 0">${pct(+d.in_answered||0,+d.in_total||0)}</div></td>
+      <td data-label="Пропущено"><b style="${(+d.in_missed||0)?'color:#dc2626':''}">${+d.in_missed||0}</b><div class="hint" style="margin:2px 0 0">номеров: ${+d.missed_numbers||0}</div></td>
+      <td data-label="Перезвонили"><b>${called}</b> из ${+d.cb_total||0}<div class="hint" style="margin:2px 0 0">автоматом ${+d.by_recall||0} · оператор ${+d.by_operator||0}</div></td>
+      <td data-label="Клиент дозвонился сам">${+d.by_client||0}</td>
+      <td data-label="Не дозвонились">${+d.by_noans||0}${(+d.by_other||0)?`<div class="hint" style="margin:2px 0 0">убрано вручную: ${+d.by_other}</div>`:''}</td>
+      <td data-label="Ждут перезвона"><b style="${(+d.still_open||0)?'color:#dc2626':''}">${+d.still_open||0}</b></td>
+      <td data-label="Перезвон через">${d.med_min==null?'—':(+d.med_min)+' мин'}</td>
+      <td data-label="Линия на связи">${cov}</td>
+    </tr>`;
+  };
+  const calledAll=sum('by_recall')+sum('by_operator');
+  const daysTbl=`<div class="table-scroll"><table class="resp-table tel-sum"><thead><tr>
+      <th>День</th><th>Входящих</th><th>Ответили</th><th>Пропущено</th><th>Перезвонили</th><th>Клиент дозвонился сам</th><th>Не дозвонились</th><th>Ждут перезвона</th><th>Перезвон через</th><th>Линия на связи</th>
+    </tr></thead><tbody>${days.map(dayRow).join('')}</tbody>
+    <tfoot><tr class="ft-total"><td data-label="">Итого</td><td data-label="Входящих">${sum('in_total')}</td><td data-label="Ответили">${sum('in_answered')} · ${pct(sum('in_answered'),sum('in_total'))}</td>
+      <td data-label="Пропущено">${sum('in_missed')}</td><td data-label="Перезвонили">${calledAll} из ${sum('cb_total')}</td><td data-label="Клиент сам">${sum('by_client')}</td>
+      <td data-label="Не дозвонились">${sum('by_noans')}</td><td data-label="Ждут">${sum('still_open')}</td><td data-label=""></td><td data-label=""></td></tr></tfoot></table></div>`;
+  // операторы: за выбранный день или суммой за период
+  const by={};
+  (telSum.ops||[]).forEach(o=>{
+    if(telSumDay&&String(o.day)!==telSumDay)return;
+    const k=o.user_id;const x=by[k]||(by[k]={name:o.name,role:o.role,ext:o.ext,inbound:!!o.inbound,online:0,in_ans:0,recall:0,out_ans:0,out_noans:0,talk:0,days:0,first:null,last:null});
+    x.online+=+o.online_sec||0;x.in_ans+=+o.in_ans||0;x.recall+=+o.recall||0;x.out_ans+=+o.out_ans||0;x.out_noans+=+o.out_noans||0;x.talk+=+o.talk_sec||0;
+    if((+o.online_sec||0)>0)x.days++;
+    if(o.first_at&&(!x.first||o.first_at<x.first))x.first=o.first_at;
+    if(o.last_at&&(!x.last||o.last_at>x.last))x.last=o.last_at;
+  });
+  const ops=Object.values(by).filter(x=>x.online||x.in_ans||x.recall||x.out_ans||x.out_noans).sort((a,b)=>(b.inbound-a.inbound)||(b.online-a.online)||(b.in_ans+b.out_ans-a.in_ans-a.out_ans));
+  const opRow=x=>`<tr>
+      <td data-label="Оператор"><b>${esc(x.name||'—')}</b>${x.ext?` <span class="hint" style="margin:0">· ${esc(String(x.ext))}</span>`:''}<div class="hint" style="margin:2px 0 0">${esc(x.role||'')}${x.inbound?' · входящая линия':''}</div></td>
+      <td data-label="На линии"><b>${x.online?telHm(x.online):'—'}</b>${telSumDay&&x.first?`<div class="hint" style="margin:2px 0 0">${esc(fmtDateTime(x.first).slice(-5))} – ${esc(fmtDateTime(x.last).slice(-5))}</div>`:(!telSumDay&&x.days?`<div class="hint" style="margin:2px 0 0">дней: ${x.days}</div>`:'')}</td>
+      <td data-label="Принял входящих">${x.in_ans}</td>
+      <td data-label="Перезвонов автоматом">${x.recall}</td>
+      <td data-label="Сам звонил: разговоров">${x.out_ans}<div class="hint" style="margin:2px 0 0">недозвонов: ${x.out_noans}</div></td>
+      <td data-label="В разговоре">${x.talk?telHm(x.talk):'—'}</td>
+    </tr>`;
+  const opsTbl=ops.length?`<div class="table-scroll"><table class="resp-table"><thead><tr><th>Оператор</th><th>На линии</th><th>Принял входящих</th><th>Перезвонов автоматом</th><th>Сам звонил</th><th>В разговоре</th></tr></thead><tbody>${ops.map(opRow).join('')}</tbody></table></div>`
+    :'<div class="hint" style="margin:0 20px 14px">За это время у операторов нет ни звонков, ни времени на линии.</div>';
+  return per+`<div class="hint" style="margin:0 20px 10px">Входящая линия по дням. «Перезвонили» — номера из «Перезвонить», с которыми после пропущенного состоялся разговор (станция сама или оператор); «Перезвон через» — обычное время от пропущенного до разговора. «Линия на связи» — какую часть рабочих часов (${esc(String(telSum.time_from||''))}–${esc(String(telSum.time_to||''))}) на входящей линии был хотя бы один оператор${since?'; учёт времени на линии идёт с '+esc(fmtDate(since)):''}. Нажмите на день — ниже операторы за этот день.</div>
+    ${daysTbl}
+    <h3 style="margin:22px 20px 8px;font-size:15px">Операторы · ${telSumDay?esc(fmtDate(telSumDay))+' <button type="button" class="btn sm ghost" id="telSumAll" style="margin-left:8px">за весь период</button>':'за '+telSumDays+' дней'}</h3>
+    ${opsTbl}`;
+}
+function telSumBind(){
+  $('main').querySelectorAll('[data-telsumd]').forEach(b=>b.onclick=()=>{telSumDays=+b.dataset.telsumd;telSumDay='';telSum=null;renderTelephony();});
+  $('main').querySelectorAll('[data-telsumday]').forEach(r=>r.onclick=()=>{telSumDay=telSumDay===r.dataset.telsumday?'':r.dataset.telsumday;renderTelephony();});
+  if($('telSumAll'))$('telSumAll').onclick=()=>{telSumDay='';renderTelephony();};
 }
 
 /* ---------- Операторы ---------- */
@@ -674,6 +838,7 @@ function telBlackBind(){
 
 function telBodyHtml(){
   if(telSub==='callbacks')return telCbsHtml();
+  if(telSub==='summary')return telSumHtml();
   return telCallsHtml();
 }
 
@@ -710,6 +875,7 @@ async function telReload(){
   try{
     const jobs=[telStatsLoad(),telCbsLoad()];
     if(telSub==='calls')jobs.push(telCallsLoad());
+    if(telSub==='summary')jobs.push(telSumLoad());
     await Promise.all(jobs);
   }finally{telBusy=false;}
   if(S.tab==='telephony')renderTelephony();
@@ -722,6 +888,7 @@ function renderTelephony(){
   }
   // «Операторы» и «Чёрный список» с 07.12.2026 — в «Настройках» → «Звонки» (renderTelOpsSettings, renderTelBlackSettings).
   const subs=[['calls','Журнал'],['callbacks','Перезвонить']];
+  if(telSeesAll())subs.push(['summary','Сводка линии']);   // сводку видят те, кому открыты все звонки
   if(!subs.some(x=>x[0]===telSub))telSub='calls';
   const st=telStats;
   // «Ждут перезвона» стоит на самой вкладке, а не пятым числом в плашке: пять чисел на
@@ -748,6 +915,7 @@ function renderTelephony(){
     await telReload();
   };
   if(telSub==='calls')telCallsBind();
+  else if(telSub==='summary')telSumBind();
   else telCbsBind();
 
   /* Первая загрузка — лениво и только по заходу в раздел: складу и курьерам журнал звонков
@@ -759,6 +927,7 @@ function renderTelephony(){
   if(telStats===null&&!telLoading.stats)telOnce('stats',telStatsLoad).then(()=>{if(telStats===null)telStats={all:'—',missed:'—',inc:'—',out:'—',robot:'—'};after();});
   if(telCbs===null&&!telLoading.cbs)telOnce('cbs',telCbsLoad).then(after);
   if(telSub==='calls'&&telCalls===null&&!telLoading.calls)telOnce('calls',telCallsLoad).then(after);
+  if(telSub==='summary'&&telSum===null&&!telLoading.sum)telOnce('sum',telSumLoad).then(after);
   if(telSub==='calls'&&telSeesAll()&&telOps===null&&!telLoading.ops)telOnce('ops',telOpsLoad).then(after);
 }
 

@@ -780,6 +780,11 @@ function sfBindSession(s){
      • у оператора открывается карточка заказа с блоком «Итог звонка» (cdIncoming в js/44).
    Оператор, который не взял такой звонок, минуту новых не получает — станция считает его отошедшим. */
 let sfDialCall=null;      // {queue, order, code} — идущий звонок обзвона
+/* АВТОПЕРЕЗВОН ПРОПУЩЕННЫМ (12.12.2026). Станция сама перезвонила клиенту из списка «Перезвонить» и, когда он
+   ответил, звонит свободному оператору входящей линии: заголовки X-Jy-Recall (строка списка) и X-Jy-Recall-Info
+   («сколько раз звонил_когда в последний раз», 3_1405). Клиент уже на линии — телефон отвечает сам, как у обзвона;
+   заказ клиента открывается по его номеру (cdIncomingAny в js/44). */
+let sfRecall=null;        // {id, n, at} — идущий звонок автоперезвона
 // оператор логистики принимает только звонки предиктивного обзвона (роль «Оператор логистики…»)
 function sfDialOnly(){
   try{if(typeof isAdmin==='function'&&isAdmin())return false;
@@ -801,10 +806,19 @@ function sfOnSession(e){
       sfDialCall={queue:String(q),order:String(oid).toLowerCase(),code:String(num||'')};
   }catch(x){sfDialCall=null;}
   if(sfDialCall)sfPeer='Обзвон · заказ '+(sfDialCall.code||'');
+  sfRecall=null;
+  try{
+    const rq=e.request,rid=rq&&rq.getHeader?rq.getHeader('X-Jy-Recall'):'',ri2=rq&&rq.getHeader?rq.getHeader('X-Jy-Recall-Info'):'';
+    if(!sfDialCall&&/^\d{1,18}$/.test(String(rid||''))){
+      const m=/^(\d{1,3})_(\d{4})?$/.exec(String(ri2||''));
+      sfRecall={id:String(rid),n:m?Math.max(1,+m[1]):1,at:m&&m[2]?m[2].slice(0,2)+':'+m[2].slice(2):''};
+    }
+  }catch(x){sfRecall=null;}
+  if(sfRecall)sfPeer='Перезвон · '+sfPeerText(num);
   // ОПЕРАТОРАМ ЛОГИСТИКИ — ТОЛЬКО ЗВОНКИ ОБЗВОНА (решение владельца 05.12.2026). Станция звонит входящим всем, кто
   // на линии; телефон логиста обычный входящий с городского номера молча отклоняет («занято»), остальные операторы
   // продолжают звонить. Звонки коллег (короткий внутренний номер) проходят.
-  if(!sfDialCall&&String(num).replace(/\D/g,'').length>=10&&sfDialOnly()){try{s.terminate({status_code:486});}catch(x){}sfDiag&&sfDiag('in-skip',{why:'dial-only'});return;}
+  if(!sfDialCall&&!sfRecall&&String(num).replace(/\D/g,'').length>=10&&sfDialOnly()){try{s.terminate({status_code:486});}catch(x){}sfDiag&&sfDiag('in-skip',{why:'dial-only'});return;}
   sfCall='in';
   s.on('peerconnection',ev=>sfAttachAudio(ev.peerconnection));
   sfBindSession(s);
@@ -815,7 +829,11 @@ function sfOnSession(e){
     const d=sfDialCall;
     if(!document.hidden)setTimeout(()=>{if(sfSession===s&&sfCall==='in')sfAnswer();},500);
     if(typeof cdIncoming==='function'){try{cdIncoming(d);}catch(x){}}
-  }else if(typeof cdIncomingAny==='function'){try{cdIncomingAny(num,s);}catch(x){}}
+  }else{
+    const rc=sfRecall;
+    if(rc&&!document.hidden)setTimeout(()=>{if(sfSession===s&&sfCall==='in')sfAnswer();},500);
+    if(typeof cdIncomingAny==='function'){try{cdIncomingAny(num,s,rc);}catch(x){}}
+  }
 }
 
 /* ЗАКАЗ, ИЗ КАРТОЧКИ КОТОРОГО ЗВОНЯТ. Номер подставляется кнопкой «Позвонить» в карточке;
