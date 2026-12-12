@@ -119,18 +119,29 @@ function sfWatchCall(s){
     }catch(x){}
   });
   s.on('sending',()=>{if(sfSession!==s)return;sfStage='sent';sfDiag('sent',{ms:Date.now()-t0,cands:cands()});if(sfStuck){sfStuck='';hook();}});
+  /* (12.12.2026) ТРИ РАЗНЫХ СЛУЧАЯ, раньше два последних показывались одним «Звонок не уходит»:
+       'ice'  — вызов НЕ ушёл с телефона: микрофон есть, а сетевых адресов телефон не выдал;
+       'net'  — вызов ушёл, но станция не подтвердила приём (связь с телефонией оборвалась);
+       'slow' — станция вызов ПРИНЯЛА и набирает клиента, а оператор связи 15 секунд не отвечает
+                ни гудком, ни отказом (телефон клиента выключен или вне сети). Это не сбой:
+                курьеры по подсказке клали трубку и звонили заново — по журналу станция в это
+                время набирала клиента.
+     Станция подтвердила приём — у сеанса статус 2 и выше (ответ 100 Trying). */
+  const acked=()=>{try{return typeof s.status==='number'&&s.status>=2;}catch(e){return false;}};
   const check=async n=>{
     if(sfSession!==s||sfCall!=='out'||sfProg)return;
     let st='';
     if(!sfStage)st='mic';
-    else if(sfStage!=='sent'||n>=2)st='net';
+    else if(sfStage!=='sent')st='ice';
+    else if(n>=2)st=acked()?'slow':'net';
     if(st&&sfStuck!==st){
       sfStuck=st;
       let perm='';
       try{if(st==='mic'&&navigator.permissions&&navigator.permissions.query){const q=await navigator.permissions.query({name:'microphone'});perm=(q&&q.state)||'';}}catch(e){}
       let ice='';try{ice=String((s.connection&&s.connection.iceGatheringState)||'');}catch(e){}
       let ws='';try{ws=sfUA&&sfUA.isConnected()?'да':'нет';}catch(e){}
-      sfDiag('stuck',{stage:sfStage||'нет микрофона',ms:Date.now()-t0,perm,ice,ws,cands:cands(),md:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)});
+      let sip=-1;try{sip=typeof s.status==='number'?s.status:-1;}catch(e){}
+      sfDiag(st==='slow'?'slow':'stuck',{stage:sfStage||'нет микрофона',kind:st,sip,ms:Date.now()-t0,perm,ice,ws,cands:cands(),md:!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)});
       if(sfSession===s&&sfCall==='out')hook();
     }
     if(n<4)sfWatchT=setTimeout(()=>check(n+1),8000);
@@ -435,8 +446,11 @@ function sfPickRoute(){
   if(!sfNativeCalls||!sfSession||!sfNativeInfo.picker)return;
   sfNativeSend('callRoute',{mode:'picker'});
 }
+/* (12.12.2026) Заборщику телефон приложения не нужен: мост ему номер не выдаёт (звонки через
+   станцию — только доставщикам), а галочка «Звонки через приложение» у части заборщиков стоит.
+   Их приложение весь день просило номер и получало отказ — 869 отказов за день. */
 function sfCourierWanted(){
-  try{return !!(S.me&&S.me.app_calls&&S.me.courier_no!=null&&typeof isCourierBase==='function'&&isCourierBase());}catch(e){return false;}
+  try{return !!(S.me&&S.me.app_calls&&S.me.courier_no!=null&&typeof isCourierBase==='function'&&isCourierBase()&&!callPickupCourier());}catch(e){return false;}
 }
 function sfDialOrder(id,which,label){
   if(sfState!=='online'||sfSession||!sfUA)return false;
@@ -714,7 +728,7 @@ function sfBindSession(s){
     const rsp=e&&e.response;
     if(rsp&&rsp.body&&/m=audio/.test(String(rsp.body))){sfEarly=true;if(sfToneNodes)sfStopTone();}
     else if(!sfEarly&&!sfToneNodes)sfTone('back');
-    if(!sfProg){sfProg=true;if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}}
+    if(!sfProg){sfProg=true;sfStuck='';if(typeof window.sfHook==='function'){try{window.sfHook();}catch(e){}}}
   });
   const talk=()=>{
     if(sfSession!==s||sfCall==='talk')return;

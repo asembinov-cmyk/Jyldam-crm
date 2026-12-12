@@ -898,10 +898,16 @@ function dcabCallRender(){
      «Звонки через приложение»). Та же кнопка остаётся на экране, когда звонок сорвался. */
   const stuck=live&&!talk&&typeof sfStuck==='string'&&sfStuck;
   const warn=stuck==='mic'?'Телефон не даёт микрофон. Если на экране вопрос про микрофон — нажмите «Разрешить». Если вопроса нет: Настройки телефона → Jyldam (или Safari / Chrome) → Микрофон → включить, потом позвоните ещё раз.'
-    :stuck==='net'?'Звонок не уходит — слабый интернет или связь с телефонией оборвалась. Нажмите «Завершить» и позвоните ещё раз.':'';
+    :stuck==='ice'?'Телефон не может начать интернет-звонок: он не выдаёт сетевые адреса. Интернет при этом может работать. Нажмите «Позвонить обычным звонком» — звонок пойдёт с вашей сим-карты через номер компании.'
+    :stuck==='net'?'Станция не отвечает — связь с телефонией оборвалась. Нажмите «Завершить» и позвоните ещё раз или позвоните обычным звонком.'
+    :stuck==='slow'?'Станция набирает клиента, оператор связи пока не отвечает — так бывает, когда телефон клиента выключен или вне сети. Подождите или завершите звонок.':'';
   // звонок сорвался из-за микрофона — на экране шаги, как его разрешить, и кнопка проверки (08.12.2026)
   const micHelp=!live&&dcabCallInfo.mic?dcabMicHelpHtml(dcabCallInfo.micTried):'';
-  const fbOn=DCAB_CALL_FALLBACK&&!!dcabCallInfo.id&&(!!stuck||(!live&&dcabCallInfo.failed));
+  /* (12.12.2026) Запасная кнопка возвращена ТОЛЬКО для случая, когда приложение позвонить не может
+     вовсе: вызов не ушёл с телефона ('ice') или станция не ответила ('net'). По журналу 12.12 у
+     одного курьера так не ушла ни одна из четырёх попыток за день, у другого — девять подряд.
+     При занято, недозвоне и долгом наборе ('slow') кнопки по-прежнему нет. */
+  const fbOn=!!dcabCallInfo.id&&((stuck==='ice'||stuck==='net')||(DCAB_CALL_FALLBACK&&(!!stuck||(!live&&dcabCallInfo.failed))));
   const fb=fbOn?`<a class="dc2-call-fb" href="tel:${dcabDial()}" data-dcabcall="${dcabCallInfo.id}:${dcabCallInfo.w||1}">${DC.phone} Позвонить обычным звонком</a>`:'';
   // список устройств вывода, как их называет сам телефон
   const pick=dcabCallPick?`<div class="dc2-call-pick">${sfSinks.map((d,i)=>`<button type="button" data-dccall="sink:${i}" class="${sfRoute&&sfRoute.label===d.label&&sfRoute.kind===d.kind?'on':''}">${esc(d.label||DCAB_SINK_RU[d.kind]||'Устройство '+(i+1))}</button>`).join('')}</div>`:'';
@@ -910,7 +916,7 @@ function dcabCallRender(){
       <div class="dc2-call-ava">${DC.phone}</div>
       <h2>${esc(dcabCallInfo.name)}</h2>
       <p>${dcabCallInfo.code?'Заказ #'+esc(dcabCallInfo.code):''}</p>
-      <div class="dc2-call-st${live?'':' end'}">${st}</div>
+      <div class="dc2-call-st${live?'':' end'}">${stuck==='slow'?'Набираем клиента…':st}</div>
       ${where}
       ${pick}
       ${warn?`<div class="dc2-call-warn">${warn}</div>`:''}
