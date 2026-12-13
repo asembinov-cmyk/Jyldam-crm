@@ -82,13 +82,13 @@ async function renderPerf(){
     const ds=Object.keys(c.days).filter(Boolean).sort().reverse();
     ds.forEach(d=>{const x=c.days[d];tot.jn+=x.jn;tot.js+=x.js;tot.bn+=x.bn;tot.bs+=x.bs;});
     const row=(lbl,x,cls)=>`<tr class="${cls||''}"><td data-label="Дата">${lbl}</td>
-      <td data-label="Jyldam · сумма" class="num">${perfMoney(x.js)}</td><td data-label="Jyldam · заказов" class="num">${perfNum(x.jn)}</td>
-      <td data-label="Барахолка · сумма" class="num">${perfMoney(x.bs)}</td><td data-label="Барахолка · заказов" class="num">${perfNum(x.bn)}</td>
-      <td data-label="Всего · сумма" class="num"><b>${perfMoney(x.js+x.bs)}</b></td><td data-label="Всего · заказов" class="num"><b>${perfNum(x.jn+x.bn)}</b></td></tr>`;
+      <td data-label="Всего · заказов" class="num"><b>${perfNum(x.jn+x.bn)}</b></td><td data-label="Всего · сумма" class="num"><b>${perfMoney(x.js+x.bs)}</b></td>
+      <td data-label="Jyldam · заказов" class="num">${perfNum(x.jn)}</td><td data-label="Jyldam · сумма" class="num">${perfMoney(x.js)}</td>
+      <td data-label="Барахолка · заказов" class="num">${perfNum(x.bn)}</td><td data-label="Барахолка · сумма" class="num">${perfMoney(x.bs)}</td></tr>`;
     const dname=d=>{const[y,mo,dd]=d.split('-');const wd=['вс','пн','вт','ср','чт','пт','сб'][new Date(Date.UTC(+y,+mo-1,+dd)).getUTCDay()];return `${dd}.${mo} <span class="muted">${wd}</span>`;};
     body=`<div class="table-scroll"><table class="resp-table perf-table">
-      <thead><tr><th rowspan="2">Дата</th><th colspan="2">Jyldam</th><th colspan="2">Барахолка</th><th colspan="2">Всего</th></tr>
-      <tr><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th></tr></thead>
+      <thead><tr><th rowspan="2">Дата</th><th colspan="2">Всего</th><th colspan="2">Jyldam</th><th colspan="2">Барахолка</th></tr>
+      <tr><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th></tr></thead>
       <tbody>${row('<b>Итого за месяц</b>',tot,'perf-total')}${ds.length?ds.map(d=>row(dname(d),c.days[d])).join(''):'<tr><td colspan="7" class="empty">Заказов за месяц нет</td></tr>'}</tbody>
     </table></div>`;
   }
