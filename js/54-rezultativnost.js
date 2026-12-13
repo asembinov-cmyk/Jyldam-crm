@@ -126,6 +126,7 @@ async function renderPerf(){
   const on=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
   on('perfPrev',()=>{perfMonth=perfShift(m,-1);renderPerf();});
   on('perfNext',()=>{perfMonth=perfShift(m,1);renderPerf();});
+  document.querySelectorAll('[data-pstaff]').forEach(el=>el.onclick=e=>{e.preventDefault();e.stopPropagation();perfOpenStaff(el.dataset.pstaff);});
   document.querySelectorAll('details.perf-pd').forEach(el=>el.addEventListener('toggle',()=>{perfPartOpen[el.dataset.pp]=el.open;}));
   on('perfReload',()=>{delete perfCache[k];delete perfPartCache[k];renderPerf();});
   perfFilterBind(m,cur);
@@ -171,7 +172,7 @@ function perfSalHtml(){
     const list=by[d].slice().sort((a,b)=>(+b.sum||0)-(+a.sum||0));
     let s=0;const pp=new Set();list.forEach(x=>{s+=+x.sum||0;pp.add(x.r.profile_id);});
     const key='sal:'+(d||'-');
-    const row=(x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Сотрудник">${esc(profitStaffName(x.r.profile_id))}</td>
+    const row=(x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Сотрудник"><a href="#" class="perf-staff" data-pstaff="${esc(x.r.profile_id||'')}" title="Открыть карточку сотрудника">${esc(profitStaffName(x.r.profile_id))}</a></td>
       <td data-label="Должность">${esc((x.pos||[]).filter(Boolean).join(', ')||'—')}${tag(x.kind)}</td>
       <td data-label="Откуда" class="muted">${esc(profitPartSrc(x)||'')}</td><td data-label="Сумма" class="num">${perfMoney(+x.sum||0)}</td></tr>`;
     let rows;
@@ -260,4 +261,16 @@ function perfFilterBind(m,cur){
   if(fi)fi.onchange=apply;if(ti)ti.onchange=apply;
   const b1=$('perfThisM');if(b1)b1.onclick=()=>{perfRange=null;perfMonth=cur;renderPerf();};
   const b2=$('perfPrevM');if(b2)b2.onclick=()=>{perfRange=null;perfMonth=perfShift(cur,-1);renderPerf();};
+}
+
+/* Клик по ФИО в «Зарплатах по отделам» — карточка сотрудника. staffModal ищет его в S.profiles,
+   а он загружен только у того, кто открывал «Сотрудников»: если нет — дочитываем. */
+async function perfOpenStaff(id){
+  if(!id)return;
+  if(!(S.profiles||[]).some(x=>x.id===id)){
+    try{const{data,error}=await sb.from('profiles').select('*').order('full_name');if(error)throw error;S.profiles=data||[];}
+    catch(e){toast('Не удалось загрузить сотрудников: '+(e.message||e));return;}
+  }
+  if(!(S.profiles||[]).some(x=>x.id===id)){toast('Сотрудник не найден');return;}
+  staffModal(id);
 }
