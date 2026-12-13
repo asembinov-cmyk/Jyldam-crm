@@ -1,7 +1,7 @@
 /* ТОВАРНАЯ НАКЛАДНАЯ «QP EXPRESS» — курьерский бланк заказа Fullfilment.
-   С 14.12.2026 — по макету владельца «QP_Express_nakladnaya_A»: чёрно-белая, ДВА экземпляра на листе A4
-   (получателя сверху, курьера снизу, между ними линия отреза). Много товаров (не влезает в полстраницы) —
-   каждый экземпляр на своём листе. Логотип — кубик и «QP EXPRESS», рисуются векторно.
+   С 14.12.2026 — по макету владельца «QP_Express_nakladnaya_A»: чёрно-белая, одна накладная на заказ,
+   ДВЕ РАЗНЫЕ накладные на листе A4 (верхняя и нижняя половины, между ними линия отреза). Много товаров
+   (не влезает в полстраницы) — накладная на весь лист. Логотип — кубик и «QP EXPRESS», рисуются векторно.
 
    ЧТО КУДА:
      № и штрих-код      — наш внутренний ID заказа (inbound_orders.code), Code128 (barcodePngBytes, js/11).
@@ -57,12 +57,13 @@ async function generateQpWaybillsPdf(items){
   const has=(font,ch)=>{try{return font.getCharacterSet().includes(ch.codePointAt(0));}catch(e){return false;}};
   const clean=(font,s)=>Array.from(String(s==null?'':s).replace(/[\r\n\t]+/g,' ')).map(ch=>has(font,ch)?ch:(ch==='₸'?'тг':ch==='№'?'N':has(font,'?')?'?':'')).join('');
   const money=(v,font)=>Math.round(Number(v)||0).toLocaleString('ru-RU').replace(/ | /g,' ')+' '+(has(font,'₸')?'₸':'тг');
-  // НОВЫЙ ВИД (14.12.2026, макет владельца «QP_Express_nakladnaya_A»): чёрно-белая, ДВА экземпляра на листе A4 —
-  // сверху «экземпляр получателя», снизу «экземпляр курьера», между ними линия отреза. Под номером накладной —
+  // НОВЫЙ ВИД (14.12.2026, макет владельца «QP_Express_nakladnaya_A»): чёрно-белая, две разные накладные на листе A4 —
+  // верхняя и нижняя половины, между ними линия отреза. Под номером накладной —
   // штрих-код Code128 нашего внутреннего ID заказа: его пикают на сборке и на возврате (по нему ищется заказ).
-  // Длинный состав — строки таблицы ниже; не влезает и так — каждый экземпляр на своей странице.
+  // Длинный состав — строки таблицы ниже; не влезает в полстраницы — накладная на весь лист.
   const black=rgb(0,0,0),gry=rgb(0.42,0.42,0.42),lgr=rgb(0.62,0.62,0.62),line=rgb(0.55,0.55,0.55);
   const half=H/2;
+  let page=null,slotFree=false;                    // slotFree — на текущем листе свободна нижняя половина
   for(const it of items){
     const lines=(it.lines&&it.lines.length)?it.lines:[{name:'—',qty:''}];
     const n=lines.length;
@@ -73,11 +74,11 @@ async function generateQpWaybillsPdf(items){
     const copyH=twoPerPage?half:H;
     const bc=(typeof barcodePngBytes==='function'&&it.no)?barcodePngBytes(String(it.no),80):null;
     const bcImg=bc?await doc.embedPng(bc):null;
-    let page=null;
-    const copies=[['ЭКЗЕМПЛЯР ПОЛУЧАТЕЛЯ',0],['ЭКЗЕМПЛЯР КУРЬЕРА',1]];
-    for(const [label,ci] of copies){
-      if(ci===0||!twoPerPage)page=doc.addPage([W,H]);
-      const O=(ci===1&&twoPerPage)?half:0;                    // сдвиг экземпляра от верха страницы
+    // одна накладная на заказ; две РАЗНЫЕ накладные на листе — верхняя и нижняя половины (решение владельца 14.12.2026)
+    let O=0;
+    if(twoPerPage&&page&&slotFree){O=half;slotFree=false;}
+    else{page=doc.addPage([W,H]);O=0;slotFree=twoPerPage;}
+    {const ci=O?1:0;
       const Y=t=>H-(t+O);
       const text=(s,x,t,font,size,color,opt)=>{s=clean(font,s);if(!s)return 0;page.drawText(s,Object.assign({x,y:Y(t),size,font,color:color||black},opt||{}));return font.widthOfTextAtSize(s,size);};
       const fit=(s,font,size,maxW,min)=>{s=clean(font,s);let z=size;while(z>(min||7)&&font.widthOfTextAtSize(s,z)>maxW)z-=0.25;
@@ -102,7 +103,7 @@ async function generateQpWaybillsPdf(items){
       spaced('КУРЬЕРСКАЯ СЛУЖБА',77.5,66,F.reg,6.3,gry,1.4);
 
       // ---------- номер и штрих-код ----------
-      spaced('ТОВАРНАЯ НАКЛАДНАЯ · '+label,RX,30,F.reg,6.3,gry,0.9,true);
+      spaced('ТОВАРНАЯ НАКЛАДНАЯ',RX,30,F.reg,6.3,gry,0.9,true);
       textR('№ '+(it.no||'—'),RX,60,F.xb,22,black,300);
       if(bcImg)page.drawImage(bcImg,{x:RX-145,y:Y(92),width:145,height:24});
 
@@ -163,7 +164,7 @@ async function generateQpWaybillsPdf(items){
       spaced('ПОЛУЧАТЕЛЬ (ПОДПИСЬ)',317,SG+10,F.reg,6.3,black,0.9);
 
       // ---------- линия отреза между экземплярами ----------
-      if(ci===0&&twoPerPage){
+      if(ci===1){
         hl(0,W,half,0.6,lgr,[3,3]);
         const s='✂ линия отреза',sw=F.dj.widthOfTextAtSize(s,6.5);
         page.drawRectangle({x:RX-sw-6,y:Y(half)-4,width:sw+8,height:8,color:rgb(1,1,1)});
