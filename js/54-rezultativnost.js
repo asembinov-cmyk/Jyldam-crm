@@ -43,7 +43,7 @@ async function perfLoadLocal(m){
   const from=m+'-01T00:00:00+05:00',to=perfShift(m,1)+'-01T00:00:00+05:00';
   const [jy,ff]=await Promise.all([
     perfReadAll('orders','id,created_at,order_sum,cost,order_sum_orig,paid_by_sender,calc_group',from,to),
-    perfReadAll('inbound_orders','id,created_at,price,total_price',from,to)
+    perfReadAll('inbound_orders','id,created_at',from,to)
   ]);
   const days={};
   const get=d=>days[d]||(days[d]={jn:0,js:0,bn:0,bs:0,fn:0,fs:0});
@@ -53,7 +53,8 @@ async function perfLoadLocal(m){
     const v=Number(o.paid_by_sender?(o.order_sum_orig||0):((+o.order_sum||0)||o.cost||0))||0;
     if(bar){x.bn++;x.bs+=v;}else{x.jn++;x.js+=v;}
   });
-  ff.forEach(o=>{const x=get(perfDay(o.created_at));x.fn++;x.fs+=Number(o.total_price!=null?o.total_price:(o.price||0))||0;});
+  // тариф доставки партнёра считает только база (perf_daily); здесь — одно число заказов
+  ff.forEach(o=>{const x=get(perfDay(o.created_at));x.fn++;});
   return days;
 }
 
@@ -95,7 +96,7 @@ async function renderPerf(){
       <tbody>${row('<b>Итого за месяц</b>',tot,'perf-total')}${ds.length?ds.map(d=>row(dname(d),c.days[d])).join(''):'<tr><td colspan="9" class="empty">Заказов за месяц нет</td></tr>'}</tbody>
     </table></div>`;
   }
-  main.innerHTML=moduleHead({title:'Результативность',sub:'Созданные заказы по дням · Jyldam без Барахолки · Барахолка отдельно · Fullfilment — по сумме итого',
+  main.innerHTML=moduleHead({title:'Результативность',sub:'Созданные заказы по дням · Jyldam без Барахолки · Барахолка отдельно · Fullfilment — по тарифу доставки партнёра',
     actions:nav,
     hero:c&&!c.err?{k:'Итого за '+perfMonLabel(m),v:perfMoney(tot.js+tot.bs+tot.fs)}:null,
     stats:c&&!c.err?[{v:perfNum(tot.jn+tot.bn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
