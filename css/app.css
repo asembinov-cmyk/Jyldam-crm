@@ -5073,3 +5073,4 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .perf-pt{font-weight:800;font-size:17px}
 .perf-big{font-size:30px;font-weight:800;color:#2546c9;line-height:1}
 .perf-pm{font-size:20px;font-weight:700}
+.perf-table td.perf-jb{background:#f3f6fd}

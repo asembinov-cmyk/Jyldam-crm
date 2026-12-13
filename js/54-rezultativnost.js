@@ -99,14 +99,15 @@ async function renderPerf(){
     const avg=(n,s,on)=>on&&n?` <span class="muted">(${perfMoney(Math.round(s/n))})</span>`:'';
     const row=(lbl,x,cls)=>{const t=cls==='perf-total';return `<tr class="${cls||''}"><td data-label="Дата">${lbl}</td>
       <td data-label="Всего · заказов" class="num"><b>${perfNum(x.jn+x.bn+(x.fn||0))}</b>${avg(x.jn+x.bn+(x.fn||0),x.js+x.bs+(x.fs||0),t)}</td><td data-label="Всего · сумма" class="num"><b>${perfMoney(x.js+x.bs+(x.fs||0))}</b></td>
+      <td data-label="Jyldam + Барахолка · заказов" class="num perf-jb">${perfNum(x.jn+x.bn)}${avg(x.jn+x.bn,x.js+x.bs,t)}</td><td data-label="Jyldam + Барахолка · сумма" class="num perf-jb">${perfMoney(x.js+x.bs)}</td>
       <td data-label="Jyldam · заказов" class="num">${perfNum(x.jn)}${avg(x.jn,x.js,t)}</td><td data-label="Jyldam · сумма" class="num">${perfMoney(x.js)}</td>
       <td data-label="Барахолка · заказов" class="num">${perfNum(x.bn)}${avg(x.bn,x.bs,t)}</td><td data-label="Барахолка · сумма" class="num">${perfMoney(x.bs)}</td>
       <td data-label="Fullfilment · заказов" class="num">${perfNum(x.fn)}${avg(x.fn,x.fs,t)}</td><td data-label="Fullfilment · сумма" class="num">${perfMoney(x.fs)}</td></tr>`;};
     const dname=d=>{const[y,mo,dd]=d.split('-');const wd=['вс','пн','вт','ср','чт','пт','сб'][new Date(Date.UTC(+y,+mo-1,+dd)).getUTCDay()];return `${dd}.${mo} <span class="muted">${wd}</span>`;};
     body=`<div class="table-scroll"><table class="resp-table perf-table">
-      <thead><tr><th rowspan="2">Дата</th><th colspan="2">Всего</th><th colspan="2">Jyldam</th><th colspan="2">Барахолка</th><th colspan="2">Fullfilment</th></tr>
-      <tr><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th></tr></thead>
-      <tbody>${row('<b>Итого за месяц</b>',tot,'perf-total')}${ds.length?ds.map(d=>row(dname(d),c.days[d])).join(''):'<tr><td colspan="9" class="empty">Заказов за месяц нет</td></tr>'}</tbody>
+      <thead><tr><th rowspan="2">Дата</th><th colspan="2">Всего</th><th colspan="2">Jyldam + Барахолка</th><th colspan="2">Jyldam</th><th colspan="2">Барахолка</th><th colspan="2">Fullfilment</th></tr>
+      <tr><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th></tr></thead>
+      <tbody>${row('<b>Итого за месяц</b>',tot,'perf-total')}${ds.length?ds.map(d=>row(dname(d),c.days[d])).join(''):'<tr><td colspan="11" class="empty">Заказов за месяц нет</td></tr>'}</tbody>
     </table></div>`;
   }
   main.innerHTML=moduleHead({title:'Результативность',sub:'Созданные заказы по дням · Jyldam без Барахолки · Барахолка отдельно · Fullfilment — по тарифу доставки партнёра',
