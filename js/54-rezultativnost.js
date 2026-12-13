@@ -129,7 +129,7 @@ function perfPartsHtml(m){
   if(!c)return wrap(`<div class="panel"><div class="empty">Загружаем партнёров за ${perfMonLabel(m)}…</div></div>`);
   if(c.err)return wrap(`<div class="panel"><div class="empty">Партнёры не загрузились: ${esc(c.err)}</div></div>`);
   const one=(key,title,list,note)=>{
-    list=Array.isArray(list)?list:[];
+    list=(Array.isArray(list)?list:[]).slice().sort((a,b)=>(+b.s||0)-(+a.s||0)||(+b.n||0)-(+a.n||0));
     let n=0,s=0;list.forEach(x=>{n+=+x.n||0;s+=+x.s||0;});
     const avg=(n,s)=>n?perfMoney(Math.round(s/n)):'—';
     const rows=list.map((x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Партнёр">${esc(x.p||'—')}</td><td data-label="Заказов" class="num">${perfNum(+x.n||0)}</td>
