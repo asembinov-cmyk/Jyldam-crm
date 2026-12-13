@@ -12,6 +12,8 @@ const perfPartCache={};      // месяц -> {at, data:{j,b,f}, err}
 let perfPartBusy=null;
 const perfCpayCache={};     // ключ периода -> {at, data:{rows}, err}
 let perfCpayBusy=null;
+const perfPostCache={};     // ключ периода -> {at, data:{jy,bar,ff,rate}, err}
+let perfPostBusy=null;
 const perfPartOpen={};       // какие таблицы партнёров раскрыты (память вкладки)
 
 function perfCan(){return typeof isAdmin==='function'&&isAdmin();}
@@ -94,6 +96,13 @@ async function renderPerf(){
       .catch(e=>{perfPartCache[k]={at:Date.now(),err:(e&&e.message)||String(e)};})
       .finally(()=>{perfPartBusy=null;if(S.tab==='perf'&&perfKey()===k)renderPerf();});
   }
+  const ppc=perfPostCache[k];
+  if(!(ppc&&!ppc.err&&(Date.now()-ppc.at<120000))&&perfPostBusy!==k){
+    perfPostBusy=k;
+    sb.rpc('perf_post_pay',perfArgs(k)).then(({data,error})=>{if(error)throw error;perfPostCache[k]={at:Date.now(),data:data||{}};})
+      .catch(e=>{perfPostCache[k]={at:Date.now(),err:(e&&e.message)||String(e)};})
+      .finally(()=>{perfPostBusy=null;if(S.tab==='perf'&&perfKey()===k)renderPerf();});
+  }
   const cp=perfCpayCache[k];
   if(!(cp&&!cp.err&&(Date.now()-cp.at<120000))&&perfCpayBusy!==k){
     perfCpayBusy=k;
@@ -132,13 +141,13 @@ async function renderPerf(){
     actions:nav,
     hero:c&&!c.err?{k:'Итого за '+perfLbl(k),v:perfMoney(tot.js+tot.bs+tot.fs)}:null,
     stats:c&&!c.err?[{v:perfNum(tot.jn+tot.bn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
-    +`<div class="panel">${perfFilterHtml(m,cur)}${body}</div>`+perfSalHtml(k)+perfPartsHtml(k);
+    +`<div class="panel">${perfFilterHtml(m,cur)}${body}</div>`+perfPostHtml(k)+perfSalHtml(k)+perfPartsHtml(k);
   const on=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
   on('perfPrev',()=>{perfMonth=perfShift(m,-1);renderPerf();});
   on('perfNext',()=>{perfMonth=perfShift(m,1);renderPerf();});
   document.querySelectorAll('[data-pstaff]').forEach(el=>el.onclick=e=>{e.preventDefault();e.stopPropagation();perfOpenStaff(el.dataset.pstaff);});
   document.querySelectorAll('details.perf-pd').forEach(el=>el.addEventListener('toggle',()=>{perfPartOpen[el.dataset.pp]=el.open;}));
-  on('perfReload',()=>{delete perfCache[k];delete perfPartCache[k];delete perfCpayCache[k];renderPerf();});
+  on('perfReload',()=>{delete perfCache[k];delete perfPartCache[k];delete perfCpayCache[k];delete perfPostCache[k];renderPerf();});
   perfFilterBind(m,cur);
 }
 
@@ -172,6 +181,21 @@ function perfSalEnsure(){
 /* ЗАРПЛАТА КУРЬЕРОВ ЗА ОПЛАЧЕННЫЕ ЗАКАЗЫ (13.12.2026) — над отделом «Склад». Считает perf_courier_pay
    (только администратору): заказы Fullfilment и Jyldam (без Барахолки) со статусом курьера из «ОПЛ Общие»,
    и датой оплаты (pay_date) в периоде — с 14.12.2026; сумма — ставки «Зарплаты курьера» (courier_pay_rates_eff). */
+function perfPostHtml(k){
+  const c=k?perfPostCache[k]:null;
+  const ttl='<span class="perf-pt">Оплата почты</span>';
+  if(!c)return `<div class="panel"><div class="perf-ph">${ttl}</div><div class="empty">Загружаем…</div></div>`;
+  if(c.err)return `<div class="panel"><div class="perf-ph">${ttl}</div><div class="empty">Не загрузилось: ${esc(c.err)}</div></div>`;
+  const d=c.data||{},rate=+d.rate||1000,jy=+d.jy||0,bar=+d.bar||0,ff=+d.ff||0,n=jy+bar+ff;
+  const tr=(name,x)=>`<tr><td data-label="Раздел">${name}</td><td data-label="Заказов" class="num">${perfNum(x)}</td><td data-label="Ставка" class="num">${perfMoney(rate)}</td><td data-label="Сумма" class="num">${perfMoney(x*rate)}</td></tr>`;
+  return `<details class="panel perf-pd" data-pp="post"${perfPartOpen.post?' open':''}><summary class="perf-ph">${ttl}
+    <span class="perf-pm">${perfMoney(n*rate)}</span><span class="muted">· ${perfLbl(k)} · почтовых заказов ${perfNum(n)} × ${perfMoney(rate)}</span></summary>
+    <div class="muted" style="margin:6px 0">Почтовые заказы, созданные за период (день — по Астане), по ${perfMoney(rate)} за заказ. Барахолка — вся почтовая.</div>
+    <div class="table-scroll"><table class="resp-table perf-table">
+    <thead><tr><th>Раздел</th><th>Заказов</th><th>Ставка</th><th>Сумма</th></tr></thead>
+    <tbody><tr class="perf-total"><td data-label="Раздел"><b>Итого</b></td><td data-label="Заказов" class="num"><b>${perfNum(n)}</b></td><td></td><td data-label="Сумма" class="num"><b>${perfMoney(n*rate)}</b></td></tr>
+    ${tr('Jyldam',jy)}${tr('Барахолка',bar)}${tr('Fullfilment',ff)}</tbody></table></div></details>`;
+}
 function perfCpayHtml(k){
   const key='cpay',c=k?perfCpayCache[k]:null;
   const ttl='<span class="perf-pt">Зарплата курьеров за оплаченные заказы</span>';
