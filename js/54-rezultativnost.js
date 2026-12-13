@@ -35,23 +35,25 @@ async function perfLoad(m){
   try{
     const {data,error}=await sb.rpc('perf_daily',{p_month:m});
     if(!error&&data&&Array.isArray(data.days)){
-      const days={};data.days.forEach(x=>{days[x.d]={jn:+x.jn||0,js:+x.js||0,bn:+x.bn||0,bs:+x.bs||0};});return days;}
+      const days={};data.days.forEach(x=>{days[x.d]={jn:+x.jn||0,js:+x.js||0,bn:+x.bn||0,bs:+x.bs||0,fn:+x.fn||0,fs:+x.fs||0};});return days;}
   }catch(e){}
   return perfLoadLocal(m);
 }
 async function perfLoadLocal(m){
   const from=m+'-01T00:00:00+05:00',to=perfShift(m,1)+'-01T00:00:00+05:00';
-  const [jy]=await Promise.all([
-    perfReadAll('orders','id,created_at,order_sum,cost,order_sum_orig,paid_by_sender,calc_group',from,to)
+  const [jy,ff]=await Promise.all([
+    perfReadAll('orders','id,created_at,order_sum,cost,order_sum_orig,paid_by_sender,calc_group',from,to),
+    perfReadAll('inbound_orders','id,created_at,price,total_price',from,to)
   ]);
   const days={};
-  const get=d=>days[d]||(days[d]={jn:0,js:0,bn:0,bs:0});
+  const get=d=>days[d]||(days[d]={jn:0,js:0,bn:0,bs:0,fn:0,fs:0});
   jy.forEach(o=>{
     const bar=o.calc_group==='baraholka';
     const x=get(perfDay(o.created_at));
     const v=Number(o.paid_by_sender?(o.order_sum_orig||0):((+o.order_sum||0)||o.cost||0))||0;
     if(bar){x.bn++;x.bs+=v;}else{x.jn++;x.js+=v;}
   });
+  ff.forEach(o=>{const x=get(perfDay(o.created_at));x.fn++;x.fs+=Number(o.total_price!=null?o.total_price:(o.price||0))||0;});
   return days;
 }
 
@@ -75,27 +77,28 @@ async function renderPerf(){
     <b style="margin:0 8px">${perfMonLabel(m)}</b>
     ${m<cur?`<button type="button" class="btn ghost sm" id="perfNext">${perfMonLabel(perfShift(m,1))} ›</button>`:''}
     <button type="button" class="btn ghost sm" id="perfReload">⟳ Обновить</button>`;
-  let body,tot={jn:0,js:0,bn:0,bs:0};
+  let body,tot={jn:0,js:0,bn:0,bs:0,fn:0,fs:0};
   if(c&&c.err){body=`<div class="empty">Не удалось загрузить: ${esc(c.err)}</div>`;}
   else if(!c){body=`<div class="empty">Загружаем заказы за ${perfMonLabel(m)}…</div>`;}
   else{
     const ds=Object.keys(c.days).filter(Boolean).sort().reverse();
-    ds.forEach(d=>{const x=c.days[d];tot.jn+=x.jn;tot.js+=x.js;tot.bn+=x.bn;tot.bs+=x.bs;});
+    ds.forEach(d=>{const x=c.days[d];tot.jn+=x.jn;tot.js+=x.js;tot.bn+=x.bn;tot.bs+=x.bs;tot.fn+=x.fn||0;tot.fs+=x.fs||0;});
     const row=(lbl,x,cls)=>`<tr class="${cls||''}"><td data-label="Дата">${lbl}</td>
-      <td data-label="Всего · заказов" class="num"><b>${perfNum(x.jn+x.bn)}</b></td><td data-label="Всего · сумма" class="num"><b>${perfMoney(x.js+x.bs)}</b></td>
+      <td data-label="Всего · заказов" class="num"><b>${perfNum(x.jn+x.bn+(x.fn||0))}</b></td><td data-label="Всего · сумма" class="num"><b>${perfMoney(x.js+x.bs+(x.fs||0))}</b></td>
       <td data-label="Jyldam · заказов" class="num">${perfNum(x.jn)}</td><td data-label="Jyldam · сумма" class="num">${perfMoney(x.js)}</td>
-      <td data-label="Барахолка · заказов" class="num">${perfNum(x.bn)}</td><td data-label="Барахолка · сумма" class="num">${perfMoney(x.bs)}</td></tr>`;
+      <td data-label="Барахолка · заказов" class="num">${perfNum(x.bn)}</td><td data-label="Барахолка · сумма" class="num">${perfMoney(x.bs)}</td>
+      <td data-label="Fullfilment · заказов" class="num">${perfNum(x.fn)}</td><td data-label="Fullfilment · сумма" class="num">${perfMoney(x.fs)}</td></tr>`;
     const dname=d=>{const[y,mo,dd]=d.split('-');const wd=['вс','пн','вт','ср','чт','пт','сб'][new Date(Date.UTC(+y,+mo-1,+dd)).getUTCDay()];return `${dd}.${mo} <span class="muted">${wd}</span>`;};
     body=`<div class="table-scroll"><table class="resp-table perf-table">
-      <thead><tr><th rowspan="2">Дата</th><th colspan="2">Всего</th><th colspan="2">Jyldam</th><th colspan="2">Барахолка</th></tr>
-      <tr><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th></tr></thead>
-      <tbody>${row('<b>Итого за месяц</b>',tot,'perf-total')}${ds.length?ds.map(d=>row(dname(d),c.days[d])).join(''):'<tr><td colspan="7" class="empty">Заказов за месяц нет</td></tr>'}</tbody>
+      <thead><tr><th rowspan="2">Дата</th><th colspan="2">Всего</th><th colspan="2">Jyldam</th><th colspan="2">Барахолка</th><th colspan="2">Fullfilment</th></tr>
+      <tr><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th></tr></thead>
+      <tbody>${row('<b>Итого за месяц</b>',tot,'perf-total')}${ds.length?ds.map(d=>row(dname(d),c.days[d])).join(''):'<tr><td colspan="9" class="empty">Заказов за месяц нет</td></tr>'}</tbody>
     </table></div>`;
   }
-  main.innerHTML=moduleHead({title:'Результативность',sub:'Созданные заказы по дням · Jyldam без Барахолки · Барахолка отдельно',
+  main.innerHTML=moduleHead({title:'Результативность',sub:'Созданные заказы по дням · Jyldam без Барахолки · Барахолка отдельно · Fullfilment — по сумме итого',
     actions:nav,
-    hero:c&&!c.err?{k:'Итого за '+perfMonLabel(m),v:perfMoney(tot.js+tot.bs)}:null,
-    stats:c&&!c.err?[{v:perfNum(tot.jn+tot.bn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'}]:[]})
+    hero:c&&!c.err?{k:'Итого за '+perfMonLabel(m),v:perfMoney(tot.js+tot.bs+tot.fs)}:null,
+    stats:c&&!c.err?[{v:perfNum(tot.jn+tot.bn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
     +`<div class="panel">${body}</div>`;
   const on=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
   on('perfPrev',()=>{perfMonth=perfShift(m,-1);renderPerf();});
