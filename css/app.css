@@ -5074,3 +5074,6 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .perf-big{font-size:30px;font-weight:800;color:#2546c9;line-height:1}
 .perf-pm{font-size:20px;font-weight:700}
 .perf-table td.perf-jb{background:#f3f6fd}
+.perf-flt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.perf-flt label{display:flex;align-items:center;gap:6px;font-size:13px}
+.perf-flt input[type=date]{height:36px;padding:0 8px;border:1px solid var(--line,#dde3ee);border-radius:10px}
