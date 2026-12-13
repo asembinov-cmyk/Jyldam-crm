@@ -171,9 +171,19 @@ function perfSalHtml(){
     const list=by[d].slice().sort((a,b)=>(+b.sum||0)-(+a.sum||0));
     let s=0;const pp=new Set();list.forEach(x=>{s+=+x.sum||0;pp.add(x.r.profile_id);});
     const key='sal:'+(d||'-');
-    const rows=list.map((x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Сотрудник">${esc(profitStaffName(x.r.profile_id))}</td>
+    const row=(x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Сотрудник">${esc(profitStaffName(x.r.profile_id))}</td>
       <td data-label="Должность">${esc((x.pos||[]).filter(Boolean).join(', ')||'—')}${tag(x.kind)}</td>
-      <td data-label="Откуда" class="muted">${esc(profitPartSrc(x)||'')}</td><td data-label="Сумма" class="num">${perfMoney(+x.sum||0)}</td></tr>`).join('');
+      <td data-label="Откуда" class="muted">${esc(profitPartSrc(x)||'')}</td><td data-label="Сумма" class="num">${perfMoney(+x.sum||0)}</td></tr>`;
+    let rows;
+    // склад — по городам из карточки сотрудника (просьба владельца 13.12.2026)
+    if(/склад/i.test(profitDeptLabel(d))){
+      const bc={};list.forEach(x=>{const c=profitStaffCityId(x.r.profile_id);(bc[c]=bc[c]||[]).push(x);});
+      const cn=c=>c?profitCityName(c):'Город не указан';
+      const cs=Object.keys(bc).map(c=>{let cs=0;const cp=new Set();bc[c].forEach(x=>{cs+=+x.sum||0;cp.add(x.r.profile_id);});return {c,s:cs,n:cp.size};})
+        .sort((a,b)=>(!a.c)-(!b.c)||b.s-a.s);
+      rows=cs.map(g=>`<tr class="perf-city"><td></td><td data-label="Город" colspan="3"><b>${esc(cn(g.c))}</b> <span class="muted">· сотрудников ${perfNum(g.n)}${s?' · '+Math.round(g.s*100/s)+' %':''}</span></td>
+        <td data-label="Сумма" class="num"><b>${perfMoney(g.s)}</b></td></tr>`+bc[g.c].map(row).join('')).join('');
+    }else rows=list.map(row).join('');
     return `<details class="panel perf-pd" data-pp="${esc(key)}"${perfPartOpen[key]?' open':''}><summary class="perf-ph">
       <span class="perf-pt">${esc(profitDeptLabel(d))}</span><span class="perf-pm">${perfMoney(s)}</span>
       <span class="muted">· сотрудников ${perfNum(pp.size)}${tot?' · '+Math.round(s*100/tot)+' %':''}</span></summary>

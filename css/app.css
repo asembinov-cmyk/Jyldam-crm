@@ -5082,3 +5082,5 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .perf-type-j{background:#E6ECFB;color:#2B4793}
 .perf-type-b{background:#FFF1D6;color:#8A5A00}
 .perf-type-f{background:#E3F5EA;color:#1D7A45}
+/* «Результативность» → зарплаты склада по городам */
+.perf-table tr.perf-city td{background:#EEF2FB;border-top:2px solid #C9D3EE}
