@@ -7,6 +7,8 @@
 let perfMonth=null;          // 'ГГГГ-ММ'
 const perfCache={};          // месяц -> {at, days:{d:{jn,js,fn,fs}}, err}
 let perfBusy=null;
+const perfPartCache={};      // месяц -> {at, data:{j,b,f}, err}
+let perfPartBusy=null;
 
 function perfCan(){return typeof isAdmin==='function'&&isAdmin();}
 function perfDay(ts){return ts?new Date(Date.parse(ts)+5*3600e3).toISOString().slice(0,10):'';}
@@ -73,6 +75,14 @@ async function renderPerf(){
       .catch(e=>{perfCache[m]={at:Date.now(),err:(e&&e.message)||String(e)};})
       .finally(()=>{perfBusy=null;if(S.tab==='perf')renderPerf();});
   }
+  const pc=perfPartCache[m];
+  if(!(pc&&!pc.err&&(Date.now()-pc.at<120000))&&perfPartBusy!==m){
+    perfPartBusy=m;
+    sb.rpc('perf_partners',{p_month:m}).then(({data,error})=>{
+      if(error)throw error;perfPartCache[m]={at:Date.now(),data:data||{}};})
+      .catch(e=>{perfPartCache[m]={at:Date.now(),err:(e&&e.message)||String(e)};})
+      .finally(()=>{perfPartBusy=null;if(S.tab==='perf'&&perfMonth===m)renderPerf();});
+  }
   const cur=perfCurMonth();
   const nav=`<button type="button" class="btn ghost sm" id="perfPrev">‹ ${perfMonLabel(perfShift(m,-1))}</button>
     <b style="margin:0 8px">${perfMonLabel(m)}</b>
@@ -102,9 +112,33 @@ async function renderPerf(){
     actions:nav,
     hero:c&&!c.err?{k:'Итого за '+perfMonLabel(m),v:perfMoney(tot.js+tot.bs+tot.fs)}:null,
     stats:c&&!c.err?[{v:perfNum(tot.jn+tot.bn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
-    +`<div class="panel">${body}</div>`;
+    +`<div class="panel">${body}</div>`+perfPartsHtml(m);
   const on=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
   on('perfPrev',()=>{perfMonth=perfShift(m,-1);renderPerf();});
   on('perfNext',()=>{perfMonth=perfShift(m,1);renderPerf();});
-  on('perfReload',()=>{delete perfCache[m];renderPerf();});
+  on('perfReload',()=>{delete perfCache[m];delete perfPartCache[m];renderPerf();});
+}
+
+/* Три таблицы по партнёрам под основной (perf_partners, только администратору):
+   партнёр · заказов · средний тариф (сумма ÷ заказов) · сумма. Fullfilment — сумма по тарифу доставки. */
+function perfPartsHtml(m){
+  const c=perfPartCache[m];
+  const wrap=inner=>`<div class="perf-parts">${inner}</div>`;
+  if(!c)return wrap(`<div class="panel"><div class="empty">Загружаем партнёров за ${perfMonLabel(m)}…</div></div>`);
+  if(c.err)return wrap(`<div class="panel"><div class="empty">Партнёры не загрузились: ${esc(c.err)}</div></div>`);
+  const one=(title,list,note)=>{
+    list=Array.isArray(list)?list:[];
+    let n=0,s=0;list.forEach(x=>{n+=+x.n||0;s+=+x.s||0;});
+    const avg=(n,s)=>n?perfMoney(Math.round(s/n)):'—';
+    const rows=list.map(x=>`<tr><td data-label="Партнёр">${esc(x.p||'—')}</td><td data-label="Заказов" class="num">${perfNum(+x.n||0)}</td>
+      <td data-label="Тариф" class="num">${avg(+x.n||0,+x.s||0)}</td><td data-label="Сумма" class="num">${perfMoney(+x.s||0)}</td></tr>`).join('');
+    return `<div class="panel"><div class="perf-ph"><b>${title}</b> <span class="muted">· партнёров ${perfNum(list.length)}${note?' · '+note:''}</span></div>
+      <div class="table-scroll"><table class="resp-table perf-table">
+      <thead><tr><th>Партнёр</th><th>Заказов</th><th>Тариф</th><th>Сумма</th></tr></thead>
+      <tbody><tr class="perf-total"><td data-label="Партнёр"><b>Итого</b></td><td data-label="Заказов" class="num"><b>${perfNum(n)}</b></td>
+      <td data-label="Тариф" class="num"><b>${avg(n,s)}</b></td><td data-label="Сумма" class="num"><b>${perfMoney(s)}</b></td></tr>
+      ${rows||'<tr><td colspan="4" class="empty">Заказов нет</td></tr>'}</tbody></table></div></div>`;
+  };
+  const d=c.data||{};
+  return wrap(one('Jyldam',d.j)+one('Барахолка',d.b)+one('Fullfilment',d.f,'сумма по тарифу доставки'));
 }
