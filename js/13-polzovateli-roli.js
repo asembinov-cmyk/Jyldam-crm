@@ -63,7 +63,7 @@ function renderUsers(){
 /* ---- СОТРУДНИКИ ---- */
 // q — один поиск вместо пяти отдельных фильтров: ищет сразу по ФИО, логину и должности.
 // online — показать только тех, кто сейчас в системе (включается кликом по плашке).
-let staffFilters={q:'',city:'',role:'',dept:'',zpresp:'',noresp:false};
+let staffFilters={q:'',city:'',role:'',dept:'',zpresp:'',noresp:false,est:''};   // est: '' все, 'active' работает, 'fired' уволен
 // сортировка таблицы по нажатию на заголовок (07.12.2026): {key, dir:1|-1}; key пусто — по ФИО
 let staffSort={key:'',dir:1};   // zpresp: id ответственного по ЗП; noresp — только без ответственного
    // dept: id отдела, '-' — без отдела
@@ -147,7 +147,12 @@ function renderStaff(){
   const respVals=Object.keys(respCnt).map(id=>({id,name:userNameById(id)||'— удалён —',n:respCnt[id]})).sort((a,b)=>a.name.localeCompare(b.name,'ru'));
   if(f.zpresp&&!respCnt[f.zpresp])f.zpresp='';
   const noRespN=respOn?all.filter(u=>!u.salary_resp_id).length:0;
+  // статус сотрудника (profiles.emp_status): работает / уволен
+  const estOn=all.some(u=>Object.prototype.hasOwnProperty.call(u,'emp_status'));
+  if(!estOn)f.est='';
+  const estCnt={active:0,fired:0};all.forEach(u=>{estCnt[u.emp_status==='fired'?'fired':'active']++;});
   const rows=all.filter(u=>{
+    if(f.est&&(u.emp_status==='fired'?'fired':'active')!==f.est)return false;
     if(f.noresp&&u.salary_resp_id)return false;
     if(f.zpresp&&u.salary_resp_id!==f.zpresp)return false;
     if(f.dept&&!(f.dept==='-'?deptsOfProfile(u.id).every(x=>!x):deptInDept(u.id,f.dept)))return false;
@@ -188,7 +193,7 @@ function renderStaff(){
   const sth=(k,t,tip)=>{const on=staffSort.key===k;return `<th class="st-sort${on?' on':''}" data-ssort="${k}" title="${tip?esc(tip)+' · ':''}Сортировать">${t}<i>${on?(staffSort.dir>0?'▲':'▼'):'⇅'}</i></th>`;};
   const cityVals=[...new Set(all.map(u=>u.city_id?cityName(u.city_id):'').filter(Boolean))].sort();
   const roleVals=[...new Set(all.map(roleOf).filter(Boolean))].sort();
-  const anyF=f.q||f.city||f.role||f.dept||f.zpresp||f.noresp;
+  const anyF=f.q||f.city||f.role||f.dept||f.zpresp||f.noresp||f.est;
 
   $('usersContent').innerHTML=`
     <div class="panel staff-panel">
@@ -200,6 +205,7 @@ function renderStaff(){
         ${deptOn?`<select id="stdept"><option value="">Отдел: все</option>${deptAll().map(d=>`<option value="${esc(d.id)}" ${f.dept===d.id?'selected':''}>${esc(d.name)}</option>`).join('')}<option value="-" ${f.dept==='-'?'selected':''}>— без отдела —</option></select>`:''}
         ${respOn?`<select id="stzpresp" ${f.noresp?'disabled':''}><option value="">Ответственный по ЗП: все</option>${respVals.map(v=>`<option value="${esc(v.id)}" ${f.zpresp===v.id?'selected':''}>${esc(v.name)} — ${v.n}</option>`).join('')}</select>
         <label class="st-chk"><input type="checkbox" id="stnoresp" ${f.noresp?'checked':''}> Нет ответственного по ЗП <b>${noRespN}</b></label>`:''}
+        ${estOn?`<select id="stest"><option value="">Статус: все</option><option value="active" ${f.est==='active'?'selected':''}>Работает — ${estCnt.active}</option><option value="fired" ${f.est==='fired'?'selected':''}>Уволен — ${estCnt.fired}</option></select>`:''}
         ${anyF?'<button class="btn ghost sm" id="streset">× Сброс</button>':''}
         ${can('users','create')?`<button class="btn primary sm" id="addStaff">＋ Добавить сотрудника</button>`:''}
       </div>
@@ -215,11 +221,11 @@ function renderStaff(){
         const canDel=can('users','delete')&&u.id!==S.me.id&&(isAdmin()||!(u.role==='admin'||(S.roles.find(r=>r.id===u.role_id)||{}).base_type==='admin'));
         const nm=u.full_name||u.email||'—';
         const grp=staffRoleGroup(u), bad=roleLooksWrong(u), none=!roleOf(u);
-        return `<tr data-srow="${u.id}" class="st-row ${grp==='admin'?'st-admin':''} ${bad||none?'st-bad':''}">
+        return `<tr data-srow="${u.id}" class="st-row ${grp==='admin'?'st-admin':''} ${bad||none?'st-bad':''} ${u.emp_status==='fired'?'st-fired':''}">
         <td class="dir-num" data-label="№">${rows.length-i}</td>
         <td data-label="Сотрудник"><div class="st-who">
           <span class="ft-ava" style="background:${bad||none?STAFF_AVA.bad:STAFF_AVA[grp]}">${esc(fillInitials(nm))}</span>
-          <b>${esc(nm)}</b>${u.courier_no?`<span class="st-cno" title="Номер курьера ${esc(u.courier_no)}, внутренний ${staffIntNo(u.courier_no)}">№ ${esc(u.courier_no)}</span>`:''}${isOnline(u.id)?'<i class="ft-dot" title="Сейчас в системе"></i>':''}
+          <b>${esc(nm)}</b>${u.emp_status==='fired'?`<span class="st-fired-chip" title="${u.fired_at?'Уволен '+esc(fmtDateTime(u.fired_at)):'Уволен'}">уволен</span>`:''}${u.courier_no?`<span class="st-cno" title="Номер курьера ${esc(u.courier_no)}, внутренний ${staffIntNo(u.courier_no)}">№ ${esc(u.courier_no)}</span>`:''}${isOnline(u.id)?'<i class="ft-dot" title="Сейчас в системе"></i>':''}
         </div></td>
         <td data-label="Логин">${u.phone?phoneLink(u.phone):(loginOf(u)?esc(loginOf(u)):'—')}</td>
         <td data-label="Город">${u.city_id?`<span class="st-city">${esc(cityName(u.city_id))}</span>`:'<span class="st-dim">—</span>'}</td>
@@ -267,11 +273,12 @@ function renderStaff(){
   };
   if($('stq'))$('stq').oninput=e=>{staffFilters.q=e.target.value;redraw();};
   if($('stcity'))$('stcity').onchange=e=>{staffFilters.city=e.target.value;renderStaff();};
+  if($('stest'))$('stest').onchange=e=>{staffFilters.est=e.target.value;renderStaff();};
   if($('strole'))$('strole').onchange=e=>{staffFilters.role=e.target.value;renderStaff();};
   if($('stdept'))$('stdept').onchange=e=>{staffFilters.dept=e.target.value;renderStaff();};
   if($('stzpresp'))$('stzpresp').onchange=e=>{staffFilters.zpresp=e.target.value;renderStaff();};
   if($('stnoresp'))$('stnoresp').onchange=e=>{staffFilters.noresp=e.target.checked;if(e.target.checked)staffFilters.zpresp='';renderStaff();};
-  if($('streset'))$('streset').onclick=()=>{staffFilters={q:'',city:'',role:'',dept:'',zpresp:'',noresp:false};renderStaff();};
+  if($('streset'))$('streset').onclick=()=>{staffFilters={q:'',city:'',role:'',dept:'',zpresp:'',noresp:false,est:''};renderStaff();};
   // заголовок: первое нажатие — по возрастанию, второе — по убыванию, третье — снова по ФИО
   document.querySelectorAll('#staffTable th[data-ssort]').forEach(th=>th.onclick=e=>{e.stopPropagation();const k=th.dataset.ssort;
     if(staffSort.key!==k)staffSort={key:k,dir:1};else if(staffSort.dir>0)staffSort.dir=-1;else staffSort={key:'',dir:1};
@@ -892,6 +899,7 @@ function staffModal(id){
     <div class="grid2 st-card">
       <div class="st-sec">Сотрудник</div>
       <div class="field"><label>ФИО</label><input id="u_name" value="${esc(u.full_name||'')}"></div>
+      ${Object.prototype.hasOwnProperty.call(u,'emp_status')?`<div class="field"><label>Статус</label><select id="u_est" ${(isAdmin()||cOk)?'':'disabled'}><option value="active" ${u.emp_status!=='fired'?'selected':''}>Работает</option><option value="fired" ${u.emp_status==='fired'?'selected':''}>Уволен</option></select>${u.emp_status==='fired'&&u.fired_at?`<span class="hint">Уволен ${esc(fmtDateTime(u.fired_at))}</span>`:''}</div>`:''}
       <div class="field"><label>Город</label><select id="u_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${u.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div class="st-sec">Вход в CRM</div>
       <div class="field"><label>Телефон для входа</label><input id="u_phone" inputmode="numeric"></div>
@@ -992,6 +1000,7 @@ function staffModal(id){
         if((no||null)!==(u.courier_no||null))row.courier_no=no||null;
       }
       // звонки из приложения — и доставщику, и заборщику; меняет администратор
+      if((isAdmin()||cOk)&&$('u_est')&&val('u_est')!==(u.emp_status||'active'))row.emp_status=val('u_est');
       if(isAdmin()&&$('u_dept'))row.department_id=val('u_dept')||null;
       if(isAdmin()&&$('u_zpresp')){const el=$('u_zpresp');const rid=el.value.trim()?(el.dataset.selid||''):'';
         if(el.value.trim()&&!rid){stTabShow('zp');toast('Ответственного по ЗП выберите из списка или очистите поле');return false;}
