@@ -291,6 +291,250 @@
   @media(min-width:760px){.hd-in{padding-bottom:72px}.hero h1{font-size:38px}.sheet{min-height:0}}
   @media(max-width:380px){.hero h1{font-size:28px}.tab{font-size:13.5px}.facts b{font-size:16px}.hb{font-size:16px}}
   @media(max-width:480px){.tab{padding:12px 4px 11px}}
+  /* ═══ КАБИНЕТ МАГАЗИНА — макет владельца jyldam_partner_flow_vector (14.12.2026): своя шапка, нижняя панель, вызов курьера одной кнопкой, заказ формой ═══ */
+  body.shop-on .hd,body.shop-on .sheet,body.shop-on #swipeHint{display:none}
+  body.shop-on{background:#f1f3f9}
+  #shopApp{min-height:100vh;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  .sa-hd{position:relative;overflow:hidden;color:#fff;background:linear-gradient(165deg,#3159d0 0%,#2443b4 50%,#16349a 100%);padding-top:env(safe-area-inset-top)}
+  .sa-hd::before{content:'';position:absolute;width:420px;height:420px;border-radius:50%;right:-150px;top:-120px;background:rgba(160,185,245,.14)}
+  .sa-city{position:absolute;right:0;bottom:0;width:58%;max-width:340px;height:auto;pointer-events:none}
+  .sa-hd-in{position:relative;max-width:720px;margin:0 auto;padding:18px 18px 76px}
+  .sa-top{display:flex;align-items:center;gap:10px}
+  .sa-logo{height:36px;width:auto;display:block;margin-right:auto}
+  .sa-ib{width:48px;height:48px;border-radius:15px;border:0;background:rgba(255,255,255,.16);color:#fff;display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;flex:none;-webkit-tap-highlight-color:transparent}
+  .sa-ib svg{width:23px;height:23px}
+  .sa-ib i{position:absolute;top:-5px;right:-5px;min-width:22px;height:22px;border-radius:11px;background:#ee3d2f;color:#fff;font-size:12.5px;font-weight:800;font-style:normal;display:flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid #2b4cc1}
+  .sa-shop{margin-top:18px;display:inline-flex;align-items:center;gap:12px;padding:9px 16px 9px 9px;border-radius:18px;background:rgba(255,255,255,.15);border:0;color:#fff;cursor:pointer;max-width:100%;text-align:left;font:inherit;-webkit-tap-highlight-color:transparent}
+  .sa-shop .ic{width:46px;height:46px;border-radius:13px;background:#fff;color:#2443b4;display:flex;align-items:center;justify-content:center;flex:none}
+  .sa-shop .ic svg{width:24px;height:24px}
+  .sa-shop b{display:flex;align-items:center;gap:6px;font-size:17.5px;font-weight:800;line-height:1.2}
+  .sa-shop b svg{width:16px;height:16px;flex:none}
+  .sa-shop small{display:block;color:rgba(226,233,255,.82);font-size:14.5px;margin-top:1px}
+  .sa-shop .tx{min-width:0}
+  .sa-shop .tx b span,.sa-shop small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sa-body{position:relative;max-width:720px;margin:-52px auto 0;padding:0 14px;display:flex;flex-direction:column;gap:14px}
+  .sa-card{background:#fff;border-radius:26px;box-shadow:0 18px 44px -30px rgba(15,30,80,.5),0 1px 0 rgba(15,30,80,.03);padding:20px}
+  .sa-ttl{font-size:22px;font-weight:800;letter-spacing:-.02em;margin:0}
+  .sa-err{padding:11px 13px;border-radius:14px;background:#fde9e7;color:#a3241a;font-weight:600;font-size:14.5px;margin-top:12px}
+  .sa-okm{padding:11px 13px;border-radius:14px;background:#e6f5ea;color:#17703a;font-weight:600;font-size:14.5px;margin-top:12px}
+  /* большая зелёная кнопка */
+  .sa-call{text-align:center;padding:34px 20px 22px}
+  .sa-go{position:relative;width:230px;height:230px;margin:0 auto;border:0;padding:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;display:block}
+  .sa-go::before{content:'';position:absolute;inset:0;border-radius:50%;background:#eaf5ee}
+  .sa-go::after{content:'';position:absolute;inset:23px;border-radius:50%;background:radial-gradient(circle,#c6e6cf 55%,#d9efdf 100%)}
+  .sa-go span{position:absolute;inset:42px;border-radius:50%;z-index:1;background:linear-gradient(160deg,#3dcb72 0%,#24a556 60%,#1d9a4c 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    font-weight:800;font-size:15.5px;letter-spacing:.06em;box-shadow:0 18px 30px -16px rgba(20,120,60,.9);transition:transform .15s}
+  .sa-go span svg{width:50px;height:50px}
+  .sa-go:active span{transform:scale(.96)}
+  .sa-go:disabled{opacity:.7;cursor:default}
+  @keyframes saPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+  .sa-go::before{animation:saPulse 2.4s ease-in-out infinite}
+  .sa-call h2{font-size:30px;line-height:1.12;font-weight:800;letter-spacing:-.025em;margin:22px 0 4px}
+  .sa-call h2 em{display:block;font-style:normal;color:#1f9a4d}
+  .sa-call p{margin:4px 0 0;color:#5d6984;font-size:16.5px}
+  .sa-note{display:flex;gap:10px;text-align:left;margin-top:20px;padding:14px 16px;border-radius:18px;background:#e5f3e9;color:#1e6b3a;font-size:15px;line-height:1.4}
+  .sa-note svg{width:19px;height:19px;flex:none;margin-top:1px}
+  .sa-note b{display:block;color:#165a2e}
+  /* заявка на забор */
+  .sa-pk{display:flex;align-items:center;gap:14px;padding:16px 18px}
+  .sa-pk .ic{width:58px;height:58px;border-radius:17px;background:#fff1da;color:#b86c00;display:flex;align-items:center;justify-content:center;flex:none}
+  .sa-pk .ic svg{width:29px;height:29px}
+  .sa-pk .tx{flex:1;min-width:0}
+  .sa-pk .tx small{display:block;color:#5d6984;font-size:14px}
+  .sa-pk .tx b{display:block;font-size:19.5px;font-weight:800;letter-spacing:-.02em;line-height:1.25}
+  .sa-pk .tx span{display:block;color:#5d6984;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sa-pk .rt{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}
+  .sa-bdg{display:inline-flex;align-items:center;height:30px;padding:0 12px;border-radius:999px;font-size:13.5px;font-weight:800;white-space:nowrap}
+  .sa-bdg.warn{background:#ffecc8;color:#8a5600}
+  .sa-bdg.ok{background:#e2f4e7;color:#17703a}
+  .sa-bdg.blue{background:#e7ecfb;color:#2443b4}
+  .sa-bdg.err{background:#fde3df;color:#b02a1c}
+  .sa-bdg.grey{background:#eef0f5;color:#5d6984}
+  .sa-lnk{border:0;background:none;padding:0;color:#2443b4;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit}
+  .sa-pked{padding:0 18px 18px;margin-top:-4px}
+  .sa-pked label{display:block;font-size:13.5px;font-weight:700;color:#5d6984;margin:10px 0 5px}
+  .sa-pked input{height:50px;border-radius:14px;font-size:16px}
+  .sa-pked .row2{display:flex;gap:10px;margin-top:12px}
+  .sa-pked .row2 .btn{flex:1;height:48px}
+  /* форма заказа */
+  .sa-fh{display:flex;align-items:center;gap:14px;padding-bottom:18px;border-bottom:1px solid #eceff6}
+  .sa-fh .ic{width:54px;height:54px;border-radius:16px;background:#e9eefb;color:#2443b4;display:flex;align-items:center;justify-content:center;flex:none}
+  .sa-fh .ic svg{width:27px;height:27px}
+  .sa-fh .ic.ok{background:#e2f4e7;color:#1f8a46}
+  .sa-fh .tx{flex:1;min-width:0}
+  .sa-fh .tx small{display:block;color:#5d6984;font-size:14.5px;margin-top:2px}
+  .sa-sec{padding:18px 0;border-bottom:1px solid #eceff6}
+  .sa-sec:last-of-type{border-bottom:0}
+  .sa-sh{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .sa-sh i{width:30px;height:30px;border-radius:50%;background:#2443b4;color:#fff;font-style:normal;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;flex:none}
+  .sa-sh b{font-size:19px;font-weight:800;letter-spacing:-.015em}
+  .sa-sh .sa-bdg{margin-left:auto;height:28px;font-size:12.5px}
+  .sa-paste{padding:12px;border-radius:20px;background:#f0f3fa}
+  .sa-paste textarea{width:100%;min-height:74px;border:1.5px dashed #c5cee3;border-radius:15px;background:#fff;padding:12px 14px;font:inherit;font-size:16px;line-height:1.4;resize:none;outline:none;color:#0f1a3a}
+  .sa-paste textarea:focus{border-color:#2443b4}
+  .sa-paste .bar{display:flex;align-items:center;gap:10px;margin-top:10px}
+  .sa-paste .bar span{flex:1;font-size:13.5px;color:#6b7590}
+  .sa-pbtn{height:44px;padding:0 18px;border:0;border-radius:999px;background:#1d3a9e;color:#fff;font:inherit;font-weight:800;font-size:15px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;flex:none}
+  .sa-pbtn svg{width:18px;height:18px}
+  .sa-pbtn:disabled{opacity:.6}
+  .sa-fr{display:flex;align-items:center;gap:12px;min-height:54px;border-bottom:1px solid #eef1f7}
+  .sa-fr:last-child{border-bottom:0}
+  .sa-ck{width:22px;height:22px;border-radius:50%;flex:none;border:2px solid #d3d9e6;display:flex;align-items:center;justify-content:center}
+  .sa-ck.on{border:0;background:#22a057;color:#fff}
+  .sa-ck svg{width:13px;height:13px}
+  .sa-fr label{width:76px;flex:none;color:#5d6984;font-size:15px}
+  .sa-fr input{flex:1;min-width:0;height:44px;border:0;background:transparent;padding:0;font-weight:700;font-size:16.5px;border-radius:0;box-shadow:none!important;color:#0f1a3a}
+  .sa-fr input:focus{background:transparent}
+  .sa-fr input::placeholder{font-weight:500;color:#a6aec2}
+  .sa-fr .pen{width:20px;height:20px;color:#a6aec2;flex:none}
+  .sa-dvs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .sa-dv{border:1.5px solid #dde3ef;border-radius:20px;background:#fff;padding:14px;text-align:left;font:inherit;color:#0f1a3a;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .sa-dv.on{border:2px solid #2443b4;background:#eff3fd;padding:13.5px}
+  .sa-dv .t{display:flex;align-items:center;gap:10px}
+  .sa-dv .t .ic{width:42px;height:42px;border-radius:13px;background:#e9eefb;color:#2443b4;display:flex;align-items:center;justify-content:center;flex:none}
+  .sa-dv.on .t .ic{background:#2443b4;color:#fff}
+  .sa-dv .t .ic svg{width:22px;height:22px}
+  .sa-dv .t b{display:block;font-size:17px;font-weight:800;line-height:1.15}
+  .sa-dv.on .t b{color:#2443b4}
+  .sa-dv .t small{display:block;color:#5d6984;font-size:13px}
+  .sa-dv .p{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:12px}
+  .sa-dv .p b{font-size:22px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+  .sa-dv .p small{color:#5d6984;font-size:13px;white-space:nowrap}
+  .sa-sz{display:flex;align-items:center;gap:8px;margin-top:14px}
+  .sa-sz>span{width:70px;color:#5d6984;font-size:15px;flex:none}
+  .sa-sz button{flex:1;height:46px;border-radius:14px;border:1.5px solid #dde3ef;background:#f6f8fc;font:inherit;font-weight:800;font-size:16px;color:#5d6984;cursor:pointer}
+  .sa-sz button.on{background:#1d3a9e;border-color:#1d3a9e;color:#fff}
+  .sa-trk{display:flex;align-items:center;gap:12px;margin-top:14px;padding:13px 14px;border-radius:18px;border:1.5px dashed #ccd4e6;background:#f6f8fc}
+  .sa-trk .ic{width:44px;height:44px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;color:#0f1a3a}
+  .sa-trk .ic svg{width:26px;height:26px}
+  .sa-trk .tx{flex:1;min-width:0}
+  .sa-trk small{display:block;color:#5d6984;font-size:13.5px}
+  .sa-trk b{display:block;font-size:15.5px;font-weight:800;line-height:1.25;white-space:nowrap}.sa-trk .sa-bdg{flex:none}
+  .sa-trk em{display:block;font-style:normal;color:#8a93ab;font-size:13px}
+  .sa-seg{display:flex;gap:4px;padding:4px;border-radius:17px;background:#eef1f8}
+  .sa-seg button{flex:1;height:46px;border:0;border-radius:14px;background:transparent;font:inherit;font-size:16px;font-weight:700;color:#5d6984;cursor:pointer}
+  .sa-seg button.on{background:#fff;color:#2443b4;box-shadow:0 6px 16px -10px rgba(15,30,80,.6)}
+  .sa-rd{display:flex;align-items:center;gap:12px;width:100%;margin-top:10px;padding:14px;border:1.5px solid #dde3ef;border-radius:18px;background:#fff;font:inherit;color:#0f1a3a;text-align:left;cursor:pointer}
+  .sa-rd.on{border:2px solid #2443b4;background:#eff3fd;padding:13.5px}
+  .sa-rd .r{width:22px;height:22px;border-radius:50%;border:2px solid #c5cde0;flex:none;position:relative;background:#fff}
+  .sa-rd.on .r{border-color:#2443b4}
+  .sa-rd.on .r::after{content:'';position:absolute;inset:4px;border-radius:50%;background:#2443b4}
+  .sa-rd .ic{width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex:none;font-weight:900;font-size:17px}
+  .sa-rd .ic.kaspi{background:#f14635;color:#fff}
+  .sa-rd .ic.cash{color:#1f9a4d}
+  .sa-rd .ic svg{width:26px;height:26px}
+  .sa-rd b{display:block;font-size:16.5px;font-weight:800;line-height:1.2}
+  .sa-rd small{display:block;color:#5d6984;font-size:13.5px}
+  .sa-ok{display:flex;gap:12px;margin-top:12px;padding:14px 16px;border-radius:18px;background:#e5f3e9;color:#1f6b3b}
+  .sa-ok i{width:24px;height:24px;border-radius:50%;background:#22a057;color:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-style:normal}
+  .sa-ok i svg{width:14px;height:14px}
+  .sa-ok b{display:block;font-size:16.5px;color:#175a2f}
+  .sa-ok small{display:block;font-size:14px}
+  .sa-foot{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-top:18px;border-top:1px solid #eceff6}
+  .sa-foot span{color:#5d6984;font-size:16px}
+  .sa-foot b{font-size:27px;font-weight:800;letter-spacing:-.02em;white-space:nowrap}
+  .sa-save{width:100%;height:60px;margin-top:14px;border:0;border-radius:18px;background:#1d3a9e;color:#fff;font:inherit;font-size:18.5px;font-weight:800;cursor:pointer;box-shadow:0 16px 30px -18px rgba(29,58,158,.9)}
+  .sa-save:disabled{opacity:.6}
+  .sa-x{border:0;background:none;color:#5d6984;font:inherit;font-weight:700;font-size:15px;padding:10px 0 0;width:100%;cursor:pointer}
+  /* сохранён */
+  .sa-tr{display:flex;align-items:center;gap:14px;margin-top:16px;padding:14px 14px 14px 18px;border-radius:20px;background:#f2f4fa}
+  .sa-tr>svg{width:30px;height:30px;flex:none}
+  .sa-tr .tx{flex:1;min-width:0}
+  .sa-tr small{display:block;color:#5d6984;font-size:14px}
+  .sa-tr b{display:block;font-size:21px;font-weight:800;letter-spacing:.02em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .sa-cp{width:50px;height:50px;border-radius:14px;border:0;background:#fff;color:#2443b4;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
+  .sa-cp svg{width:22px;height:22px}
+  .sa-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .sa-chips span{height:36px;padding:0 14px;border-radius:12px;background:#eef1f8;color:#46526d;font-size:15px;font-weight:600;display:inline-flex;align-items:center}
+  .sa-acts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+  .sa-acts button{height:56px;border-radius:16px;border:0;font:inherit;font-size:17px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+  .sa-acts svg{width:21px;height:21px}
+  .sa-acts .p{background:#1d3a9e;color:#fff}
+  .sa-acts .s{background:#eef1fb;color:#1d3a9e}
+  .sa-new{width:100%;height:64px;border:0;border-radius:22px;background:#ffc21a;color:#14205a;font:inherit;font-size:20px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:12px;cursor:pointer;box-shadow:0 16px 30px -18px rgba(214,150,0,.9)}
+  .sa-new svg{width:24px;height:24px}
+  .sa-list h3{display:flex;align-items:center;margin:0 0 4px;font-size:19px;font-weight:800}
+  .sa-list h3 button{margin-left:auto}
+  .sa-li{display:flex;align-items:center;gap:13px;padding:13px 0;border-bottom:1px solid #eef1f7;cursor:pointer}
+  .sa-li:last-child{border-bottom:0}
+  .sa-li .ic{width:46px;height:46px;border-radius:14px;background:#eef1fb;color:#2443b4;display:flex;align-items:center;justify-content:center;flex:none}
+  .sa-li .ic svg{width:22px;height:22px}
+  .sa-li .tx{flex:1;min-width:0}
+  .sa-li .tx b{display:block;font-size:16.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sa-li .tx small{display:block;color:#5d6984;font-size:14px}
+  .sa-det{padding:2px 0 14px 59px;font-size:14.5px;color:#46526d;border-bottom:1px solid #eef1f7}
+  .sa-det div{margin-top:3px}
+  .sa-det .btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .sa-det .btns button,.sa-det .btns a{height:40px;padding:0 14px;border-radius:12px;border:0;background:#eef1fb;color:#1d3a9e;font:inherit;font-weight:700;font-size:14.5px;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
+  .sa-more{display:block;text-align:center;margin-top:12px;font-size:14.5px;color:#5d6984}
+  .sa-more button{color:#2443b4;font-weight:700}
+  /* посылки, финансы, профиль */
+  .sa-vh{font-size:26px;font-weight:800;letter-spacing:-.025em;margin:0 0 4px}
+  .sa-srch{position:relative;margin-top:14px}
+  .sa-srch input{padding-left:46px;height:52px;font-size:16px;border-radius:16px}
+  .sa-srch svg{position:absolute;left:15px;top:50%;transform:translateY(-50%);width:20px;height:20px;color:#7c87a3}
+  .sa-day{margin-top:14px;font-size:13px;font-weight:800;color:#8a93ab;text-transform:uppercase;letter-spacing:.04em}
+  .sa-mon{display:flex;align-items:center;gap:10px}
+  .sa-mon b{flex:1;text-align:center;font-size:18px;font-weight:800;text-transform:capitalize}
+  .sa-mon button{width:44px;height:44px;border-radius:14px;border:0;background:#eef1f8;color:#1d3a9e;font-size:20px;font-weight:800;cursor:pointer}
+  .sa-kp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .sa-kp div{padding:14px;border-radius:18px;background:#f3f5fa;min-width:0}
+  .sa-kp div.big{grid-column:1/-1;background:linear-gradient(160deg,#2f55c9,#1d3a9e);color:#fff}
+  .sa-kp small{display:block;font-size:13.5px;color:#5d6984;font-weight:600}
+  .sa-kp div.big small{color:rgba(226,233,255,.85)}
+  .sa-kp b{display:block;font-size:22px;font-weight:800;letter-spacing:-.02em;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sa-kp em{display:block;font-style:normal;font-size:13px;color:#7c87a3;margin-top:1px}
+  .sa-kp div.big em{color:rgba(226,233,255,.85)}
+  .sa-kp .red b{color:#b02a1c}
+  .sa-inv{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #eef1f7;font-size:14.5px}
+  .sa-inv:last-child{border-bottom:0}
+  .sa-inv .tx{flex:1;min-width:0}
+  .sa-inv .tx b{display:block;font-size:16px}
+  .sa-inv .tx small{color:#5d6984}
+  .sa-pr{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}
+  .sa-pr th,.sa-pr td{padding:9px 6px;border-bottom:1px solid #eef1f7;text-align:right}
+  .sa-pr th:first-child,.sa-pr td:first-child{text-align:left}
+  .sa-pr th{color:#8a93ab;font-size:13px;font-weight:700}
+  .sa-pr td{font-weight:700}
+  .sa-kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin-top:12px;font-size:15px}
+  .sa-kv span{color:#5d6984}
+  .sa-kv b{font-weight:700;min-width:0;overflow-wrap:anywhere}
+  .sa-mb{display:flex;align-items:center;gap:12px;width:100%;padding:14px 4px;border:0;border-bottom:1px solid #eef1f7;background:none;font:inherit;font-size:16.5px;font-weight:700;color:#0f1a3a;text-align:left;cursor:pointer;text-decoration:none}
+  .sa-mb:last-child{border-bottom:0}
+  .sa-mb .ic{width:42px;height:42px;border-radius:13px;background:#eef1fb;color:#2443b4;display:flex;align-items:center;justify-content:center;flex:none}
+  .sa-mb .ic svg{width:21px;height:21px}
+  .sa-mb.red{color:#b02a1c}
+  .sa-mb.red .ic{background:#fde3df;color:#b02a1c}
+  .sa-mb small{display:block;font-weight:500;color:#5d6984;font-size:13.5px}
+  .sa-mb .chev{margin-left:auto;width:18px;height:18px;color:#a6aec2;flex:none}
+  .sa-load{padding:30px 0;text-align:center;color:#8a93ab}
+  #shopApp .chat{max-height:none;min-height:220px;height:46vh}
+  /* нижняя панель */
+  .sa-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid #e3e7f0;padding-bottom:env(safe-area-inset-bottom)}
+  .sa-nav-in{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
+  .sa-nav button{height:70px;border:0;background:none;font:inherit;font-size:13.5px;font-weight:600;color:#8a93ab;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .sa-nav button svg{width:26px;height:26px}
+  .sa-nav button.on{color:#1d3a9e;font-weight:800}
+  .sa-toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;max-width:calc(100% - 32px);padding:12px 18px;border-radius:14px;background:#14205a;color:#fff;font-weight:600;font-size:15px;box-shadow:0 14px 30px -14px rgba(0,0,0,.6)}
+  /* накладная */
+  #saPrint{position:fixed;inset:0;z-index:300;background:#e9ecf3;overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 12px 30px}
+  .sa-wb{max-width:560px;margin:0 auto;background:#fff;border-radius:6px;padding:22px;color:#000;font-size:15px;box-shadow:0 10px 30px -20px rgba(0,0,0,.6)}
+  .sa-wb h1{font-size:18px;margin:0;font-weight:800;letter-spacing:.02em}
+  .sa-wb .hdr{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:8px}
+  .sa-wb .no{font-size:34px;font-weight:800;margin:14px 0 2px;text-align:center;letter-spacing:.04em}
+  .sa-wb svg.bc{display:block;margin:0 auto;max-width:100%;height:auto}
+  .sa-wb .bl{border:1.5px solid #000;border-radius:4px;padding:10px 12px;margin-top:12px}
+  .sa-wb .bl small{display:block;font-size:11px;text-transform:uppercase;font-weight:800;letter-spacing:.06em;color:#333}
+  .sa-wb .bl b{display:block;font-size:17px}
+  .sa-wb .pay{margin-top:12px;padding:10px 12px;border:2px solid #000;font-weight:800;font-size:17px;text-align:center}
+  .sa-wbb{max-width:560px;margin:14px auto 0;display:flex;gap:10px}
+  .sa-wbb button{flex:1;height:54px;border-radius:14px;border:0;font:inherit;font-size:17px;font-weight:800;cursor:pointer}
+  @media print{body.sa-printing>*:not(#saPrint){display:none!important}body.sa-printing #saPrint{position:static;background:#fff;padding:0}.sa-wbb{display:none!important}.sa-wb{box-shadow:none;max-width:none}}
+  @media(max-width:380px){.sa-call h2{font-size:26px}.sa-go{width:210px;height:210px}.sa-dv .p b{font-size:19px}.sa-fr label{width:66px}}
+  @media(min-width:760px){.sa-hd-in{padding-bottom:84px}}
+  .sa-fh .ic{width:48px;height:48px}.sa-fh .sa-bdg{align-self:flex-start}.sa-fh .sa-ttl{white-space:nowrap;font-size:21px}
+  .sa-pk{gap:12px;padding:15px 16px}.sa-pk .ic{width:50px;height:50px}.sa-pk .tx b{font-size:17px;white-space:nowrap}.sa-pk .tx small{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sa-tr b{font-size:18px;white-space:nowrap;overflow-wrap:normal;letter-spacing:0}
 </style>
 </head>
 <body>
@@ -538,7 +782,7 @@
   $('topBack').onclick = goBack;
   (function(){
     let sx = 0, sy = 0, on = false, dx = 0; const h = $('swipeHint');
-    document.addEventListener('touchstart', e => { const t = e.touches[0]; if (e.touches.length !== 1 || t.clientX > 32) { on = false; return; } on = true; sx = t.clientX; sy = t.clientY; dx = 0; }, {passive:true});
+    document.addEventListener('touchstart', e => { const t = e.touches[0]; if (e.touches.length !== 1 || t.clientX > 32 || document.body.classList.contains('shop-on')) { on = false; return; } on = true; sx = t.clientX; sy = t.clientY; dx = 0; }, {passive:true});
     document.addEventListener('touchmove', e => { if (!on) return; const t = e.touches[0]; dx = t.clientX - sx; const dy = Math.abs(t.clientY - sy);
       if (dy > 60 && dy > dx) { on = false; h.style.opacity = 0; h.style.transform = 'translateX(-60px)'; return; }
       const k = Math.max(0, Math.min(1, dx / 90)); h.style.opacity = k; h.style.transform = 'translateX(' + (-60 + k * 76) + 'px)'; }, {passive:true});
@@ -701,6 +945,7 @@
     ccPartnerLinks();
     ccView('ccPartner');
     if (localStorage.getItem(PAT)) return paLoad();
+    if (window.saClose) saClose();
     $('paAuth').classList.remove('hide'); $('paCab').classList.add('hide');
     if (name) $('ccPartnerNote').textContent = 'Ваш номер записан у магазина «' + name + '». Войдите или зарегистрируйтесь с этим номером — менеджер подтвердит вход.';
     paModePaint(); phInit();
@@ -743,8 +988,10 @@
       paMeV = j; paCab();
     } catch(e) { $('paCab').innerHTML = '<div class="msg">Нет связи с сервером.</div>'; }
   }
-  async function paLogout(){ const t = localStorage.getItem(PAT); localStorage.removeItem(PAT); paMeV = null; ccPartnerShow(''); if (t) { try { await api({action:'pa_logout', token: t}); } catch(e) {} } }
-  function paCab(){
+  async function paLogout(){ const t = localStorage.getItem(PAT); localStorage.removeItem(PAT); paMeV = null; if (window.saClose) saClose(); ccPartnerShow(''); if (t) { try { await api({action:'pa_logout', token: t}); } catch(e) {} } }
+  // новый вид кабинета (14.12.2026) — saOpen во втором скрипте страницы; прежняя вёрстка оставлена как paCabOld
+  function paCab(){ if (window.saOpen) return saOpen(); return paCabOld(); }
+  function paCabOld(){
     $('paAuth').classList.add('hide'); $('paCab').classList.remove('hide');
     const m = paMeV || {};
     const head = (t) => `<div class="pa-h"><h2>${t}</h2><button class="btn sm" type="button" id="paOut" style="margin-left:auto">Выйти</button></div>`;
@@ -977,6 +1224,449 @@
   if (sp.get('q')) { $('q').value = sp.get('q'); track(); }
   else if (location.hash === '#shop' || location.hash === '#courier') { document.querySelector('.tabs').classList.add('only'); tab('courier', true); }
   else if (location.hash === '#my' || localStorage.getItem(LS)) tab('my', true);
+/* ═══ КАБИНЕТ МАГАЗИНА — новый вид по макету владельца (14.12.2026) ═══
+   Главная: вызов курьера одной кнопкой → форма заказа (ИИ разбирает вставленный текст) → «Заказ сохранён».
+   Посылки, Финансы, Профиль — нижняя панель. Сервер — client-track: pa_me, pa_pickups, pa_create, pa_pickup_update,
+   pa_parse, pa_order_save, pa_orders, pa_finance, pa_chat. */
+(function(){
+  const I = {
+    search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+    bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+    shop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 10v10h16V10"/><path d="M3 4h18l1 5a3 3 0 0 1-5.5 1.5A3 3 0 0 1 12 10a3 3 0 0 1-4.5.5A3 3 0 0 1 2 9z"/><path d="M10 20v-5h4v5"/></svg>',
+    chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+    right:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+    truck:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h12v10H2z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="6" cy="17.5" r="1.8" fill="currentColor"/><circle cx="17" cy="17.5" r="1.8" fill="currentColor"/></svg>',
+    box:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>',
+    clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    pen:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 3.5l4 4L8 20H4v-4z"/></svg>',
+    clip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/></svg>',
+    bars:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="5" width="2" height="14"/><rect x="6.5" y="5" width="1" height="14"/><rect x="9" y="5" width="2.5" height="14"/><rect x="13" y="5" width="1" height="14"/><rect x="15.5" y="5" width="2" height="14"/><rect x="19" y="5" width="2" height="14"/></svg>',
+    cash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9v6M18 9v6"/></svg>',
+    copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>',
+    print:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>',
+    plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V21h-6v-6h-6v6H3z"/></svg>',
+    wallet:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/></svg>',
+    user:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>',
+    chat:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
+    wa:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.2-.7a11 11 0 0 1-4.3-3.8c-.3-.5-1.1-1.5-1.1-2.8s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.4.6-.4.4c-.1.2-.3.3-.1.6.2.3.8 1.3 1.7 2.1 1.2 1 2.1 1.3 2.4 1.5.3.1.5.1.7-.1l.9-1.1c.2-.3.4-.2.7-.1l1.9.9c.3.1.5.2.5.3.1.2.1.7-.1 1.3z"/></svg>',
+    phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/></svg>',
+    out:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/></svg>'
+  };
+  const CITY = '<svg class="sa-city" viewBox="0 0 340 170" fill="#fff" fill-opacity=".1"><rect x="20" y="70" width="38" height="100"/><rect x="66" y="40" width="34" height="130"/><rect x="108" y="86" width="44" height="84"/><circle cx="196" cy="62" r="20"/><rect x="192" y="80" width="8" height="90"/><rect x="186" y="30" width="20" height="16" rx="8"/><rect x="232" y="56" width="40" height="114"/><rect x="280" y="92" width="52" height="78"/></svg>';
+  const TOK = () => localStorage.getItem(PAT);
+  const sa = {view:'home', me:null, pks:null, ords:null, pkEdit:false, saved:null, editId:null, draft:null, busy:false, parsing:false,
+              oq:'', ofilt:'', psub:'orders', fin:null, finMonth:'', finBusy:false, err:'', openId:''};
+  const blankDraft = () => ({client:'', phone:'', city:'', index:'', address:'', delivery:'post', size:'S', payer:'sender', pay:'kaspi', paste:''});
+  const toast = (t) => { let el = document.getElementById('saToast'); if (!el) { el = document.createElement('div'); el.id = 'saToast'; el.className = 'sa-toast'; document.body.appendChild(el); }
+    el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, 2600); };
+  const lost = (j) => { if (j && (j._status === 401 || j.error === 'auth')) { localStorage.removeItem(PAT); saClose(); ccPartnerShow(''); return true; } return false; };
+  async function call(body){ body.token = TOK(); return api(body); }
+  const ph10 = v => String(v || '').replace(/\D/g, '').slice(-10);
+  const phTxt = v => { const d = ph10(v); return d.length === 10 ? '+7 ' + d.slice(0,3) + ' ' + d.slice(3,6) + ' ' + d.slice(6,8) + ' ' + d.slice(8) : (v || ''); };
+  const DONE = /забра|собра|отмен|выполн|закры/i;
+  const dayOf = t => { try { return new Date(t).toLocaleDateString('sv-SE', {timeZone:'Asia/Almaty'}); } catch(e) { return String(t || '').slice(0, 10); } };
+  const addrOf = o => { const a = String(o.address || ''), c = String(o.city || ''); return c && a.toLowerCase().indexOf(c.toLowerCase()) < 0 ? (a ? c + ', ' + a : c) : a; };
+
+  window.saOpen = function(){
+    paMeV = paMeV || {};
+    sa.me = paMeV;
+    let app = document.getElementById('shopApp');
+    if (!app) { app = document.createElement('div'); app.id = 'shopApp'; document.body.appendChild(app); }
+    document.body.classList.add('shop-on');
+    if (!sa.draft) sa.draft = blankDraft();
+    saPaint(); saLoadHome();
+  };
+  window.saClose = function(){ document.body.classList.remove('shop-on'); const a = document.getElementById('shopApp'); if (a) a.remove(); Object.assign(sa, {pks:null, ords:null, saved:null, editId:null, fin:null, view:'home'}); };
+
+  function head(){
+    const p = (sa.me && sa.me.partner) || {};
+    const bad = (sa.ords || []).filter(o => o.send === '8' && Date.now() - new Date(o.created_at) < 7 * 864e5).length;
+    return `<div class="sa-hd">${CITY}<div class="sa-hd-in"><div class="sa-top"><img class="sa-logo" src="assets/logo-white.svg" alt="Jyldam Logistics">`
+      + `<button class="sa-ib" type="button" data-sa="find" aria-label="Поиск посылки">${I.search}</button>`
+      + `<button class="sa-ib" type="button" data-sa="bell" aria-label="Отказы за неделю">${I.bell}${bad ? '<i>' + bad + '</i>' : ''}</button></div>`
+      + `<button class="sa-shop" type="button" data-sa="prof"><span class="ic">${I.shop}</span><span class="tx"><b><span>${esc(p.name || 'Магазин')}</span>${I.chev}</b><small>${esc([p.city, p.address].filter(Boolean).join(', ') || phTxt(sa.me.phone))}</small></span></button></div></div>`;
+  }
+  function nav(){
+    const b = (v, ic, t) => `<button type="button" data-nav="${v}" class="${sa.view === v ? 'on' : ''}">${ic}<span>${t}</span></button>`;
+    return `<nav class="sa-nav"><div class="sa-nav-in">${b('home', I.home, 'Главная')}${b('parcels', I.box, 'Посылки')}${b('fin', I.wallet, 'Финансы')}${b('prof', I.user, 'Профиль')}</div></nav>`;
+  }
+  function saPaint(){
+    const app = document.getElementById('shopApp'); if (!app) return;
+    const m = sa.me || {};
+    let body;
+    if (m.status !== 'active') {
+      body = `<div class="sa-card"><h2 class="sa-ttl">Вход на проверке</h2><p style="color:#5d6984;margin:8px 0 0;line-height:1.45">Номер ${esc(phTxt(m.phone))} записан у магазина, с которым мы работаем. Кабинет откроется после проверки менеджером — обычно в течение рабочего дня.</p>`
+        + `<button class="sa-save" type="button" data-sa="recheck">Проверить ещё раз</button><button class="sa-x" type="button" data-sa="logout">Выйти</button>`
+        + `<p style="color:#5d6984;font-size:14.5px;margin:14px 0 0">Срочно нужен курьер? <a href="tel:+77072109898" style="color:#1d3a9e;font-weight:800">+7 707 210 98 98</a></p></div>`;
+      app.innerHTML = head() + `<div class="sa-body">${body}</div>`;
+    } else {
+      body = sa.view === 'parcels' ? vParcels() : sa.view === 'fin' ? vFin() : sa.view === 'prof' ? vProf() : sa.view === 'chat' ? vChat() : vHome();
+      app.innerHTML = head() + `<div class="sa-body">${body}</div>` + nav();
+    }
+    bind(app);
+  }
+
+  // ── Главная ──
+  function activePk(){
+    const m = sa.me || {};
+    const xs = (sa.pks || []).filter(k => (k.date === m.today || k.date === m.tomorrow) && !DONE.test(k.status || ''));
+    return xs.find(k => k.date === m.today) || xs[0] || null;
+  }
+  async function saLoadHome(){
+    if ((sa.me || {}).status !== 'active') return;
+    try {
+      const [pk, od] = await Promise.all([call({action:'pa_pickups'}), call({action:'pa_orders'})]);
+      if (lost(pk) || lost(od)) return;
+      sa.pks = pk.items || []; sa.ords = od.items || [];
+    } catch(e) { sa.pks = sa.pks || []; sa.ords = sa.ords || []; sa.err = 'Нет связи с сервером.'; }
+    saPaint();
+  }
+  function pkCard(k){
+    const m = sa.me, today = k.date === m.today;
+    const st = /в пути|выехал|едет/i.test(k.status || '') ? ['Курьер едет', 'ok'] : ['Ждём', 'warn'];
+    const n = (sa.ords || []).filter(o => o.pickup_id === k.id).length || k.made || 0;
+    let h = `<div class="sa-card" style="padding:0"><div class="sa-pk"><span class="ic">${I.truck}</span><div class="tx"><small>Активная заявка на забор</small>`
+      + `<b>${today ? 'Сегодня' : 'Завтра'}, 11:00–16:00</b><span>${esc(k.address || '')} · ${n} ${plural(n, 'заказ', 'заказа', 'заказов')}</span></div>`
+      + `<div class="rt"><span class="sa-bdg ${st[1]}">${st[0]}</span><button class="sa-lnk" type="button" data-sa="pkedit">${sa.pkEdit ? 'закрыть' : 'изменить'}</button></div></div>`;
+    if (sa.pkEdit) h += `<div class="sa-pked"><label for="saPkAddr">Откуда забрать</label><input id="saPkAddr" value="${esc(k.address || '')}">`
+      + `<label for="saPkCm">Комментарий для курьера</label><input id="saPkCm" value="${esc(k.comment || '')}" placeholder="Этаж, ориентир, время">`
+      + `<div class="row2"><button class="btn" type="button" data-sa="pkedit">Отмена</button><button class="btn pri" type="button" data-sa="pksave">Сохранить</button></div>`
+      + `<p style="color:#5d6984;font-size:13.5px;margin:10px 0 0">Перенести или отменить заявку: <a href="tel:+77072109898" style="color:#1d3a9e;font-weight:700">+7 707 210 98 98</a></p></div>`;
+    return h + '</div>';
+  }
+  function vHome(){
+    if (sa.pks === null) return `<div class="sa-card sa-load">Загружаем…</div>`;
+    const k = activePk();
+    if (!k) {
+      const m = sa.me;
+      return `<div class="sa-card sa-call"><button class="sa-go" type="button" data-sa="call" ${sa.busy ? 'disabled' : ''}><span>${I.truck}${sa.busy ? 'ВЫЗЫВАЕМ…' : 'НАЖМИТЕ'}</span></button>`
+        + `<h2>Вызвать курьера<em>и создать заказы</em></h2><p>Курьер приедет и заберёт посылки${m.today_ok ? '' : ' — завтра, ' + esc(ruDay(m.tomorrow))}</p>`
+        + (sa.err ? `<div class="sa-err">${esc(sa.err)}</div>` : '')
+        + `<div class="sa-note">${I.clock}<div><b>Заявки на забор заказов на сегодня принимаются до 12:00.</b>После 12:00 заявка забирается завтра.</div></div></div>`;
+    }
+    return pkCard(k) + (sa.saved ? vSaved(k) : vForm(k)) + todayList(k);
+  }
+  function plural(n, a, b, c){ n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; }
+  function price(kind, size){ const p = (sa.me.prices || {})[kind] || {}; return p[size]; }
+
+  function vForm(k){
+    const d = sa.draft, m = sa.me, post = d.delivery === 'post';
+    const zero = (m.zero || {})[d.delivery];
+    const pr = price(d.delivery, d.size);
+    const f = (key, lbl, ph, extra) => `<div class="sa-fr"><span class="sa-ck ${String(d[key] || '').trim() ? 'on' : ''}">${String(d[key] || '').trim() ? I.check : ''}</span><label for="saF_${key}">${lbl}</label>`
+      + `<input id="saF_${key}" data-fk="${key}" value="${esc(d[key])}" placeholder="${ph}" ${extra || ''}><span class="pen">${I.pen}</span></div>`;
+    const cities = m.cities || [];
+    const cityF = post ? f('city', 'Город', 'Город получателя', 'autocomplete="off"')
+      : `<div class="sa-fr"><span class="sa-ck ${d.city ? 'on' : ''}">${d.city ? I.check : ''}</span><label for="saF_city">Город</label><select id="saF_city" data-fk="city" style="flex:1;min-width:0;height:44px;border:0;background:transparent;font:inherit;font-weight:700;font-size:16.5px;color:#0f1a3a;padding:0">`
+        + `<option value="">— выберите —</option>` + (cities.some(c => (c.name || c) === d.city) || !d.city ? '' : `<option selected>${esc(d.city)}</option>`)
+        + cities.map(c => { const nm = c.name || c; return `<option ${nm === d.city ? 'selected' : ''}>${esc(nm)}</option>`; }).join('') + `</select><span class="pen">${I.chev}</span></div>`;
+    const dv = (kind, t, sub, days) => { const p = price(kind, d.size); return `<button type="button" class="sa-dv ${d.delivery === kind ? 'on' : ''}" data-dv="${kind}"><span class="t"><span class="ic">${kind === 'post' ? I.box : I.truck}</span><span><b>${t}</b><small>${sub}</small></span></span>`
+      + `<span class="p"><b>${(m.zero || {})[kind] ? 'по счёту' : p != null ? money(p) : '—'}</b><small>${days}</small></span></button>`; };
+    let pay;
+    if (zero) pay = `<div class="sa-ok"><i>${I.check}</i><div><b>Доставку оплачиваете по счёту</b><small>По вашему договору доставка считается раз в месяц — получатель её не платит.</small></div></div>`;
+    else {
+      pay = `<div class="sa-seg"><button type="button" data-payer="sender" class="${d.payer === 'sender' ? 'on' : ''}">Отправитель</button><button type="button" data-payer="recipient" class="${d.payer === 'recipient' ? 'on' : ''}">Получатель</button></div>`;
+      pay += d.payer === 'sender'
+        ? `<button type="button" class="sa-rd ${d.pay === 'kaspi' ? 'on' : ''}" data-pay="kaspi"><span class="r"></span><span class="ic kaspi">K</span><span><b>Счёт на Kaspi</b><small>пришлём ссылку на оплату</small></span></button>`
+          + `<button type="button" class="sa-rd ${d.pay === 'cash' ? 'on' : ''}" data-pay="cash"><span class="r"></span><span class="ic cash">${I.cash}</span><span><b>Наличными курьеру</b><small>при заборе посылки</small></span></button>`
+        : `<div class="sa-ok"><i>${I.check}</i><div><b>Получатель оплатит доставку</b><small>Курьеру или на почте при получении посылки</small></div></div>`;
+    }
+    const sum = zero ? 'по счёту' : pr != null ? money(pr) : '—';
+    return `<div class="sa-card" id="saForm"><div class="sa-fh"><span class="ic">${I.box}</span><div class="tx"><h2 class="sa-ttl">${sa.editId ? 'Изменить заказ' : 'Новый заказ'}</h2>`
+      + `<small>${sa.editId ? '№ ' + esc(sa.saved0code || '') + ' · ' : ''}в заявке на ${k.date === m.today ? 'сегодня' : 'завтра'}</small></div><span class="sa-bdg grey">черновик</span></div>`
+      + `<div class="sa-sec"><div class="sa-sh"><i>1</i><b>Получатель</b><span class="sa-bdg ok">ИИ заполнит</span></div>`
+      + `<div class="sa-paste"><textarea id="saPaste" rows="2" placeholder="Вставьте сообщение с данными получателя: имя, телефон, город, адрес">${esc(d.paste)}</textarea>`
+      + `<div class="bar"><span>${sa.parsing ? 'Разбираем…' : 'Поля ниже заполнятся сами'}</span><button class="sa-pbtn" type="button" data-sa="paste" ${sa.parsing ? 'disabled' : ''}>${I.clip}Вставить</button></div></div>`
+      + `<div style="margin-top:8px">${f('client', 'Имя', 'Имя и фамилия')}${f('phone', 'Телефон', '+7 700 000 00 00', 'inputmode="tel"')}${cityF}${post ? f('index', 'Индекс', '6 цифр', 'inputmode="numeric" maxlength="6"') : ''}${f('address', 'Адрес', 'Улица, дом, квартира')}</div></div>`
+      + `<div class="sa-sec"><div class="sa-sh"><i>2</i><b>Доставка</b></div><div class="sa-dvs">${dv('post', 'Почта', 'Казпочта', '5–7 дней')}${dv('courier', 'Курьер', 'до двери', '1–2 дня')}</div>`
+      + `<div class="sa-sz"><span>Размер</span>${['S','M','L'].map(z => `<button type="button" data-sz="${z}" class="${d.size === z ? 'on' : ''}">${z}</button>`).join('')}</div>`
+      + (post ? `<div class="sa-trk"><span class="ic">${I.bars}</span><div class="tx"><small>Трек-номер Казпочты</small><b>Присвоим автоматически</b><em>сразу после сохранения заказа</em></div><span class="sa-bdg blue">авто</span></div>` : '') + `</div>`
+      + `<div class="sa-sec"><div class="sa-sh"><i>3</i><b>Оплата доставки</b></div>${pay}</div>`
+      + `<div class="sa-foot"><span>Доставка · ${zero ? 'по договору' : d.payer === 'sender' ? 'вы платите' : 'платит получатель'}</span><b>${sum}</b></div>`
+      + (sa.err ? `<div class="sa-err">${esc(sa.err)}</div>` : '')
+      + `<button class="sa-save" type="button" data-sa="save" ${sa.busy ? 'disabled' : ''}>${sa.busy ? 'Сохраняем…' : sa.editId ? 'Сохранить изменения' : 'Сохранить заказ'}</button>`
+      + (sa.editId ? `<button class="sa-x" type="button" data-sa="canceledit">Отменить изменение</button>` : '') + `</div>`;
+  }
+  function vSaved(){
+    const s = sa.saved;
+    const kind = s.delivery === 'post' ? 'Почта' : 'Курьер';
+    const payTxt = s.sender ? (s.via === 'pickup_gold' ? 'наличными курьеру' : (sa.me.zero || {})[s.delivery] ? 'по счёту' : 'Kaspi') : 'платит получатель';
+    return `<div class="sa-card"><div class="sa-fh" style="border:0;padding:0"><span class="ic ok">${I.check}</span><div class="tx"><h2 class="sa-ttl">Заказ сохранён</h2>`
+      + `<small>№ ${esc(s.code)} · ${esc(String(s.client || '').split(' ')[0])}${s.city ? ' · ' + esc(s.city) : ''}</small></div></div>`
+      + (s.track ? `<div class="sa-tr">${I.bars}<div class="tx"><small>Трек-номер</small><b>${esc(s.track)}</b></div><button class="sa-cp" type="button" data-copy="${esc(s.track)}" aria-label="Скопировать трек">${I.copy}</button></div>`
+                 : `<div class="sa-tr">${I.bars}<div class="tx"><small>Номер заказа — напишите на пакете</small><b>${esc(s.code)}</b></div><button class="sa-cp" type="button" data-copy="${esc(s.code)}" aria-label="Скопировать номер">${I.copy}</button></div>`)
+      + `<div class="sa-chips"><span>${kind} · ${esc(s.size || 'S')}</span><span>${s.price != null ? money(s.price) + ' · ' : ''}${payTxt}</span></div>`
+      + `<div class="sa-acts"><button class="p" type="button" data-wb="${esc(s.id)}">${I.print}Накладная</button><button class="s" type="button" data-edit="${esc(s.id)}">${I.pen}Изменить</button></div></div>`
+      + `<button class="sa-new" type="button" data-sa="new">${I.plus}Новый заказ</button>`;
+  }
+  function badge(o){
+    const cs = o.courier_status || '';
+    if (/^опл/i.test(cs) || o.send === '5' || /вруч|получен/i.test(o.kz_status || '')) return ['Доставлен', 'ok'];
+    if (o.send === '8' || /отказ/i.test(cs)) return ['Отказ', 'err'];
+    if (o.send === '0' || o.at_warehouse) return ['В пути', 'ok'];
+    if (DONE.test(o.pickup_status || '') && !/отмен/i.test(o.pickup_status || '')) return ['Забрали', 'ok'];
+    if (Date.now() - new Date(o.created_at) < 30 * 60e3) return ['Новый', 'blue'];
+    return ['Ждёт курьера', 'warn'];
+  }
+  function ordRow(o, det){
+    const b = badge(o), first = String(o.client || 'получатель не указан').split(' ')[0];
+    const where = o.kind === 'post' ? (o.city || o.index || 'почта') : (o.city || '');
+    let h = `<div class="sa-li" data-oid="${esc(o.id)}"><span class="ic">${I.box}</span><div class="tx"><b>${esc(first)}${where ? ' · ' + esc(where) : ''}</b><small>№${esc(o.code)} · ${o.kind === 'post' ? 'Почта' : 'Курьер'}</small></div><span class="sa-bdg ${b[1]}">${b[0]}</span></div>`;
+    if (det && sa.openId === o.id) {
+      h += `<div class="sa-det"><div>${esc(o.client || '')} · ${esc(phTxt(o.phone))}</div><div>${esc([addrOf(o), o.index].filter(Boolean).join(', '))}</div>`
+        + `<div>Размер ${esc(o.size || 'S')} · ${o.sender ? 'платите вы' + (o.price != null ? ' ' + money(o.price) : '') : 'получатель платит ' + money(o.sum)}${o.courier_status ? ' · ' + esc(o.courier_status) : ''}</div>`
+        + (o.track ? `<div>Трек: <b>${esc(o.track)}</b></div>` : '')
+        + `<div class="btns"><button type="button" data-wb="${esc(o.id)}">Накладная</button>${o.editable ? `<button type="button" data-edit="${esc(o.id)}">Изменить</button>` : ''}`
+        + (o.track ? `<a href="?q=${encodeURIComponent(o.track)}">Где посылка</a>` : `<a href="?q=${encodeURIComponent(o.code)}">Где посылка</a>`) + `</div></div>`;
+    }
+    return h;
+  }
+  function todayList(k){
+    const xs = (sa.ords || []).filter(o => o.pickup_id === k.id);
+    if (!xs.length) return '';
+    return `<div class="sa-card sa-list"><h3>Заказы ${k.date === sa.me.today ? 'за сегодня' : 'на завтра'}<button class="sa-lnk" type="button" data-nav="parcels">Все →</button></h3>${xs.slice(0, 30).map(o => ordRow(o, true)).join('')}</div>`;
+  }
+
+  // ── сохранение и разбор ──
+  function readForm(){
+    const d = sa.draft; const box = document.getElementById('saForm'); if (!box) return;
+    box.querySelectorAll('[data-fk]').forEach(el => { d[el.dataset.fk] = el.value; });
+    const t = document.getElementById('saPaste'); if (t) d.paste = t.value;
+  }
+  async function doParse(){
+    readForm();
+    const t = document.getElementById('saPaste');
+    if (t && !t.value.trim() && navigator.clipboard && navigator.clipboard.readText) { try { t.value = await navigator.clipboard.readText(); sa.draft.paste = t.value; } catch(e) {} }
+    const text = (sa.draft.paste || '').trim();
+    if (text.length < 5) { toast('Вставьте в поле сообщение с данными получателя'); if (t) t.focus(); return; }
+    sa.parsing = true; sa.err = ''; saPaint();
+    try {
+      const j = await call({action:'pa_parse', text});
+      if (lost(j)) return;
+      if (j.error) sa.err = j.error;
+      else {
+        const f = j.fields || {}, d = sa.draft;
+        ['client','phone','city','index','address'].forEach(x => { if (f[x]) d[x] = String(f[x]); });
+        if (f.delivery === 'post' || f.delivery === 'courier') d.delivery = f.delivery;
+        if (/^[SML]$/.test(f.size || '')) d.size = f.size;
+        if (d.phone) d.phone = phTxt(d.phone);
+        toast('Данные разобраны — проверьте поля');
+      }
+    } catch(e) { sa.err = 'Нет связи с сервером. Попробуйте ещё раз.'; }
+    sa.parsing = false; saPaint();
+  }
+  async function doSave(allowDup){
+    readForm();
+    const d = sa.draft, post = d.delivery === 'post';
+    let addr = d.address.trim();
+    if (post && d.city.trim() && addr.toLowerCase().indexOf(d.city.trim().toLowerCase()) < 0) addr = d.city.trim() + ', ' + addr;
+    const order = {client: d.client.trim(), phone: ph10(d.phone), city: d.city.trim(), address: addr, index: d.index.replace(/\D/g, ''),
+                   delivery: d.delivery, size: d.size, payer: d.payer, pay: d.pay, allow_duplicate: !!allowDup};
+    sa.busy = true; sa.err = ''; saPaint();
+    try {
+      const j = await call(Object.assign({action:'pa_order_save', order}, sa.editId ? {id: sa.editId} : {}));
+      if (lost(j)) return;
+      const r = sa.editId ? j : ((j.results || [])[0] || j);
+      if (j.error && !r.id) sa.err = j.error;
+      else if (r.incomplete) sa.err = 'Не хватает: ' + (r.missing || []).join(', ') + ((r.notes || []).length ? '. ' + r.notes.join('. ') : '');
+      else if (r.existing) {
+        sa.busy = false;
+        const ex = r.existing;
+        if (confirm('На этот номер уже есть заказ № ' + ex.code + (ex.client ? ' (' + ex.client + ')' : '') + (ex.track ? ', трек ' + ex.track : '') + '.\n\nЭто новая посылка? «ОК» — создать ещё один заказ.')) return doSave(true);
+        sa.err = 'Заказ не создан — у получателя уже есть заказ № ' + ex.code + '.';
+      } else if (r.error) sa.err = r.error;
+      else if (r.ok || r.id) {
+        sa.saved = Object.assign({}, r, {client: r.client || order.client, city: post ? '' : (r.to || order.city)});
+        if (post && order.city) sa.saved.city = order.city;
+        sa.editId = null; sa.draft = blankDraft();
+        sa.busy = false; saPaint(); window.scrollTo({top: 0, behavior: 'smooth'});
+        saLoadHome(); return;
+      } else sa.err = 'Не удалось сохранить заказ.';
+    } catch(e) { sa.err = 'Нет связи с сервером. Попробуйте ещё раз.'; }
+    sa.busy = false; saPaint();
+    const er = document.querySelector('#saForm .sa-err'); if (er) er.scrollIntoView({block:'center', behavior:'smooth'});
+  }
+  function startEdit(id){
+    const o = (sa.ords || []).find(x => x.id === id) || (sa.saved && sa.saved.id === id ? sa.saved : null);
+    if (!o) return;
+    if (o.editable === false) { toast('Заказ уже у курьера — изменить можно через менеджера'); return; }
+    const full = (sa.ords || []).find(x => x.id === id) || {};
+    sa.draft = Object.assign(blankDraft(), {client: full.client || o.client || '', phone: phTxt(full.phone || ''), city: full.city || '', index: full.index || '', address: full.address || '',
+      delivery: full.kind || o.delivery || 'post', size: full.size || o.size || 'S', payer: (full.sender != null ? full.sender : o.sender) ? 'sender' : 'recipient', pay: (full.via || o.via) === 'pickup_gold' ? 'cash' : 'kaspi'});
+    sa.editId = id; sa.saved0code = full.code || o.code; sa.saved = null; sa.err = ''; sa.view = 'home'; saPaint();
+    const f = document.getElementById('saForm'); if (f) f.scrollIntoView({behavior:'smooth'});
+  }
+  async function callCourier(){
+    const m = sa.me, p = m.partner || {};
+    sa.busy = true; sa.err = ''; saPaint();
+    try {
+      const j = await call({action:'pa_create', data:{day: m.today_ok ? 'today' : 'tomorrow', orders: '', address: p.address || '', comment: ''}});
+      if (lost(j)) return;
+      if (j.error) sa.err = j.error;
+      else { toast('Курьер вызван на ' + ruDay(j.day) + ', ' + (j.window || 'с 11:00 до 16:00')); sa.saved = null; sa.editId = null; }
+    } catch(e) { sa.err = 'Нет связи с сервером. Попробуйте ещё раз.'; }
+    sa.busy = false; await saLoadHome();
+  }
+  async function pkSave(){
+    const k = activePk(); if (!k) return;
+    const address = document.getElementById('saPkAddr').value.trim(), comment = document.getElementById('saPkCm').value.trim();
+    try {
+      const j = await call({action:'pa_pickup_update', pickup: k.id, data:{address, comment}});
+      if (lost(j)) return;
+      if (j.error) { toast(j.error); return; }
+      k.address = address; k.comment = comment; sa.pkEdit = false; toast('Заявка изменена'); saPaint();
+    } catch(e) { toast('Нет связи с сервером'); }
+  }
+
+  // ── накладная ──
+  function loadBarcode(){
+    if (window.JsBarcode) return Promise.resolve();
+    return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  }
+  async function waybill(id){
+    const o = Object.assign({}, (sa.saved && sa.saved.id === id) ? sa.saved : {}, (sa.ords || []).find(x => x.id === id) || {});
+    if (!o.code) return;
+    const p = (sa.me.partner || {}), post = (o.kind || o.delivery) === 'post';
+    const pay = o.sender ? 'Доставка оплачена отправителем' : 'К оплате при получении: ' + money(o.sum);
+    const box = document.createElement('div'); box.id = 'saPrint';
+    box.innerHTML = `<div class="sa-wb"><div class="hdr"><h1>JYLDAM LOGISTICS</h1><span>${esc(fmtD(dayOf(o.created_at || Date.now())))}</span></div>`
+      + `<div class="no">№ ${esc(o.code)}</div><svg class="bc" id="saBc"></svg>`
+      + `<div class="bl"><small>Получатель</small><b>${esc(o.client || '')}</b>${esc(phTxt(o.phone))}<br>${esc(addrOf(o))}${o.index ? '<br>Индекс ' + esc(o.index) : ''}</div>`
+      + `<div class="bl"><small>Отправитель</small><b>${esc(p.name || '')}</b>${esc(phTxt(sa.me.phone))}${p.address ? '<br>' + esc([p.city, p.address].filter(Boolean).join(', ')) : ''}</div>`
+      + `<div class="bl"><small>Доставка</small><b>${post ? 'Почта (Казпочта)' : 'Курьер до двери'} · размер ${esc(o.size || 'S')}</b>${o.track ? 'Трек-номер: <b style="display:inline">' + esc(o.track) + '</b>' : ''}</div>`
+      + `<div class="pay">${pay}</div></div>`
+      + `<div class="sa-wbb"><button type="button" style="background:#eef1fb;color:#1d3a9e" data-wbx>Закрыть</button><button type="button" style="background:#1d3a9e;color:#fff" data-wbp>${'Печать'}</button></div>`;
+    document.body.appendChild(box);
+    box.querySelector('[data-wbx]').onclick = () => box.remove();
+    box.querySelector('[data-wbp]').onclick = () => { document.body.classList.add('sa-printing'); window.print(); setTimeout(() => document.body.classList.remove('sa-printing'), 500); };
+    try { await loadBarcode(); JsBarcode('#saBc', String(o.code), {format:'CODE128', height:70, width:2.4, displayValue:false, margin:4}); } catch(e) {}
+  }
+
+  // ── Посылки ──
+  function vParcels(){
+    const seg = `<div class="sa-seg" style="margin-top:14px"><button type="button" data-psub="orders" class="${sa.psub === 'orders' ? 'on' : ''}">Заказы</button><button type="button" data-psub="pickups" class="${sa.psub === 'pickups' ? 'on' : ''}">Заявки на забор</button></div>`;
+    let h = `<div class="sa-card"><h2 class="sa-vh">Посылки</h2><div style="color:#5d6984;font-size:14.5px">За последние 30 дней</div>${seg}`;
+    if (sa.psub === 'pickups') return h + `<div id="saPkList" style="margin-top:12px"></div></div>`;
+    h += `<div class="sa-srch">${I.search}<input id="saOq" type="search" placeholder="Номер, трек, имя или телефон" value="${esc(sa.oq)}"></div>`;
+    const fl = [['', 'Все'], ['wait', 'Ждут курьера'], ['way', 'В пути'], ['done', 'Доставлены'], ['bad', 'Отказ']];
+    h += `<div class="sa-chips">${fl.map(([v, t]) => `<button type="button" data-of="${v}" class="sa-bdg ${sa.ofilt === v ? 'blue' : 'grey'}" style="border:0;cursor:pointer;height:34px">${t}</button>`).join('')}</div>`;
+    if (sa.ords === null) return h + `<div class="sa-load">Загружаем…</div></div>`;
+    const q = sa.oq.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+    const map = {wait:['Ждёт курьера','Новый','Забрали'], way:['В пути'], done:['Доставлен'], bad:['Отказ']};
+    const xs = (sa.ords || []).filter(o => {
+      if (sa.ofilt && map[sa.ofilt].indexOf(badge(o)[0]) < 0) return false;
+      if (!q) return true;
+      return [o.code, o.track, o.client].some(v => String(v || '').toLowerCase().indexOf(q) >= 0) || (qd.length >= 4 && String(o.phone || '').indexOf(qd) >= 0);
+    });
+    if (!xs.length) return h + `<div class="sa-load">${q || sa.ofilt ? 'Ничего не найдено' : 'Заказов за 30 дней нет'}</div></div>`;
+    let last = '', body = '';
+    xs.slice(0, 300).forEach(o => { const d = dayOf(o.created_at); if (d !== last) { last = d; body += `<div class="sa-day">${d === sa.me.today ? 'Сегодня' : esc(fmtD(d))}</div>`; } body += ordRow(o, true); });
+    return h + `<div class="sa-list" id="saOl">${body}</div>${xs.length > 300 ? '<div class="sa-more">Показаны 300 — уточните поиск</div>' : ''}</div>`;
+  }
+
+  // ── Финансы ──
+  function curMonth(){ return String(sa.me.today || new Date().toISOString()).slice(0, 7); }
+  function shiftMonth(m, k){ let [y, mm] = m.split('-').map(Number); mm += k; if (mm < 1) { mm = 12; y--; } if (mm > 12) { mm = 1; y++; } return y + '-' + String(mm).padStart(2, '0'); }
+  const MON = ['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+  async function finLoad(){
+    if (!sa.finMonth) sa.finMonth = curMonth();
+    sa.finBusy = true; saPaint();
+    try { const j = await call({action:'pa_finance', month: sa.finMonth}); if (lost(j)) return; sa.fin = j.error ? {error: j.error} : j; }
+    catch(e) { sa.fin = {error:'Нет связи с сервером.'}; }
+    sa.finBusy = false; if (sa.view === 'fin') saPaint();
+  }
+  function vFin(){
+    if (!sa.finMonth) sa.finMonth = curMonth();
+    const [y, mm] = sa.finMonth.split('-');
+    let h = `<div class="sa-card"><h2 class="sa-vh">Финансы</h2><div class="sa-mon" style="margin-top:12px"><button type="button" data-mon="-1" aria-label="Прошлый месяц">‹</button><b>${MON[+mm - 1]} ${y}</b><button type="button" data-mon="1" ${sa.finMonth >= curMonth() ? 'disabled style="opacity:.35"' : ''} aria-label="Следующий месяц">›</button></div>`;
+    const f = sa.fin;
+    if (!f || sa.finBusy) return h + `<div class="sa-load">Загружаем…</div></div>`;
+    if (f.error) return h + `<div class="sa-err">${esc(f.error)}</div></div>`;
+    const mo = f.month_orders || {}, dbt = f.debt || {};
+    h += `<div class="sa-kp"><div class="big"><small>К оплате сейчас — доставка, которую платите вы</small><b>${money(dbt.open)}</b><em>${dbt.open_n || 0} ${plural(dbt.open_n || 0, 'заказ', 'заказа', 'заказов')} ещё без счёта${dbt.invoiced ? ' · в счетах ' + money(dbt.invoiced) : ''}</em></div>`
+      + `<div><small>Заказов за месяц</small><b>${mo.orders || 0}</b><em>курьер ${mo.courier || 0} · почта ${mo.post || 0}</em></div>`
+      + `<div><small>Доставлено</small><b>${mo.delivered || 0}</b><em>отказ ${mo.refused || 0}</em></div>`
+      + `<div><small>Платите вы</small><b>${money(mo.sender_sum)}</b><em>${mo.sender_n || 0} заказ. · наличными ${money(mo.cash_sum)}</em></div>`
+      + `<div><small>Платит получатель</small><b>${money(mo.recipient_sum)}</b><em>${mo.recipient_n || 0} заказ.</em></div>`
+      + `<div><small>Оплачено вами за месяц</small><b>${money(dbt.paid_month)}</b></div>`
+      + `<div><small>Выставлено в счетах</small><b>${money(dbt.invoiced)}</b><em>${dbt.invoiced_n || 0} заказ.</em></div></div>`;
+    const inv = f.invoices || [];
+    h += `</div><div class="sa-card"><h3 style="margin:0 0 4px;font-size:19px;font-weight:800">Счета</h3>`;
+    h += inv.length ? inv.map(v => { const st = v.status === 'paid' ? ['Оплачен', 'ok'] : v.status === 'pending' ? ['Ждёт оплаты', 'warn'] : ['Закрыт', 'grey'];
+      return `<div class="sa-inv"><div class="tx"><b>${money(v.amount)}</b><small>${esc(fmtD(dayOf(v.created_at)))} · ${v.n || 0} ${plural(v.n || 0, 'заказ', 'заказа', 'заказов')}${v.from ? ' · за ' + esc(fmtD(v.from)) + (v.to && v.to !== v.from ? '—' + esc(fmtD(v.to)) : '') : ''}</small></div><span class="sa-bdg ${st[1]}">${st[0]}</span></div>`; }).join('')
+      : `<div style="color:#5d6984;font-size:14.5px;padding:8px 0">Счетов пока не было. Доставку, которую платите вы, менеджер выставляет счётом Kaspi — ссылка придёт на ваш номер.</div>`;
+    return h + `</div>`;
+  }
+
+  // ── Профиль ──
+  function vProf(){
+    const m = sa.me, p = m.partner || {}, pr = m.prices || {}, z = m.zero || {};
+    const row = (k) => `<tr><td>${k === 'courier' ? 'Курьер' : 'Почта'}</td>${['S','M','L'].map(s => `<td>${z[k] ? 'по счёту' : (pr[k] || {})[s] != null ? money(pr[k][s]) : '—'}</td>`).join('')}</tr>`;
+    return `<div class="sa-card"><h2 class="sa-vh">${esc(p.name || 'Магазин')}</h2><div class="sa-kv"><span>Город</span><b>${esc(p.city || '—')}</b><span>Адрес забора</span><b>${esc(p.address || '—')}</b>`
+      + `<span>Телефон</span><b>${esc(phTxt(m.phone))}</b>${p.manager ? `<span>Менеджер</span><b>${esc(p.manager)}</b>` : ''}</div>`
+      + (p.standard ? `<div class="sa-note" style="background:#eef2fc;color:#1d3a9e;margin-top:14px">${I.clock}<div>До проверки менеджером действуют стандартные цены. После проверки встанут цены из договора.</div></div>` : '')
+      + `<h3 style="margin:18px 0 0;font-size:17px;font-weight:800">Цены доставки</h3><table class="sa-pr"><tr><th></th><th>S</th><th>M</th><th>L</th></tr>${row('post')}${row('courier')}</table>`
+      + `<div style="color:#8a93ab;font-size:13px;margin-top:6px">S 30 × 40 см · M 50 × 60 см · L 65 × 80 см</div></div>`
+      + `<div class="sa-card" style="padding:6px 18px">`
+      + `<button class="sa-mb" type="button" data-nav="chat"><span class="ic">${I.chat}</span><span>Создать заказы списком<small>Ассистент разберёт сразу несколько получателей</small></span><span class="chev">${I.right}</span></button>`
+      + `<a class="sa-mb" href="https://wa.me/77072109898?text=${encodeURIComponent('Здравствуйте! Пишу из кабинета магазина ' + (p.name || ''))}" target="_blank" rel="noopener"><span class="ic" style="color:#1f9a4d;background:#e5f3e9">${I.wa}</span><span>Написать в WhatsApp<small>+7 707 210 98 98</small></span><span class="chev">${I.right}</span></a>`
+      + `<a class="sa-mb" href="tel:+77072109898"><span class="ic">${I.phone}</span><span>Позвонить<small>Перенести заявку, сменить пароль</small></span><span class="chev">${I.right}</span></a>`
+      + `<button class="sa-mb red" type="button" data-sa="logout"><span class="ic">${I.out}</span><span>Выйти</span></button></div>`;
+  }
+  function vChat(){
+    return `<div class="sa-card"><div style="display:flex;align-items:center;gap:10px"><button class="sa-lnk" type="button" data-nav="prof">‹ Профиль</button><button class="btn sm" type="button" id="paChatClr" style="margin-left:auto">Очистить</button></div>`
+      + `<h2 class="sa-vh" style="margin-top:8px">Заказы списком</h2><div style="color:#5d6984;font-size:14.5px">Вставьте данные получателей — можно сразу несколько. Чего не хватит — ассистент спросит.</div>`
+      + `<div class="chat" id="paChatLog"></div><div class="chat-in"><textarea id="paChatIn" rows="2" placeholder="ФИО, телефон, курьер или почта, город, адрес"></textarea><button class="btn pri" type="button" id="paChatGo" aria-label="Отправить">➤</button></div></div>`;
+  }
+
+  // ── обработчики ──
+  function bind(app){
+    app.onclick = async e => {
+      const t = e.target.closest('button,[data-oid],a'); if (!t || !app.contains(t)) return;
+      const d = t.dataset;
+      if (d.nav) { if (sa.view === 'home') readForm(); sa.view = d.nav; if (d.nav === 'fin' && !sa.fin) finLoad(); saPaint(); window.scrollTo(0, 0); if (d.nav !== 'home' && sa.ords === null) saLoadHome(); return; }
+      if (d.copy) { try { await navigator.clipboard.writeText(d.copy); toast('Скопировано: ' + d.copy); } catch(er) { toast(d.copy); } return; }
+      if (d.wb) { waybill(d.wb); return; }
+      if (d.edit) { startEdit(d.edit); return; }
+      if (d.oid) { sa.openId = sa.openId === d.oid ? '' : d.oid; saPaint(); return; }
+      if (d.dv) { readForm(); sa.draft.delivery = d.dv; saPaint(); return; }
+      if (d.sz) { readForm(); sa.draft.size = d.sz; saPaint(); return; }
+      if (d.payer) { readForm(); sa.draft.payer = d.payer; saPaint(); return; }
+      if (d.pay) { readForm(); sa.draft.pay = d.pay; saPaint(); return; }
+      if (d.psub) { sa.psub = d.psub; saPaint(); return; }
+      if (d.of != null && 'of' in d) { sa.ofilt = d.of; saPaint(); return; }
+      if (d.mon) { sa.finMonth = shiftMonth(sa.finMonth || curMonth(), +d.mon); if (sa.finMonth > curMonth()) sa.finMonth = curMonth(); finLoad(); return; }
+      const a = d.sa;
+      if (a === 'call') return callCourier();
+      if (a === 'paste') return doParse();
+      if (a === 'save') return doSave(false);
+      if (a === 'new') { sa.saved = null; sa.editId = null; sa.draft = blankDraft(); sa.err = ''; saPaint(); const f = document.getElementById('saForm'); if (f) f.scrollIntoView({behavior:'smooth'}); return; }
+      if (a === 'canceledit') { sa.editId = null; sa.draft = blankDraft(); sa.err = ''; saPaint(); return; }
+      if (a === 'pkedit') { sa.pkEdit = !sa.pkEdit; readForm(); saPaint(); return; }
+      if (a === 'pksave') return pkSave();
+      if (a === 'find') { sa.view = 'parcels'; sa.psub = 'orders'; saPaint(); const q = document.getElementById('saOq'); if (q) q.focus(); return; }
+      if (a === 'bell') { sa.view = 'parcels'; sa.psub = 'orders'; sa.ofilt = 'bad'; saPaint(); return; }
+      if (a === 'prof') { sa.view = 'prof'; saPaint(); return; }
+      if (a === 'recheck') return paLoad();
+      if (a === 'logout') { if (confirm('Выйти из кабинета магазина?')) paLogout(); return; }
+    };
+    const oq = document.getElementById('saOq');
+    if (oq) oq.oninput = () => { sa.oq = oq.value; clearTimeout(oq._t); oq._t = setTimeout(() => { const pos = oq.selectionStart; saPaint(); const n = document.getElementById('saOq'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch(e) {} } }, 250); };
+    const ph = document.getElementById('saF_phone');
+    if (ph) ph.addEventListener('blur', () => { if (ph10(ph.value).length === 10) ph.value = phTxt(ph.value); });
+    app.querySelectorAll('#saForm [data-fk]').forEach(el => el.addEventListener('change', () => { readForm(); const ck = el.closest('.sa-fr').querySelector('.sa-ck'); const on = !!String(el.value).trim(); ck.classList.toggle('on', on); ck.innerHTML = on ? I.check : ''; }));
+    const pk = document.getElementById('saPkList'); if (pk) paMyInto(pk);
+    if (sa.view === 'chat') {
+      paChatLoad(); paChatPaint();
+      document.getElementById('paChatGo').onclick = async () => { await paChatSend(); saLoadHome(); };
+      const ci = document.getElementById('paChatIn');
+      ci.addEventListener('input', () => { ci.style.height = 'auto'; ci.style.height = Math.min(160, ci.scrollHeight) + 'px'; });
+      document.getElementById('paChatClr').onclick = () => { if (paChatBusy) return; paChat = []; paChatSave(); paChatPaint(); };
+    }
+  }
+})();
 })();
 </script>
 </body>
