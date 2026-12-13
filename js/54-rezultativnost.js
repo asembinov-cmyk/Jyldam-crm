@@ -171,7 +171,7 @@ function perfSalEnsure(){
 }
 /* ЗАРПЛАТА КУРЬЕРОВ ЗА ОПЛАЧЕННЫЕ ЗАКАЗЫ (13.12.2026) — над отделом «Склад». Считает perf_courier_pay
    (только администратору): заказы Fullfilment и Jyldam (без Барахолки) со статусом курьера из «ОПЛ Общие»,
-   поставленным в период (рабочий день с 04:00); сумма — ставки «Зарплаты курьера» (courier_pay_rates_eff). */
+   и датой оплаты (pay_date) в периоде — с 14.12.2026; сумма — ставки «Зарплаты курьера» (courier_pay_rates_eff). */
 function perfCpayHtml(k){
   const key='cpay',c=k?perfCpayCache[k]:null;
   const ttl='<span class="perf-pt">Зарплата курьеров за оплаченные заказы</span>';
@@ -185,7 +185,7 @@ function perfCpayHtml(k){
     <td data-label="Сумма" class="num">${perfMoney(+r.sum||0)}</td></tr>`;
   return `<details class="panel perf-pd" data-pp="${key}"${perfPartOpen[key]?' open':''}><summary class="perf-ph">${ttl}
     <span class="perf-pm">${perfMoney(s)}</span><span class="muted">· ${perfLbl(k)} · заказов ${perfNum(n)} · курьеров ${perfNum(rows.length)}</span></summary>
-    <div class="muted" style="margin:6px 0">По статусу курьера «ОПЛ Общие», поставленному в период (Fullfilment и Jyldam без Барахолки); ставки — «Зарплата курьера».${nr?` Заказов без ставки: ${perfNum(nr)} — в сумму не вошли.`:''}</div>
+    <div class="muted" style="margin:6px 0">Заказы со статусом курьера «ОПЛ Общие» и датой оплаты в периоде — как фильтр «Оплата» во «Всех заказах» (Fullfilment и Jyldam без Барахолки); ставки — «Зарплата курьера».${nr?` Заказов без ставки: ${perfNum(nr)} — в сумму не вошли.`:''}</div>
     <div class="table-scroll"><table class="resp-table perf-table">
     <thead><tr><th>№</th><th>Курьер</th><th>Город</th><th>Заказов</th><th>Сумма</th></tr></thead>
     <tbody><tr class="perf-total"><td></td><td data-label="Курьер"><b>Итого</b></td><td></td><td data-label="Заказов" class="num"><b>${perfNum(n)}</b> <span class="muted">(F ${perfNum(nc)} · J ${perfNum(no)})</span></td><td data-label="Сумма" class="num"><b>${perfMoney(s)}</b></td></tr>
