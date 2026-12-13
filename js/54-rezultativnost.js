@@ -1,0 +1,103 @@
+/* ===================== «РЕЗУЛЬТАТИВНОСТЬ» (13.12.2026) =====================
+   Просьба владельца: только администратору, первым пунктом бокового меню. Текущий месяц по дням:
+   сверху самый свежий день, над днями — итог месяца. Деньги и число заказов по СОЗДАННЫМ заказам
+   Jyldam и Fullfilment, отдельными столбцами.
+   День — дата СОЗДАНИЯ заказа по Астане (UTC+5).
+   Деньги Jyldam: сумма заказа (order_sum, иначе cost); у «оплачено отправителем» — цена доставки
+   (order_sum_orig). Барахолка не входит. Деньги Fullfilment — «Сумма итого» (total_price, иначе price);
+   тестовые заказы (source = 'test') не входят.
+   Считается в браузере: столбцы читаются страницами по 1000 (по 6 запросов разом), помним 2 минуты. */
+let perfMonth=null;          // 'ГГГГ-ММ'
+const perfCache={};          // месяц -> {at, days:{d:{jn,js,fn,fs}}, err}
+let perfBusy=null;
+
+function perfCan(){return typeof isAdmin==='function'&&isAdmin();}
+function perfDay(ts){return ts?new Date(Date.parse(ts)+5*3600e3).toISOString().slice(0,10):'';}
+function perfCurMonth(){const t=typeof localToday==='function'?localToday():new Date().toISOString().slice(0,10);return t.slice(0,7);}
+function perfShift(m,k){let[y,mo]=m.split('-').map(Number);mo+=k;while(mo<1){mo+=12;y--;}while(mo>12){mo-=12;y++;}return y+'-'+String(mo).padStart(2,'0');}
+const PERF_MON=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+function perfMonLabel(m){const[y,mo]=m.split('-');return PERF_MON[+mo-1]+' '+y;}
+
+async function perfReadAll(table,cols,from,to,extra){
+  const base=()=>{let q=sb.from(table).select(cols).gte('created_at',from).lt('created_at',to);return extra?extra(q):q;};
+  let cq=sb.from(table).select('id',{count:'exact',head:true}).gte('created_at',from).lt('created_at',to);
+  if(extra)cq=extra(cq);
+  const {count,error}=await cq;
+  if(error)throw error;
+  const pages=Math.ceil((count||0)/1000),out=[];
+  for(let i=0;i<pages;i+=6){
+    const part=await Promise.all(Array.from({length:Math.min(6,pages-i)},(_,k)=>{
+      const p=i+k;return base().order('id').range(p*1000,p*1000+999);}));
+    for(const r of part){if(r.error)throw r.error;out.push(...(r.data||[]));}
+  }
+  return out;
+}
+
+async function perfLoad(m){
+  const from=m+'-01T00:00:00+05:00',to=perfShift(m,1)+'-01T00:00:00+05:00';
+  const [jy,ff]=await Promise.all([
+    perfReadAll('orders','id,created_at,order_sum,cost,order_sum_orig,paid_by_sender,calc_group',from,to),
+    perfReadAll('inbound_orders','id,created_at,total_price,price,source',from,to)
+  ]);
+  const days={};
+  const get=d=>days[d]||(days[d]={jn:0,js:0,fn:0,fs:0});
+  jy.forEach(o=>{
+    if(o.calc_group==='baraholka')return;
+    const x=get(perfDay(o.created_at));x.jn++;
+    x.js+=Number(o.paid_by_sender?(o.order_sum_orig||0):((+o.order_sum||0)||o.cost||0))||0;
+  });
+  ff.forEach(o=>{
+    if(o.source==='test')return;
+    const x=get(perfDay(o.created_at));x.fn++;
+    const t=o.total_price!=null&&o.total_price!==''?o.total_price:o.price;x.fs+=Number(t)||0;
+  });
+  return days;
+}
+
+function perfMoney(v){return Math.round(v||0).toLocaleString('ru-RU')+' ₸';}
+function perfNum(v){return (v||0).toLocaleString('ru-RU');}
+
+async function renderPerf(){
+  const main=$('main');if(!main)return;
+  if(!perfCan()){main.innerHTML='<div class="panel"><div class="empty">Раздел только для администратора</div></div>';return;}
+  if(!perfMonth)perfMonth=perfCurMonth();
+  const m=perfMonth,c=perfCache[m];
+  const fresh=c&&!c.err&&(Date.now()-c.at<120000);
+  if(!fresh&&perfBusy!==m){
+    perfBusy=m;
+    perfLoad(m).then(days=>{perfCache[m]={at:Date.now(),days};})
+      .catch(e=>{perfCache[m]={at:Date.now(),err:(e&&e.message)||String(e)};})
+      .finally(()=>{perfBusy=null;if(S.tab==='perf')renderPerf();});
+  }
+  const cur=perfCurMonth();
+  const nav=`<button type="button" class="btn ghost sm" id="perfPrev">‹ ${perfMonLabel(perfShift(m,-1))}</button>
+    <b style="margin:0 8px">${perfMonLabel(m)}</b>
+    ${m<cur?`<button type="button" class="btn ghost sm" id="perfNext">${perfMonLabel(perfShift(m,1))} ›</button>`:''}
+    <button type="button" class="btn ghost sm" id="perfReload">⟳ Обновить</button>`;
+  let body,tot={jn:0,js:0,fn:0,fs:0};
+  if(c&&c.err){body=`<div class="empty">Не удалось загрузить: ${esc(c.err)}</div>`;}
+  else if(!c){body=`<div class="empty">Загружаем заказы за ${perfMonLabel(m)}…</div>`;}
+  else{
+    const ds=Object.keys(c.days).filter(Boolean).sort().reverse();
+    ds.forEach(d=>{const x=c.days[d];tot.jn+=x.jn;tot.js+=x.js;tot.fn+=x.fn;tot.fs+=x.fs;});
+    const row=(lbl,x,cls)=>`<tr class="${cls||''}"><td data-label="Дата">${lbl}</td>
+      <td data-label="Jyldam · сумма" class="num">${perfMoney(x.js)}</td><td data-label="Jyldam · заказов" class="num">${perfNum(x.jn)}</td>
+      <td data-label="Fullfilment · сумма" class="num">${perfMoney(x.fs)}</td><td data-label="Fullfilment · заказов" class="num">${perfNum(x.fn)}</td>
+      <td data-label="Всего · сумма" class="num"><b>${perfMoney(x.js+x.fs)}</b></td><td data-label="Всего · заказов" class="num"><b>${perfNum(x.jn+x.fn)}</b></td></tr>`;
+    const dname=d=>{const[y,mo,dd]=d.split('-');const wd=['вс','пн','вт','ср','чт','пт','сб'][new Date(Date.UTC(+y,+mo-1,+dd)).getUTCDay()];return `${dd}.${mo} <span class="muted">${wd}</span>`;};
+    body=`<div class="table-scroll"><table class="resp-table perf-table">
+      <thead><tr><th rowspan="2">Дата</th><th colspan="2">Jyldam</th><th colspan="2">Fullfilment</th><th colspan="2">Всего</th></tr>
+      <tr><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th></tr></thead>
+      <tbody>${row('<b>Итого за месяц</b>',tot,'perf-total')}${ds.length?ds.map(d=>row(dname(d),c.days[d])).join(''):'<tr><td colspan="7" class="empty">Заказов за месяц нет</td></tr>'}</tbody>
+    </table></div>`;
+  }
+  main.innerHTML=moduleHead({title:'Результативность',sub:'Созданные заказы по дням · Jyldam без Барахолки · Fullfilment по «Сумме итого»',
+    actions:nav,
+    hero:c&&!c.err?{k:'Итого за '+perfMonLabel(m),v:perfMoney(tot.js+tot.fs)}:null,
+    stats:c&&!c.err?[{v:perfNum(tot.jn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
+    +`<div class="panel">${body}</div>`;
+  const on=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
+  on('perfPrev',()=>{perfMonth=perfShift(m,-1);renderPerf();});
+  on('perfNext',()=>{perfMonth=perfShift(m,1);renderPerf();});
+  on('perfReload',()=>{delete perfCache[m];renderPerf();});
+}

@@ -5055,3 +5055,10 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .dc2-voipdown button{flex:none;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid #D9B45A;background:#fff;color:#5B4307;font:inherit;font-weight:600}
 .dc2-voipdown button:disabled{opacity:.6}
 @media(max-width:420px){.dc2-voipdown{flex-direction:column;align-items:stretch}.dc2-voipdown button{width:100%}}
+
+/* «Результативность» (js/54) */
+.perf-table th,.perf-table td{text-align:right;white-space:nowrap}
+.perf-table th:first-child,.perf-table td:first-child{text-align:left}
+.perf-table thead th{background:#eef2fb}
+.perf-table tr.perf-total td{background:#e8efff;font-size:15px;border-bottom:2px solid #2546c9}
+.perf-table .muted{color:#8a90a2;font-size:12px}

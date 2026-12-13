@@ -1943,6 +1943,8 @@ function buildNav(opts){
     // разделов, пункт был не нужен; роли выдали «Склад» — и без пункта вернуться на этот экран стало нечем
     // (07.12.2026: владелец вошёл под сотрудником и попал в «Склад»). Остальным пункт не показывается.
     if(typeof gcabCan==='function'&&gcabCan()){main.push({k:'citycab',label:'Курьеры города',icon:'courier'});main.push({k:'citytomorrow',label:'Реестры на завтра',icon:'orders'});}
+    // «Результативность» (js/54) — администратору, самым первым пунктом (13.12.2026)
+    if(isAdmin())main.unshift({k:'perf',label:'Результативность',icon:'stats'});
     if(canMod('dashboard'))main.push({k:'dashboard',label:'Статистика',icon:'stats'});
     // «Партнёры» — сразу под «Статистикой», «Заполнение» — под «Заявками на забор» (просьба владельца 09.12.2026)
     if(canMod('partners'))main.push({k:'partners',label:'Партнёры',icon:'partners'});
