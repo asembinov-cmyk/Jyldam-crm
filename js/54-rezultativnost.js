@@ -9,6 +9,7 @@ const perfCache={};          // месяц -> {at, days:{d:{jn,js,fn,fs}}, err}
 let perfBusy=null;
 const perfPartCache={};      // месяц -> {at, data:{j,b,f}, err}
 let perfPartBusy=null;
+const perfPartOpen={};       // какие таблицы партнёров раскрыты (память вкладки)
 
 function perfCan(){return typeof isAdmin==='function'&&isAdmin();}
 function perfDay(ts){return ts?new Date(Date.parse(ts)+5*3600e3).toISOString().slice(0,10):'';}
@@ -116,6 +117,7 @@ async function renderPerf(){
   const on=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
   on('perfPrev',()=>{perfMonth=perfShift(m,-1);renderPerf();});
   on('perfNext',()=>{perfMonth=perfShift(m,1);renderPerf();});
+  document.querySelectorAll('details.perf-pd').forEach(el=>el.addEventListener('toggle',()=>{perfPartOpen[el.dataset.pp]=el.open;}));
   on('perfReload',()=>{delete perfCache[m];delete perfPartCache[m];renderPerf();});
 }
 
@@ -126,19 +128,21 @@ function perfPartsHtml(m){
   const wrap=inner=>`<div class="perf-parts">${inner}</div>`;
   if(!c)return wrap(`<div class="panel"><div class="empty">Загружаем партнёров за ${perfMonLabel(m)}…</div></div>`);
   if(c.err)return wrap(`<div class="panel"><div class="empty">Партнёры не загрузились: ${esc(c.err)}</div></div>`);
-  const one=(title,list,note)=>{
+  const one=(key,title,list,note)=>{
     list=Array.isArray(list)?list:[];
     let n=0,s=0;list.forEach(x=>{n+=+x.n||0;s+=+x.s||0;});
     const avg=(n,s)=>n?perfMoney(Math.round(s/n)):'—';
-    const rows=list.map(x=>`<tr><td data-label="Партнёр">${esc(x.p||'—')}</td><td data-label="Заказов" class="num">${perfNum(+x.n||0)}</td>
+    const rows=list.map((x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Партнёр">${esc(x.p||'—')}</td><td data-label="Заказов" class="num">${perfNum(+x.n||0)}</td>
       <td data-label="Тариф" class="num">${avg(+x.n||0,+x.s||0)}</td><td data-label="Сумма" class="num">${perfMoney(+x.s||0)}</td></tr>`).join('');
-    return `<div class="panel"><div class="perf-ph"><b>${title}</b> <span class="muted">· партнёров ${perfNum(list.length)}${note?' · '+note:''}</span></div>
+    return `<details class="panel perf-pd" data-pp="${key}"${perfPartOpen[key]?' open':''}><summary class="perf-ph">
+      <span class="perf-pt">${title}</span><span class="perf-big">${perfNum(n)}</span><span class="muted">заказов</span>
+      <span class="perf-pm">${perfMoney(s)}</span><span class="muted">· тариф ${avg(n,s)} · партнёров ${perfNum(list.length)}${note?' · '+note:''}</span></summary>
       <div class="table-scroll"><table class="resp-table perf-table">
-      <thead><tr><th>Партнёр</th><th>Заказов</th><th>Тариф</th><th>Сумма</th></tr></thead>
-      <tbody><tr class="perf-total"><td data-label="Партнёр"><b>Итого</b></td><td data-label="Заказов" class="num"><b>${perfNum(n)}</b></td>
+      <thead><tr><th>№</th><th>Партнёр</th><th>Заказов</th><th>Тариф</th><th>Сумма</th></tr></thead>
+      <tbody><tr class="perf-total"><td></td><td data-label="Партнёр"><b>Итого</b></td><td data-label="Заказов" class="num"><b>${perfNum(n)}</b></td>
       <td data-label="Тариф" class="num"><b>${avg(n,s)}</b></td><td data-label="Сумма" class="num"><b>${perfMoney(s)}</b></td></tr>
-      ${rows||'<tr><td colspan="4" class="empty">Заказов нет</td></tr>'}</tbody></table></div></div>`;
+      ${rows||'<tr><td colspan="5" class="empty">Заказов нет</td></tr>'}</tbody></table></div></details>`;
   };
   const d=c.data||{};
-  return wrap(one('Jyldam',d.j)+one('Барахолка',d.b)+one('Fullfilment',d.f,'сумма по тарифу доставки'));
+  return wrap(one('j','Jyldam',d.j)+one('b','Барахолка',d.b)+one('f','Fullfilment',d.f,'сумма по тарифу доставки'));
 }

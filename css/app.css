@@ -5065,3 +5065,11 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .perf-parts .panel{margin-top:14px}
 .perf-ph{padding:4px 2px 10px;font-size:15px}
 .perf-ph .muted{color:#8a90a2;font-size:13px}
+.perf-pd>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px;padding:6px 2px}
+.perf-pd>summary::-webkit-details-marker{display:none}
+.perf-pd>summary::before{content:'▸';color:#2546c9;font-size:16px;transition:transform .15s}
+.perf-pd[open]>summary::before{transform:rotate(90deg)}
+.perf-pd[open]>summary{padding-bottom:12px}
+.perf-pt{font-weight:800;font-size:17px}
+.perf-big{font-size:30px;font-weight:800;color:#2546c9;line-height:1}
+.perf-pm{font-size:20px;font-weight:700}
