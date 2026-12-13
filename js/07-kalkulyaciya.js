@@ -2201,7 +2201,7 @@ function bootApp(){
       if(_loginBusy||_appEntered)return;
       // Карточку могли удалить, пока человек оставался со старой сессией: без этой
       // проверки он просто продолжал бы работать до истечения токена.
-      if(S.meMissing){await signOutNoProfile();showLogin();const e2=$('loginErr');if(e2)e2.textContent=NO_PROFILE_MSG;}
+      if(S.meMissing){await signOutNoProfile();showLogin();const e2=$('loginErr');if(e2)e2.textContent=(typeof noProfileMsg==='function'?noProfileMsg():NO_PROFILE_MSG);}
       else{if(typeof appLockRemember==='function')appLockRemember();
         const bootMs=Date.now()-_bootT0;_bootStage='app';
         if(bootMs>12000||meTries>1)logAction('login_slow','auth',{entity_label:S.me.full_name||S.me.email,meta:{ms:bootMs,boot:true,tries:meTries}});

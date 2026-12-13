@@ -539,6 +539,9 @@ async function loadMe(session,opts){
   // код прекращает вход. Прочие ошибки (сеть, правила доступа) под это не попадают: по ним
   // вход оставляем, иначе сбой чтения запер бы снаружи всю компанию разом.
   S.meMissing = !data && !!(error && error.code === 'PGRST116');
+  // уволенный (profiles.emp_status, 14.12.2026): вход закрыт и в базе (auth.users.banned_until), здесь — для открытых сессий
+  S.meFired = !!(data && data.emp_status === 'fired');
+  if(S.meFired) S.meMissing = true;
   S.me=data||{id:session.user.id,email:session.user.email,role:'manager',full_name:session.user.email};
   // свой порядок и ширина колонок гридов — по аккаунту (user_prefs, js/01-yadro.js); читаем вместе с ролями
   const prefsP=(data&&typeof userPrefsLoad==='function')?userPrefsLoad():null;
@@ -552,6 +555,8 @@ async function loadMe(session,opts){
 }
 // Общий текст отказа: показывается и при входе, и при восстановлении сессии.
 const NO_PROFILE_MSG='Учётная запись не привязана к сотруднику. Обратитесь к администратору — карточку удалили, а вход остался.';
+const FIRED_MSG='Вход закрыт: в карточке сотрудника стоит статус «Уволен». Обратитесь к администратору.';
+function noProfileMsg(){return S.meFired?FIRED_MSG:NO_PROFILE_MSG;}
 async function signOutNoProfile(){
   try{await sb.auth.signOut({scope:'local'});}catch(e){console.error('signOut',e);}
 }
@@ -675,6 +680,7 @@ async function doLogin(){
         if(/^7\d{9}$/.test(email.replace('@jyldam.local',''))&&await shopLoginTry(email.replace('@jyldam.local',''),password))return;
         loginMsg('Неверный логин или пароль.');
       }
+      else if(/banned/i.test(m))loginMsg(FIRED_MSG);
       else if(/not confirmed/i.test(m))loginMsg('Аккаунт не подтверждён в Supabase.');
       else if(/disabled/i.test(m))loginMsg('Вход по email отключён в Supabase.');
       else if(/failed to fetch|networkerror|load failed|network request/i.test(m))loginMsg('Нет связи с сервером. Проверьте интернет и нажмите «Войти» ещё раз.');
@@ -686,7 +692,7 @@ async function doLogin(){
     catch(e){console.warn('loadMe',e);loginMsg('Пароль принят, но сервер не отдаёт данные сотрудника. Проверьте интернет и нажмите «Войти» ещё раз.');return;}
     if(S.meMissing){
       await signOutNoProfile();
-      loginMsg(NO_PROFILE_MSG);
+      loginMsg(noProfileMsg());
       return;
     }
     // логин последнего вошедшего — подставим на экране входа (пароль не храним никогда)

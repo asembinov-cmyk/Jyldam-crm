@@ -219,23 +219,26 @@ function renderPartnersPage(){
      С 30.11 по 02.12.2026 список жил в «Склад» → «Настройки», и владелец его там не нашёл.
      Видна тому, у кого открыт «CPA трафик» или «Склад» (и администратору). */
   const cpaTab=typeof wmsPartnersPanel==='function'&&(isAdmin()||canMod('ket_orders')||canMod('cash'));
-  if(barOnly)partnersTab='baraholka';
+  if(barOnly&&partnersTab!=='churn')partnersTab='baraholka';
   else if(partnersTab==='baraholka'&&!barTab)partnersTab='delivery';
   if(partnersTab==='cpa'&&!cpaTab)partnersTab='delivery';
-  if(!['delivery','baraholka','cpa'].includes(partnersTab))partnersTab='delivery';
+  if(!['delivery','baraholka','cpa','churn'].includes(partnersTab))partnersTab='delivery';
+  const churnTab=typeof renderPartnersChurn==='function';
   $('main').innerHTML=`
     <div class="page-head"><div><h1>${barOnly?'Партнёры Jyldam Almaty Baraholka':'Партнёры'}</h1><p>${barOnly?'Партнёры Jyldam Almaty Baraholka.':`Партнёры доставки${barTab?', Jyldam Almaty Baraholka':''}${cpaTab?' и Fullfilment':''} — каждый список на своей вкладке.`}</p></div></div>
-    ${!barOnly&&(barTab||cpaTab)?`<div class="subtabs">
-      <button data-ptab="delivery" class="${partnersTab==='delivery'?'active':''}">🚚 Партнёры доставки</button>
-      ${barTab?`<button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Jyldam Almaty Baraholka</button>`:''}
-      ${cpaTab?`<button data-ptab="cpa" class="${partnersTab==='cpa'?'active':''}">📦 Fullfilment</button>`:''}
+    ${(barTab||cpaTab||churnTab)?`<div class="subtabs">
+      ${!barOnly?`<button data-ptab="delivery" class="${partnersTab==='delivery'?'active':''}">🚚 Партнёры доставки</button>`:`<button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Jyldam Almaty Baraholka</button>`}
+      ${barTab&&!barOnly?`<button data-ptab="baraholka" class="${partnersTab==='baraholka'?'active':''}">🏷 Jyldam Almaty Baraholka</button>`:''}
+      ${cpaTab&&!barOnly?`<button data-ptab="cpa" class="${partnersTab==='cpa'?'active':''}">📦 Fullfilment</button>`:''}
+      ${churnTab?`<button data-ptab="churn" class="${partnersTab==='churn'?'active':''}">📉 Ушедшие</button>`:''}
     </div>`:''}
-    ${partnersTab!=='cpa'?ptCntBarHtml():''}
+    ${partnersTab!=='cpa'&&partnersTab!=='churn'?ptCntBarHtml():''}
     <div id="dirContent"></div>`;
-  if(partnersTab!=='cpa')ptCntBind();
+  if(partnersTab!=='cpa'&&partnersTab!=='churn')ptCntBind();
   $('main').querySelectorAll('[data-ptab]').forEach(b=>b.onclick=()=>{partnersTab=b.dataset.ptab;renderPartnersPage();});
   if(partnersTab==='delivery')dirPartners();
   else if(partnersTab==='baraholka'&&(barTab||barOnly))dirPartners(true);
+  else if(partnersTab==='churn'&&churnTab)renderPartnersChurn();
   else if(partnersTab==='cpa'&&cpaTab){const box=$('dirContent');box.innerHTML=wmsPartnersPanel();wmsPartnersBind(box);}
 }
 
@@ -407,7 +410,7 @@ async function ptCntLoad(force){
   if(error){console.error('partner_order_counts',error);if($('ptCntNote'))$('ptCntNote').textContent='не удалось посчитать: '+error.message;return;}
   const m={};(data||[]).forEach(r=>{m[r.partner_id]=+r.n||0;});
   ptCnt.map=m;ptCnt.key=key;
-  if(S.tab==='partners'&&partnersTab!=='cpa'&&$('dirContent'))dirPartners(partnersTab==='baraholka'||(typeof partnersBarOnly==='function'&&partnersBarOnly()));
+  if(S.tab==='partners'&&partnersTab!=='cpa'&&partnersTab!=='churn'&&$('dirContent'))dirPartners(partnersTab==='baraholka'||(typeof partnersBarOnly==='function'&&partnersBarOnly()));
   ptCntNote();
 }
 function ptCntNote(){if($('ptCntNote'))$('ptCntNote').textContent='— столбец «Заказов» в таблице';}

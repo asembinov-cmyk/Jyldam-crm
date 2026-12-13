@@ -899,7 +899,7 @@ function staffModal(id){
     <div class="grid2 st-card">
       <div class="st-sec">Сотрудник</div>
       <div class="field"><label>ФИО</label><input id="u_name" value="${esc(u.full_name||'')}"></div>
-      ${Object.prototype.hasOwnProperty.call(u,'emp_status')?`<div class="field"><label>Статус</label><select id="u_est" ${(isAdmin()||cOk)?'':'disabled'}><option value="active" ${u.emp_status!=='fired'?'selected':''}>Работает</option><option value="fired" ${u.emp_status==='fired'?'selected':''}>Уволен</option></select>${u.emp_status==='fired'&&u.fired_at?`<span class="hint">Уволен ${esc(fmtDateTime(u.fired_at))}</span>`:''}</div>`:''}
+      ${Object.prototype.hasOwnProperty.call(u,'emp_status')?`<div class="field"><label>Статус</label><select id="u_est" ${(isAdmin()||cOk)&&u.id!==(S.me&&S.me.id)?'':'disabled'}><option value="active" ${u.emp_status!=='fired'?'selected':''}>Работает</option><option value="fired" ${u.emp_status==='fired'?'selected':''}>Уволен</option></select>${u.emp_status==='fired'&&u.fired_at?`<span class="hint">Уволен ${esc(fmtDateTime(u.fired_at))}</span>`:''}<span class="hint">«Уволен» закрывает вход в CRM и в приложение; «Работает» — открывает снова.</span></div>`:''}
       <div class="field"><label>Город</label><select id="u_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${u.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
       <div class="st-sec">Вход в CRM</div>
       <div class="field"><label>Телефон для входа</label><input id="u_phone" inputmode="numeric"></div>

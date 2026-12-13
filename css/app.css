@@ -5089,3 +5089,16 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .st-fired-chip{display:inline-block;padding:2px 8px;border-radius:8px;background:#fbe6e3;color:#a5342a;font-size:12px;font-weight:700;white-space:nowrap}
 .staff-tbl .st-row.st-fired td{opacity:.55}
 .staff-tbl .st-row.st-fired td.cell-actions{opacity:1}
+
+/* «Партнёры» → «Ушедшие» (14.12.2026) */
+.pc-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 14px}
+.pc-card{background:#fff;border:1px solid var(--line,#E3E7F2);border-radius:14px;padding:14px 16px}
+.pc-card:first-child{background:linear-gradient(135deg,#2F55C9,#1C3FA6);color:#fff;border-color:transparent}
+.pc-t{font-size:12.5px;color:var(--muted)}.pc-card:first-child .pc-t,.pc-card:first-child .pc-s{color:rgba(255,255,255,.8)}
+.pc-v{font-size:26px;font-weight:800;margin-top:4px}.pc-s{font-size:12px;color:var(--muted);margin-top:4px}
+.pc-days{display:inline-block;min-width:34px;text-align:center;padding:2px 8px;border-radius:999px;font-weight:700;font-size:12.5px}
+.pc-days.hot{background:#FFF1D6;color:#8A5A00}.pc-days.mid{background:#fbe6e3;color:#a5342a}.pc-days.old{background:#EEF0F5;color:#6B6884}
+.pc-table tr.pc-hot td{background:#FFFBF0}
+.pc-table tr[data-pcid]{cursor:default}
+@media(max-width:900px){.pc-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:761px){.pc-table{min-width:1180px}.pc-table th{white-space:nowrap}}
