@@ -165,10 +165,10 @@ async function generateQpWaybillsPdf(items){
 
       // ---------- линия отреза между экземплярами ----------
       if(ci===1){
-        hl(0,W,half,0.6,lgr,[3,3]);
+        hl(0,W,0,0.6,lgr,[3,3]);                          // верх нижней накладной = середина листа
         const s='✂ линия отреза',sw=F.dj.widthOfTextAtSize(s,6.5);
-        page.drawRectangle({x:RX-sw-6,y:Y(half)-4,width:sw+8,height:8,color:rgb(1,1,1)});
-        page.drawText(s,{x:RX-sw-2,y:Y(half)-2.2,size:6.5,font:F.dj,color:gry});
+        page.drawRectangle({x:RX-sw-6,y:Y(0)-4,width:sw+8,height:8,color:rgb(1,1,1)});
+        page.drawText(s,{x:RX-sw-2,y:Y(0)-2.2,size:6.5,font:F.dj,color:gry});
       }
     }
   }
