@@ -122,7 +122,7 @@ async function renderPerf(){
     actions:nav,
     hero:c&&!c.err?{k:'Итого за '+perfLbl(k),v:perfMoney(tot.js+tot.bs+tot.fs)}:null,
     stats:c&&!c.err?[{v:perfNum(tot.jn+tot.bn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
-    +`<div class="panel">${perfFilterHtml(m,cur)}${body}</div>`+perfPartsHtml(k);
+    +`<div class="panel">${perfFilterHtml(m,cur)}${body}</div>`+perfSalHtml()+perfPartsHtml(k);
   const on=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
   on('perfPrev',()=>{perfMonth=perfShift(m,-1);renderPerf();});
   on('perfNext',()=>{perfMonth=perfShift(m,1);renderPerf();});
@@ -133,6 +133,61 @@ async function renderPerf(){
 
 /* Три таблицы по партнёрам под основной (perf_partners, только администратору):
    партнёр · заказов · средний тариф (сумма ÷ заказов) · сумма. Fullfilment — сумма по тарифу доставки. */
+/* ЗАРПЛАТЫ ПО ОТДЕЛАМ под первой таблицей (13.12.2026). Данные — те же, что в «Прибыли» → «Зарплаты»
+   (js/42: profitPartsAll, staff_salary_month_rows с переносом прошлых записей); отдел — по должности
+   сотрудника (js/43). Месяц — месяц «Результативности», при своём периоде — месяц даты «с». Блок общий:
+   выбор месяца меняет и месяц «Зарплат» в «Прибыли». Каждый отдел разворачивается. */
+let perfSalWait=false;
+function perfSalMonth(){return perfRange?perfRange.from.slice(0,7):(perfMonth||perfCurMonth());}
+function perfSalEnsure(){
+  if(typeof profitPartsAll!=='function')return false;
+  const want=perfSalMonth();
+  if(profitSalMonth!==want&&!profitSalMonthBusy){profitSalMonth=want;profitSalMonthRows=null;}
+  const need=profitSalaries===null||profitSalMonthRows===null||(typeof deptList!=='undefined'&&deptList===null);
+  if(!need)return true;
+  if(!perfSalWait){perfSalWait=true;
+    const ps=[];
+    if(profitSalaries===null)ps.push(profitSalLoad());
+    if(profitSalMonthRows===null)ps.push(profitSalMonthLoad());
+    if(typeof deptEnsure==='function'&&typeof deptList!=='undefined'&&deptList===null)ps.push(deptLoad());
+    Promise.all(ps).catch(()=>{}).then(()=>{
+      // загрузчики могли быть уже заняты (вызваны из «Прибыли») — ждём, пока данные появятся
+      let n=0;const tick=()=>{const ok=profitSalaries!==null&&profitSalMonthRows!==null&&!profitSalMonthBusy;
+        if(ok||++n>60){perfSalWait=false;if(S.tab==='perf')renderPerf();}else setTimeout(tick,250);};
+      tick();});
+  }
+  return false;
+}
+function perfSalHtml(){
+  const mon=perfSalMonth(),lbl=perfMonLabel(mon);
+  if(!perfSalEnsure())return `<div class="panel"><div class="empty">Загружаем зарплаты за ${esc(lbl)}…</div></div>`;
+  if(profitSalErr)return `<div class="panel"><div class="empty">Зарплаты не загрузились: ${esc(profitSalErr)}</div></div>`;
+  const parts=profitPartsAll().filter(x=>+x.sum);
+  const by={};parts.forEach(x=>{const d=x.dept||'';(by[d]=by[d]||[]).push(x);});
+  const keys=profitDeptKeysOf(Object.keys(by));
+  let tot=0;const ppl=new Set();parts.forEach(x=>{tot+=+x.sum||0;ppl.add(x.r.profile_id);});
+  const tag=k=>k==='base'?' <span class="muted">· оклад</span>':k==='pct'?' <span class="muted">· проценты</span>':'';
+  const dept=d=>{
+    const list=by[d].slice().sort((a,b)=>(+b.sum||0)-(+a.sum||0));
+    let s=0;const pp=new Set();list.forEach(x=>{s+=+x.sum||0;pp.add(x.r.profile_id);});
+    const key='sal:'+(d||'-');
+    const rows=list.map((x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Сотрудник">${esc(profitStaffName(x.r.profile_id))}</td>
+      <td data-label="Должность">${esc((x.pos||[]).filter(Boolean).join(', ')||'—')}${tag(x.kind)}</td>
+      <td data-label="Откуда" class="muted">${esc(profitPartSrc(x)||'')}</td><td data-label="Сумма" class="num">${perfMoney(+x.sum||0)}</td></tr>`).join('');
+    return `<details class="panel perf-pd" data-pp="${esc(key)}"${perfPartOpen[key]?' open':''}><summary class="perf-ph">
+      <span class="perf-pt">${esc(profitDeptLabel(d))}</span><span class="perf-pm">${perfMoney(s)}</span>
+      <span class="muted">· сотрудников ${perfNum(pp.size)}${tot?' · '+Math.round(s*100/tot)+' %':''}</span></summary>
+      <div class="table-scroll"><table class="resp-table perf-table">
+      <thead><tr><th>№</th><th>Сотрудник</th><th>Должность</th><th>Откуда</th><th>Сумма</th></tr></thead>
+      <tbody><tr class="perf-total"><td></td><td data-label="Сотрудник"><b>Итого</b></td><td></td><td></td><td data-label="Сумма" class="num"><b>${perfMoney(s)}</b></td></tr>
+      ${rows}</tbody></table></div></details>`;
+  };
+  const head=`<div class="panel"><div class="perf-ph"><span class="perf-pt">Зарплаты по отделам</span><span class="perf-pm">${perfMoney(tot)}</span>
+    <span class="muted">· ${esc(lbl)} · сотрудников ${perfNum(ppl.size)} · отделов ${perfNum(keys.length)}${perfRange?' · по месяцу даты «с»':''}</span></div>
+    ${keys.length?'':'<div class="empty">Зарплата за этот месяц не записана</div>'}</div>`;
+  return `<div class="perf-sal">${head}${keys.map(dept).join('')}</div>`;
+}
+
 function perfPartsHtml(m){
   const c=perfPartCache[m];const lbl=perfLbl(m);
   const wrap=inner=>`<div class="perf-parts">${inner}</div>`;
