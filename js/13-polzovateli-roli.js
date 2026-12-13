@@ -636,7 +636,7 @@ const ZP_MODES=[['manual','Полученная ЗП вручную'],['per_orde
    'manual' — число вписано руками, остальное — все заказы модуля за месяц (staff_month_volume).
    Источник хранится в записи (vol_src) и вместе с тарифами переходит на следующий месяц. */
 const ZP_SRC=[['','по сотруднику — его заказы'],['zab','Заказы заборов — все'],['zab_c','Заказы заборов — курьерские'],['zab_p','Заказы заборов — почтовые'],['zab_p_paid','Заказы заборов — почтовые оплаченные'],
-  ['bar','Барахолка — все'],['orders_all','Заборы + Барахолка'],['cpa','Fullfilment — все'],['cpa_c','Fullfilment — курьерские'],['cpa_m','Fullfilment — почтовые'],['cpa_m_paid','Fullfilment — почтовые оплаченные'],['manual','вписать руками']];
+  ['bar','Барахолка — все'],['orders_all','Заборы + Барахолка'],['cpa','Fullfilment — все'],['cpa_c','Fullfilment — курьерские'],['cpa_m','Fullfilment — почтовые'],['cpa_m_paid','Fullfilment — почтовые оплаченные'],['cpa_c_opl','Fullfilment — курьерские оплаченные (ОПЛ)'],['manual','вписать руками']];
 function zpSrcName(v){const r=ZP_SRC.find(x=>x[0]===v);return r?r[1]:'';}
 function zpSrcSelect(f){return `<select id="zp_src_${f}" title="Откуда брать объём заказов за месяц" style="margin-bottom:6px;font-size:13px">${ZP_SRC.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select>`;}
 let zpSrcReady=null;   // есть ли колонка staff_salary_months.vol_src (db/126)
