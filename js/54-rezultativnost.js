@@ -193,10 +193,10 @@ function perfPartsHtml(m){
   const wrap=inner=>`<div class="perf-parts">${inner}</div>`;
   if(!c)return wrap(`<div class="panel"><div class="empty">Загружаем партнёров за ${lbl}…</div></div>`);
   if(c.err)return wrap(`<div class="panel"><div class="empty">Партнёры не загрузились: ${esc(c.err)}</div></div>`);
-  // withType — объединённая таблица: колонка «Тип» (Jyldam / Барахолка / Fullfilment); открыта по умолчанию
+  // withType — объединённая таблица: колонка «Тип» (Jyldam / Барахолка / Fullfilment); свёрнута по умолчанию
   const one=(key,title,list,note,withType)=>{
     list=(Array.isArray(list)?list:[]).slice().sort((a,b)=>(+b.s||0)-(+a.s||0)||(+b.n||0)-(+a.n||0));
-    const isOpen=withType?perfPartOpen[key]!==false:!!perfPartOpen[key];
+    const isOpen=!!perfPartOpen[key]; // все свёрнуты по умолчанию (13.12.2026)
     const tcell=x=>withType?`<td data-label="Тип"><span class="perf-type perf-type-${x.t}">${x.tl}</span></td>`:'';
     const cols=withType?6:5;
     let n=0,s=0;list.forEach(x=>{n+=+x.n||0;s+=+x.s||0;});
