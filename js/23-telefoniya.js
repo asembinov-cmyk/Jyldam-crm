@@ -902,13 +902,13 @@ function renderTelephony(){
   $('main').innerHTML=moduleHead({
       title:'Звонки',
       actions:'<button class="btn ghost" id="telReload" type="button">🔄 Обновить</button>',
-      hero:{k:telPeriodLabel(),v:st?st.all:'—'},
+      ...(telSub==='minutes'?telMinHead():{hero:{k:telPeriodLabel(),v:st?st.all:'—'},
       stats:[
         {k:'пропущено',v:st?st.missed:'—'},
         {k:'входящих',v:st?st.inc:'—'},
         {k:'исходящих',v:st?st.out:'—'},
         {k:'звонил робот',v:st?st.robot:'—'},
-      ]})+`
+      ]})})+`
     <div class="filters wam-tabs" style="margin-bottom:14px">
       ${subs.map(([k,l])=>`<button class="btn ghost${telSub===k?' active':''}" data-telsub="${k}">${esc(l)}${k==='callbacks'&&cbN?` · ${cbN}`:''}</button>`).join('')}
     </div>
@@ -974,6 +974,25 @@ async function telMinLoad(){
     if(error)throw error;
     telMin=(data||[]).sort((a,b)=>(b.out_min-a.out_min)||(b.in_min-a.in_min));
   }catch(e){telMin=[];telMinErr=telErr(e);}
+  try{
+    const {data,error}=await sb.rpc('tel_robot_minutes',{p_from:f.from||localToday(),p_to:f.to||localToday()});
+    telRobotMin=error?null:data;
+  }catch(e){telRobotMin=null;}
+}
+/* ШАПКА ВКЛАДКИ «МИНУТЫ СОТРУДНИКОВ» (14.12.2026, просьба владельца): главное число — сколько минут наговорили наши
+   сотрудники (входящие + исходящие, по сотрудникам из таблицы), рядом — входящие, исходящие и робот-обзвон.
+   Минуты робота — tel_robot_minutes: время от ответа клиента до конца звонка (пишет служба робота, прошлые дни —
+   из журнала станции). Каждый разговор округлён вверх до минуты, как в таблице. */
+let telRobotMin=null;
+function telMinHead(){
+  const n=v=>(+v||0).toLocaleString('ru-RU');
+  const f=telFilters(), t=localToday(), dm=d=>d?d.slice(8,10)+'.'+d.slice(5,7):'';
+  const per=(f.from===t&&f.to===t)?'сегодня':(f.from&&f.from===f.to?'за '+dm(f.from):'за '+dm(f.from)+' — '+dm(f.to));
+  if(!telMin||telMinErr)return {hero:{k:'Минут '+per,v:'—'},stats:[{k:'входящих, мин',v:'—'},{k:'исходящих, мин',v:'—'},{k:'робот, мин',v:'—'}]};
+  let inm=0,outm=0;
+  telMin.forEach(r=>{if(!r.operator_id)return;inm+=(+r.in_min||0);outm+=(+r.out_min||0);});
+  const rb=telRobotMin?n(telRobotMin.min):'—';
+  return {hero:{k:'Наговорили минут '+per,v:n(inm+outm)},stats:[{k:'входящих, мин',v:n(inm)},{k:'исходящих, мин',v:n(outm)},{k:'робот, мин',v:rb}]};
 }
 function telMinHtml(){
   const f=telFilters();
