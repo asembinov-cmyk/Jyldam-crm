@@ -225,8 +225,11 @@ function perfSalHtml(k){
       <tbody><tr class="perf-total"><td></td><td data-label="Сотрудник"><b>Итого</b></td><td></td><td></td><td data-label="Сумма" class="num"><b>${perfMoney(s)}</b></td></tr>
       ${rows}</tbody></table></div></details>`;
   };
-  const head=`<div class="panel"><div class="perf-ph"><span class="perf-pt">Зарплаты по отделам</span><span class="perf-pm">${perfMoney(tot)}</span>
-    <span class="muted">· ${esc(lbl)} · сотрудников ${perfNum(ppl.size)} · отделов ${perfNum(keys.length)}${perfRange?' · по месяцу даты «с»':''}</span></div>
+  // курьеры за оплаченные заказы входят в общую сумму (просьба владельца 13.12.2026)
+  const cc=k?perfCpayCache[k]:null;let csum=0;const cok=!!(cc&&cc.data&&!cc.err);
+  if(cok)((cc.data.rows)||[]).forEach(r=>{csum+=+r.sum||0;});
+  const head=`<div class="panel"><div class="perf-ph"><span class="perf-pt">Зарплаты по отделам</span><span class="perf-pm">${perfMoney(tot+csum)}</span>
+    <span class="muted">· ${esc(lbl)} · сотрудников ${perfNum(ppl.size)} · отделов ${perfNum(keys.length)}${cok?` · отделы ${perfMoney(tot)} + курьеры за заказы ${perfMoney(csum)}`:(cc&&cc.err?' · курьеры за заказы не загрузились':' · курьеры за заказы загружаются…')}${perfRange?' · по месяцу даты «с»':''}</span></div>
     ${keys.length?'':'<div class="empty">Зарплата за этот месяц не записана</div>'}</div>`;
   const cpay=perfCpayHtml(k);let put=false;
   const body=keys.map(d=>{const h=dept(d);if(!put&&/склад/i.test(profitDeptLabel(d))){put=true;return cpay+h;}return h;}).join('');
