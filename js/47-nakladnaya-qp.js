@@ -1,21 +1,20 @@
-/* ТОВАРНАЯ НАКЛАДНАЯ «QP EXPRESS» — курьерский бланк заказа «CPA трафика» (05.12.2026).
-   Владелец прислал образец («Накладная-QP-Express.pdf») и попросил: при скачивании курьерского бланка в CPA
-   делать такой бланк и подставлять данные заказа по местам. Бланк рисуется pdf-lib с нуля — размеры и цвета
-   сняты с образца (страница A4, цвета взяты из самого файла образца). Логотип — картинка, вырезанная из
-   образца (assets/qp-express-logo.png); сам образец в репозиторий не кладём: в нём данные настоящего клиента.
+/* ТОВАРНАЯ НАКЛАДНАЯ «QP EXPRESS» — курьерский бланк заказа Fullfilment.
+   С 14.12.2026 — по макету владельца «QP_Express_nakladnaya_A»: чёрно-белая, ДВА экземпляра на листе A4
+   (получателя сверху, курьера снизу, между ними линия отреза). Много товаров (не влезает в полстраницы) —
+   каждый экземпляр на своём листе. Логотип — кубик и «QP EXPRESS», рисуются векторно.
 
    ЧТО КУДА:
-     № накладной        — наш внутренний ID заказа (inbound_orders.code)
-     Заказ / № заказа   — номер заказа у KET (external_id)
+     № и штрих-код      — наш внутренний ID заказа (inbound_orders.code), Code128 (barcodePngBytes, js/11).
+                          Этот код пикают на складе: сборка, выдача курьеру, приём возврата
+     Заказ              — номер заказа у KET (external_id)
      Дата оформления    — когда заказ добавлен к нам
-     Город              — «Город доставки», как прислал KET (ket_delivery), иначе город заказа
+     Город              — «Город доставки», как прислал KET, иначе город заказа
      Курьер             — номер курьера
-     Покупатель         — клиент;  Примечание — комментарий
-     Товар (ПАРТНЁР)    — состав заказа: название товара склада, а у непривязанной позиции — тех. название
-     Сумма / Итого      — «Сумма итого» (inbTotalSum): её платит клиент
+     Покупатель         — клиент
+     Товар / Кол-во     — состав заказа: название товара склада, у непривязанной позиции — тех. название
+     Сумма / Итого      — «Сумма итого» (inbTotalSum), прописью — под таблицей
      Примерная дата     — дата доставки
-     QR «Сертификат тут»— ссылка из карточки партнёра CPA («Ссылка на сертификат»); не заполнена — блока нет
-   Телефона и адреса клиента на бланке НЕТ — как в образце. */
+   Телефона и адреса клиента на бланке НЕТ. QR сертификата партнёра с 14.12 не печатается. */
 const QPW={
   W:594.96,H:841.92,
   navy:[0x2A,0x1E,0x5C],orange:[0xFF,0x5A,0x36],ink:[0x14,0x11,0x2B],grey:[0x6B,0x68,0x84],grey2:[0x8B,0x88,0xA0],
@@ -53,115 +52,123 @@ async function generateQpWaybillsPdf(items){
     reg:await doc.embedFont(A.reg,{subset:true}),semi:await doc.embedFont(A.semi,{subset:true}),
     xb:await doc.embedFont(A.xb,{subset:true}),dj:await doc.embedFont(A.dejavu,{subset:true}),
   };
-  const logo=A.logo?await doc.embedPng(A.logo):null;
-  const C=k=>rgb(QPW[k][0]/255,QPW[k][1]/255,QPW[k][2]/255);
   const W=QPW.W,H=QPW.H;
   // знак тенге и «№» есть не в каждом шрифте — нет в выбранном, пишем запасным словом
   const has=(font,ch)=>{try{return font.getCharacterSet().includes(ch.codePointAt(0));}catch(e){return false;}};
   const clean=(font,s)=>Array.from(String(s==null?'':s).replace(/[\r\n\t]+/g,' ')).map(ch=>has(font,ch)?ch:(ch==='₸'?'тг':ch==='№'?'N':has(font,'?')?'?':'')).join('');
   const money=(v,font)=>Math.round(Number(v)||0).toLocaleString('ru-RU').replace(/ | /g,' ')+' '+(has(font,'₸')?'₸':'тг');
-  let hasQr=false;
-  if(items.some(it=>it.certUrl)){try{await ensureQrLib();hasQr=true;}catch(e){hasQr=false;}}
+  // НОВЫЙ ВИД (14.12.2026, макет владельца «QP_Express_nakladnaya_A»): чёрно-белая, ДВА экземпляра на листе A4 —
+  // сверху «экземпляр получателя», снизу «экземпляр курьера», между ними линия отреза. Под номером накладной —
+  // штрих-код Code128 нашего внутреннего ID заказа: его пикают на сборке и на возврате (по нему ищется заказ).
+  // Длинный состав — строки таблицы ниже; не влезает и так — каждый экземпляр на своей странице.
+  const black=rgb(0,0,0),gry=rgb(0.42,0.42,0.42),lgr=rgb(0.62,0.62,0.62),line=rgb(0.55,0.55,0.55);
+  const half=H/2;
   for(const it of items){
-    const page=doc.addPage([W,H]);
-    const Y=t=>H-t;                                           // t — отступ от ВЕРХА страницы
-    const text=(s,x,t,font,size,color,opt)=>{s=clean(font,s);if(!s)return 0;page.drawText(s,Object.assign({x,y:Y(t),size,font,color:C(color||'ink')},opt||{}));return font.widthOfTextAtSize(s,size);};
-    const fit=(s,font,size,maxW,min)=>{s=clean(font,s);let z=size;while(z>(min||7)&&font.widthOfTextAtSize(s,z)>maxW)z-=0.25;
-      if(font.widthOfTextAtSize(s,z)>maxW){while(s.length>1&&font.widthOfTextAtSize(s+'…',z)>maxW)s=s.slice(0,-1);s=s+'…';}return {s,z};};
-    const textFit=(s,x,t,font,size,maxW,color,min)=>{const f=fit(s,font,size,maxW,min);if(f.s)page.drawText(f.s,{x,y:Y(t),size:f.z,font,color:C(color||'ink')});};
-    const textR=(s,xr,t,font,size,color,maxW)=>{const f=maxW?fit(s,font,size,maxW):{s:clean(font,s),z:size};if(!f.s)return;page.drawText(f.s,{x:xr-font.widthOfTextAtSize(f.s,f.z),y:Y(t),size:f.z,font,color:C(color||'ink')});};
-    // надпись прописными вразрядку — как подписи полей в образце
-    const spaced=(s,x,t,font,size,color,sp,right)=>{const arr=Array.from(clean(font,s));const w=arr.reduce((a,ch)=>a+font.widthOfTextAtSize(ch,size)+sp,0)-sp;
-      let cx=right?x-w:x;arr.forEach(ch=>{page.drawText(ch,{x:cx,y:Y(t),size,font,color:C(color)});cx+=font.widthOfTextAtSize(ch,size)+sp;});return w;};
-    const rrect=(x,t,w,h,r,o)=>page.drawSvgPath(`M ${r} 0 H ${w-r} A ${r} ${r} 0 0 1 ${w} ${r} V ${h-r} A ${r} ${r} 0 0 1 ${w-r} ${h} H ${r} A ${r} ${r} 0 0 1 0 ${h-r} V ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`,Object.assign({x,y:Y(t)},o));
-    const hline=(x1,x2,t,color,th,dash)=>page.drawLine(Object.assign({start:{x:x1,y:Y(t)},end:{x:x2,y:Y(t)},thickness:th||0.75,color:C(color||'line')},dash?{dashArray:dash}:{}));
-    const vline=(x,t1,t2,color,th)=>page.drawLine({start:{x,y:Y(t1)},end:{x,y:Y(t2)},thickness:th||0.75,color:C(color||'line')});
-
-    // ---------- шапка ----------
-    page.drawRectangle({x:0,y:Y(101.2),width:W,height:101.2,color:C('navy')});
-    page.drawRectangle({x:0,y:Y(106.7),width:W,height:5.5,color:C('orange')});
-    if(logo)page.drawImage(logo,{x:35.1,y:Y(22.8+57.9),width:201.7,height:57.9});
-    else{text('QP EXPRESS',35.1,58,F.xb,24,'white');spaced('КУРЬЕРСКАЯ СЛУЖБА',35.1,76,F.semi,8.5,'peach',1.2);}
-    textR('Товарная накладная',563.5,40.3,F.semi,14,'peach');
-    textR('№ '+(it.no||'—'),563.5,68.2,F.xb,22.7,'white',300);
-
-    // ---------- строка: заказ, дата, город, курьер ----------
-    const LX=31.5,RX=563.5;
-    spaced('ЗАКАЗ',LX,131.2,F.reg,8.4,'grey',0.6);
-    textFit(it.orderNo||'—',LX,148.1,F.semi,15.4,135);
-    spaced('ДАТА ОФОРМЛЕНИЯ',177.8,131.2,F.reg,8.4,'grey',0.6);
-    textFit(it.created||'—',177.8,148.1,F.semi,15.4,165);
-    spaced('ГОРОД',350.8,131.2,F.reg,8.4,'grey',0.6);
-    {const f=fit(String(it.city||'—').toUpperCase(),F.semi,11,125,7);const bw=Math.max(40,F.semi.widthOfTextAtSize(f.s,f.z)+26);
-      rrect(350.8,135.6,bw,19.4,5,{color:C('navy')});
-      page.drawText(f.s,{x:350.8+(bw-F.semi.widthOfTextAtSize(f.s,f.z))/2,y:Y(148.9+(f.z-11)*0.2),size:f.z,font:F.semi,color:C('white')});}
-    spaced('КУРЬЕР',RX,131.2,F.reg,8.4,'grey',0.6,true);
-    textR(it.courier?'№'+it.courier:'—',RX,148.1,F.xb,15.4,'ink',90);
-
-    // ---------- сведения ----------
-    const rowsInfo=[['Курьерская служба',QPW.service],['Покупатель',it.client||'—']];   // «Примечание» убрано по просьбе владельца 08.12.2026
-    rowsInfo.forEach((r,i)=>{const t=184.8+i*22.35;text(r[0],LX,t,F.reg,10.3,'grey');textFit(r[1],144.1,t,F.semi,10.3,RX-144.1,'ink',8);});
-
-    // ---------- таблица ----------
-    const TX0=32.3,TX1=563.5,CX=[32.3,129.4,390.8,458.2,563.5],TH0=230.2,TH1=254.4;   // таблица поднята на строку: «Примечания» над ней больше нет
     const lines=(it.lines&&it.lines.length)?it.lines:[{name:'—',qty:''}];
-    const rowH=Math.max(11,Math.min(22.4,330/lines.length));           // длинный состав — строки ниже, чтобы бланк уместился
-    const fs=Math.max(6.5,10.3*rowH/22.4);
-    const TB=TH1+rowH*lines.length;
-    page.drawRectangle({x:TX0,y:Y(TH1),width:TX1-TX0,height:TH1-TH0,color:C('navy')});
-    const HB=TH1-9.6;   // базовая линия подписей шапки таблицы
-    spaced('№ ЗАКАЗА',CX[0]+10,HB,F.semi,8.8,'peach2',0.3);
-    spaced('ТОВАР',CX[1]+10.3,HB,F.semi,8.8,'peach2',0.3);   // имени партнёра в шапке нет (просьба владельца 08.12.2026)
-    spaced('КОЛ-ВО',CX[3]-10.6,HB,F.semi,8.8,'peach2',0.3,true);
-    spaced('СУММА',CX[4]-10.7,HB,F.semi,8.8,'peach2',0.3,true);
-    page.drawRectangle({x:TX0,y:Y(TB),width:TX1-TX0,height:TB-TH1,borderColor:C('line'),borderWidth:0.75});
-    [1,2,3].forEach(i=>vline(CX[i],TH1,TB));
-    lines.forEach((ln,i)=>{
-      const top=TH1+i*rowH,base=top+rowH*0.65;
-      if(i)hline(CX[1],CX[3],top);
-      textFit(ln.name||'—',CX[1]+10.8,base,F.reg,fs,CX[2]-CX[1]-20,'ink',Math.min(fs,7.5));
-      if(ln.qty!==''&&ln.qty!=null)textR(ln.qty+' шт.',CX[3]-10.8,base,F.reg,fs,'ink');
-    });
-    const mid=(TH1+TB)/2;
-    textFit(it.orderNo||'—',CX[0]+10.6,mid+4,F.semi,11.4,CX[1]-CX[0]-18,'ink',7);
-    textR(money(it.amount,F.xb),CX[4]-10.7,mid+4,F.xb,11.4,'ink',CX[4]-CX[3]-18);
+    const n=lines.length;
+    const FIX=197+160;                              // всё, кроме строк таблицы: шапка, итог, блоки, подписи
+    const avail=half-FIX;                          // сколько остаётся под строки, когда экземпляров два на листе
+    const twoPerPage=n*9<=avail;
+    let rowH=twoPerPage?Math.min(24.5,avail/n):Math.min(24.5,Math.max(9,(H-FIX-20)/n));
+    const copyH=twoPerPage?half:H;
+    const bc=(typeof barcodePngBytes==='function'&&it.no)?barcodePngBytes(String(it.no),80):null;
+    const bcImg=bc?await doc.embedPng(bc):null;
+    let page=null;
+    const copies=[['ЭКЗЕМПЛЯР ПОЛУЧАТЕЛЯ',0],['ЭКЗЕМПЛЯР КУРЬЕРА',1]];
+    for(const [label,ci] of copies){
+      if(ci===0||!twoPerPage)page=doc.addPage([W,H]);
+      const O=(ci===1&&twoPerPage)?half:0;                    // сдвиг экземпляра от верха страницы
+      const Y=t=>H-(t+O);
+      const text=(s,x,t,font,size,color,opt)=>{s=clean(font,s);if(!s)return 0;page.drawText(s,Object.assign({x,y:Y(t),size,font,color:color||black},opt||{}));return font.widthOfTextAtSize(s,size);};
+      const fit=(s,font,size,maxW,min)=>{s=clean(font,s);let z=size;while(z>(min||7)&&font.widthOfTextAtSize(s,z)>maxW)z-=0.25;
+        if(font.widthOfTextAtSize(s,z)>maxW){while(s.length>1&&font.widthOfTextAtSize(s+'…',z)>maxW)s=s.slice(0,-1);s=s+'…';}return {s,z};};
+      const textFit=(s,x,t,font,size,maxW,color,min)=>{const f=fit(s,font,size,maxW,min);if(f.s)page.drawText(f.s,{x,y:Y(t),size:f.z,font,color:color||black});return f;};
+      const textR=(s,xr,t,font,size,color,maxW)=>{const f=maxW?fit(s,font,size,maxW):{s:clean(font,s),z:size};if(!f.s)return 0;const w=font.widthOfTextAtSize(f.s,f.z);page.drawText(f.s,{x:xr-w,y:Y(t),size:f.z,font,color:color||black});return w;};
+      const spaced=(s,x,t,font,size,color,sp,right)=>{const arr=Array.from(clean(font,s));const w=arr.reduce((a,ch)=>a+font.widthOfTextAtSize(ch,size)+sp,0)-sp;
+        let cx=right?x-w:x;arr.forEach(ch=>{page.drawText(ch,{x:cx,y:Y(t),size,font,color:color||black});cx+=font.widthOfTextAtSize(ch,size)+sp;});return w;};
+      const rrect=(x,t,w,h,r,o)=>page.drawSvgPath(`M ${r} 0 H ${w-r} A ${r} ${r} 0 0 1 ${w} ${r} V ${h-r} A ${r} ${r} 0 0 1 ${w-r} ${h} H ${r} A ${r} ${r} 0 0 1 0 ${h-r} V ${r} A ${r} ${r} 0 0 1 ${r} 0 Z`,Object.assign({x,y:Y(t)},o));
+      const hl=(x1,x2,t,th,col,dash)=>page.drawLine(Object.assign({start:{x:x1,y:Y(t)},end:{x:x2,y:Y(t)},thickness:th||0.75,color:col||black},dash?{dashArray:dash}:{}));
+      const vl=(x,t1,t2,th,col)=>page.drawLine({start:{x,y:Y(t1)},end:{x,y:Y(t2)},thickness:th||0.75,color:col||black});
+      const LX=33.5,RX=561.5;
 
-    // ---------- итого ----------
-    page.drawRectangle({x:361.5,y:Y(TB+31.2),width:563.9-361.5,height:31.2,color:C('orange')});
-    text('ИТОГО',373.2,TB+19.8,F.xb,11.4,'white');
-    textR(money(it.amount,F.xb),552.1,TB+20.2,F.xb,13.5,'white',120);
-    {const w=typeof amountInWords==='function'?amountInWords(it.amount):'';const s=w?w.charAt(0).toUpperCase()+w.slice(1):'';
-      const f=fit(s,F.reg,10,361.5-TX0-12,6.5);if(f.s)page.drawText(f.s,{x:TX0,y:Y(TB+19.8),size:f.z,font:F.reg,color:C('grey'),ySkew:degrees(12)});}   // наклон букв: у pdf-lib это ySkew, xSkew задирает всю строку
+      // ---------- логотип: кубик + QP EXPRESS ----------
+      {const cx=51.5,t0=18,s=16,o={x:0,y:H-O};   // кубик: верх — чёрная грань, лево — белая, право — серая (svg: y вниз)
+        page.drawSvgPath(`M ${cx-s} ${t0+s*0.55} L ${cx} ${t0} L ${cx+s} ${t0+s*0.55} L ${cx} ${t0+s*1.1} Z`,Object.assign({color:black},o));
+        page.drawSvgPath(`M ${cx-s} ${t0+s*0.55} L ${cx} ${t0+s*1.1} L ${cx} ${t0+s*2.35} L ${cx-s} ${t0+s*1.8} Z`,Object.assign({color:rgb(1,1,1),borderColor:black,borderWidth:1.6},o));
+        page.drawSvgPath(`M ${cx+s} ${t0+s*0.55} L ${cx} ${t0+s*1.1} L ${cx} ${t0+s*2.35} L ${cx+s} ${t0+s*1.8} Z`,Object.assign({color:rgb(0.85,0.85,0.85),borderColor:black,borderWidth:1.6},o));
+        page.drawSvgPath(`M ${cx+s*0.45} ${t0+s*0.8} L ${cx+s*0.45} ${t0+s*2.05}`,Object.assign({borderColor:black,borderWidth:3},o));}
+      text('QP',77,50,F.xb,27,black);
+      spaced('EXPRESS',125.5,49,F.reg,9.5,black,2.2);
+      spaced('КУРЬЕРСКАЯ СЛУЖБА',77.5,66,F.reg,6.3,gry,1.4);
 
-    // ---------- служба заботы, дата доставки ----------
-    const BT=TB+54.6;
-    rrect(LX,BT,346.4-LX,50.6,6,{color:C('navy')});
-    spaced('СЛУЖБА ЗАБОТЫ О КЛИЕНТАХ',46.6,BT+16.1,F.semi,9.5,'peach',0.2);
-    text(QPW.support,46.6,BT+37.4,F.xb,18.7,'white');
-    spaced('ПРИМЕРНАЯ ДАТА ДОСТАВКИ',LX,TB+130.1,F.reg,8.4,'grey',0.6);
-    text(it.delivDate||'—',LX,TB+147,F.reg,15.4,'ink');
+      // ---------- номер и штрих-код ----------
+      spaced('ТОВАРНАЯ НАКЛАДНАЯ · '+label,RX,30,F.reg,6.3,gry,0.9,true);
+      textR('№ '+(it.no||'—'),RX,60,F.xb,22,black,300);
+      if(bcImg)page.drawImage(bcImg,{x:RX-145,y:Y(92),width:145,height:24});
 
-    // ---------- QR сертификата — только когда у партнёра есть ссылка ----------
-    if(it.certUrl&&hasQr){
-      const QX=466.7,QW=97.2,QH=96.8;
-      rrect(QX,BT,QW,QH,6,{borderColor:C('ink'),borderWidth:1.5});
-      try{
-        const qr=window.qrcode(0,'M');qr.addData(String(it.certUrl));qr.make();
-        const n=qr.getModuleCount(),box=Math.min(QW,QH)-16,cell=box/n,ox=QX+(QW-box)/2,ot=BT+(QH-box)/2;
-        for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(qr.isDark(r,c))
-          page.drawRectangle({x:ox+c*cell,y:Y(ot+(r+1)*cell),width:cell+0.05,height:cell+0.05,color:C('ink')});
-      }catch(e){console.warn('накладная: QR не нарисован',e);}
-      rrect(QX,TB+158,QW,19.1,3,{color:C('orange')});
-      {const s='СЕРТИФИКАТ ТУТ',z=9.2;page.drawText(s,{x:QX+(QW-F.semi.widthOfTextAtSize(s,z))/2,y:Y(TB+158+12.8),size:z,font:F.semi,color:C('white')});}
-    }
+      // ---------- заказ · дата · город · курьер ----------
+      const BT=104,BB=145,DX=[LX,166,297.5,429.5,RX];
+      rrect(LX,BT,RX-LX,BB-BT,6,{borderColor:black,borderWidth:1});
+      [1,2,3].forEach(i=>vl(DX[i],BT,BB,1));
+      [['ЗАКАЗ',it.orderNo],['ДАТА ОФОРМЛЕНИЯ',it.created],['ГОРОД',String(it.city||'—').toUpperCase()],['КУРЬЕР',it.courier?'№'+it.courier:'—']].forEach((c,i)=>{
+        spaced(c[0],DX[i]+10,BT+12.5,F.reg,6.3,gry,0.9);
+        textFit(c[1]||'—',DX[i]+10,BT+31,F.semi,12.5,DX[i+1]-DX[i]-18,black,7);
+      });
 
-    // ---------- подписи и линия отреза ----------
-    hline(LX,158.7,TB+182.2,'grey',0.6);hline(181.5,309,TB+182.2,'grey',0.6);
-    text('Курьер (подпись)',LX,TB+194.7,F.reg,8.4,'grey');
-    text('Получатель (подпись)',181.5,TB+194.7,F.reg,8.4,'grey');
-    if(TB+214.1<H-12){
-      hline(0,W,TB+214.1,'cut',0.6,[3,3]);
-      textR('✂ линия отреза',RX,TB+208.8,F.dj,7,'grey2');
+      // ---------- служба · покупатель ----------
+      {let x=LX;x+=spaced('СЛУЖБА',x,161,F.reg,6.3,gry,0.9)+6;x+=text(QPW.service,x,161,F.semi,9.6,black)+28;
+        x+=spaced('ПОКУПАТЕЛЬ',x,161,F.reg,6.3,gry,0.9)+6;textFit(it.client||'—',x,161,F.semi,9.6,RX-x,black,7);}
+
+      // ---------- таблица ----------
+      const T0=177,T1=197,CX=[LX,113,470,RX];
+      hl(LX,RX,T0,1.6);
+      spaced('№ ЗАКАЗА',LX+10,T0+12.5,F.semi,6.3,black,0.6);
+      spaced('ТОВАР',CX[1]+10,T0+12.5,F.semi,6.3,black,0.6);
+      spaced('КОЛ-ВО',CX[2]-8,T0+12.5,F.semi,6.3,black,0.6,true);
+      spaced('СУММА',RX-10,T0+12.5,F.semi,6.3,black,0.6,true);
+      hl(LX,RX,T1,1);
+      const fs=Math.max(6.5,Math.min(9.6,rowH*0.42));
+      lines.forEach((ln,i)=>{
+        const top=T1+i*rowH,base=top+rowH*0.64;
+        if(i)hl(CX[1]+3,CX[2],top,0.6,line);
+        textFit(ln.name||'—',CX[1]+10,base,F.reg,fs,CX[2]-CX[1]-70,black,6);
+        if(ln.qty!==''&&ln.qty!=null)textR(ln.qty+' шт.',CX[2]-8,base,F.reg,fs,black);
+      });
+      const TB=T1+rowH*n;
+      hl(LX,RX,TB,1.6);
+      const mid=(T1+TB)/2+3.5;
+      textFit(it.orderNo||'—',LX+10,mid,F.semi,9.6,CX[1]-LX-14,black,6.5);
+      textR(money(it.amount,F.semi),RX-10,mid,F.semi,9.6,black,85);
+
+      // ---------- сумма прописью и итого ----------
+      {const w=typeof amountInWords==='function'?amountInWords(it.amount):'';const s=w?w.charAt(0).toUpperCase()+w.slice(1):'';
+        const f=fit(s,F.reg,8,330,6);if(f.s)page.drawText(f.s,{x:LX,y:Y(TB+22),size:f.z,font:F.reg,color:black,ySkew:degrees(12)});}
+      {const wv=textR(money(it.amount,F.xb),RX,TB+25,F.xb,19.5,black,150);
+        const ix=RX-wv-8;text('ИТОГО',ix-F.reg.widthOfTextAtSize('ИТОГО',7.5),TB+25,F.reg,7.5,black);
+        const lx=ix-F.reg.widthOfTextAtSize('ИТОГО',7.5);hl(lx,RX,TB+31,1);hl(lx,RX,TB+33.6,1);}
+
+      // ---------- служба заботы, дата доставки ----------
+      const B2=TB+44,B2H=42;
+      rrect(LX,B2,388-LX,B2H,6,{borderColor:black,borderWidth:1});
+      spaced('СЛУЖБА ЗАБОТЫ О КЛИЕНТАХ',LX+10,B2+13,F.reg,6.3,gry,0.9);
+      text(QPW.support,LX+10,B2+32,F.xb,14.5,black);
+      rrect(405.5,B2,RX-405.5,B2H,6,{borderColor:black,borderWidth:1});
+      spaced('ПРИМЕРНАЯ ДАТА ДОСТАВКИ',415.5,B2+13,F.reg,6.3,gry,0.9);
+      text(it.delivDate||'—',415.5,B2+32,F.xb,14.5,black);
+
+      // ---------- подписи ----------
+      const SG=Math.min(copyH-30,B2+B2H+58);
+      hl(LX,277,SG,1.6);hl(317,RX,SG,1.6);
+      spaced('КУРЬЕР (ПОДПИСЬ)',LX,SG+10,F.reg,6.3,black,0.9);
+      spaced('ПОЛУЧАТЕЛЬ (ПОДПИСЬ)',317,SG+10,F.reg,6.3,black,0.9);
+
+      // ---------- линия отреза между экземплярами ----------
+      if(ci===0&&twoPerPage){
+        hl(0,W,half,0.6,lgr,[3,3]);
+        const s='✂ линия отреза',sw=F.dj.widthOfTextAtSize(s,6.5);
+        page.drawRectangle({x:RX-sw-6,y:Y(half)-4,width:sw+8,height:8,color:rgb(1,1,1)});
+        page.drawText(s,{x:RX-sw-2,y:Y(half)-2.2,size:6.5,font:F.dj,color:gry});
+      }
     }
   }
   return await doc.save();

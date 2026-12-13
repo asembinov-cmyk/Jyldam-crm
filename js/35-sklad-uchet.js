@@ -682,7 +682,7 @@ function wmsReturns(box){
   const done=((c.data&&c.data.done)||[]).filter(r=>r.warehouse_id===wmsWh);
   box.innerHTML=`
     <div class="asm-scan">
-      <div class="asm-scan-label">↩️ Приёмка возврата — отсканируйте или введите номер заказа</div>
+      <div class="asm-scan-label">↩️ Приёмка возврата — отсканируйте штрих-код накладной или введите номер заказа</div>
       <div class="asm-scan-row"><input id="wmsRetCode" placeholder="Номер заказа…" autocomplete="off"><button class="btn primary" id="wmsRetOpen">Открыть</button></div>
       <div class="hint">Вернуть на склад можно то, что по этому заказу было передано в доставку и ещё не выкуплено.</div>
     </div>
@@ -711,6 +711,7 @@ function wmsReturns(box){
   box.querySelectorAll('[data-wmsret]').forEach(tr=>tr.onclick=()=>{inp.value=tr.dataset.wmsret;open(tr.dataset.wmsret);});
   box.querySelectorAll('[data-wmsdoc]').forEach(tr=>tr.onclick=()=>wmsDocModal('return',tr.dataset.wmsdoc));
   if(wmsRetOrder)wmsReturnDraw();
+  else if(inp)setTimeout(()=>inp.focus(),30);
 }
 function wmsReturnDraw(){
   const body=$('wmsRetBody'),o=wmsRetOrder;if(!body||!o)return;
@@ -729,6 +730,8 @@ function wmsReturnDraw(){
     </tbody></table></div>
     <div class="wms-actbar"><input id="wmsRetComment" placeholder="Комментарий" style="flex:1;min-width:160px"><button class="btn primary" id="wmsRetPost" ${wmsCan('edit')?'':'disabled'}>✅ Принять возврат</button></div></div>`;
   $('wmsRetClose').onclick=()=>{wmsRetOrder=null;body.innerHTML='';};
+  // сканер: накладную пикнули — строки заполнены «всё годное», следующий Enter принимает возврат
+  setTimeout(()=>{const pb=$('wmsRetPost');if(pb&&!pb.disabled)pb.focus();},50);
   $('wmsRetPost').onclick=async()=>{
     const out=[];
     for(const tr of body.querySelectorAll('tr[data-pid]')){
@@ -743,6 +746,7 @@ function wmsReturnDraw(){
       await wmsCall('wms_return_order',{p_order:o.id,p_lines:out,p_comment:val('wmsRetComment').trim()||'приёмка возврата'});
       toast('Возврат по заказу '+o.code+' принят ✅',3000);
       wmsRetOrder=null;wmsAfter();
+      setTimeout(()=>{const f=$('wmsRetCode');if(f){f.value='';f.focus();}},300);
     }catch(e){toast(e.message,4500);btn.disabled=false;btn.textContent='✅ Принять возврат';}
   };
 }
