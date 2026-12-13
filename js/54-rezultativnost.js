@@ -10,6 +10,8 @@ const perfCache={};          // месяц -> {at, days:{d:{jn,js,fn,fs}}, err}
 let perfBusy=null;
 const perfPartCache={};      // месяц -> {at, data:{j,b,f}, err}
 let perfPartBusy=null;
+const perfCpayCache={};     // ключ периода -> {at, data:{rows}, err}
+let perfCpayBusy=null;
 const perfPartOpen={};       // какие таблицы партнёров раскрыты (память вкладки)
 
 function perfCan(){return typeof isAdmin==='function'&&isAdmin();}
@@ -92,6 +94,14 @@ async function renderPerf(){
       .catch(e=>{perfPartCache[k]={at:Date.now(),err:(e&&e.message)||String(e)};})
       .finally(()=>{perfPartBusy=null;if(S.tab==='perf'&&perfKey()===k)renderPerf();});
   }
+  const cp=perfCpayCache[k];
+  if(!(cp&&!cp.err&&(Date.now()-cp.at<120000))&&perfCpayBusy!==k){
+    perfCpayBusy=k;
+    sb.rpc('perf_courier_pay',perfArgs(k)).then(({data,error})=>{
+      if(error)throw error;if(data&&data.error)throw new Error(data.error);perfCpayCache[k]={at:Date.now(),data:data||{}};})
+      .catch(e=>{perfCpayCache[k]={at:Date.now(),err:(e&&e.message)||String(e)};})
+      .finally(()=>{perfCpayBusy=null;if(S.tab==='perf'&&perfKey()===k)renderPerf();});
+  }
   const cur=perfCurMonth();
   const nav=rng?`<button type="button" class="btn ghost sm" id="perfReload">⟳ Обновить</button>`:`<button type="button" class="btn ghost sm" id="perfPrev">‹ ${perfMonLabel(perfShift(m,-1))}</button>
     <b style="margin:0 8px">${perfMonLabel(m)}</b>
@@ -122,13 +132,13 @@ async function renderPerf(){
     actions:nav,
     hero:c&&!c.err?{k:'Итого за '+perfLbl(k),v:perfMoney(tot.js+tot.bs+tot.fs)}:null,
     stats:c&&!c.err?[{v:perfNum(tot.jn+tot.bn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
-    +`<div class="panel">${perfFilterHtml(m,cur)}${body}</div>`+perfSalHtml()+perfPartsHtml(k);
+    +`<div class="panel">${perfFilterHtml(m,cur)}${body}</div>`+perfSalHtml(k)+perfPartsHtml(k);
   const on=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
   on('perfPrev',()=>{perfMonth=perfShift(m,-1);renderPerf();});
   on('perfNext',()=>{perfMonth=perfShift(m,1);renderPerf();});
   document.querySelectorAll('[data-pstaff]').forEach(el=>el.onclick=e=>{e.preventDefault();e.stopPropagation();perfOpenStaff(el.dataset.pstaff);});
   document.querySelectorAll('details.perf-pd').forEach(el=>el.addEventListener('toggle',()=>{perfPartOpen[el.dataset.pp]=el.open;}));
-  on('perfReload',()=>{delete perfCache[k];delete perfPartCache[k];renderPerf();});
+  on('perfReload',()=>{delete perfCache[k];delete perfPartCache[k];delete perfCpayCache[k];renderPerf();});
   perfFilterBind(m,cur);
 }
 
@@ -159,7 +169,29 @@ function perfSalEnsure(){
   }
   return false;
 }
-function perfSalHtml(){
+/* ЗАРПЛАТА КУРЬЕРОВ ЗА ОПЛАЧЕННЫЕ ЗАКАЗЫ (13.12.2026) — над отделом «Склад». Считает perf_courier_pay
+   (только администратору): заказы Fullfilment и Jyldam (без Барахолки) со статусом курьера из «ОПЛ Общие»,
+   поставленным в период (рабочий день с 04:00); сумма — ставки «Зарплаты курьера» (courier_pay_rates_eff). */
+function perfCpayHtml(k){
+  const key='cpay',c=k?perfCpayCache[k]:null;
+  const ttl='<span class="perf-pt">Зарплата курьеров за оплаченные заказы</span>';
+  if(!c)return `<div class="panel"><div class="perf-ph">${ttl}</div><div class="empty">Загружаем…</div></div>`;
+  if(c.err)return `<div class="panel"><div class="perf-ph">${ttl}</div><div class="empty">Не загрузилось: ${esc(c.err)}</div></div>`;
+  const rows=(c.data&&c.data.rows)||[];
+  let s=0,n=0,nc=0,no=0,nr=0;rows.forEach(r=>{s+=+r.sum||0;n+=+r.n||0;nc+=+r.n_cpa||0;no+=+r.n_ord||0;nr+=+r.norate||0;});
+  const tr=(r,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Курьер">${esc(r.name||'—')}${r.no!=null?` <span class="muted">· № ${esc(String(r.no))}</span>`:''}</td>
+    <td data-label="Город">${esc(r.city||'—')}</td>
+    <td data-label="Заказов" class="num">${perfNum(+r.n||0)} <span class="muted">(F ${perfNum(+r.n_cpa||0)} · J ${perfNum(+r.n_ord||0)})</span>${+r.norate?` <span class="muted" style="color:#c0392b">· нет ставки: ${perfNum(+r.norate)}</span>`:''}</td>
+    <td data-label="Сумма" class="num">${perfMoney(+r.sum||0)}</td></tr>`;
+  return `<details class="panel perf-pd" data-pp="${key}"${perfPartOpen[key]?' open':''}><summary class="perf-ph">${ttl}
+    <span class="perf-pm">${perfMoney(s)}</span><span class="muted">· ${perfLbl(k)} · заказов ${perfNum(n)} · курьеров ${perfNum(rows.length)}</span></summary>
+    <div class="muted" style="margin:6px 0">По статусу курьера «ОПЛ Общие», поставленному в период (Fullfilment и Jyldam без Барахолки); ставки — «Зарплата курьера».${nr?` Заказов без ставки: ${perfNum(nr)} — в сумму не вошли.`:''}</div>
+    <div class="table-scroll"><table class="resp-table perf-table">
+    <thead><tr><th>№</th><th>Курьер</th><th>Город</th><th>Заказов</th><th>Сумма</th></tr></thead>
+    <tbody><tr class="perf-total"><td></td><td data-label="Курьер"><b>Итого</b></td><td></td><td data-label="Заказов" class="num"><b>${perfNum(n)}</b> <span class="muted">(F ${perfNum(nc)} · J ${perfNum(no)})</span></td><td data-label="Сумма" class="num"><b>${perfMoney(s)}</b></td></tr>
+    ${rows.length?rows.map(tr).join(''):'<tr><td colspan="5" class="empty">Оплаченных заказов за период нет</td></tr>'}</tbody></table></div></details>`;
+}
+function perfSalHtml(k){
   const mon=perfSalMonth(),lbl=perfMonLabel(mon);
   if(!perfSalEnsure())return `<div class="panel"><div class="empty">Загружаем зарплаты за ${esc(lbl)}…</div></div>`;
   if(profitSalErr)return `<div class="panel"><div class="empty">Зарплаты не загрузились: ${esc(profitSalErr)}</div></div>`;
@@ -196,7 +228,9 @@ function perfSalHtml(){
   const head=`<div class="panel"><div class="perf-ph"><span class="perf-pt">Зарплаты по отделам</span><span class="perf-pm">${perfMoney(tot)}</span>
     <span class="muted">· ${esc(lbl)} · сотрудников ${perfNum(ppl.size)} · отделов ${perfNum(keys.length)}${perfRange?' · по месяцу даты «с»':''}</span></div>
     ${keys.length?'':'<div class="empty">Зарплата за этот месяц не записана</div>'}</div>`;
-  return `<div class="perf-sal">${head}${keys.map(dept).join('')}</div>`;
+  const cpay=perfCpayHtml(k);let put=false;
+  const body=keys.map(d=>{const h=dept(d);if(!put&&/склад/i.test(profitDeptLabel(d))){put=true;return cpay+h;}return h;}).join('');
+  return `<div class="perf-sal">${head}${put?'':cpay}${body}</div>`;
 }
 
 function perfPartsHtml(m){
