@@ -5077,3 +5077,8 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .perf-flt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
 .perf-flt label{display:flex;align-items:center;gap:6px;font-size:13px}
 .perf-flt input[type=date]{height:36px;padding:0 8px;border:1px solid var(--line,#dde3ee);border-radius:10px}
+/* «Результативность»: тип партнёра в объединённой таблице (13.12.2026) */
+.perf-type{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.perf-type-j{background:#E6ECFB;color:#2B4793}
+.perf-type-b{background:#FFF1D6;color:#8A5A00}
+.perf-type-f{background:#E3F5EA;color:#1D7A45}

@@ -138,23 +138,30 @@ function perfPartsHtml(m){
   const wrap=inner=>`<div class="perf-parts">${inner}</div>`;
   if(!c)return wrap(`<div class="panel"><div class="empty">Загружаем партнёров за ${lbl}…</div></div>`);
   if(c.err)return wrap(`<div class="panel"><div class="empty">Партнёры не загрузились: ${esc(c.err)}</div></div>`);
-  const one=(key,title,list,note)=>{
+  // withType — объединённая таблица: колонка «Тип» (Jyldam / Барахолка / Fullfilment); открыта по умолчанию
+  const one=(key,title,list,note,withType)=>{
     list=(Array.isArray(list)?list:[]).slice().sort((a,b)=>(+b.s||0)-(+a.s||0)||(+b.n||0)-(+a.n||0));
+    const isOpen=withType?perfPartOpen[key]!==false:!!perfPartOpen[key];
+    const tcell=x=>withType?`<td data-label="Тип"><span class="perf-type perf-type-${x.t}">${x.tl}</span></td>`:'';
+    const cols=withType?6:5;
     let n=0,s=0;list.forEach(x=>{n+=+x.n||0;s+=+x.s||0;});
     const avg=(n,s)=>n?perfMoney(Math.round(s/n)):'—';
-    const rows=list.map((x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Партнёр">${esc(x.p||'—')}</td><td data-label="Заказов" class="num">${perfNum(+x.n||0)}</td>
+    const rows=list.map((x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Партнёр">${esc(x.p||'—')}</td>${tcell(x)}<td data-label="Заказов" class="num">${perfNum(+x.n||0)}</td>
       <td data-label="Тариф" class="num">${avg(+x.n||0,+x.s||0)}</td><td data-label="Сумма" class="num">${perfMoney(+x.s||0)}</td></tr>`).join('');
-    return `<details class="panel perf-pd" data-pp="${key}"${perfPartOpen[key]?' open':''}><summary class="perf-ph">
+    return `<details class="panel perf-pd" data-pp="${key}"${isOpen?' open':''}><summary class="perf-ph">
       <span class="perf-pt">${title}</span><span class="perf-big">${perfNum(n)}</span><span class="muted">заказов</span>
       <span class="perf-pm">${perfMoney(s)}</span><span class="muted">· тариф ${avg(n,s)} · партнёров ${perfNum(list.length)}${note?' · '+note:''}</span></summary>
       <div class="table-scroll"><table class="resp-table perf-table">
-      <thead><tr><th>№</th><th>Партнёр</th><th>Заказов</th><th>Тариф</th><th>Сумма</th></tr></thead>
-      <tbody><tr class="perf-total"><td></td><td data-label="Партнёр"><b>Итого</b></td><td data-label="Заказов" class="num"><b>${perfNum(n)}</b></td>
+      <thead><tr><th>№</th><th>Партнёр</th>${withType?'<th>Тип</th>':''}<th>Заказов</th><th>Тариф</th><th>Сумма</th></tr></thead>
+      <tbody><tr class="perf-total"><td></td><td data-label="Партнёр"><b>Итого</b></td>${withType?'<td></td>':''}<td data-label="Заказов" class="num"><b>${perfNum(n)}</b></td>
       <td data-label="Тариф" class="num"><b>${avg(n,s)}</b></td><td data-label="Сумма" class="num"><b>${perfMoney(s)}</b></td></tr>
-      ${rows||'<tr><td colspan="5" class="empty">Заказов нет</td></tr>'}</tbody></table></div></details>`;
+      ${rows||`<tr><td colspan="${cols}" class="empty">Заказов нет</td></tr>`}</tbody></table></div></details>`;
   };
   const d=c.data||{};
-  return wrap(one('j','Jyldam',d.j)+one('b','Барахолка',d.b)+one('f','Fullfilment',d.f,'сумма по тарифу доставки'));
+  const tag=(list,t,tl)=>(Array.isArray(list)?list:[]).map(x=>Object.assign({},x,{t,tl}));
+  const all=[...tag(d.j,'j','Jyldam'),...tag(d.b,'b','Барахолка'),...tag(d.f,'f','Fullfilment')];
+  return wrap(one('all','Все партнёры',all,'Jyldam, Барахолка и Fullfilment вместе',true)
+    +one('j','Jyldam',d.j)+one('b','Барахолка',d.b)+one('f','Fullfilment',d.f,'сумма по тарифу доставки'));
 }
 
 /* Фильтр над первой таблицей: период «с — по» и кнопки «Этот месяц», «Прошлый месяц» (13.12.2026) */
