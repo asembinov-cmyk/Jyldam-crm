@@ -621,7 +621,7 @@ function renderIntercity(){
         const per=cnt?Math.round((s.box_cost||0)/cnt):0;
         const perBox=s.weight?Math.round((s.box_cost||0)/s.weight):0; // весь тут — кол-во коробок (поле в базе исторически называется weight)
         return `<tr>
-          <td data-label="Дата">${esc(fmtDate(s.ship_date))}</td>
+          <td data-label="Дата">${esc(fmtDate(s.ship_date))}${s.box_no?`<small class="cell-time">коробка ${IC_BOX_PREFIX}${s.box_no}</small>`:''}</td>
           <td data-label="Склад отправки">${esc(s.warehouse_id?warehouseName(s.warehouse_id):cityName(s.warehouse_city_id))}</td>
           <td data-label="Город получения">${esc(courierCityName(s.dest_city_id))}</td>
           <td data-label="Транспорт">${esc(s.transport||'—')}</td>
@@ -633,6 +633,7 @@ function renderIntercity(){
           <td data-label="Отправитель">${esc(s.sender_name||'—')}</td>
           <td data-label="" class="cell-actions"><div class="row-actions">
             <button class="btn sm ghost" data-icview="${s.id}">Заказы</button>
+            ${s.box_no?`<button class="btn sm ghost" data-iclabel="${s.id}" title="Наклейка на коробку со штрих-кодом">🏷 Наклейка</button>`:''}
             ${can('intercity','edit')?`<button class="btn sm ghost" data-icedit="${s.id}">Изменить</button>`:''}
             ${can('intercity','delete')?`<button class="btn sm danger" data-icdel="${s.id}">Удалить</button>`:''}
           </div></td>
@@ -672,6 +673,7 @@ function renderIntercity(){
   if($('icfClear'))$('icfClear').onclick=clearF;
   if($('icEmptyClear'))$('icEmptyClear').onclick=clearF;
   $('main').querySelectorAll('[data-icview]').forEach(b=>b.onclick=()=>shipmentOrdersModal(b.dataset.icview));
+  $('main').querySelectorAll('[data-iclabel]').forEach(b=>b.onclick=()=>{if(typeof icBoxLabel==='function')icBoxLabel(b.dataset.iclabel);});
   $('main').querySelectorAll('[data-icedit]').forEach(b=>b.onclick=()=>shipmentEditModal(b.dataset.icedit));
   $('main').querySelectorAll('[data-icdel]').forEach(b=>b.onclick=()=>delShipment(b.dataset.icdel));
 }
@@ -840,6 +842,7 @@ function shipmentModal(){
         </div>
         <div class="ic-calc-live" id="s_live"></div>`;
       updateShipLive();
+      if(typeof icBoxScanBind==='function')icBoxScanBind(wrap);
       wrap.querySelectorAll('[data-icorder],[data-icff]').forEach(c=>c.onchange=updateShipLive);
       // Кнопка — переключатель: сняли все подтянутые разом, повторное нажатие вернёт их.
       const off=$('s_carry_off');

@@ -502,6 +502,7 @@ function dcabDraw(force){
   const top=`<div class="dc2-top">
       <div class="dc2-ttl"><h1>${office?'Кабинет доставщика':'Мои доставки'}</h1>${who?`<p>${esc(who)}</p>`:''}</div>
       ${office?`<div class="dc2-office">${cSel}${dcabSubSwitch('orders')}</div>`:''}
+      ${ready&&!office?`<button type="button" class="dc2-take" id="dcabTake" title="Отсканируйте наклейку коробки или накладную заказа">📦 Принять по штрих-коду</button>`:''}
       ${ready&&!office&&!dcabFinished()?`<button type="button" class="dc2-fin" id="dcabFinish">${DC.check}<span><b>Закончил работу</b><small>готово ${done} из ${nTotal}</small></span></button>`:''}
     </div>
     <div class="dc2-hero">
@@ -574,6 +575,7 @@ function dcabDraw(force){
   if($('dcabRetry'))$('dcabRetry').onclick=()=>dcabLoad(true);
   main.querySelectorAll('[data-dcabsub]').forEach(b=>b.onclick=()=>{dcabSub=b.dataset.dcabsub;dcabOvClose();renderCourierCab();});
   if($('dcabFinish'))$('dcabFinish').onclick=()=>dcabOvOpen({kind:'sum'});
+  if($('dcabTake'))$('dcabTake').onclick=()=>{if(typeof dcabTakeOpen==='function')dcabTakeOpen();};
   if($('dcabReopen'))$('dcabReopen').onclick=()=>dcabFinish(false);
   if($('dcabCourier'))$('dcabCourier').onchange=e=>{dcabF.courier=e.target.value;dcab=null;dcabOvClose();dcabDraw(true);dcabLoad(true);};
   const q=$('dcabQ'),list=main.querySelector('.dcab-list');
