@@ -468,6 +468,9 @@ function renderDashboard(){
   if(dashSub==='bar'&&!canMod('baraholka'))dashSub='main';
   const bar=dashSub==='bar';
   const orders=bar?barOnlyOrders():mainOrders();
+  // ДЕНЬ ЗАКАЗА — КАК В ГРИДЕ «ЗАКАЗОВ» (14.12.2026, просьба владельца): по времени Астаны, а заказ из чата — в день
+  // забора (orderGridDay, js/11). Раньше брался день по Гринвичу: заказ, созданный после полуночи по Астане, уходил во вчера.
+  const gday=o=>typeof orderGridDay==='function'?orderGridDay(o):(o.created_at||'').slice(0,10);
   // У Барахолки заявок на забор не бывает вовсе: заказы приходят готовым реестром,
   // курьер к партнёру не ездит. Поэтому на её вкладке цифры по заборам — нули, а таблица
   // «Заборщики по дням» прячется целиком: пустая таблица выглядит поломкой.
@@ -484,7 +487,7 @@ function renderDashboard(){
   const today=localToday();
   const cNew=orders.filter(isNew).length, cWay=orders.filter(inWay).length,
         cDel=orders.filter(delivered).length, cProb=orders.filter(problem).length;
-  const todayCount=orders.filter(o=>(o.created_at||'').slice(0,10)===today).length;
+  const todayCount=orders.filter(o=>gday(o)===today).length;
   const couriersOn=new Set(orders.filter(o=>o.order_courier_id).map(o=>o.order_courier_id)).size;
   const d=new Date();const days=['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
   const months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
@@ -502,7 +505,7 @@ function renderDashboard(){
   };
   // собираем все даты (по дате создания заказов и заявок)
   const dateSet=new Set();
-  orders.forEach(o=>{const dt=(o.created_at||'').slice(0,10);if(dt)dateSet.add(dt);});
+  orders.forEach(o=>{const dt=gday(o);if(dt)dateSet.add(dt);});
   pickups.forEach(p=>{const dt=(p.pickup_date||'').slice(0,10);if(dt)dateSet.add(dt);});
   const allDatesAll=[...dateSet].sort((a,b)=>b.localeCompare(a)); // новые сверху
   // фильтруем даты по выбранному месяцу/году (как и верхние карточки)
@@ -510,7 +513,7 @@ function renderDashboard(){
   const allDates=allDatesAll.filter(dt=>dt.slice(0,7)===selMonthStr);
   // строим строки статистики
   const statRows=allDates.map(dt=>{
-    const dayOrders=orders.filter(o=>(o.created_at||'').slice(0,10)===dt);
+    const dayOrders=orders.filter(o=>gday(o)===dt);
     // заявки этого дня — по ДАТЕ ЗАБОРА (pickup_date)
     const dayPickups=pickups.filter(p=>(p.pickup_date||'').slice(0,10)===dt);
     // собранные заявки (статус «забрал посылки / собрано»)
@@ -543,7 +546,7 @@ function renderDashboard(){
   // 1) ОБЩЕЕ КОЛ-ВО ЗАКАЗОВ за месяц по ДАТЕ СОЗДАНИЯ (created_at) — как и в списке «Заказы»,
   // чтобы цифры на дашборде и в самом списке совпадали (раньше считали по дате забора, из-за
   // правила про 12:00 заказ мог «переехать» в другой месяц по одной дате, но не по другой)
-  const ordersMonth=orders.filter(o=>inMonth(o.created_at)).length;
+  const ordersMonth=orders.filter(o=>inMonth(gday(o))).length;
   // 2) Заявки на забор: собрано за месяц (по дате забора) + сегодня ожидается
   const pkMonth=pickups.filter(p=>inMonth(p.pickup_date));
   const pkCollectedMonth=pkMonth.filter(p=>isCollectedStatus(p.status_id)).length;
@@ -554,7 +557,7 @@ function renderDashboard(){
   const cityAstana=pkCollMonth.filter(p=>isAstana(p.city_id)).length;
   const cityAlmaty=pkCollMonth.filter(p=>isAlmaty(p.city_id)).length;
   // 4) Курьерская vs Почтовая за месяц (по дате создания заказа — тот же принцип, что и в п.1)
-  const ordMonth=orders.filter(o=>inMonth(o.created_at));
+  const ordMonth=orders.filter(o=>inMonth(gday(o)));
   const delCourier=ordMonth.filter(o=>isCourierDelivery(o.delivery_id)).length;
   const delMail=ordMonth.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id)).length;
   // Доля части от итога за выбранный период. Один знак после запятой: у заборов
@@ -569,7 +572,7 @@ function renderDashboard(){
   // счётчик выше). Сумма как выручка калькуляции: «Оплачено отправителем» — тариф
   // партнёра из order_sum_orig, а не ноль из order_sum.
   const sumOf=arr=>arr.reduce((s,o)=>s+statOrderRevenue(o),0);
-  const revToday=sumOf(orders.filter(o=>(o.created_at||'').slice(0,10)===today));
+  const revToday=sumOf(orders.filter(o=>gday(o)===today));
   const revMonth=sumOf(ordMonth);
   // Полная сумма в тенге, как карточка «Выручка» в калькуляции. Раньше миллионы
   // сжимались до «46.7 млн», и с точной цифрой сводки их было не сверить.

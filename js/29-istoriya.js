@@ -206,7 +206,7 @@ async function histDo(kind,arg){
        лежит в сентябре. */
     const m1=arg+'-01', m2=histNextMonth(arg)+'-01';
     const [o,p]=await Promise.all([
-      histPull('orders',q=>older(q.or(`and(pickup_date.gte.${m1},pickup_date.lt.${m2}),and(created_at.gte."${m1}T00:00:00Z",created_at.lt."${m2}T00:00:00Z")`))),
+      histPull('orders',q=>older(q.or(`and(pickup_date.gte.${m1},pickup_date.lt.${m2}),and(created_at.gte."${m1}T00:00:00+05:00",created_at.lt."${m2}T00:00:00Z")`))),
       histPull('pickups',q=>{q=q.gte('pickup_date',m1).lt('pickup_date',m2);return from?q.lt('pickup_date',from):q;}),
     ]);
     histMerge('orders',o);histMerge('pickups',p);
