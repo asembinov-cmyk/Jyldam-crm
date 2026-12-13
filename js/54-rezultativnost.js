@@ -6,7 +6,7 @@
    Деньги Jyldam: сумма заказа (order_sum, иначе cost); у «оплачено отправителем» — цена доставки
    (order_sum_orig). Барахолка не входит. Деньги Fullfilment — «Сумма итого» (total_price, иначе price);
    тестовые заказы (source = 'test') не входят.
-   Считается в браузере: столбцы читаются страницами по 1000 (по 6 запросов разом), помним 2 минуты. */
+   Считает функция базы perf_daily; запасной путь — браузер: столбцы читаются страницами по 1000 (по 6 запросов разом), помним 2 минуты. */
 let perfMonth=null;          // 'ГГГГ-ММ'
 const perfCache={};          // месяц -> {at, days:{d:{jn,js,fn,fs}}, err}
 let perfBusy=null;
@@ -34,6 +34,15 @@ async function perfReadAll(table,cols,from,to,extra){
 }
 
 async function perfLoad(m){
+  // считает база (perf_daily, только администратору); не вышло — считаем в браузере
+  try{
+    const {data,error}=await sb.rpc('perf_daily',{p_month:m});
+    if(!error&&data&&Array.isArray(data.days)){
+      const days={};data.days.forEach(x=>{days[x.d]={jn:+x.jn||0,js:+x.js||0,fn:+x.fn||0,fs:+x.fs||0};});return days;}
+  }catch(e){}
+  return perfLoadLocal(m);
+}
+async function perfLoadLocal(m){
   const from=m+'-01T00:00:00+05:00',to=perfShift(m,1)+'-01T00:00:00+05:00';
   const [jy,ff]=await Promise.all([
     perfReadAll('orders','id,created_at,order_sum,cost,order_sum_orig,paid_by_sender,calc_group',from,to),
