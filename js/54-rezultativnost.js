@@ -150,7 +150,7 @@ async function renderPerf(){
     actions:nav,
     hero:c&&!c.err?{k:'Итого за '+perfLbl(k),v:perfMoney(tot.js+tot.bs+tot.fs)}:null,
     stats:c&&!c.err?[{v:perfNum(tot.jn+tot.bn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
-    +`<div class="panel">${perfFilterHtml(m,cur)}${body}</div>`+perfFinHtml(k,'income')+perfFinHtml(k,'expense')+perfPostHtml(k)+perfSalHtml(k)+perfPartsHtml(k);
+    +`<div class="panel">${perfFilterHtml(m,cur)}${body}</div>`+perfFinHtml(k,'income',c&&!c.err?tot:null)+perfFinHtml(k,'expense')+perfPostHtml(k)+perfSalHtml(k)+perfPartsHtml(k);
   const on=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
   on('perfPrev',()=>{perfMonth=perfShift(m,-1);renderPerf();});
   on('perfNext',()=>{perfMonth=perfShift(m,1);renderPerf();});
@@ -191,9 +191,30 @@ function perfSalEnsure(){
    (только администратору): заказы Fullfilment и Jyldam (без Барахолки) со статусом курьера из «ОПЛ Общие»,
    и датой оплаты (pay_date) в периоде — с 14.12.2026; сумма — ставки «Зарплаты курьера» (courier_pay_rates_eff). */
 // Общий приход / общий расход — проводки «Движения денежных средств» за период, по статьям
-function perfFinHtml(k,kind){
+// «Общий приход» = «Итого» столбца «Всего» первой таблицы (тариф доставки, что мы берём);
+// приходы «Движения денежных средств» — справкой ниже
+function perfIncHtml(k,t,c,ttl){
+  if(!t)return `<div class="panel"><div class="perf-ph">${ttl}</div><div class="empty">Загружаем…</div></div>`;
+  const sum=t.js+t.bs+t.fs,n=t.jn+t.bn+t.fn;
+  const sh=x=>sum?Math.round(x/sum*1000)/10:0;
+  const tr=(name,cnt,x)=>`<tr><td data-label="Раздел">${name}</td><td data-label="Заказов" class="num">${perfNum(cnt)}</td><td data-label="Доля" class="num">${sh(x)}%</td><td data-label="Сумма" class="num">${perfMoney(x)}</td></tr>`;
+  let dds='';
+  if(c&&!c.err){const d=c.data||{},ds=+d.income||0,list=d.inc||[];
+    dds=`<div class="muted" style="margin:12px 0 6px">Для сверки — приходы «Движения денежных средств» за период: <b>${perfMoney(ds)}</b> · проводок ${perfNum(+d.income_n||0)}</div>
+    <div class="table-scroll"><table class="resp-table perf-table"><thead><tr><th>№</th><th>Статья</th><th>Проводок</th><th>Сумма</th></tr></thead><tbody>
+    ${list.map((r,i)=>`<tr><td data-label="№" class="num">${i+1}</td><td data-label="Статья">${esc(r.name||'')}</td><td data-label="Проводок" class="num">${perfNum(+r.n||0)}</td><td data-label="Сумма" class="num">${perfMoney(+r.s||0)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Проводок нет</td></tr>'}</tbody></table></div>`;}
+  return `<details class="panel perf-pd" data-pp="finin"${perfPartOpen.finin?' open':''}><summary class="perf-ph">${ttl}
+    <span class="perf-pm">${perfMoney(sum)}</span><span class="muted">· ${perfLbl(k)} · заказов ${perfNum(n)}</span></summary>
+    <div class="muted" style="margin:6px 0">Итого столбца «Всего» верхней таблицы: тариф доставки по созданным заказам (Jyldam и Барахолка — сумма заказа, Fullfilment — тариф партнёра).</div>
+    <div class="table-scroll"><table class="resp-table perf-table">
+    <thead><tr><th>Раздел</th><th>Заказов</th><th>Доля</th><th>Сумма</th></tr></thead>
+    <tbody><tr class="perf-total"><td data-label="Раздел"><b>Итого</b></td><td data-label="Заказов" class="num"><b>${perfNum(n)}</b></td><td></td><td data-label="Сумма" class="num"><b>${perfMoney(sum)}</b></td></tr>
+    ${tr('Jyldam',t.jn,t.js)}${tr('Барахолка',t.bn,t.bs)}${tr('Fullfilment',t.fn,t.fs)}</tbody></table></div>${dds}</details>`;
+}
+function perfFinHtml(k,kind,tt){
   const inc=kind==='income',c=k?perfFinCache[k]:null;
   const ttl=`<span class="perf-pt">${inc?'Общий приход':'Общий расход'}</span>`;
+  if(inc)return perfIncHtml(k,tt,c,ttl);
   if(!c)return `<div class="panel"><div class="perf-ph">${ttl}</div><div class="empty">Загружаем…</div></div>`;
   if(c.err)return `<div class="panel"><div class="perf-ph">${ttl}</div><div class="empty">Не загрузилось: ${esc(c.err)}</div></div>`;
   const d=c.data||{},sum=+(inc?d.income:d.expense)||0,n=+(inc?d.income_n:d.expense_n)||0,list=(inc?d.inc:d.exp)||[];
