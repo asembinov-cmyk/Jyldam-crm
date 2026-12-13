@@ -34,7 +34,8 @@ let telCallsErr='';
 let telTotal=0;
 let telPage=1;
 let telF=null;             // фильтры журнала; создаются ЛЕНИВО, см. telFilters()
-let telStats=null;         // счётчики за сегодня
+let telStats=null;         // счётчики за период журнала (14.12.2026: раньше — только за сегодня)
+let telMin=null, telMinErr='';   // минуты сотрудников за период (только администратору)
 let telCbs=null, telCbsErr='';
 let telRc=null;            // настройки автоперезвона (tel_recall_config, db/188); null — таблицы нет или не прочиталась
 let telSum=null, telSumErr='', telSumDays=7, telSumDay='';   // сводка линии по дням
@@ -168,9 +169,10 @@ async function telCallsLoad(){
   }
 }
 
-// Счётчики за СЕГОДНЯ — запросами head:true, ни одной строки данных.
+// Счётчики за ПЕРИОД ЖУРНАЛА (даты «с — по» над журналом) — запросами head:true, ни одной строки данных.
+// До 14.12.2026 они считали только сегодняшний день, и после полуночи плашка показывала нули (вопрос владельца).
 async function telStatsLoad(){
-  const t=localToday(), a=telDayStart(t), b=telDayEnd(t);
+  const f=telFilters(), a=telDayStart(f.from||localToday()), b=telDayEnd(f.to||localToday());
   const cnt=async mod=>{
     let q=sb.from('tel_calls').select('id',{count:'exact',head:true}).gte('started_at',a).lte('started_at',b);
     q=mod(q);
@@ -190,7 +192,7 @@ async function telStatsLoad(){
       (async()=>{const {count,error}=await sb.from('tel_robot_jobs').select('id',{count:'exact',head:true}).gte('claimed_at',a).lte('claimed_at',b).gt('attempts',0);
         if(error)throw error;return count||0;})(),
     ]);
-    telStats={all,missed,inc,out,robot};
+    telStats={all,missed,inc,out,robot,key:(f.from||'')+'|'+(f.to||'')};
   }catch(e){telStats=null;}
 }
 
@@ -346,7 +348,7 @@ function telCallsBind(){
   // Любая правка фильтра возвращает на первую страницу: иначе после сужения выборки человек
   // остаётся на пятой, а строк там уже нет.
   const go=()=>{telPage=1;telCallsRedraw();};
-  const full=()=>{telPage=1;telCalls=null;renderTelephony();};
+  const full=()=>{telPage=1;telCalls=null;telStats=null;telMin=null;renderTelephony();};
   if($('telQ'))$('telQ').oninput=e=>{f.q=e.target.value;clearTimeout(telQTimer);telQTimer=setTimeout(go,350);};
   if($('telFrom'))$('telFrom').onchange=e=>{f.from=e.target.value;full();};
   if($('telTo'))$('telTo').onchange=e=>{f.to=e.target.value;full();};
@@ -839,6 +841,7 @@ function telBlackBind(){
 function telBodyHtml(){
   if(telSub==='callbacks')return telCbsHtml();
   if(telSub==='summary')return telSumHtml();
+  if(telSub==='minutes')return telMinHtml();
   return telCallsHtml();
 }
 
@@ -876,6 +879,7 @@ async function telReload(){
     const jobs=[telStatsLoad(),telCbsLoad()];
     if(telSub==='calls')jobs.push(telCallsLoad());
     if(telSub==='summary')jobs.push(telSumLoad());
+    if(telSub==='minutes')jobs.push(telMinLoad());
     await Promise.all(jobs);
   }finally{telBusy=false;}
   if(S.tab==='telephony')renderTelephony();
@@ -889,6 +893,7 @@ function renderTelephony(){
   // «Операторы» и «Чёрный список» с 07.12.2026 — в «Настройках» → «Звонки» (renderTelOpsSettings, renderTelBlackSettings).
   const subs=[['calls','Журнал'],['callbacks','Перезвонить']];
   if(telSeesAll())subs.push(['summary','Сводка линии']);   // сводку видят те, кому открыты все звонки
+  if(isAdmin())subs.push(['minutes','Минуты сотрудников']);   // счётчик минут для сверки с оператором связи (14.12.2026)
   if(!subs.some(x=>x[0]===telSub))telSub='calls';
   const st=telStats;
   // «Ждут перезвона» стоит на самой вкладке, а не пятым числом в плашке: пять чисел на
@@ -897,7 +902,7 @@ function renderTelephony(){
   $('main').innerHTML=moduleHead({
       title:'Звонки',
       actions:'<button class="btn ghost" id="telReload" type="button">🔄 Обновить</button>',
-      hero:{k:'Звонков сегодня',v:st?st.all:'—'},
+      hero:{k:telPeriodLabel(),v:st?st.all:'—'},
       stats:[
         {k:'пропущено',v:st?st.missed:'—'},
         {k:'входящих',v:st?st.inc:'—'},
@@ -916,6 +921,7 @@ function renderTelephony(){
   };
   if(telSub==='calls')telCallsBind();
   else if(telSub==='summary')telSumBind();
+  else if(telSub==='minutes')telMinBind();
   else telCbsBind();
 
   /* Первая загрузка — лениво и только по заходу в раздел: складу и курьерам журнал звонков
@@ -928,6 +934,7 @@ function renderTelephony(){
   if(telCbs===null&&!telLoading.cbs)telOnce('cbs',telCbsLoad).then(after);
   if(telSub==='calls'&&telCalls===null&&!telLoading.calls)telOnce('calls',telCallsLoad).then(after);
   if(telSub==='summary'&&telSum===null&&!telLoading.sum)telOnce('sum',telSumLoad).then(after);
+  if(telSub==='minutes'&&telMin===null&&!telLoading.min)telOnce('min',telMinLoad).then(after);
   if(telSub==='calls'&&telSeesAll()&&telOps===null&&!telLoading.ops)telOnce('ops',telOpsLoad).then(after);
 }
 
@@ -945,3 +952,68 @@ document.addEventListener('click',async e=>{
     if(typeof inbCardModal==='function')inbCardModal(data);
   }catch(x){toast('Не удалось открыть заказ');}
 });
+
+
+/* МИНУТЫ СОТРУДНИКОВ (14.12.2026, просьба владельца: «счётчик минут всех наших, кто звонит, чтобы сверяться
+   с оператором связи»). Только администратору: функция базы tel_minutes(с, по) сама проверяет jyldam_is_admin().
+   По журналу станции (tel_calls) за период журнала: исходящие звонки, сколько дозвонились, минуты — каждый
+   разговор округлён вверх до целой минуты (так обычно считает оператор связи) — и точное время разговора;
+   то же по принятым входящим. Звонки робота-обзвона в журнал не пишутся и сюда не входят. */
+function telPeriodLabel(){
+  const f=telFilters(), t=localToday(), dm=d=>d?d.slice(8,10)+'.'+d.slice(5,7):'';
+  if(f.from===t&&f.to===t)return 'Звонков сегодня';
+  if(f.from&&f.from===f.to)return 'Звонков за '+dm(f.from);
+  return 'Звонков за '+dm(f.from)+' — '+dm(f.to);
+}
+function telHms(sec){sec=Math.max(0,Math.round(+sec||0));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),x=sec%60;return h+':'+String(m).padStart(2,'0')+':'+String(x).padStart(2,'0');}
+async function telMinLoad(){
+  telMinErr='';
+  const f=telFilters();
+  try{
+    const {data,error}=await sb.rpc('tel_minutes',{p_from:f.from||localToday(),p_to:f.to||localToday()});
+    if(error)throw error;
+    telMin=(data||[]).sort((a,b)=>(b.out_min-a.out_min)||(b.in_min-a.in_min));
+  }catch(e){telMin=[];telMinErr=telErr(e);}
+}
+function telMinHtml(){
+  const f=telFilters();
+  const head=`<div class="filters" style="margin:0 20px 12px">
+      <input type="date" id="telMFrom" value="${esc(f.from||'')}">
+      <input type="date" id="telMTo" value="${esc(f.to||'')}">
+      <button class="btn ghost" id="telMToday" type="button">Сегодня</button>
+      <button class="btn ghost" id="telMYest" type="button">Вчера</button>
+      <button class="btn ghost" id="telMMonth" type="button">Этот месяц</button>
+    </div>`;
+  if(telMin===null)return head+'<div class="hint" style="margin:0 20px 14px">Считаем…</div>';
+  if(telMinErr)return head+`<div class="empty">${esc(telMinErr)}</div>`;
+  const rows=telMin.filter(r=>r.out_calls||r.in_ans);
+  if(!rows.length)return head+'<div class="empty">За этот период звонков нет.</div>';
+  const T={out_calls:0,out_ans:0,out_sec:0,out_min:0,in_ans:0,in_sec:0,in_min:0};
+  rows.forEach(r=>Object.keys(T).forEach(k=>T[k]+=(+r[k]||0)));
+  const n=v=>(+v||0).toLocaleString('ru-RU');
+  const line=(r,i,tot)=>`<tr${tot?' style="font-weight:700;background:#F3F5FB"':''}>
+      <td>${tot?'':i}</td>
+      <td>${tot?'Итого — '+rows.length+' сотр.':esc(r.name||'—')}${!tot&&r.role?`<div class="hint" style="margin:0">${esc(r.role)}</div>`:''}</td>
+      <td style="text-align:right">${n(r.out_calls)}</td>
+      <td style="text-align:right">${n(r.out_ans)}</td>
+      <td style="text-align:right;font-weight:700">${n(r.out_min)}</td>
+      <td style="text-align:right">${telHms(r.out_sec)}</td>
+      <td style="text-align:right">${n(r.in_ans)}</td>
+      <td style="text-align:right">${n(r.in_min)}</td>
+      <td style="text-align:right">${telHms(r.in_sec)}</td>
+      <td style="text-align:right;font-weight:700">${n((+r.out_min||0)+(+r.in_min||0))}</td>
+    </tr>`;
+  return head+`<div class="table-scroll"><table class="resp-table">
+    <thead><tr><th>№</th><th>Сотрудник</th><th style="text-align:right">Исходящих</th><th style="text-align:right">Дозвонились</th><th style="text-align:right">Минут исх.</th><th style="text-align:right">Разговор исх.</th><th style="text-align:right">Входящих принято</th><th style="text-align:right">Минут вх.</th><th style="text-align:right">Разговор вх.</th><th style="text-align:right">Минут всего</th></tr></thead>
+    <tbody>${line(T,0,true)}${rows.map((r,i)=>line(r,i+1,false)).join('')}</tbody></table></div>
+    <div class="hint" style="margin:10px 20px 14px">По журналу станции. «Минут» — каждый разговор округлён вверх до целой минуты (так обычно считает оператор связи), «Разговор» — точное время. Недозвоны в минуты не входят. Звонки робота-обзвона сюда не попадают: в журнал звонков они не пишутся. Обратный звонок и звонок курьеру по перезвону клиента у оператора связи — два плеча; здесь считается разговор с клиентом.</div>`;
+}
+function telMinBind(){
+  const f=telFilters();
+  const go=()=>{telMin=null;telStats=null;telCalls=null;telPage=1;renderTelephony();};
+  if($('telMFrom'))$('telMFrom').onchange=e=>{f.from=e.target.value;go();};
+  if($('telMTo'))$('telMTo').onchange=e=>{f.to=e.target.value;go();};
+  if($('telMToday'))$('telMToday').onclick=()=>{f.from=f.to=localToday();go();};
+  if($('telMYest'))$('telMYest').onclick=()=>{f.from=f.to=localDaysAgo(1);go();};
+  if($('telMMonth'))$('telMMonth').onclick=()=>{const t=localToday();f.from=t.slice(0,8)+'01';f.to=t;go();};
+}
