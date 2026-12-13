@@ -639,11 +639,12 @@ function zpHasDiff(m){return m==='salary_rate_diff'||m==='rate_diff';}
 // расшифровка записи ЗП одной строкой (карточка сотрудника и «Прибыль»)
 function zpCalcText(r,sep){if(!r||r.mode==='manual'||!r.mode)return 'вручную';
   // итог по каждой части, без формулы: «оклад 400 000 ₸ + заказы 279 550 ₸ + разница 615 010 ₸»; нулевые части не пишем
-  const out=[],add=(t,v)=>{if(v)out.push(t+' '+zpMoney(v));};
+  // у частей «за заказ» — сколько заказов (просьба владельца 13.12.2026)
+  const out=[],add=(t,v,n)=>{if(v)out.push(t+' '+zpMoney(v)+(n?' ('+Number(n).toLocaleString('ru-RU')+' шт)':''));};
   if(zpHasBase(r.mode))add('оклад',+r.base||0);
-  if(r.rate!=null)add('заказы',(+r.rate||0)*(+r.orders||0));
-  if(r.rate_cs!=null)add('CPA заказы',(+r.rate_cs||0)*(+r.orders_cs||0));
-  if(zpHasDiff(r.mode))add('разница',r.rate_diff!=null?(+r.rate_diff||0)*(+r.orders_diff||0):(+r.diff||0));
+  if(r.rate!=null)add('заказы',(+r.rate||0)*(+r.orders||0),+r.orders||0);
+  if(r.rate_cs!=null)add('CPA заказы',(+r.rate_cs||0)*(+r.orders_cs||0),+r.orders_cs||0);
+  if(zpHasDiff(r.mode))add('разница',r.rate_diff!=null?(+r.rate_diff||0)*(+r.orders_diff||0):(+r.diff||0),r.rate_diff!=null?(+r.orders_diff||0):0);
   return out.join(sep||' + ')||'0 ₸';}
 function staffZpHtml(opts){
   // месяц по умолчанию — тот, что смотрят в «Прибыли»: иначе ЗП за ноябрь легко записать в декабрь
