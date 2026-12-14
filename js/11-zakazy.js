@@ -3460,7 +3460,7 @@ async function exportInboundToExcel(rows){
     'Клиент':o.client||'',
     // номер клиента в CPA видит только администратор (04.12.2026) — и в файл он идёт только ему
     ...(isAdmin()?{'Телефон':o.phone?phoneDisplay(o.phone):''}:{}),
-    'Индекс':o.index?String(o.index):'',
+    'Индекс':typeof inbIdx==='function'?inbIdx(o):(o.index?String(o.index):''),
     'Трек-номер':o.kz_code||'',
     'Город':o.city||'',
     'Район города':typeof inbDistrictName==='function'?inbDistrictName(o):'',

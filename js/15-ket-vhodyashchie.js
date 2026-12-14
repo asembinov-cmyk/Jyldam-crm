@@ -1007,6 +1007,8 @@ function inboundOrderShopLabel(o){
 // ТИП ДОСТАВКИ CPA (04.12.2026): выбранный в карточке → тип из KET (ket_delivery: «Почта» или курьерский город KET) → есть трек — почта,
 // иначе курьерская. Индекс больше не решает: KET ставит его и курьерским. В базе то же правило — inb_delivery_of(),
 // колонка delivery_eff (генерируемая); по ней и идут запросы.
+// KET присылает курьерским заказам индекс «0» — на экране и в файлах это пусто (14.12.2026); в базе значение как есть
+function inbIdx(o){const v=String((o&&o.index)||'').trim();return /^0*$/.test(v)?'':v;}
 function inbAutoType(o){const k=String((o&&o.ket_delivery)||'').trim();if(k&&k!=='0')return (k==='32'||/^(почт|pocht)/i.test(k))?'mail':'courier';return String((o&&o.kz_code)||'').trim()?'mail':'courier';}
 function inboundDeliveryType(o){const k=o&&o.delivery_kind;if(k==='mail'||k==='courier')return k;return inbAutoType(o);}
 // то же правило для запроса к базе
@@ -1515,7 +1517,7 @@ const INB_COLUMNS=[
     cell:o=>typeof inbDistrictCell==='function'?inbDistrictCell(o):'<td data-label="Район города">—</td>'},
   // «Адрес» — рядом с районом (просьба владельца 08.12.2026): до трёх строк, целиком — во всплывающей подписи
   {key:'address',label:'Адрес',text:o=>o.address||'',cell:o=>`<td data-label="Адрес" class="td-addr" title="${esc(o.address||'')}">${o.address?`<span class="inb-addr">${esc(o.address)}</span>`:'—'}</td>`},
-  {key:'index',label:'Индекс',text:o=>o.index||'',cell:o=>`<td data-label="Индекс">${esc(o.index||'—')}</td>`},
+  {key:'index',label:'Индекс',text:o=>inbIdx(o),cell:o=>`<td data-label="Индекс">${esc(inbIdx(o)||'—')}</td>`},
   // ВЕС считается по составу заказа: вес товара из его карточки на складе × количество (inbWeightKg, js/37) — тот же
   // расчёт, что в выгрузке Excel. До 04.12.2026 ячейка читала поле o.weight, которого у заказа CPA нет вовсе, и всегда
   // показывала прочерк. Пусто — у позиции нет привязанного товара или у товара не заполнен вес.
@@ -1819,7 +1821,7 @@ function inbMiniHtml(o){
   const dd=typeof inbDeliveryDay==='function'?inbDeliveryDay(o):'';
   const cour=typeof inbCourierLabel==='function'?inbCourierLabel(o.courier_no):(o.courier_no||'');
   const cs=o.courier_status_id&&typeof extraStatusObj==='function'?extraStatusObj(o.courier_status_id):null;
-  const sub=[mail?(o.index?'индекс '+o.index:''):(o.city||o.ket_delivery||''),dd?'доставка '+fmtDate(dd):'',cour?'курьер '+cour:''].filter(Boolean);
+  const sub=[mail?(inbIdx(o)?'индекс '+inbIdx(o):''):(o.city||o.ket_delivery||''),dd?'доставка '+fmtDate(dd):'',cour?'курьер '+cour:''].filter(Boolean);
   const chips=[];
   if(o.send_status!=null&&o.send_status!=='')chips.push(`<span class="inm-chip">${esc(ketSendLabel(o.send_status))}</span>`);
   if(o.status_kz!=null&&o.status_kz!=='')chips.push(`<span class="inm-chip">${esc(ketKzLabel(o.status_kz))}</span>`);

@@ -255,7 +255,7 @@ async function inbWaNotify(key){
   const list=rows.map(o=>{
     const sum=inbTotalSum(o);                // в сообщение клиенту идёт «Сумма итого»
     return {id:null,_inb:o.id,code:String(o.code||o.external_id||''),client:o.client||'',phone:o.phone||'',
-      track:o.kz_code||'',index:o.index||'',address:o.address||'',deliver_date:inbDeliveryDay(o),
+      track:o.kz_code||'',index:inbIdx(o),address:o.address||'',deliver_date:inbDeliveryDay(o),
       order_sum:sum,cost:sum,sender:shop(o),_city:o.city||''};
   });
   return waNotifySelection(key,{rows:list,section:'cpa'});
