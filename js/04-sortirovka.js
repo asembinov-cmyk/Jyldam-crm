@@ -580,7 +580,7 @@ function renderSortManualPick(data,extraCandidates){
         const o=pool.find(x=>x.id===el.dataset.sortpick);if(!o)return;
         const meName=(S.me&&(S.me.full_name||S.me.email))||'';
         const u=await dbUpdate('orders',o.id,{sorted_at:new Date().toISOString(),sorted_by_name:meName});
-        if(u){Object.assign(o,u);const courier=isCourierDelivery(o.delivery_id);const cty=courier?cityName(o.courier_city_id):cityName(o.city_id);toast(`Отмечено: «${cty}» · ${o.client||''}`);renderSorting();}
+        if(u){Object.assign(o,u);const courier=isCourierDelivery(o.delivery_id);const cty=courier?cityName(o.courier_city_id):cityName(o.city_id);toast(`Отмечено: «${cty}» · ${o.client||''}`);renderSorting();phonePrintAfterAccept(o);}
         else toast('Не удалось сохранить');
       };
     });
@@ -664,7 +664,13 @@ function labelPrintPanelHtml(queue,isToday,wq,noIp){
         <span>Курьерские накладные — автопечать на этом устройстве</span>
       </label>
       <p class="sp-hint">Курьерскому заказу по «Принял» печатается накладная QP Express со штрих-кодом номера заказа.</p>`:''}
-      ${!isToday?'<p class="sp-hint sp-warn">Выбран прошлый день — автопечать выключена, чтобы не напечатать старое. Кнопкой выше можно напечатать вручную.</p>':''}
+      <label class="sp-auto">
+        <input type="checkbox" id="phonePrint" ${phonePrintOn()?'checked':''}>
+        <span>Печать с этого телефона (Open Label)</span>
+      </label>
+      <p class="sp-hint">Для термопринтера, подключённого к телефону: после «Принял» телефон готовит этикетку 100×150 мм
+        (почте — бланк, курьерским — накладная) и одной кнопкой отдаёт её в приложение принтера.</p>
+${_phoneLast?'      <div class="sp-more"><button class="btn ghost sm" id="phoneAgain">↻ Последняя этикетка в Open Label</button></div>\r\n':''}      ${!isToday?'<p class="sp-hint sp-warn">Выбран прошлый день — автопечать выключена, чтобы не напечатать старое. Кнопкой выше можно напечатать вручную.</p>':''}
       <div class="sp-more">
         <button class="btn ghost sm" id="labelOpenPdf" ${queue.length?'':'disabled'}>Открыть PDF</button>
         ${_lastLabelSheet?'<button class="btn ghost sm" id="labelReprint">↻ Перепечатать последний лист</button>':''}
@@ -703,6 +709,10 @@ function bindLabelPrintPanel(queue,isToday,wq){
   if(wnow)wnow.onclick=()=>printWaybillsFor(wq);
   const wrep=$('waybillReprint');
   if(wrep)wrep.onclick=async()=>{if(_lastWaybillSheet)await printPdfBytes(_lastWaybillSheet);};
+  const pchk=$('phonePrint');
+  if(pchk)pchk.onchange=()=>{setPhonePrint(pchk.checked);toast(pchk.checked?'Печать с телефона включена: после «Принял» появится кнопка «Отправить в Open Label»':'Печать с телефона выключена');};
+  const pag=$('phoneAgain');
+  if(pag)pag.onclick=()=>{if(_phoneLast)phoneShareFile(_phoneLast.bytes,_phoneLast.name);};
   labelAutoPrintTick(queue,isToday);
   waybillAutoTick(wq,isToday);
 }
@@ -981,6 +991,7 @@ function openSortOrderModal(o,opts){
     const priced=(payload.order_sum!=null)?` · сумма ${payload.order_sum} ₸ (перевес)`:'';
     toast(unmark?'Отметка снята' : `Отмечено: «${cty||'без города'}» · ${o.client||''}${priced}`);
     renderSorting();
+    if(!unmark)phonePrintAfterAccept(o);
   },{mid:true});
   // «Заказ найден» — в шапку окна, рядом с заголовком: это про само окно, а не про
   // заказ, и сверху оно не отодвигает вниз данные клиента.
@@ -1108,4 +1119,109 @@ async function startBarcodeScan(ov){
   _zxingReader.decodeFromStream(_barcodeStream,video,(res,err)=>{
     if(res&&res.getText)done(String(res.getText()).trim());
   });
+}
+
+// ==================== ПЕЧАТЬ С ТЕЛЕФОНА ЧЕРЕЗ ПРИЛОЖЕНИЕ ПРИНТЕРА (14.12.2026) ====================
+// Термопринтер подключён к телефону кладовщика, печатает его приложение (Open Label). Страница сама
+// в чужое приложение файл отдать не может — только через «Поделиться». Поэтому: кладовщик нажал
+// «Принял» → телефон занимает отметку печати (её больше не напечатает компьютер с автопечатью),
+// собирает этикетку 100×150 мм и показывает одну кнопку «Отправить в Open Label» — она открывает
+// «Поделиться» с готовым PDF, там выбирают Open Label. Почтовому — форма 5 (тот же бланк, что A4,
+// повёрнутый на этикетку), курьерскому — накладная QP Express. Галочка — своя у каждого устройства.
+const PHONE_PRINT_KEY='jyldam_phone_print';
+let _phoneLast=null;   // {bytes,name} — последняя этикетка, для «↻ Ещё раз»
+function phonePrintOn(){try{return localStorage.getItem(PHONE_PRINT_KEY)==='1';}catch(e){return false;}}
+function setPhonePrint(on){try{localStorage.setItem(PHONE_PRINT_KEY,on?'1':'0');}catch(e){}}
+// накладная QP Express одного заказа → страница 100×150. Накладная занимает верхнюю половину A4
+// (или весь лист, когда товаров много) — её и кладём на этикетку, повернув, чтобы было крупнее.
+async function qpWaybillToThermal(a4Bytes,full){
+  await ensurePdfLib();
+  const {PDFDocument,degrees}=PDFLib;
+  const src=await PDFDocument.load(a4Bytes);
+  const out=await PDFDocument.create();
+  const sp=src.getPages()[0];const W=sp.getWidth(),H=sp.getHeight();
+  const box=full?{left:0,bottom:0,right:W,top:H}:{left:0,bottom:H/2,right:W,top:H};
+  const em=await out.embedPage(sp,box);
+  const bw=box.right-box.left,bh=box.top-box.bottom;
+  const page=out.addPage([LABEL_W,LABEL_H]);
+  if(full){
+    const sc=Math.min(LABEL_W/bw,LABEL_H/bh);
+    page.drawPage(em,{x:(LABEL_W-bw*sc)/2,y:(LABEL_H-bh*sc)/2,xScale:sc,yScale:sc});
+  }else{
+    // поворот на 90°: ширина половины ложится вдоль длинной стороны этикетки
+    const sc=Math.min(LABEL_H/bw,LABEL_W/bh);
+    page.drawPage(em,{x:(LABEL_W+bh*sc)/2,y:(LABEL_H-bw*sc)/2,xScale:sc,yScale:sc,rotate:degrees(90)});
+  }
+  return await out.save();
+}
+async function phoneShareFile(bytes,name){
+  const file=new File([bytes],name,{type:'application/pdf'});
+  try{
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return true;}
+  }catch(e){if(e&&e.name==='AbortError')return false;console.error('поделиться этикеткой',e);}
+  // нет «Поделиться» для файлов (часть браузеров) — скачиваем: в приложении Jyldam скачанный файл
+  // сам открывает «Поделиться», в браузере его открывают из загрузок
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  return true;
+}
+function phoneShareSheet(bytes,name,o,kind){
+  _phoneLast={bytes,name};
+  const ov=document.createElement('div');
+  ov.className='phprint-ov';
+  ov.innerHTML=`<div class="phprint-box">
+    <div class="phprint-t">${kind==='mail'?'Бланк почты':'Накладная'} готова · заказ ${esc(o.code||'')}</div>
+    <div class="phprint-s">${esc(o.client||'')}</div>
+    <button class="btn primary phprint-go">🖨 Отправить в Open Label</button>
+    <div class="phprint-h">Откроется «Поделиться» — выберите Open Label и напечатайте. Этикетка 100×150 мм.</div>
+    <button class="btn ghost phprint-x">Закрыть</button></div>`;
+  document.body.appendChild(ov);
+  const close=()=>ov.remove();
+  ov.querySelector('.phprint-x').onclick=close;
+  ov.querySelector('.phprint-go').onclick=async()=>{const ok=await phoneShareFile(bytes,name);if(ok)close();};
+}
+// зовётся после удачного «Принял» на этом устройстве
+async function phonePrintAfterAccept(o){
+  if(!phonePrintOn()||!o||!o.sorted_at)return;
+  try{
+    const courier=isCourierDelivery(o.delivery_id);
+    if(courier){
+      if(!('waybill_printed_at' in o)||o.waybill_printed_at)return;
+      const {claimed,error}=await claimWaybills([o]);
+      if(error){toast('Не удалось отметить накладную: '+error.message);return;}
+      if(!claimed.length){toast('Накладную этого заказа уже печатали');return;}
+      const it=orderWaybillItems(claimed);
+      const n=Math.max(1,(it[0].lines||[]).length);
+      const full=n*9>(QPW.H/2-357);   // то же правило, что в generateQpWaybillsPdf: много товаров — накладная на весь лист
+      const a4=await generateQpWaybillsPdf(it);
+      if(!a4){await sb.from('orders').update({waybill_printed_at:null,waybill_printed_by:null}).eq('id',o.id);toast('Не удалось собрать накладную');return;}
+      const bytes=await qpWaybillToThermal(a4,full);
+      phoneShareSheet(bytes,`Накладная_${o.code||''}.pdf`,o,'courier');
+      return;
+    }
+    // почтовому бланку нужны ИП и трек — их ставит база по весу, читаем заказ заново
+    let cur=null;
+    for(let i=0;i<3;i++){
+      const {data}=await sb.from('orders').select('*').eq('id',o.id).single();
+      cur=data;if(cur&&cur.post_ip_id&&String(cur.track||'').trim())break;
+      await new Promise(r=>setTimeout(r,1200));
+    }
+    if(cur)Object.assign(o,cur);
+    if(o.label_printed_at)return;
+    if(!o.post_ip_id||!String(o.track||'').trim()){
+      toast('Бланк не готов: у заказа нет '+(!o.post_ip_id?'«ИП для Почты»':'трек-номера')+'. Впишите вес — система поставит их сама');
+      return;
+    }
+    const {claimed,error}=await claimLabels([o]);
+    if(error){toast('Не удалось отметить бланк: '+error.message);return;}
+    if(!claimed.length){toast('Бланк этого заказа уже печатали');return;}
+    const a4=await generateMailLabelsPdf(mailLabelItems(claimed));
+    const bytes=a4?await a4LabelsToThermal(a4):null;
+    if(!bytes){await unclaimLabels(claimed);toast('Не удалось собрать бланк');return;}
+    phoneShareSheet(bytes,`Бланк_${o.code||''}.pdf`,o,'mail');
+  }catch(e){
+    console.error('печать с телефона',e);
+    toast('Ошибка печати: '+(e&&e.message||e));
+  }
 }

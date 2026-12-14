@@ -5117,3 +5117,12 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 /* кабинет доставщика: лист «Основной номер / Доп. номер» (14.12.2026) */
 .dc2-cpks{display:flex;flex-direction:column;gap:10px;padding:6px 18px 4px}
 .dc2-cpks .dc2-btn{width:100%;justify-content:center;min-height:52px;font-size:16px}
+
+/* «Сортировка»: печать с телефона через приложение принтера (Open Label), 14.12.2026 */
+.phprint-ov{position:fixed;inset:0;z-index:9000;background:rgba(10,20,50,.45);display:flex;align-items:flex-end;justify-content:center}
+.phprint-box{width:100%;max-width:460px;background:#fff;border-radius:18px 18px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:10px}
+.phprint-t{font-weight:700;font-size:17px}
+.phprint-s{color:var(--muted);font-size:14px;margin-top:-6px}
+.phprint-go{min-height:56px;font-size:17px}
+.phprint-h{font-size:12.5px;color:var(--muted)}
+@media(min-width:761px){.phprint-ov{align-items:center}.phprint-box{border-radius:18px}}
