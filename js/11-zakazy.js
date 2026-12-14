@@ -3461,6 +3461,7 @@ async function exportInboundToExcel(rows){
     // номер клиента в CPA видит только администратор (04.12.2026) — и в файл он идёт только ему
     ...(isAdmin()?{'Телефон':o.phone?phoneDisplay(o.phone):''}:{}),
     'Индекс':o.index?String(o.index):'',
+    'Трек-номер':o.kz_code||'',
     'Город':o.city||'',
     'Район города':typeof inbDistrictName==='function'?inbDistrictName(o):'',
     'Адрес':o.address||'',
@@ -3495,7 +3496,7 @@ async function exportInboundToExcel(rows){
   const DROP_SERVICE=['ИП','Дата оплаты','Комментарий','Админ логистики','Статус курьера','Номер курьера','Статус проверки',
     'Статус контроля','Отправлен в нас. пункт получателя','Статус отправки','Статус посылки','Статус почты','Звонковый статус','Привязка товара','Склад списан'];
   const dtype=(typeof inbFilter!=='undefined'&&inbFilter.delivery)||'';
-  const drop=dtype==='mail'?['Город','Район города'].concat(DROP_SERVICE):dtype==='courier'?['Индекс','Вес, кг'].concat(DROP_SERVICE):[];
+  const drop=dtype==='mail'?['Город','Район города'].concat(DROP_SERVICE):dtype==='courier'?['Индекс','Трек-номер','Вес, кг'].concat(DROP_SERVICE):[];
   if(drop.length)data.forEach(r=>drop.forEach(k=>{delete r[k];}));
   const ws=XLSX.utils.json_to_sheet(data);
   const cols=Object.keys(data[0]||{});
