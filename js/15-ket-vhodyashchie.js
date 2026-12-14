@@ -1517,7 +1517,7 @@ const INB_COLUMNS=[
     cell:o=>typeof inbDistrictCell==='function'?inbDistrictCell(o):'<td data-label="Район города">—</td>'},
   // «Адрес» — рядом с районом (просьба владельца 08.12.2026): до трёх строк, целиком — во всплывающей подписи
   {key:'address',label:'Адрес',text:o=>o.address||'',cell:o=>`<td data-label="Адрес" class="td-addr" title="${esc(o.address||'')}">${o.address?`<span class="inb-addr">${esc(o.address)}</span>`:'—'}</td>`},
-  {key:'index',label:'Индекс',text:o=>inbIdx(o),cell:o=>`<td data-label="Индекс">${esc(inbIdx(o)||'—')}</td>`},
+  {key:'index',label:'Индекс',text:o=>inbIdx(o),cell:o=>`<td data-label="Индекс">${inbIdx(o)?esc(inbIdx(o)):(inboundDeliveryType(o)==='mail'?'<b style="color:#C0392B">нет индекса</b>':'—')}</td>`},
   // ВЕС считается по составу заказа: вес товара из его карточки на складе × количество (inbWeightKg, js/37) — тот же
   // расчёт, что в выгрузке Excel. До 04.12.2026 ячейка читала поле o.weight, которого у заказа CPA нет вовсе, и всегда
   // показывала прочерк. Пусто — у позиции нет привязанного товара или у товара не заполнен вес.
