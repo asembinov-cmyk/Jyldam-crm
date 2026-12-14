@@ -1158,10 +1158,47 @@ async function qpWaybillToThermal(a4Bytes,full){
   }
   return await out.save();
 }
-// пачка почтовых бланков → этикетки 100×150, по одной на заказ
+// пачка почтовых бланков → этикетки 100×150, по одной на заказ.
+// Бланк собирается из шаблона Казпочты (вложенные формы, прозрачность) — такой PDF приложение
+// принтера Open Label не открывает (накладные открывает). Поэтому бланк отдаём КАРТИНКОЙ:
+// каждая этикетка отрисовывается в 203 точки на дюйм (родное разрешение термопринтера) и
+// кладётся в простой PDF одной картинкой на страницу.
 async function phoneLabelsBytes(orders){
   const a4=await generateMailLabelsPdf(mailLabelItems(orders));
-  return a4?await a4LabelsToThermal(a4):null;
+  const th=a4?await a4LabelsToThermal(a4):null;
+  try{return th?await pdfRasterize(th,203):null;}
+  catch(e){console.error('бланк картинкой',e);toast('Не удалось подготовить бланк: '+(e&&e.message||e));return null;}
+}
+let _pdfjsP=null;
+function loadPdfJs(){
+  if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+  if(_pdfjsP)return _pdfjsP;
+  const base='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+  _pdfjsP=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=base+'pdf.min.js';
+    sc.onload=()=>{if(!window.pdfjsLib)return rej(new Error('pdf.js не загрузился'));window.pdfjsLib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';res(window.pdfjsLib);};
+    sc.onerror=()=>{_pdfjsP=null;rej(new Error('pdf.js не загрузился — проверьте интернет'));};document.head.appendChild(sc);});
+  return _pdfjsP;
+}
+async function pdfRasterize(bytes,dpi){
+  const lib=await loadPdfJs();
+  await ensurePdfLib();
+  const {PDFDocument}=PDFLib;
+  const src=await lib.getDocument({data:new Uint8Array(bytes).slice()}).promise;
+  const out=await PDFDocument.create();
+  const sc=(dpi||203)/72;
+  for(let i=1;i<=src.numPages;i++){
+    const pg=await src.getPage(i);
+    const vp1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:sc});
+    const cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+    const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+    await pg.render({canvasContext:cx,viewport:vp}).promise;
+    const png=await new Promise(r=>cv.toBlob(r,'image/png'));
+    const img=await out.embedPng(new Uint8Array(await png.arrayBuffer()));
+    const page=out.addPage([vp1.width,vp1.height]);
+    page.drawImage(img,{x:0,y:0,width:vp1.width,height:vp1.height});
+    cv.width=cv.height=0;
+  }
+  return await out.save();
 }
 // пачка накладных: каждая накладная своей этикеткой (на A4 их по две — так не годится)
 async function phoneWaybillsBytes(orders){
@@ -1241,8 +1278,7 @@ async function phonePrintAfterAccept(o){
     const {claimed,error}=await claimLabels([o]);
     if(error){toast('Не удалось отметить бланк: '+error.message);return;}
     if(!claimed.length){toast('Бланк этого заказа уже печатали');return;}
-    const a4=await generateMailLabelsPdf(mailLabelItems(claimed));
-    const bytes=a4?await a4LabelsToThermal(a4):null;
+    const bytes=await phoneLabelsBytes(claimed);
     if(!bytes){await unclaimLabels(claimed);toast('Не удалось собрать бланк');return;}
     phoneShareSheet(bytes,`Бланк_${o.code||''}.pdf`,o,'mail');
   }catch(e){
