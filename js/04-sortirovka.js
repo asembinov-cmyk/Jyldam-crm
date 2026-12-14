@@ -1220,7 +1220,17 @@ async function phoneWaybillsBytes(orders){
   }
   return await out.save();
 }
+// iPhone в Safari: «Поделиться» с одним файлом не показывает Open Label (видео склада 14.12.2026),
+// а «Поделиться» самого Safari с открытым PDF — показывает. Поэтому там PDF открывается вкладкой.
+function phoneIosSafari(){const u=navigator.userAgent||'';return /iPhone|iPad|iPod/.test(u)&&!/JyldamApp/.test(u);}
 async function phoneShareFile(bytes,name){
+  if(phoneIosSafari()){
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    const w=window.open(url,'_blank');
+    if(!w)location.href=url;
+    setTimeout(()=>URL.revokeObjectURL(url),600000);
+    return true;
+  }
   const file=new File([bytes],name,{type:'application/pdf'});
   try{
     if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return true;}
@@ -1241,7 +1251,7 @@ function phoneShareSheet(bytes,name,o,kind,count){
     <div class="phprint-t">${o?`${kind==='mail'?'Бланк почты':'Накладная'} готова · заказ ${esc(o.code||'')}`:`${kind==='mail'?'Бланков':'Накладных'} готово: ${count}`}</div>
     <div class="phprint-s">${o?esc(o.client||''):'одним файлом, по этикетке на заказ'}</div>
     <button class="btn primary phprint-go">🖨 Отправить в Open Label</button>
-    <div class="phprint-h">Откроется «Поделиться» — выберите Open Label и напечатайте. Этикетка 100×150 мм.</div>
+    <div class="phprint-h">${phoneIosSafari()?'Откроется бланк — внизу нажмите «Поделиться» (квадрат со стрелкой) и выберите Open Label.':'Откроется «Поделиться» — выберите Open Label и напечатайте.'} Этикетка 100×150 мм.</div>
     <button class="btn ghost phprint-x">Закрыть</button></div>`;
   document.body.appendChild(ov);
   const close=()=>ov.remove();
