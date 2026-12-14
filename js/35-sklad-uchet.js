@@ -404,7 +404,7 @@ function wmsForm(title,html,build,saveLabel){
   return ov;
 }
 function wmsPartnerSel(id,sel,any){
-  const list=(S.warehouse_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
+  const list=(S.warehouse_partners||[]).filter(p=>!p.archived||p.id===sel).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
   return `<select id="${id}"><option value="">${any?'Все партнёры':'— партнёр склада —'}</option>${list.map(p=>`<option value="${esc(p.id)}" ${sel===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
 }
 function wmsHeadBar(title,count,btnId,btnLabel,can){
@@ -1139,7 +1139,9 @@ function whPartnersRerender(){
   else if(S.tab==='cash')renderCash();
 }
 function wmsPartnersPanel(){
-  const arr=[...(S.warehouse_partners||[])].sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
+  // скрытые (не работают с нами) — внизу отдельной строкой «Скрытые: …», без строк в таблице (14.12.2026)
+  const hid=(S.warehouse_partners||[]).filter(p=>p.archived);
+  const arr=[...(S.warehouse_partners||[])].filter(p=>!p.archived).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ru'));
   const goods={};(S.products||[]).forEach(p=>{if(p.partner_id)goods[p.partner_id]=(goods[p.partner_id]||0)+1;});
   const canEd=whPartnerCan('edit'),canDel=whPartnerCan('delete');
   return `<div class="panel">${wmsHeadBar('Партнёры CPA трафика',arr.length,'wmsNewPartner','＋ Партнёр',whPartnerCan('create'))}
@@ -1160,6 +1162,7 @@ function wmsPartnersPanel(){
       </div>`:''}</td>
     </tr>`).join(''):`<tr><td colspan="12"><div class="empty"><div class="big">Партнёров CPA трафика нет</div>Добавьте магазины, чьи товары хранятся на складе.</div></td></tr>`}
     </tbody></table></div>
+    ${hid.length?`<div class="hint" style="padding:10px 16px 0">Скрыты (с нами не работают, остатки из «Мани» не переносятся): ${hid.map(p=>esc(p.name||'—')).join(', ')}. Их заказы в истории остаются.</div>`:''}
     <div class="hint" style="padding:10px 16px">Это магазины, чьи товары лежат на складе. Партнёр выбирается в карточке товара и в приходе на склад; по товару в составе заказа определяется партнёр заказа в «CPA трафике» (колонка и фильтр «Партнёр»). Список отдельный от партнёров доставки и Барахолки. Партнёра, у которого есть товары, удалить нельзя — сначала переведите товары на другого.</div></div>`;
 }
 function wmsPartnersBind(box){

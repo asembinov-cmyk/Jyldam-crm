@@ -1848,6 +1848,7 @@ function productStatusBadge(p,city){
   return{label:'В наличии',cls:'wh2-badge--ok'};
 }
 // имя складского партнёра
+function whPartnerArchived(id){const w=id&&(S.warehouse_partners||[]).find(x=>x.id===id);return !!(w&&w.archived);}
 function whPartnerName(id){return ((S.warehouse_partners||[]).find(x=>x.id===id)||{}).name||'—';}
 
 let whQuickFilter='all'; // all | stock | nostock | reserved
@@ -1877,7 +1878,8 @@ function renderWhProducts(){
   // доступно, резерв, в доставке, брак…) — список отдаёт база уже по его складу (wms_stock_all)
   const scoped=typeof wmsScoped==='function'&&wmsScoped();
   const onMyWh=p=>!!(wmsStockMap&&wmsStockFor===wmsWh&&wmsStockMap.has(p.id));
-  const allProds=scoped?(S.products||[]).filter(onMyWh):(S.products||[]);
+  // товары скрытых партнёров (warehouse_partners.archived — не работают с нами) в складе не показываются (14.12.2026)
+  const allProds=(scoped?(S.products||[]).filter(onMyWh):(S.products||[])).filter(p=>!whPartnerArchived(p.partner_id));
   const base=allProds.filter(p=>!whPartner||p.partner_id===whPartner);
   const q=(whSearch||'').toLowerCase();
   const all=base.filter(p=>{
@@ -2160,7 +2162,7 @@ function productModal(){
       </div>
       <div class="field full"><label>Название товара <span style="color:var(--rust)">*</span></label><input id="p_name" placeholder="Напр. Кроссовки Nike Air Max 42"></div>
       <div class="field full"><label>Партнёр склада <span style="color:var(--rust)">*</span></label>
-        <select id="p_partner"><option value="">— выберите партнёра склада —</option>${(S.warehouse_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(pt=>`<option value="${pt.id}">${esc(pt.name)}</option>`).join('')}</select>
+        <select id="p_partner"><option value="">— выберите партнёра склада —</option>${(S.warehouse_partners||[]).filter(pt=>!pt.archived).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(pt=>`<option value="${pt.id}">${esc(pt.name)}</option>`).join('')}</select>
         ${(!S.warehouse_partners||!S.warehouse_partners.length)?'<span class="hint" style="color:var(--rust)">Сначала добавьте партнёра: «Партнёры» → «Fullfilment»</span>':''}</div>
       <div class="field"><label>Штрих-код</label><input id="p_barcode" placeholder="Оставьте пустым — сгенерируем"></div>
       <div class="field"><label>Артикул</label><input id="p_sku" placeholder="напр. NK-42"><span class="hint">Внутренний код товара. Раньше его можно было задать только импортом, поэтому колонка «Артикул» в списке почти всегда пустовала.</span></div>
@@ -2250,7 +2252,7 @@ function productPanel(id){
       </div>
       <div class="field full"><label>Название товара <span style="color:var(--rust)">*</span></label><input id="p_name" value="${esc(p.name||'')}" ${canEdit?'':'disabled'}></div>
       <div class="field full"><label>Партнёр склада <span style="color:var(--rust)">*</span></label>
-        <select id="p_partner" ${canEdit?'':'disabled'}>${(S.warehouse_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(pt=>`<option value="${pt.id}" ${p.partner_id===pt.id?'selected':''}>${esc(pt.name)}</option>`).join('')}</select></div>
+        <select id="p_partner" ${canEdit?'':'disabled'}>${(S.warehouse_partners||[]).filter(pt=>!pt.archived||p.partner_id===pt.id).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(pt=>`<option value="${pt.id}" ${p.partner_id===pt.id?'selected':''}>${esc(pt.name)}</option>`).join('')}</select></div>
       <div class="field"><label>Штрих-код</label><input id="p_barcode" value="${esc(p.barcode||'')}" ${canEdit?'':'disabled'}></div>
       <div class="field"><label>Артикул</label><input id="p_sku" value="${esc(p.sku||'')}" ${canEdit?'':'disabled'}></div>
       <div class="field full"><label>Тех название</label><input id="p_ketsku" value="${esc(p.ket_sku||'')}" ${canEdit?'':'disabled'}><span class="hint">Название товара у отправителя (KET). Через запятую, если их несколько.</span></div>
@@ -2352,7 +2354,7 @@ function productImportModal(){
   const body=`
     <div class="wh-hint">Вставьте список товаров. Каждый товар с новой строки. Формат: <b>название;штрих-код;артикул;категория</b><br>Штрих-код, артикул и категория необязательны. Если штрих-кода нет — сгенерируется.</div>
     <div class="field full"><label>Партнёр склада (для всех импортируемых товаров) <span style="color:var(--rust)">*</span></label>
-      <select id="whImportPartner"><option value="">— выберите партнёра склада —</option>${(S.warehouse_partners||[]).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(pt=>`<option value="${pt.id}" ${whPartner===pt.id?'selected':''}>${esc(pt.name)}</option>`).join('')}</select></div>
+      <select id="whImportPartner"><option value="">— выберите партнёра склада —</option>${(S.warehouse_partners||[]).filter(pt=>!pt.archived).slice().sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(pt=>`<option value="${pt.id}" ${whPartner===pt.id?'selected':''}>${esc(pt.name)}</option>`).join('')}</select></div>
     <textarea id="whImportText" rows="9" placeholder="Кроссовки Nike;4870123456789;NK-42;Обувь&#10;Футболка белая M;;TS-M;Одежда&#10;Носки;;;"></textarea>
     <div class="wh-hint">Товары добавятся с остатком 0. Остатки проставите потом при редактировании.</div>`;
   showModal('Импорт товаров',body,async()=>{
