@@ -1713,7 +1713,7 @@ function renderCash(){ // ключ модуля остался 'cash', но эт
           <div class="wh2-impexp-menu" id="whImpExpMenu" style="display:none">
             <button id="whImpExpImport">⬆ Импорт списка товаров</button>
             <button id="whImpExpImportKet">⬆ Импорт тех.названий KET</button>
-            <button id="whImpExpExport">⬇ Экспорт текущего списка (CSV)</button>
+            <button id="whImpExpExport">⬇ Экспорт текущего списка (Excel)</button>
           </div>
         </div>`:''}
         ${!isAsm&&wmsCan('edit')?'<button class="wh3-btn outline" id="whNewReceipt">+ Приход</button>':''}
@@ -1767,7 +1767,18 @@ function exportProductsCsv(){
   (whProdShown||S.products||[]).forEach(p=>{
     rows.push([p.name||'',whPartnerName(p.partner_id),p.barcode||'',p.sku||'',productStock(p),productReserved(p.id),productAvailable(p)]);
   });
-  const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  /* Настоящий Excel (.xlsx): CSV с запятыми Excel на Mac с русскими настройками открывает одной колонкой
+     (жалоба владельца 14.12.2026). Штрихкод — текстом, иначе Excel превратит его в 2,85E+12. */
+  if(typeof XLSX!=='undefined'){
+    const aoa=rows.map((r,i)=>i?[r[0],r[1],String(r[2]||''),String(r[3]||''),+r[4]||0,+r[5]||0,+r[6]||0]:r);
+    const ws=XLSX.utils.aoa_to_sheet(aoa);
+    for(let i=1;i<aoa.length;i++){const c=ws['C'+(i+1)];if(c){c.t='s';c.z='@';}const d=ws['D'+(i+1)];if(d){d.t='s';}}
+    ws['!cols']=[{wch:44},{wch:22},{wch:16},{wch:14},{wch:9},{wch:9},{wch:10}];
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Товары');
+    XLSX.writeFile(wb,`Товары_склад_${whCity}.xlsx`);
+    return;
+  }
+  const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(';')).join('\n');
   const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');a.href=url;a.download=`Товары_склад_${whCity}.csv`;a.click();

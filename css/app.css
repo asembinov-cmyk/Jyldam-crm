@@ -5114,3 +5114,6 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .ic-order-row.ic-scanned{background:#E6F6EC}
 .dc2-take{display:inline-flex;align-items:center;gap:6px;background:#fff;color:#1C3FA6;border:1.5px solid #1C3FA6;border-radius:14px;padding:9px 14px;font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .dc2-take:hover{background:#EEF2FC}
+/* кабинет доставщика: лист «Основной номер / Доп. номер» (14.12.2026) */
+.dc2-cpks{display:flex;flex-direction:column;gap:10px;padding:6px 18px 4px}
+.dc2-cpks .dc2-btn{width:100%;justify-content:center;min-height:52px;font-size:16px}

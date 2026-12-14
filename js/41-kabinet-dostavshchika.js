@@ -405,6 +405,38 @@ function dcabCallBtns(o,pri){
     :(w,t,c)=>`<a class="${c} dcab-call" href="tel:${dcabDial()}" data-dcabcall="${o.id}:${w}">${DC.phone} ${t}</a>`;
   return (o.has_phone?b(1,'Позвонить',cls):`<span class="dc2-btn off">${DC.phone} Нет телефона</span>`)+(pri&&o.has_phone2?b(2,'Доп. номер','dc2-btn'):'');
 }
+/* ДОП. НОМЕР НА КАРТОЧКЕ (просьба владельца 14.12.2026): у заказа есть второй номер — «Позвонить» открывает
+   лист «Основной номер / Доп. номер». Кнопки в листе — те же, что на экране заказа (dcabCallBtns с pri),
+   их обрабатывают те же dcabVoipCall / dcabCall. Номера курьеру по-прежнему не показываются. */
+function dcabHas2(o){return dcabIsOffice()?!!phoneStored(o.phone2):!!o.has_phone2;}
+function dcabCardCallBtns(o){
+  if(!dcabHas2(o))return dcabCallBtns(o);
+  const main=dcabIsOffice()?!!phoneStored(o.phone):!!o.has_phone;
+  if(!main)return dcabCallBtns(o,true);   // основного нет — «Нет телефона» и сразу «Доп. номер»
+  return `<button type="button" class="dc2-btn" data-dcabcallpick="${o.id}">${DC.phone} Позвонить ▾</button>`;
+}
+function dcabCallPickOpen(id){
+  const o=dcabOrderOf(id);if(!o)return;
+  dcabSheet={id,mode:'callpick',q:''};
+  let el=$('dcabSheet');if(el)el.remove();
+  el=document.createElement('div');el.id='dcabSheet';el.className='dc2-sh';document.body.appendChild(el);
+  dcabLock();
+  el.addEventListener('touchmove',e=>{if(e.target===el)e.preventDefault();},{passive:false});
+  const btns=dcabCallBtns(o,true).replace('Позвонить</','Основной номер</');
+  el.innerHTML=`<div class="dc2-shp" role="dialog" aria-label="На какой номер звонить">
+    <div class="dc2-shh"><div class="dc2-grab"></div><h3>Куда звонить · заказ #${esc(o.code||'')}</h3>
+      <p>${esc(o.client||'')}${o.client?' · ':''}у заказа два номера</p></div>
+    <div class="dc2-tm dc2-cpks">${btns}</div>
+    <div class="dc2-shf"><button type="button" data-dcsh="close">Отмена</button></div>
+  </div>`;
+  el.addEventListener('click',e=>{
+    const t=e.target;
+    if(t===el||t.closest('[data-dcsh="close"]')){dcabSheetClose();return;}
+    const voip=t.closest('[data-dcabvoip]');if(voip){dcabSheetClose();dcabVoipCall(voip);return;}
+    const call=t.closest('[data-dcabcall]');if(call){dcabCall(call);setTimeout(dcabSheetClose,300);return;}   // ссылку не отменяем: набор открывает телефон
+    if(t.closest('a[href^="tel:"]'))setTimeout(dcabSheetClose,300);
+  });
+}
 // касание уже открыло набор номера; здесь только говорим станции, кого набрать этому курьеру
 async function dcabCall(btn){
   const [id,w]=String(btn.dataset.dcabcall||'').split(':');
@@ -456,7 +488,7 @@ function dcabCard(o){
     <div class="dc2-addr${place?'':' none'}">${DC.pin}<span>${esc(place||'адрес не указан')}</span></div>
     ${o.goods?`<div class="dc2-goods"><b>Состав:</b> ${esc(o.goods)}</div>`:''}
     ${when||o.comment?`<div class="dc2-meta">${when?`<span>🗓 доставка ${esc(when)}</span>`:''}${o.comment?`<span>💬 ${esc(o.comment)}</span>`:''}</div>`:''}
-    <div class="dc2-acts">${dcabCallBtns(o)}<button type="button" class="dc2-btn" data-gis="${esc(dcabPlaceGis(o))}" ${place?'':'disabled'}>${DC.map} Маршрут</button></div>
+    <div class="dc2-acts">${dcabCardCallBtns(o)}<button type="button" class="dc2-btn" data-gis="${esc(dcabPlaceGis(o))}" ${place?'':'disabled'}>${DC.map} Маршрут</button></div>
     ${dcabKpRow(o)}
     ${dcabNoteLine(o)}
     <div class="dc2-strow">${dcabStBtn(o)}${dcabNoteBtn(o)}</div>
@@ -594,6 +626,7 @@ function dcabBindList(list){
   if(list._dcabBound)return;list._dcabBound=true;
   list.addEventListener('click',e=>{
     const t=e.target;
+    const cpk=t.closest('[data-dcabcallpick]');if(cpk){dcabCallPickOpen(cpk.dataset.dcabcallpick);return;}
     const voip=t.closest('[data-dcabvoip]');if(voip){dcabVoipCall(voip);return;}
     const call=t.closest('[data-dcabcall]');if(call){dcabCall(call);return;}           // ссылку не отменяем: набор открывает сам телефон
     const kp=t.closest('[data-dcabkp]');if(kp){dcabKpAct(kp);return;}
