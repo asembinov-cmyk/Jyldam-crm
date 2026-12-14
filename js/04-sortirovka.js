@@ -1164,7 +1164,7 @@ async function qpWaybillToThermal(a4Bytes,full){
 // каждая этикетка отрисовывается в 203 точки на дюйм (родное разрешение термопринтера) и
 // кладётся в простой PDF одной картинкой на страницу.
 async function phoneLabelsBytes(orders){
-  const a4=await generateMailLabelsPdf(mailLabelItems(orders));
+  const a4=await generateMailLabelsPdf(mailLabelItems(orders),{wideBc:true});
   const th=a4?await a4LabelsToThermal(a4):null;
   try{return th?await pdfRasterize(th,203):null;}
   catch(e){console.error('бланк картинкой',e);toast('Не удалось подготовить бланк: '+(e&&e.message||e));return null;}

@@ -2720,7 +2720,7 @@ function mailLabelGoodsLines(text,font,sizes,widths){
   }
   return {size:sizes[0],lines:[]};
 }
-async function generateMailLabelsPdf(items){
+async function generateMailLabelsPdf(items,opts){
   await ensurePdfLib();
   if(!window.PDFLib){toast('Библиотека PDF не загрузилась — проверьте интернет и обновите страницу');return null;}
   const {PDFDocument,rgb}=PDFLib;
@@ -2790,7 +2790,8 @@ async function generateMailLabelsPdf(items){
           // подписями: без самого квадрата они повисли бы ни при чём. Рамка бланка на
           // x≈699 не затрагивается — иначе в ней осталась бы дыра.
           page.drawRectangle({x:512,y:yOf(292),width:128,height:72,color:rgb(1,1,1)});
-          const bw=A4_BC_W,bh=A4_BC_H;
+          // на этикетке 100×150 бланк ужат в 0,61 — код 58 мм выходил 35 мм; там он во всю колонку (232 пт, ~50 мм на этикетке)
+          const bw=(opts&&opts.wideBc)?232:A4_BC_W,bh=A4_BC_H;
           // по центру правой колонки (она идёт от 455 до 699)
           page.drawImage(img,{x:455+(244-bw)/2,y:yOf(226)-bh,width:bw,height:bh});
         }catch(e){console.error('вставка штрих-кода',e);}
@@ -2972,7 +2973,7 @@ async function printMailLabelsPdf(orders,fmt){
     if(own){await openOrDownloadPdf(own,'Бланки_100x150.pdf');toast(`Готово: бланков ${orders.length}`);return;}
     toast('Не удалось собрать этикетки — печатаю бланк');
   }
-  let bytes=await generateMailLabelsPdf(items);
+  let bytes=await generateMailLabelsPdf(items,fmt==='label'?{wideBc:true}:null);
   if(!bytes)return;
   if(fmt==='label'){
     const conv=await a4LabelsToThermal(bytes);
