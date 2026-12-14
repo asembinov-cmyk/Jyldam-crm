@@ -1761,9 +1761,10 @@ function renderWhSoon(key){
   </div></div>`;
 }
 // экспорт текущего (отфильтрованного) списка товаров в CSV
+let whProdShown=null;
 function exportProductsCsv(){
   const rows=[['Название','Партнёр','Штрихкод','Артикул','Факт','Резерв','Доступно']];
-  (S.products||[]).forEach(p=>{
+  (whProdShown||S.products||[]).forEach(p=>{
     rows.push([p.name||'',whPartnerName(p.partner_id),p.barcode||'',p.sku||'',productStock(p),productReserved(p.id),productAvailable(p)]);
   });
   const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
@@ -1877,6 +1878,7 @@ function renderWhProducts(){
   const byName=(a,b)=>(a.name||'').localeCompare(b.name||'','ru');
   all.sort(whProdSort==='name'?byName:whProdSort==='fact'?(a,b)=>productStock(b)-productStock(a)||byName(a,b)
     :(a,b)=>productAvailable(b)-productAvailable(a)||byName(a,b));
+  whProdShown=all; // выгрузка CSV берёт ровно этот список (фильтры, партнёр, поиск, сортировка)
   const partnersWithProducts=[...new Set(allProds.map(p=>p.partner_id).filter(Boolean))]
     .sort((a,b)=>whPartnerName(a).localeCompare(whPartnerName(b),'ru'));
   const totalPages=Math.max(1,Math.ceil(all.length/whProdPerPage));
