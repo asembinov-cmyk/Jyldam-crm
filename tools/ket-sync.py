@@ -170,7 +170,8 @@ def sig(row):
 # Писать можно только после `ket-sync.py grant` (право UPDATE на нужные колонки).
 # =====================================================================
 PUSH_COLS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "kz_curier",
-             "date_delivery", "deliv_desc", "kz_code", "price", "total_price", "return_date"]
+             "date_delivery", "deliv_desc", "kz_code", "price", "total_price", "return_date", "index"]
+# ИНДЕКС (14.12.2026): исправленный у нас индекс почтового заказа (только 6 цифр). `index` — слово MariaDB, отсюда кавычки в запросах.
 # статусы: записываем ТОЛЬКО значения, которые в KET уже есть (в их написании), новых не выдумываем
 PUSH_DICT = ["send_status", "status_kz", "status_cur", "status_check", "control_status"]
 # return_date — дата оплаты: с 07.12.2026 её передаёт и сама CRM («Дата оплаты», проставленная сотрудником)
@@ -304,7 +305,7 @@ def ket_dict():
 def ket_current(ids):
     """{id: {колонка: текущее значение строкой}}; значения читаются через HEX — табы и переносы не мешают."""
     out = {}
-    cols = ", ".join("IFNULL(HEX(CAST(%s AS CHAR CHARACTER SET utf8mb4)),'')" % c for c in PUSH_COLS)
+    cols = ", ".join("IFNULL(HEX(CAST(`%s` AS CHAR CHARACTER SET utf8mb4)),'')" % c for c in PUSH_COLS)
     ids = [x for x in ids if x.isdigit()]
     for i in range(0, len(ids), 500):
         rc, txt, err = mysql("SELECT id, %s FROM staff_order WHERE id IN (%s)" % (cols, ",".join(ids[i:i + 500])))
@@ -399,6 +400,13 @@ def push_plan(field, value, cur, dic):
         if now == value.strip():
             return "same", [], "в KET уже такой комментарий"
         return "set", ["`deliv_desc` = %s" % sql_text(value, 255)], "комментарий обновлён"
+    if field == "index":
+        v = value.strip()
+        if not (len(v) == 6 and v.isdigit()) or v == "000000":
+            return "skip", [], "индекс не из 6 цифр"
+        if now.strip() == v:
+            return "same", [], "в KET уже индекс %s" % v
+        return "set", ["`index` = '%s'" % v], "индекс %s → %s" % (now.strip() or "пусто", v)
     if field == "kz_code":
         if now.upper() == value.strip().upper():
             return "same", [], "в KET уже «%s»" % short(now)
