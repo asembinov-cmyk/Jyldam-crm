@@ -241,6 +241,7 @@ function renderSorting(){
   const mailCnt=total-courierCnt;
   const isToday=sortingDate===localToday();
   const labelQueue=processed.filter(labelNeedsPrint);
+  const labelNoIp=processed.filter(o=>labelWaitsIp(o)===true).length;
   const waybillQueue=processed.filter(waybillNeedsPrint);
   // для админа (город не задан) — разбивка по городам: сколько заказов в каждом, сколько принято
   // Разбивка по городам — только тем, у кого город не задан (админ, общий доступ):
@@ -301,7 +302,7 @@ function renderSorting(){
         <div class="sc-head"><h2>По городам</h2><span class="sc-legend">заказов · принято · осталось</span></div>
         ${cityRowsHtml}
       </div>`:''}
-    ${labelPrintPanelHtml(labelQueue,isToday,waybillQueue)}
+    ${labelPrintPanelHtml(labelQueue,isToday,waybillQueue,labelNoIp)}
     </div>
     <div class="panel" style="margin-top:18px">
       <div class="panel-head"><h2>Список заказов</h2><span class="count">${total}</span></div>
@@ -617,11 +618,19 @@ function setLabelAutoPrint(on){
   try{localStorage.setItem(LABEL_AUTOPRINT_KEY,on?'1':'0');}catch(e){}
 }
 // бланк нужен почтовому заказу, который уже приняли на складе и на который бланк ещё не печатали
+// С 14.12.2026 — и только когда у заказа выбран «ИП для Почты»: строка «От кого» на бланке
+// («ТОО QP Service (ИП …)»), договор и код платежа берутся из карточки ИП заказа. Без ИП бланк
+// ждёт — его напечатает автопечать, как только ИП присвоят (придёт по Realtime).
 function labelNeedsPrint(o){
-  return !isCourierDelivery(o.delivery_id)&&!!o.sorted_at&&!o.label_printed_at;
+  return labelWaitsIp(o)===false;
 }
-function labelPrintPanelHtml(queue,isToday,wq){
-  wq=wq||[];
+// null — бланк не нужен; true — нужен, но у заказа нет ИП; false — можно печатать
+function labelWaitsIp(o){
+  if(isCourierDelivery(o.delivery_id)||!o.sorted_at||o.label_printed_at)return null;
+  return !o.post_ip_id;
+}
+function labelPrintPanelHtml(queue,isToday,wq,noIp){
+  wq=wq||[];noIp=noIp||0;
   const auto=labelAutoPrintOn();
   const wauto=waybillAutoOn();
   const wready=waybillReady();
@@ -643,7 +652,9 @@ function labelPrintPanelHtml(queue,isToday,wq){
         <span>Автопечать на этом устройстве</span>
       </label>
       <p class="sp-hint">Включайте только там, где подключён принтер. Бланк почтового заказа печатается
-        сразу после «Принял». Если два заказа приняли в одну секунду, оба бланка идут на один лист A4 по половинке.</p>
+        сразу после «Принял», но только когда у заказа выбран «ИП для Почты» — его название, договор и код платежа идут на бланк.
+        Если два заказа приняли в одну секунду, оба бланка идут на один лист A4 по половинке.</p>
+      ${noIp?`<p class="sp-hint sp-warn">Ждут ИП: ${noIp} — приняты складом, но «ИП для Почты» не выбран. Бланк напечатается сам, как только ИП присвоят.</p>`:''}
       ${wready?`<div class="sp-main" style="margin-top:14px">
         <button class="btn primary" id="waybillPrintNow" ${wq.length?'':'disabled'}>Печатать накладные${wq.length?' ('+wq.length+')':''}</button>
       </div>
