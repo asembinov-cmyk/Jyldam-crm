@@ -241,6 +241,7 @@ function renderSorting(){
   const mailCnt=total-courierCnt;
   const isToday=sortingDate===localToday();
   const labelQueue=processed.filter(labelNeedsPrint);
+  const waybillQueue=processed.filter(waybillNeedsPrint);
   // для админа (город не задан) — разбивка по городам: сколько заказов в каждом, сколько принято
   // Разбивка по городам — только тем, у кого город не задан (админ, общий доступ):
   // кладовщик и так видит один свой склад, строка про чужой город ему не нужна.
@@ -300,7 +301,7 @@ function renderSorting(){
         <div class="sc-head"><h2>По городам</h2><span class="sc-legend">заказов · принято · осталось</span></div>
         ${cityRowsHtml}
       </div>`:''}
-    ${labelPrintPanelHtml(labelQueue,isToday)}
+    ${labelPrintPanelHtml(labelQueue,isToday,waybillQueue)}
     </div>
     <div class="panel" style="margin-top:18px">
       <div class="panel-head"><h2>Список заказов</h2><span class="count">${total}</span></div>
@@ -355,7 +356,7 @@ function renderSorting(){
     searchEl.oninput=()=>{sortingListSearch=searchEl.value;sortListPage=1;sortListMobileLimit=MOBILE_STEP;renderSortListOnly();};
     // курсор остаётся в поле при вводе — перерисовываем только таблицу, не весь экран
   }
-  bindLabelPrintPanel(labelQueue,isToday);
+  bindLabelPrintPanel(labelQueue,isToday,waybillQueue);
   renderSortListOnly();
 }
 // Двойное нажатие по строке открывает ту же карточку, что и после сканирования:
@@ -599,7 +600,10 @@ function renderSortManualPick(data,extraCandidates){
 // Молча, без диалога «куда печатать», печатает только Chrome, запущенный с ключом
 // --kiosk-printing. В обычном браузере выйдет обычный диалог печати.
 const LABEL_AUTOPRINT_KEY='jyldam_label_autoprint';
-const LABEL_SINGLE_WAIT_MS=60000;  // сколько ждать пару к одинокому бланку, прежде чем печатать его одного
+// С 14.12.2026 бланк печатается СРАЗУ после «Принял», пару не ждём (просьба владельца): кладовщик
+// наклеивает бланк на ту посылку, что у него в руках. Два бланка, принятые в одну секунду, всё равно
+// идут одним листом A4 — по половинке.
+const LABEL_SINGLE_WAIT_MS=0;      // сколько ждать пару к одинокому бланку, прежде чем печатать его одного
 let _labelSingleTimer=null;        // таймер этого ожидания
 let _labelSingleSince=null;        // {id,at} — когда одинокий бланк появился впервые
 let _labelPrintBusy=false;         // защита от повторного запуска, пока готовится лист
@@ -616,8 +620,11 @@ function setLabelAutoPrint(on){
 function labelNeedsPrint(o){
   return !isCourierDelivery(o.delivery_id)&&!!o.sorted_at&&!o.label_printed_at;
 }
-function labelPrintPanelHtml(queue,isToday){
+function labelPrintPanelHtml(queue,isToday,wq){
+  wq=wq||[];
   const auto=labelAutoPrintOn();
+  const wauto=waybillAutoOn();
+  const wready=waybillReady();
   // <details> вместо своей механики: сворачивание работает без обработчиков, а состояние
   // достаточно запомнить в переменной при переключении (см. sortPrintOpen).
   return `
@@ -625,7 +632,7 @@ function labelPrintPanelHtml(queue,isToday){
       <summary class="sp-sum">
         <span class="sp-ic">🖨</span>
         <span class="sp-t">Печать бланков</span>
-        <span class="sp-s">${queue.length?`${queue.length} готово к печати`:'нечего печатать'}</span>
+        <span class="sp-s">${(queue.length||wq.length)?[queue.length?`бланков ${queue.length}`:'',wq.length?`накладных ${wq.length}`:''].filter(Boolean).join(' · ')+' к печати':'нечего печатать'}</span>
         <span class="sp-ar">▾</span>
       </summary>
       <div class="sp-main">
@@ -635,16 +642,26 @@ function labelPrintPanelHtml(queue,isToday){
         <input type="checkbox" id="labelAutoPrint" ${auto?'checked':''}>
         <span>Автопечать на этом устройстве</span>
       </label>
-      <p class="sp-hint">Включайте только там, где подключён принтер. На лист A4 идут два бланка,
-        по линии реза лист разрезается пополам. Одинокий бланк ждёт пару до минуты.</p>
+      <p class="sp-hint">Включайте только там, где подключён принтер. Бланк почтового заказа печатается
+        сразу после «Принял». Если два заказа приняли в одну секунду, оба бланка идут на один лист A4 по половинке.</p>
+      ${wready?`<div class="sp-main" style="margin-top:14px">
+        <button class="btn primary" id="waybillPrintNow" ${wq.length?'':'disabled'}>Печатать накладные${wq.length?' ('+wq.length+')':''}</button>
+      </div>
+      <label class="sp-auto">
+        <input type="checkbox" id="waybillAutoPrint" ${wauto?'checked':''}>
+        <span>Курьерские накладные — автопечать на этом устройстве</span>
+      </label>
+      <p class="sp-hint">Курьерскому заказу по «Принял» печатается накладная QP Express со штрих-кодом номера заказа.</p>`:''}
       ${!isToday?'<p class="sp-hint sp-warn">Выбран прошлый день — автопечать выключена, чтобы не напечатать старое. Кнопкой выше можно напечатать вручную.</p>':''}
       <div class="sp-more">
         <button class="btn ghost sm" id="labelOpenPdf" ${queue.length?'':'disabled'}>Открыть PDF</button>
         ${_lastLabelSheet?'<button class="btn ghost sm" id="labelReprint">↻ Перепечатать последний лист</button>':''}
+        ${_lastWaybillSheet?'<button class="btn ghost sm" id="waybillReprint">↻ Перепечатать последние накладные</button>':''}
       </div>
     </details>`;
 }
-function bindLabelPrintPanel(queue,isToday){
+function bindLabelPrintPanel(queue,isToday,wq){
+  wq=wq||[];
   // Запоминаем раскрытие на время этого захода: Realtime перерисовывает раздел, и без
   // этого панель схлопывалась бы под руками у того, кто её только что открыл.
   const box=$('sortPrintBox');
@@ -664,7 +681,18 @@ function bindLabelPrintPanel(queue,isToday){
     if(!_lastLabelSheet)return;
     await printPdfBytes(_lastLabelSheet);
   };
+  const wchk=$('waybillAutoPrint');
+  if(wchk)wchk.onchange=()=>{
+    setWaybillAutoPrint(wchk.checked);
+    toast(wchk.checked?'Автопечать накладных включена на этом устройстве':'Автопечать накладных выключена');
+    renderSorting();
+  };
+  const wnow=$('waybillPrintNow');
+  if(wnow)wnow.onclick=()=>printWaybillsFor(wq);
+  const wrep=$('waybillReprint');
+  if(wrep)wrep.onclick=async()=>{if(_lastWaybillSheet)await printPdfBytes(_lastWaybillSheet);};
   labelAutoPrintTick(queue,isToday);
+  waybillAutoTick(wq,isToday);
 }
 // Решает, печатать ли прямо сейчас. Вызывается при каждой перерисовке раздела —
 // в том числе когда заказ прилетел через Realtime от телефона кладовщика.
@@ -752,6 +780,85 @@ async function printLabelsFor(orders,opts){
     if(btn){btn.disabled=false;btn.textContent=orig;}
     renderSorting();
   }
+}
+// ==================== КУРЬЕРСКАЯ НАКЛАДНАЯ ПО «ПРИНЯЛ» (14.12.2026) ====================
+// Курьерскому заказу «Заказов» после «Принял» печатается накладная QP Express (js/47) — так же, как
+// почтовому бланк: телефон кладовщика отмечает приёмку, печатает компьютер с галочкой автопечати.
+// Отметка orders.waybill_printed_at занимается условием «пока пусто» — второе устройство тот же
+// заказ не напечатает. Заказы, принятые до WAYBILL_SINCE, не печатаются: иначе первая же
+// перерисовка отправила бы на принтер всё, что склад принял за день до появления правила.
+const WAYBILL_AUTOPRINT_KEY='jyldam_waybill_autoprint';
+const WAYBILL_SINCE=Date.parse('2026-12-14T13:45:00Z');
+let _waybillBusy=false,_waybillPauseUntil=0,_lastWaybillSheet=null;
+function waybillReady(){return (S.orders||[]).some(o=>o&&('waybill_printed_at' in o));}
+function waybillAutoOn(){
+  try{const v=localStorage.getItem(WAYBILL_AUTOPRINT_KEY);return v==null?labelAutoPrintOn():v==='1';}catch(e){return false;}
+}
+function setWaybillAutoPrint(on){try{localStorage.setItem(WAYBILL_AUTOPRINT_KEY,on?'1':'0');}catch(e){}}
+function waybillNeedsPrint(o){
+  if(!o||!('waybill_printed_at' in o)||o.waybill_printed_at||!o.sorted_at)return false;
+  if(!isCourierDelivery(o.delivery_id))return false;
+  return Date.parse(o.sorted_at)>=WAYBILL_SINCE;
+}
+function orderWaybillItems(orders){
+  return orders.map(o=>({
+    no:o.code||'',orderNo:o.code||'',
+    created:o.created_at?fmtDateTime(o.created_at):'',
+    city:o.courier_city_id?cityName(o.courier_city_id):'',
+    courier:String(o.courier_no||'').trim(),
+    client:o.client||'',note:o.comment||'',shop:o.sender||'',
+    lines:(typeof orderGoodsLines==='function'?orderGoodsLines(o):[]).map(it=>({name:it.name,qty:parseInt(it.qty,10)||1})),
+    amount:(typeof orderSum==='function'?orderSum(o):Number(o.order_sum||o.cost||0))||0,
+    delivDate:o.deliver_date?fmtDate(o.deliver_date):'',
+  }));
+}
+async function claimWaybills(orders){
+  const meName=(S.me&&(S.me.full_name||S.me.email))||'';
+  const stamp={waybill_printed_at:new Date().toISOString(),waybill_printed_by:meName};
+  const claimed=[];
+  for(const o of orders){
+    const {data,error}=await sb.from('orders').update(stamp).eq('id',o.id).is('waybill_printed_at',null).select();
+    if(error){console.error('отметка о печати накладной',error);return {claimed,error};}
+    if(data&&data.length){Object.assign(o,data[0]);claimed.push(o);continue;}
+    const {data:cur}=await sb.from('orders').select('id,waybill_printed_at,waybill_printed_by').eq('id',o.id).single();
+    if(cur)Object.assign(o,cur);
+  }
+  return {claimed,error:null};
+}
+async function printWaybillsFor(orders){
+  if(_waybillBusy||!orders.length)return;
+  _waybillBusy=true;
+  let printed=false;
+  try{
+    const {claimed,error}=await claimWaybills(orders);
+    if(error){toast('Не удалось отметить накладные: '+error.message);return;}
+    if(!claimed.length)return;
+    const bytes=await generateQpWaybillsPdf(orderWaybillItems(claimed));
+    if(!bytes){
+      for(const o of claimed){
+        const {data}=await sb.from('orders').update({waybill_printed_at:null,waybill_printed_by:null}).eq('id',o.id).select();
+        if(data&&data[0])Object.assign(o,data[0]);
+      }
+      toast('Не удалось собрать накладные — заказы остались в очереди');
+      return;
+    }
+    _lastWaybillSheet=bytes;
+    await printPdfBytes(bytes);
+    printed=true;
+    toast(`Накладных: ${claimed.length}`);
+  }catch(e){
+    console.error('печать накладных',e);
+    toast('Ошибка печати накладных: '+(e&&e.message||e));
+  }finally{
+    _waybillBusy=false;
+    _waybillPauseUntil=printed?0:Date.now()+LABEL_PAUSE_AFTER_FAIL_MS;
+    renderSorting();
+  }
+}
+function waybillAutoTick(wq,isToday){
+  if(!isToday||!waybillAutoOn()||_waybillBusy||!wq.length)return;
+  if(Date.now()<_waybillPauseUntil)return;
+  printWaybillsFor(wq);
 }
 // возврат в очередь, если лист так и не собрался
 async function unclaimLabels(orders){
