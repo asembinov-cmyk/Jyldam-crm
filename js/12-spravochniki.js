@@ -1336,6 +1336,65 @@ function dirArchivedBlock(cfg){
 
 /* КАБИНЕТ МАГАЗИНА (db/184, 11.12.2026): входы магазина по телефону и паролю (track.html → «Вызвать курьера» →
    «Магазин-партнёр»). Номер, уже записанный у партнёра, входит только после подтверждения здесь. */
+/* ВХОД ПО QR-КОДУ (db/190, 15.12.2026): ссылка track.html?k=КЛЮЧ открывает кабинет без пароля — только вызов курьера
+   и создание заказов. «Посылки» и «Финансы» открываются паролем магазина один раз на телефоне. В базе — только отпечаток ключа,
+   сам ключ показывается один раз при выдаче. Перевыпуск отключает прежний QR и закрывает входы по нему. */
+async function partnerShopQrLoad(pid,mayEdit){
+  const box=$('p_shopqr');if(!box)return;
+  let inf=null;
+  try{const r=await sb.rpc('pa_qr_info',{p_partner:pid});if(r.error)throw r.error;inf=r.data||{};}catch(e){box.innerHTML='';return;}
+  const q=inf.qr;
+  box.innerHTML=`<label>Вход по QR-коду</label><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px">`
+    +(q?`<span class="wh-cat">✅ QR выдан</span><small style="color:var(--muted)">${esc(fmtDateTime(q.created_at))}${q.by?' · '+esc(q.by):''} · ключ ${esc(q.hint||'')}… · входов сейчас: ${inf.sessions||0}</small>`
+       :`<small style="color:var(--muted);font-size:12px">QR не выдан. По QR магазин без пароля вызывает курьера и создаёт заказы; «Посылки» и «Финансы» — после пароля.</small>`)
+    +(mayEdit?` <button type="button" class="btn sm" id="pqrGo">${q?'Перевыпустить QR':'Выдать QR'}</button>`
+      +(q?` <button type="button" class="btn ghost sm" id="pqrOff">Отключить QR</button>`:'')
+      +` <button type="button" class="btn ghost sm" id="pqrPw">🔑 Пароль для «Посылок» и «Финансов»</button>`:'')
+    +`</div><small style="color:var(--muted);font-size:12px;display:block;margin-top:4px">${inf.has_pass?'Пароль задан — подходит и пароль входа по телефону.':'Пароль для «Посылок» и «Финансов» не задан'+(q?' — задайте, иначе магазин увидит только вызов курьера и создание заказов.':'.')}</small><div id="pqrShow"></div>`;
+  if(!mayEdit)return;
+  $('pqrGo').onclick=async()=>{
+    if(q&&!confirm('Выдать новый QR? Прежний перестанет работать, входы по нему закроются.'))return;
+    const key=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    const hb=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
+    const hash=Array.from(new Uint8Array(hb),x=>x.toString(16).padStart(2,'0')).join('');
+    $('pqrGo').disabled=true;
+    const r=await sb.rpc('pa_qr_set',{p_partner:pid,p_hash:hash,p_hint:key.slice(0,4)});
+    if(r.error||(r.data&&r.data.error)){toast('Не удалось: '+((r.error&&r.error.message)||r.data.error));$('pqrGo').disabled=false;return;}
+    const url=location.origin+'/track.html?k='+key;
+    const name=(S.partners||[]).find(x=>x.id===pid)?.name||'';
+    await partnerShopQrLoad(pid,mayEdit);
+    const sh=$('pqrShow');if(!sh)return;
+    sh.innerHTML=`<div style="margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <img id="pqrImg" alt="QR-код входа" style="width:180px;height:180px;image-rendering:pixelated;background:#fff">
+      <div style="flex:1;min-width:200px"><b>QR-код показывается один раз</b><small style="display:block;color:var(--muted);margin:4px 0 8px">Распечатайте или перешлите магазину. Кто отсканирует — войдёт в кабинет этого магазина без пароля.</small>
+      <button type="button" class="btn sm" id="pqrPrint">🖨 Печать</button> <button type="button" class="btn ghost sm" id="pqrCopy">Скопировать ссылку</button></div></div>`;
+    await renderQrInto($('pqrImg'),url,360);
+    $('pqrCopy').onclick=()=>copyText(url);
+    $('pqrPrint').onclick=()=>{
+      const w=window.open('','_blank');if(!w){toast('Браузер не дал открыть окно печати');return;}
+      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>QR-вход</title></head><body style="font-family:sans-serif;text-align:center;padding:30px">`
+        +`<h2 style="margin:0 0 6px">Jyldam Logistics</h2><div style="font-size:18px;margin-bottom:14px">${esc(name)}</div>`
+        +`<img src="${$('pqrImg').src}" style="width:320px;height:320px;image-rendering:pixelated"><p style="font-size:16px">Отсканируйте камерой телефона — откроется кабинет магазина:<br>вызов курьера и создание заказов.</p>`
+        +`<script>onload=()=>{print()}<\/script></body></html>`);w.document.close();
+    };
+  };
+  if($('pqrOff'))$('pqrOff').onclick=async()=>{
+    if(!confirm('Отключить вход по QR? Входы по нему закроются.'))return;
+    const r=await sb.rpc('pa_qr_off',{p_partner:pid});
+    if(r.error||(r.data&&r.data.error)){toast('Не удалось: '+((r.error&&r.error.message)||r.data.error));return;}
+    toast('QR отключён');partnerShopQrLoad(pid,mayEdit);
+  };
+  $('pqrPw').onclick=async()=>{
+    const gen=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('');
+    const pw=prompt('Пароль для «Посылок» и «Финансов» в кабинете магазина (не короче 6 знаков).\nМожно оставить придуманный:',gen);
+    if(pw==null)return;
+    if(pw.trim().length<6){toast('Пароль — не короче 6 знаков');return;}
+    const r=await sb.rpc('pa_qr_password',{p_partner:pid,p_password:pw.trim()});
+    if(r.error||(r.data&&r.data.error)){toast('Не удалось: '+((r.error&&r.error.message)||r.data.error));return;}
+    alert('Пароль задан. Передайте магазину:\n\nПароль: '+pw.trim()+'\n\nЕго вводят один раз на телефоне в «Посылках» или «Финансах».');
+    partnerShopQrLoad(pid,mayEdit);
+  };
+}
 async function partnerShopAccLoad(pid){
   const box=$('p_shopacc');if(!box)return;
   let list=[];
@@ -1349,6 +1408,8 @@ async function partnerShopAccLoad(pid){
       ${mayEdit?(a.status!=='active'?`<button type="button" class="btn sm" data-paset="${a.id}" data-st="active">Открыть вход</button>`:`<button type="button" class="btn ghost sm" data-paset="${a.id}" data-st="off">Отключить</button>`)+` <button type="button" class="btn ghost sm" data-papw="${a.id}">🔑 Сменить пароль</button>`:''}
     </div>`).join(''):`<small style="color:var(--muted);font-size:12px">Входа нет. Магазин может зарегистрироваться сам: «Вызвать курьера» → «Магазин-партнёр» на экране входа в приложении.</small>`)
     +(list.some(a=>a.status==='pending')?`<small style="color:var(--muted);font-size:12px;display:block;margin-top:4px">Перед тем как открыть вход, убедитесь, что номер правда этого магазина: откроются его заказы с данными получателей.</small>`:'');
+  if(!$('p_shopqr')){const q=document.createElement('div');q.id='p_shopqr';q.style.marginTop='10px';box.appendChild(q);}
+  partnerShopQrLoad(pid,mayEdit);
   box.querySelectorAll('[data-papw]').forEach(b=>b.onclick=async()=>{
     const gen=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('');
     const pw=prompt('Новый пароль для кабинета магазина (не короче 6 знаков).\nМожно оставить придуманный:',gen);

@@ -988,6 +988,23 @@
       paMeV = j; paCab();
     } catch(e) { $('paCab').innerHTML = '<div class="msg">Нет связи с сервером.</div>'; }
   }
+  // вход по QR-коду магазина (db/190): ?k=КЛЮЧ — без пароля открыт вызов курьера и создание заказов
+  async function qrEnter(key){
+    try { history.replaceState(null, '', location.pathname + '#shop'); } catch(e) {}
+    document.querySelector('.tabs').classList.add('only'); tab('courier', true);
+    try {
+      const j = await api({action:'pa_qr_login', key});
+      if (j.error) { localStorage.removeItem(PAT); if (window.saClose) saClose(); ccPartnerShow(''); return show($('paMsg'), j.error); }
+      const old = localStorage.getItem(PAT);
+      if (old && old !== j.token) {
+        let keep = false;
+        try { const o = await api({action:'pa_me', token: old}); keep = !o.error && o.scope === 'full' && o.partner && j.partner && o.partner.name === j.partner.name; if (keep) paMeV = o; } catch(e) {}
+        if (keep) { api({action:'pa_logout', token: j.token}).catch(() => {}); return paCab(); }
+        api({action:'pa_logout', token: old}).catch(() => {});
+      }
+      localStorage.setItem(PAT, j.token); paMeV = j; paCab();
+    } catch(e) { ccPartnerShow(''); show($('paMsg'), 'Нет связи с сервером. Откройте ссылку ещё раз.'); }
+  }
   async function paLogout(){ const t = localStorage.getItem(PAT); localStorage.removeItem(PAT); paMeV = null; if (window.saClose) saClose(); ccPartnerShow(''); if (t) { try { await api({action:'pa_logout', token: t}); } catch(e) {} } }
   // новый вид кабинета (14.12.2026) — saOpen во втором скрипте страницы; прежняя вёрстка оставлена как paCabOld
   function paCab(){ if (window.saOpen) return saOpen(); return paCabOld(); }
@@ -1221,7 +1238,8 @@
   }).catch(() => {});
   // ── адрес вида track.html?q=НОМЕР, #my или #courier ──
   const sp = new URLSearchParams(location.search);
-  if (sp.get('q')) { $('q').value = sp.get('q'); track(); }
+  if (sp.get('k')) qrEnter(sp.get('k'));
+  else if (sp.get('q')) { $('q').value = sp.get('q'); track(); }
   else if (location.hash === '#shop' || location.hash === '#courier') { document.querySelector('.tabs').classList.add('only'); tab('courier', true); }
   else if (location.hash === '#my' || localStorage.getItem(LS)) tab('my', true);
 /* ═══ КАБИНЕТ МАГАЗИНА — новый вид по макету владельца (14.12.2026) ═══
@@ -1262,7 +1280,10 @@
   const toast = (t) => { let el = document.getElementById('saToast'); if (!el) { el = document.createElement('div'); el.id = 'saToast'; el.className = 'sa-toast'; document.body.appendChild(el); }
     el.textContent = t; el.style.display = 'block'; clearTimeout(el._t); el._t = setTimeout(() => { el.style.display = 'none'; }, 2600); };
   const lost = (j) => { if (j && (j._status === 401 || j.error === 'auth')) { localStorage.removeItem(PAT); saClose(); ccPartnerShow(''); return true; } return false; };
-  async function call(body){ body.token = TOK(); return api(body); }
+  const QR = () => (sa.me || {}).scope === 'qr';
+  async function call(body){ body.token = TOK(); const j = await api(body);
+    if (j && j.error === 'locked') { if (sa.me) sa.me.scope = 'qr'; j.error = 'Нужен пароль магазина — откройте «Посылки» и введите его'; }
+    return j; }
   const ph10 = v => String(v || '').replace(/\D/g, '').slice(-10);
   const phTxt = v => { const d = ph10(v); return d.length === 10 ? '+7 ' + d.slice(0,3) + ' ' + d.slice(3,6) + ' ' + d.slice(6,8) + ' ' + d.slice(8) : (v || ''); };
   const DONE = /забра|собра|отмен|выполн|закры/i;
@@ -1302,7 +1323,7 @@
         + `<p style="color:#5d6984;font-size:14.5px;margin:14px 0 0">Срочно нужен курьер? <a href="tel:+77072109898" style="color:#1d3a9e;font-weight:800">+7 707 210 98 98</a></p></div>`;
       app.innerHTML = head() + `<div class="sa-body">${body}</div>`;
     } else {
-      body = sa.view === 'parcels' ? vParcels() : sa.view === 'fin' ? vFin() : sa.view === 'prof' ? vProf() : sa.view === 'chat' ? vChat() : vHome();
+      body = (sa.view === 'parcels' || sa.view === 'fin') && QR() ? vLock() : sa.view === 'parcels' ? vParcels() : sa.view === 'fin' ? vFin() : sa.view === 'prof' ? vProf() : sa.view === 'chat' ? vChat() : vHome();
       app.innerHTML = head() + `<div class="sa-body">${body}</div>` + nav();
     }
     bind(app);
@@ -1317,7 +1338,7 @@
   async function saLoadHome(){
     if ((sa.me || {}).status !== 'active') return;
     try {
-      const [pk, od] = await Promise.all([call({action:'pa_pickups'}), call({action:'pa_orders'})]);
+      const [pk, od] = await Promise.all([call({action:'pa_pickups'}), QR() ? Promise.resolve({items: []}) : call({action:'pa_orders'})]);
       if (lost(pk) || lost(od)) return;
       sa.pks = pk.items || []; sa.ords = od.items || [];
     } catch(e) { sa.pks = sa.pks || []; sa.ords = sa.ords || []; sa.err = 'Нет связи с сервером.'; }
@@ -1346,7 +1367,34 @@
         + (sa.err ? `<div class="sa-err">${esc(sa.err)}</div>` : '')
         + `<div class="sa-note">${I.clock}<div><b>Заявки на забор заказов на сегодня принимаются до 12:00.</b>После 12:00 заявка забирается завтра.</div></div></div>`;
     }
-    return pkCard(k) + (sa.saved ? vSaved(k) : vForm(k)) + todayList(k);
+    return pkCard(k) + (sa.saved ? vSaved(k) : vForm(k)) + (QR() ? qrHint() : todayList(k));
+  }
+  // вход по QR: «Посылки» и «Финансы» — после пароля магазина, один раз на этом телефоне
+  function qrHint(){
+    return `<div class="sa-card sa-list"><h3>Список заказов<button class="sa-lnk" type="button" data-nav="parcels">Открыть →</button></h3>`
+      + `<div style="color:#5d6984;font-size:14.5px;line-height:1.45">Вы вошли по QR-коду. Заказы и посылки с данными получателей откроются после пароля магазина.</div></div>`;
+  }
+  function vLock(){
+    const t = sa.view === 'fin' ? 'Финансы' : 'Посылки';
+    return `<div class="sa-card"><h2 class="sa-vh">${t}</h2><div style="color:#5d6984;font-size:14.5px;line-height:1.45;margin-top:6px">Вы вошли по QR-коду — вызывать курьера и создавать заказы можно без пароля. `
+      + `Заказы с данными получателей и финансы открываются паролем магазина. Ввести его нужно один раз на этом телефоне.</div>`
+      + `<div class="sa-fr" style="margin-top:14px"><label for="saUnPw">Пароль</label><input id="saUnPw" type="password" autocomplete="current-password" placeholder="Пароль магазина"></div>`
+      + (sa.err ? `<div class="sa-err">${esc(sa.err)}</div>` : '')
+      + `<button class="sa-save" type="button" data-sa="unlock" ${sa.busy ? 'disabled' : ''}>${sa.busy ? 'Проверяем…' : 'Открыть'}</button>`
+      + `<p style="color:#5d6984;font-size:14.5px;margin:14px 0 0">Нет пароля? Его выдаёт менеджер: <a href="tel:+77072109898" style="color:#1d3a9e;font-weight:800">+7 707 210 98 98</a></p></div>`;
+  }
+  async function doUnlock(){
+    const el = document.getElementById('saUnPw'), pw = el ? el.value : '';
+    if (!pw) { sa.err = 'Введите пароль.'; saPaint(); return; }
+    sa.busy = true; sa.err = ''; saPaint();
+    try {
+      const j = await call({action:'pa_qr_unlock', password: pw});
+      if (lost(j)) return;
+      sa.busy = false;
+      if (j.error) { sa.err = j.error; saPaint(); return; }
+      sa.me.scope = 'full'; if (paMeV) paMeV.scope = 'full'; sa.ords = null;
+      toast('Открыто на этом телефоне'); saPaint(); saLoadHome(); if (sa.view === 'fin') finLoad();
+    } catch(e) { sa.busy = false; sa.err = 'Нет связи с сервером. Попробуйте ещё раз.'; saPaint(); }
   }
   function plural(n, a, b, c){ n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; }
   function price(kind, size){ const p = (sa.me.prices || {})[kind] || {}; return p[size]; }
@@ -1398,7 +1446,7 @@
       + (s.track ? `<div class="sa-tr">${I.bars}<div class="tx"><small>Трек-номер</small><b>${esc(s.track)}</b></div><button class="sa-cp" type="button" data-copy="${esc(s.track)}" aria-label="Скопировать трек">${I.copy}</button></div>`
                  : `<div class="sa-tr">${I.bars}<div class="tx"><small>Номер заказа — напишите на пакете</small><b>${esc(s.code)}</b></div><button class="sa-cp" type="button" data-copy="${esc(s.code)}" aria-label="Скопировать номер">${I.copy}</button></div>`)
       + `<div class="sa-chips"><span>${kind} · ${esc(s.size || 'S')}</span><span>${s.price != null ? money(s.price) + ' · ' : ''}${payTxt}</span></div>`
-      + `<div class="sa-acts"><button class="p" type="button" data-wb="${esc(s.id)}">${I.print}Накладная</button><button class="s" type="button" data-edit="${esc(s.id)}">${I.pen}Изменить</button></div></div>`
+      + `<div class="sa-acts"><button class="p" type="button" data-wb="${esc(s.id)}">${I.print}Накладная</button>${QR() ? '' : `<button class="s" type="button" data-edit="${esc(s.id)}">${I.pen}Изменить</button>`}</div></div>`
       + `<button class="sa-new" type="button" data-sa="new">${I.plus}Новый заказ</button>`;
   }
   function badge(o){
@@ -1605,7 +1653,8 @@
     const m = sa.me, p = m.partner || {}, pr = m.prices || {}, z = m.zero || {};
     const row = (k) => `<tr><td>${k === 'courier' ? 'Курьер' : 'Почта'}</td>${['S','M','L'].map(s => `<td>${z[k] ? 'по счёту' : (pr[k] || {})[s] != null ? money(pr[k][s]) : '—'}</td>`).join('')}</tr>`;
     return `<div class="sa-card"><h2 class="sa-vh">${esc(p.name || 'Магазин')}</h2><div class="sa-kv"><span>Город</span><b>${esc(p.city || '—')}</b><span>Адрес забора</span><b>${esc(p.address || '—')}</b>`
-      + `<span>Телефон</span><b>${esc(phTxt(m.phone))}</b>${p.manager ? `<span>Менеджер</span><b>${esc(p.manager)}</b>` : ''}</div>`
+      + (m.via_qr ? `<span>Вход</span><b>по QR-коду${QR() ? '' : ' · пароль введён'}</b>` : `<span>Телефон</span><b>${esc(phTxt(m.phone))}</b>`)
+      + `${p.manager ? `<span>Менеджер</span><b>${esc(p.manager)}</b>` : ''}</div>`
       + (p.standard ? `<div class="sa-note" style="background:#eef2fc;color:#1d3a9e;margin-top:14px">${I.clock}<div>До проверки менеджером действуют стандартные цены. После проверки встанут цены из договора.</div></div>` : '')
       + `<h3 style="margin:18px 0 0;font-size:17px;font-weight:800">Цены доставки</h3><table class="sa-pr"><tr><th></th><th>S</th><th>M</th><th>L</th></tr>${row('post')}${row('courier')}</table>`
       + `<div style="color:#8a93ab;font-size:13px;margin-top:6px">S 30 × 40 см · M 50 × 60 см · L 65 × 80 см</div></div>`
@@ -1626,7 +1675,7 @@
     app.onclick = async e => {
       const t = e.target.closest('button,[data-oid],a'); if (!t || !app.contains(t)) return;
       const d = t.dataset;
-      if (d.nav) { if (sa.view === 'home') readForm(); sa.view = d.nav; if (d.nav === 'fin' && !sa.fin) finLoad(); saPaint(); window.scrollTo(0, 0); if (d.nav !== 'home' && sa.ords === null) saLoadHome(); return; }
+      if (d.nav) { if (sa.view === 'home') readForm(); sa.view = d.nav; sa.err = ''; if (d.nav === 'fin' && !sa.fin && !QR()) finLoad(); saPaint(); window.scrollTo(0, 0); if (d.nav !== 'home' && sa.ords === null) saLoadHome(); return; }
       if (d.copy) { try { await navigator.clipboard.writeText(d.copy); toast('Скопировано: ' + d.copy); } catch(er) { toast(d.copy); } return; }
       if (d.wb) { waybill(d.wb); return; }
       if (d.edit) { startEdit(d.edit); return; }
@@ -1650,10 +1699,13 @@
       if (a === 'bell') { sa.view = 'parcels'; sa.psub = 'orders'; sa.ofilt = 'bad'; saPaint(); return; }
       if (a === 'prof') { sa.view = 'prof'; saPaint(); return; }
       if (a === 'recheck') return paLoad();
+      if (a === 'unlock') return doUnlock();
       if (a === 'logout') { if (confirm('Выйти из кабинета магазина?')) paLogout(); return; }
     };
     const oq = document.getElementById('saOq');
     if (oq) oq.oninput = () => { sa.oq = oq.value; clearTimeout(oq._t); oq._t = setTimeout(() => { const pos = oq.selectionStart; saPaint(); const n = document.getElementById('saOq'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch(e) {} } }, 250); };
+    const un = document.getElementById('saUnPw');
+    if (un) un.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); doUnlock(); } });
     const ph = document.getElementById('saF_phone');
     if (ph) ph.addEventListener('blur', () => { if (ph10(ph.value).length === 10) ph.value = phTxt(ph.value); });
     app.querySelectorAll('#saForm [data-fk]').forEach(el => el.addEventListener('change', () => { readForm(); const ck = el.closest('.sa-fr').querySelector('.sa-ck'); const on = !!String(el.value).trim(); ck.classList.toggle('on', on); ck.innerHTML = on ? I.check : ''; }));
