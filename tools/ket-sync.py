@@ -205,6 +205,70 @@ def can_write():
     return rc == 0 and any("staff_order" in l and "UPDATE" in l for l in out.split("\n"))
 
 
+# ОТПРАВИТЕЛЬ (ИП) — 14.12.2026. В KET отправитель заказа — строка в order_to_sender (одна на заказ: панель KET
+# при отправке почты делает DELETE и INSERT). CRM кладёт в очередь поле sender со значением «название|ИИН»;
+# KET-овского отправителя подбираем по названию, а нет — по ИИН; из нескольких — самого ходового.
+def can_write_sender():
+    rc, out, _ = mysql("SHOW GRANTS")
+    return rc == 0 and any("order_to_sender" in l and "INSERT" in l and "DELETE" in l for l in out.split("\n"))
+
+
+def ket_senders():
+    out = []
+    rc, txt, err = mysql("SELECT id, IFNULL(HEX(sender_name),''), IFNULL(sender_inn,'') FROM sender")
+    if rc != 0:
+        raise RuntimeError("MariaDB: " + err[:200])
+    for line in txt.split("\n"):
+        v = line.split("\t")
+        if len(v) != 3 or not v[0].isdigit():
+            continue
+        try:
+            nm = bytes.fromhex(v[1]).decode("utf-8", "replace")
+        except Exception:
+            nm = ""
+        out.append({"id": int(v[0]), "name": norm(nm), "inn": "".join(ch for ch in v[2] if ch.isdigit())})
+    return out
+
+
+_SND_USE = {}
+
+
+def sender_pick(value, senders):
+    """«название|ИИН» -> id отправителя KET или None."""
+    name, _, inn = (value or "").partition("|")
+    name, inn = norm(name), "".join(ch for ch in inn if ch.isdigit())
+    cand = [x["id"] for x in senders if name and x["name"] == name]
+    if not cand and inn:
+        cand = [x["id"] for x in senders if x["inn"] == inn]
+    if len(cand) <= 1:
+        return cand[0] if cand else None
+    key = ",".join(str(c) for c in sorted(cand))
+    if key not in _SND_USE:
+        rc, txt, _ = mysql("SELECT sender_id, COUNT(*) FROM order_to_sender WHERE sender_id IN (%s) "
+                           "AND created_at > NOW() - INTERVAL 60 DAY GROUP BY sender_id" % key)
+        use = {}
+        for line in txt.split("\n"):
+            v = line.split("\t")
+            if len(v) == 2 and v[0].isdigit():
+                use[int(v[0])] = int(v[1])
+        _SND_USE[key] = max(cand, key=lambda c: (use.get(c, 0), c))
+    return _SND_USE[key]
+
+
+def ket_order_senders(ids):
+    out = {}
+    ids = [x for x in ids if x.isdigit()]
+    for i in range(0, len(ids), 500):
+        rc, txt, err = mysql("SELECT order_id, sender_id FROM order_to_sender WHERE order_id IN (%s)" % ",".join(ids[i:i + 500]))
+        if rc != 0:
+            raise RuntimeError("MariaDB: " + err[:200])
+        for line in txt.split("\n"):
+            v = line.split("\t")
+            if len(v) == 2 and v[0].isdigit():
+                out.setdefault(v[0], set()).add(int(v[1]))
+    return out
+
+
 def ket_dict():
     """{колонка: {нормализованное: как пишет KET}} — по значениям, которые реально стоят в staff_order."""
     d = load(DICT, {})
@@ -355,12 +419,18 @@ def push(cfg, force_test=False, echo=False):
         return
     writable = can_write()
     test = force_test or mode != "on"
+    snd_rows = [r for r in rows if r["field"] == "sender"]
+    rows = [r for r in rows if r["field"] != "sender"]
+    snd_rep, snd_cnt = push_senders(snd_rows, test) if snd_rows else ([], {})
     dic = ket_dict()
     cur = ket_current(sorted(set(str(r["ext"]) for r in rows)))
     by = {}
     for r in rows:
         by.setdefault(str(r["ext"]), []).append(r)
-    rep, cnt = [], {"ok": 0, "same": 0, "skip": 0, "test": 0, "err": 0, "rej": 0}
+    rep, cnt = list(snd_rep), {"ok": 0, "same": 0, "skip": 0, "test": 0, "err": 0, "rej": 0}
+    for k, n in snd_cnt.items():
+        cnt[k] = cnt.get(k, 0) + n
+    rows = rows + snd_rows
     for ext, lst in by.items():
         if ext not in cur:
             for r in lst:
@@ -432,13 +502,61 @@ def push(cfg, force_test=False, echo=False):
         "" if writable else " (права записи нет)"))
 
 
+def push_senders(rows, test):
+    """Отправитель заказа: DELETE + INSERT в order_to_sender — как это делает панель KET."""
+    rep, cnt = [], {"ok": 0, "same": 0, "skip": 0, "test": 0, "err": 0}
+    try:
+        senders = ket_senders()
+        cur = ket_order_senders(sorted(set(str(r["ext"]) for r in rows)))
+    except Exception as e:
+        for r in rows:
+            rep.append({"id": r["id"], "result": "ошибка чтения KET: " + str(e)[:120], "final": False})
+        cnt["err"] += len(rows)
+        return rep, cnt
+    writable = can_write_sender()
+    names = dict((x["id"], x["name"]) for x in senders)
+    for r in rows:
+        ext = str(r["ext"])
+        if not ext.isdigit():
+            rep.append({"id": r["id"], "result": "не передано: нет номера заказа KET", "final": True}); cnt["skip"] += 1
+            continue
+        sid = sender_pick(r.get("value"), senders)
+        ipn = (r.get("value") or "").partition("|")[0].strip()
+        if sid is None:
+            rep.append({"id": r["id"], "result": "не передано: в KET нет отправителя «%s»" % short(ipn), "final": True})
+            cnt["skip"] += 1
+            continue
+        now = cur.get(ext, set())
+        if now == {sid}:
+            rep.append({"id": r["id"], "result": "без изменений: в KET уже «%s»" % short(ipn), "final": True})
+            cnt["same"] += 1
+            continue
+        was = ", ".join(sorted(short(names.get(x, "№%s" % x)) for x in now)) or "пусто"
+        text = "отправитель «%s» → «%s»" % (was, short(ipn))
+        if test or not writable:
+            why = "проверка, запись выключена: " if test else "ждёт: нет права записи отправителя в базу KET — "
+            rep.append({"id": r["id"], "result": why + text, "final": False}); cnt["test"] += 1
+            continue
+        rc, _, err = mysql("START TRANSACTION; DELETE FROM order_to_sender WHERE order_id = %d; "
+                           "INSERT INTO order_to_sender (order_id, sender_id) VALUES (%d, %d); COMMIT;" % (int(ext), int(ext), sid))
+        if rc == 0:
+            cur[ext] = {sid}
+            rep.append({"id": r["id"], "result": "передано: " + text, "final": True}); cnt["ok"] += 1
+        else:
+            rep.append({"id": r["id"], "result": "ошибка записи в KET: " + err.strip()[:120], "final": False}); cnt["err"] += 1
+        time.sleep(0.02)
+    return rep, cnt
+
+
 def grant(undo=False):
     cols = ", ".join("`%s`" % c for c in PUSH_COLS + PUSH_EXTRA)
     if undo:
-        sql = "REVOKE UPDATE (%s) ON %s.staff_order FROM '%s'@'localhost'; FLUSH PRIVILEGES;" % (cols, DB, DB_USER)
+        sql = ("REVOKE UPDATE (%s) ON %s.staff_order FROM '%s'@'localhost'; "
+               "REVOKE INSERT, DELETE ON %s.order_to_sender FROM '%s'@'localhost'; FLUSH PRIVILEGES;") % (cols, DB, DB_USER, DB, DB_USER)
         print("Забираю право записи у пользователя БД %s. sudo может спросить пароль azat." % DB_USER)
     else:
-        sql = "GRANT UPDATE (%s) ON %s.staff_order TO '%s'@'localhost'; FLUSH PRIVILEGES;" % (cols, DB, DB_USER)
+        sql = ("GRANT UPDATE (%s) ON %s.staff_order TO '%s'@'localhost'; "
+               "GRANT SELECT, INSERT, DELETE ON %s.order_to_sender TO '%s'@'localhost'; FLUSH PRIVILEGES;") % (cols, DB, DB_USER, DB, DB_USER)
         print("Даю пользователю БД %s право менять в staff_order ТОЛЬКО эти колонки:\n  %s\n"
               "Остальные колонки и таблицы остаются только для чтения. sudo может спросить пароль azat." % (
                   DB_USER, ", ".join(PUSH_COLS + PUSH_EXTRA)))
