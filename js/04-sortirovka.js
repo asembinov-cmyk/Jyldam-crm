@@ -664,7 +664,7 @@ function labelPrintPanelHtml(queue,isToday,wq,noIp){
         <span>Курьерские накладные — автопечать на этом устройстве</span>
       </label>
       <p class="sp-hint">Курьерскому заказу по «Принял» печатается накладная QP Express со штрих-кодом номера заказа.</p>`:''}
-      <label class="sp-auto">
+${(auto||wauto)&&!phonePrintOn()&&/iPhone|iPad|Android/i.test(navigator.userAgent)?'      <p class="sp-hint sp-warn">На телефоне «Автопечать» не печатает: телефон не видит складской принтер, а бланки при этом отмечаются напечатанными. Снимите её и включите «Печать с этого телефона (Open Label)» ниже.</p>\r\n':''}      <label class="sp-auto">
         <input type="checkbox" id="phonePrint" ${phonePrintOn()?'checked':''}>
         <span>Печать с этого телефона (Open Label)</span>
       </label>
@@ -710,7 +710,7 @@ function bindLabelPrintPanel(queue,isToday,wq){
   const wrep=$('waybillReprint');
   if(wrep)wrep.onclick=async()=>{if(_lastWaybillSheet)await printPdfBytes(_lastWaybillSheet);};
   const pchk=$('phonePrint');
-  if(pchk)pchk.onchange=()=>{setPhonePrint(pchk.checked);toast(pchk.checked?'Печать с телефона включена: после «Принял» появится кнопка «Отправить в Open Label»':'Печать с телефона выключена');};
+  if(pchk)pchk.onchange=()=>{setPhonePrint(pchk.checked);if(pchk.checked){setLabelAutoPrint(false);setWaybillAutoPrint(false);}renderSorting();toast(pchk.checked?'Печать с телефона включена: после «Принял» появится кнопка «Отправить в Open Label»':'Печать с телефона выключена');};
   const pag=$('phoneAgain');
   if(pag)pag.onclick=()=>{if(_phoneLast)phoneShareFile(_phoneLast.bytes,_phoneLast.name);};
   labelAutoPrintTick(queue,isToday);
@@ -721,7 +721,7 @@ function bindLabelPrintPanel(queue,isToday,wq){
 function labelAutoPrintTick(queue,isToday){
   if(_labelSingleTimer){clearTimeout(_labelSingleTimer);_labelSingleTimer=null;}
   if(!queue.length)_labelSingleSince=null;
-  if(!isToday||!labelAutoPrintOn()||_labelPrintBusy||!queue.length)return;
+  if(!isToday||!labelAutoPrintOn()||phonePrintOn()||_labelPrintBusy||!queue.length)return;
   // Пауза после неудачной попытки. Без неё автопечать зацикливается: печать не
   // удалась → заказ остался в очереди → перерисовка → снова попытка, и так без
   // конца, десятки запросов в секунду. Ловилось на проверке.
@@ -779,12 +779,14 @@ async function printLabelsFor(orders,opts){
     const {claimed,error}=await claimLabels(orders);
     if(error){toast('Не удалось отметить бланки: '+error.message);return;}
     if(!claimed.length){toast('Бланки уже напечатаны на другом устройстве');return;}
-    const bytes=await buildMailLabelSheet(claimed);
+    const ph=phonePrintOn();
+    const bytes=ph?await phoneLabelsBytes(claimed):await buildMailLabelSheet(claimed);
     if(!bytes){
       // лист не собрался — снимаем отметку, иначе бланки потеряются молча
       await unclaimLabels(claimed);
       return;
     }
+    if(ph){phoneShareSheet(bytes,`Бланки_${claimed.length}.pdf`,claimed.length===1?claimed[0]:null,'mail',claimed.length);printed=true;return;}
     _lastLabelSheet=bytes;
     if(opts&&opts.open)await openOrDownloadPdf(bytes,'Бланки_сортировка.pdf');
     else await printPdfBytes(bytes);
@@ -855,7 +857,8 @@ async function printWaybillsFor(orders){
     const {claimed,error}=await claimWaybills(orders);
     if(error){toast('Не удалось отметить накладные: '+error.message);return;}
     if(!claimed.length)return;
-    const bytes=await generateQpWaybillsPdf(orderWaybillItems(claimed));
+    const ph=phonePrintOn();
+    const bytes=ph?await phoneWaybillsBytes(claimed):await generateQpWaybillsPdf(orderWaybillItems(claimed));
     if(!bytes){
       for(const o of claimed){
         const {data}=await sb.from('orders').update({waybill_printed_at:null,waybill_printed_by:null}).eq('id',o.id).select();
@@ -864,6 +867,7 @@ async function printWaybillsFor(orders){
       toast('Не удалось собрать накладные — заказы остались в очереди');
       return;
     }
+    if(ph){phoneShareSheet(bytes,`Накладные_${claimed.length}.pdf`,claimed.length===1?claimed[0]:null,'courier',claimed.length);printed=true;return;}
     _lastWaybillSheet=bytes;
     await printPdfBytes(bytes);
     printed=true;
@@ -878,7 +882,7 @@ async function printWaybillsFor(orders){
   }
 }
 function waybillAutoTick(wq,isToday){
-  if(!isToday||!waybillAutoOn()||_waybillBusy||!wq.length)return;
+  if(!isToday||!waybillAutoOn()||phonePrintOn()||_waybillBusy||!wq.length)return;
   if(Date.now()<_waybillPauseUntil)return;
   printWaybillsFor(wq);
 }
@@ -1154,6 +1158,26 @@ async function qpWaybillToThermal(a4Bytes,full){
   }
   return await out.save();
 }
+// пачка почтовых бланков → этикетки 100×150, по одной на заказ
+async function phoneLabelsBytes(orders){
+  const a4=await generateMailLabelsPdf(mailLabelItems(orders));
+  return a4?await a4LabelsToThermal(a4):null;
+}
+// пачка накладных: каждая накладная своей этикеткой (на A4 их по две — так не годится)
+async function phoneWaybillsBytes(orders){
+  await ensurePdfLib();
+  const {PDFDocument}=PDFLib;
+  const out=await PDFDocument.create();
+  for(const it of orderWaybillItems(orders)){
+    const n=Math.max(1,(it.lines||[]).length);
+    const a4=await generateQpWaybillsPdf([it]);
+    if(!a4)return null;
+    const one=await PDFDocument.load(await qpWaybillToThermal(a4,n*9>(QPW.H/2-357)));
+    const pg=await out.copyPages(one,one.getPageIndices());
+    pg.forEach(p=>out.addPage(p));
+  }
+  return await out.save();
+}
 async function phoneShareFile(bytes,name){
   const file=new File([bytes],name,{type:'application/pdf'});
   try{
@@ -1166,13 +1190,14 @@ async function phoneShareFile(bytes,name){
   setTimeout(()=>URL.revokeObjectURL(url),60000);
   return true;
 }
-function phoneShareSheet(bytes,name,o,kind){
+function phoneShareSheet(bytes,name,o,kind,count){
   _phoneLast={bytes,name};
+  count=count||1;
   const ov=document.createElement('div');
   ov.className='phprint-ov';
   ov.innerHTML=`<div class="phprint-box">
-    <div class="phprint-t">${kind==='mail'?'Бланк почты':'Накладная'} готова · заказ ${esc(o.code||'')}</div>
-    <div class="phprint-s">${esc(o.client||'')}</div>
+    <div class="phprint-t">${o?`${kind==='mail'?'Бланк почты':'Накладная'} готова · заказ ${esc(o.code||'')}`:`${kind==='mail'?'Бланков':'Накладных'} готово: ${count}`}</div>
+    <div class="phprint-s">${o?esc(o.client||''):'одним файлом, по этикетке на заказ'}</div>
     <button class="btn primary phprint-go">🖨 Отправить в Open Label</button>
     <div class="phprint-h">Откроется «Поделиться» — выберите Open Label и напечатайте. Этикетка 100×150 мм.</div>
     <button class="btn ghost phprint-x">Закрыть</button></div>`;
