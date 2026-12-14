@@ -627,7 +627,8 @@ function labelNeedsPrint(o){
 // null — бланк не нужен; true — нужен, но у заказа нет ИП; false — можно печатать
 function labelWaitsIp(o){
   if(isCourierDelivery(o.delivery_id)||!o.sorted_at||o.label_printed_at)return null;
-  return !o.post_ip_id;
+  // с 14.12.2026 ждёт и трек: без него на бланке нет штрих-кода (трек Jyldam выдаёт база по весу)
+  return !o.post_ip_id||!String(o.track||'').trim();
 }
 function labelPrintPanelHtml(queue,isToday,wq,noIp){
   wq=wq||[];noIp=noIp||0;
@@ -654,7 +655,7 @@ function labelPrintPanelHtml(queue,isToday,wq,noIp){
       <p class="sp-hint">Включайте только там, где подключён принтер. Бланк почтового заказа печатается
         сразу после «Принял», но только когда у заказа выбран «ИП для Почты» — его название, договор и код платежа идут на бланк.
         Если два заказа приняли в одну секунду, оба бланка идут на один лист A4 по половинке.</p>
-      ${noIp?`<p class="sp-hint sp-warn">Ждут ИП: ${noIp} — приняты складом, но «ИП для Почты» не выбран. Бланк напечатается сам, как только ИП присвоят.</p>`:''}
+      ${noIp?`<p class="sp-hint sp-warn">Ждут ИП или трек: ${noIp} — приняты складом, но нет «ИП для Почты» или трек-номера (их ставит система, когда вписан вес). Бланк напечатается сам, как только они появятся.</p>`:''}
       ${wready?`<div class="sp-main" style="margin-top:14px">
         <button class="btn primary" id="waybillPrintNow" ${wq.length?'':'disabled'}>Печатать накладные${wq.length?' ('+wq.length+')':''}</button>
       </div>
