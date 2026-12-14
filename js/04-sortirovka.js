@@ -1192,6 +1192,11 @@ async function pdfRasterize(bytes,dpi){
     const cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
     const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
     await pg.render({canvasContext:cx,viewport:vp}).promise;
+    // термопринтер серое печатает точками — текст выходит бледным и «рваным».
+    // Делаем картинку чисто чёрно-белой: штрих-код и мелкий текст печатаются чётко.
+    const im=cx.getImageData(0,0,cv.width,cv.height),px=im.data;
+    for(let k=0;k<px.length;k+=4){const v=(px[k]*299+px[k+1]*587+px[k+2]*114)/1000<185?0:255;px[k]=px[k+1]=px[k+2]=v;px[k+3]=255;}
+    cx.putImageData(im,0,0);
     const png=await new Promise(r=>cv.toBlob(r,'image/png'));
     const img=await out.embedPng(new Uint8Array(await png.arrayBuffer()));
     const page=out.addPage([vp1.width,vp1.height]);
@@ -1218,8 +1223,8 @@ async function phoneWaybillsBytes(orders){
 async function phoneShareFile(bytes,name){
   const file=new File([bytes],name,{type:'application/pdf'});
   try{
-    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return true;}
-  }catch(e){if(e&&e.name==='AbortError')return false;console.error('поделиться этикеткой',e);}
+    if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return true;}
+  }catch(e){if(e&&e.name==='AbortError')return false;console.error('поделиться этикеткой',e);toast('«Поделиться» не открылось ('+(e&&e.name||e)+') — открываю файл');}
   // нет «Поделиться» для файлов (часть браузеров) — скачиваем: в приложении Jyldam скачанный файл
   // сам открывает «Поделиться», в браузере его открывают из загрузок
   const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
