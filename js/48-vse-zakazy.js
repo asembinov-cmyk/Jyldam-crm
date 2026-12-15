@@ -131,7 +131,7 @@ function oaRowHtml(r,i){
   const post=String(r.post||'').trim(),postAt=post&&r.post_at&&typeof extraStatusAtText==='function'?extraStatusAtText(r.post_at):'';
   const note=String(r.note||'').trim();
   const disc=r.sec==='cpa'&&r.price!=null&&r.amount!=null&&Math.round(+r.price)!==Math.round(+r.amount);
-  return `<tr class="oa-row oa-${r.sec}${oaCstGreen(r)?' oa-done':''}${String(r.ks==null?'':r.ks)==='5'?' oa-paid':''}" data-oaid="${esc(r.id)}" data-oasec="${esc(r.sec)}">
+  return `<tr class="oa-row oa-${r.sec}${oaSel.has(r.id)?' is-sel':''}${oaCstGreen(r)?' oa-done':''}${String(r.ks==null?'':r.ks)==='5'?' oa-paid':''}" data-oaid="${esc(r.id)}" data-oasec="${esc(r.sec)}">
     <td class="oa-ck" data-label="Отметить"><input type="checkbox" data-oack="${esc(r.id)}" ${oaSel.has(r.id)?'checked':''} aria-label="Отметить заказ"></td>
     <td data-label="№">${(oaPage-1)*oaPer+i+1}</td>
     <td data-label="Раздел"><span class="oa-sec oa-sec-${r.sec}">${esc(OA_SEC[r.sec]||r.sec)}</span></td>
@@ -576,6 +576,7 @@ function renderOrdersAll(){
   const pages=Math.max(1,Math.ceil(shown/oaPer));
   const td=localToday();
   const prevQ=document.activeElement&&document.activeElement.id==='oaQ'?{s:document.activeElement.selectionStart}:null;
+  const prevSL=$('oaTable')?$('oaTable').scrollLeft:0;   // перерисовка не возвращает таблицу к первому столбцу
   $('main').innerHTML=`<div class="page-head oa-head">${ordersViewSwitch(false)}</div>
   ${oaStatsHtml(d)}
   ${oaKassaHtml(d,shown)}
@@ -611,16 +612,27 @@ function renderOrdersAll(){
       ${oaAddOff()?'<div class="hint" style="color:var(--muted);font-size:13px">Показаны заказы за все даты добавления — так работают выбранные фильтры. Нужен период — задайте «Добавлен».</div>':''}
       ${(oaF.admins.length||oaPext().length||oaF.chk.length||oaF.ctl.length)?'<div class="hint" style="color:var(--muted);font-size:13px">Админ логистики, внешний ID партнёра, статусы проверки и контроля есть только у заказов Fullfilment — заказы других разделов при этом фильтре не показываются.</div>':''}
       ${oaF.ost.length?'<div class="hint" style="color:var(--muted);font-size:13px">Статус заказа ведётся только у заказов Jyldam — заказы Fullfilment при этом фильтре не показываются.</div>':''}
-    </div></div>
-    <div class="oa-pager">
-      <span>${d?(shown?`Показаны ${((oaPage-1)*oaPer+1).toLocaleString('ru-RU')}–${Math.min(oaPage*oaPer,shown).toLocaleString('ru-RU')} из ${shown.toLocaleString('ru-RU')}`:'Заказов нет'):'Загружаем…'}</span>
-      <span class="oa-selinfo">${oaSel.size?`Отмечено: <b>${oaSel.size.toLocaleString('ru-RU')}</b> <button type="button" class="oa-link" id="oaSelNone">снять</button>`:''}${d&&d.rows&&shown>d.rows.length&&oaSel.size<shown?` <button type="button" class="oa-link" id="oaSelAllF">отметить все ${shown.toLocaleString('ru-RU')} по фильтру</button>`:''}</span>
-      <span class="oa-pg"><button class="btn sm ghost" id="oaPrev" ${oaPage<=1?'disabled':''}>‹ Назад</button> Стр. ${oaPage} / ${pages} <button class="btn sm ghost" id="oaNext" ${oaPage>=pages?'disabled':''}>Вперёд ›</button>
-      <select id="oaPer">${OA_PER.map(n=>`<option ${n===oaPer?'selected':''}>${n}</option>`).join('')}</select></span>
     </div>
-    <div class="table-scroll"><table class="resp-table oa-table"><thead><tr><th class="oa-ck"><input type="checkbox" id="oaCkAll" title="Отметить все заказы на странице" ${d&&d.rows&&d.rows.length&&d.rows.every(r=>oaSel.has(r.id))?'checked':''}></th><th>№</th>${["Раздел", "ID", "Создан", "Доставка", "Отправитель", "Клиент", "Телефон", "Город", "Тип доставки", "Статус заказа", "Статус заборщика", "Статус отправки", "Статус посылки", "Статус почты", "Статус курьера", "Статус проверки", "Статус контроля", "Курьер", "Админ логистики", "Сумма", "Дата оплаты", "Статус оплаты Pay", "Трек", "Комментарий"].map(oaTh).join('')}</tr></thead>
-    <tbody>${!d?'<tr><td colspan="26" class="hint" style="padding:16px">Загружаем заказы…</td></tr>':d.error?`<tr><td colspan="26" style="padding:16px;color:var(--rust)">Не удалось загрузить: ${esc(d.error)} <button class="btn sm ghost" id="oaRetry">Повторить</button></td></tr>`:(d.rows.length?d.rows.map(oaRowHtml).join(''):'<tr><td colspan="26" class="hint" style="padding:16px">По фильтру заказов нет</td></tr>')}</tbody></table></div>
+    <div class="orders-pager op-top inb-pager-top oa-pgbar">
+      <button class="op-btn" id="oaRefreshP" title="Подтянуть свежие данные">🔄</button>
+      <div class="op-info">${d?(shown?`Показаны <b>${((oaPage-1)*oaPer+1).toLocaleString('ru-RU')}–${Math.min(oaPage*oaPer,shown).toLocaleString('ru-RU')}</b> из <b>${shown.toLocaleString('ru-RU')}</b>`:'Заказов нет'):'Загружаем…'}</div>
+      <span class="oa-selinfo">${oaSel.size?`Отмечено: <b>${oaSel.size.toLocaleString('ru-RU')}</b> <button type="button" class="oa-link" id="oaSelNone">снять</button>`:''}${d&&d.rows&&shown>d.rows.length&&oaSel.size<shown?` <button type="button" class="oa-link" id="oaSelAllF">отметить все ${shown.toLocaleString('ru-RU')} по фильтру</button>`:''}</span>
+      <div class="op-perpage"><span>На странице:</span><div class="op-pp-wrap">
+        <button class="op-btn op-pp-btn" id="oaPerBtn" type="button">${oaPer} ▾</button>
+        <div class="op-pp-menu" id="oaPerMenu" style="display:none">${OA_PER.map(n=>`<button type="button" class="op-pp-item ${n===oaPer?'active':''}" data-oapp="${n}">${n}</button>`).join('')}</div>
+      </div></div>
+      <div class="op-nav">
+        <button class="op-btn" data-oapage="first" ${oaPage<=1?'disabled':''} title="В начало">«</button>
+        <button class="op-btn" data-oapage="prev" ${oaPage<=1?'disabled':''}>‹ Назад</button>
+        <span class="op-page">Стр. ${oaPage} / ${pages}</span>
+        <button class="op-btn" data-oapage="next" ${oaPage>=pages?'disabled':''}>Вперёд ›</button>
+        <button class="op-btn" data-oapage="last" ${oaPage>=pages?'disabled':''} title="В конец">»</button>
+      </div>
+    </div>
+    <div class="inb2-tablewrap" id="oaTableWrap"><div class="table-scroll" id="oaTable"><table class="resp-table oa-table"><thead><tr><th class="oa-ck"><input type="checkbox" id="oaCkAll" title="Отметить все заказы на странице" ${d&&d.rows&&d.rows.length&&d.rows.every(r=>oaSel.has(r.id))?'checked':''}></th><th>№</th>${["Раздел", "ID", "Создан", "Доставка", "Отправитель", "Клиент", "Телефон", "Город", "Тип доставки", "Статус заказа", "Статус заборщика", "Статус отправки", "Статус посылки", "Статус почты", "Статус курьера", "Статус проверки", "Статус контроля", "Курьер", "Админ логистики", "Сумма", "Дата оплаты", "Статус оплаты Pay", "Трек", "Комментарий"].map(oaTh).join('')}</tr></thead>
+    <tbody>${!d?'<tr><td colspan="26" class="hint" style="padding:16px">Загружаем заказы…</td></tr>':d.error?`<tr><td colspan="26" style="padding:16px;color:var(--rust)">Не удалось загрузить: ${esc(d.error)} <button class="btn sm ghost" id="oaRetry">Повторить</button></td></tr>`:(d.rows.length?d.rows.map(oaRowHtml).join(''):'<tr><td colspan="26" class="hint" style="padding:16px">По фильтру заказов нет</td></tr>')}</tbody></table></div></div></div>
   </div>`;
+  if(prevSL&&$('oaTable'))$('oaTable').scrollLeft=prevSL;
   document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
   const go=()=>{oaPage=1;oaSel.clear();renderOrdersAll();};      // отбор сменился — отметки сбрасываются
   const q=$('oaQ');
@@ -712,9 +724,14 @@ function renderOrdersAll(){
   $('oaReset').onclick=()=>{oaF=oaFresh();oaF.from=td;oaF.to=td;go();};
   $('oaRefresh').onclick=()=>{oaData=null;oaLoad();};
   if($('oaRetry'))$('oaRetry').onclick=()=>{oaData=null;oaLoad();};
-  if($('oaPrev'))$('oaPrev').onclick=()=>{oaPage=Math.max(1,oaPage-1);renderOrdersAll();};
-  if($('oaNext'))$('oaNext').onclick=()=>{oaPage=Math.min(pages,oaPage+1);renderOrdersAll();};
-  $('oaPer').onchange=e=>{oaPer=+e.target.value||50;go();};
+  document.querySelectorAll('[data-oapage]').forEach(btn=>btn.onclick=()=>{const k=btn.dataset.oapage;
+    oaPage=k==='first'?1:k==='last'?pages:k==='prev'?Math.max(1,oaPage-1):Math.min(pages,oaPage+1);renderOrdersAll();
+    const w=$('oaTableWrap');if(w&&w.getBoundingClientRect().top<0)w.scrollIntoView({block:'start'});});
+  if($('oaPerBtn')){const m=$('oaPerMenu');$('oaPerBtn').onclick=e=>{e.stopPropagation();m.style.display=m.style.display==='none'?'block':'none';};
+    m.querySelectorAll('[data-oapp]').forEach(x=>x.onclick=()=>{oaPer=+x.dataset.oapp||50;go();});
+    document.addEventListener('click',()=>{if(m)m.style.display='none';},{once:true});}
+  if($('oaRefreshP'))$('oaRefreshP').onclick=()=>oaReload();
+  if(typeof inbHScrollSetup==='function')inbHScrollSetup();
   document.querySelectorAll('[data-oasort]').forEach(x=>x.onclick=e=>{e.stopPropagation();const k=x.dataset.oasort;
     if(oaSort.key!==k)oaSort={key:k,dir:1};else if(oaSort.dir===1)oaSort.dir=-1;else oaSort={key:'',dir:1};oaPage=1;oaData=null;renderOrdersAll();});
   // галочки, правка в ячейках, «Действие»

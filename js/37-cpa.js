@@ -1754,11 +1754,14 @@ function inbDateRangePop(anchor,o){
    только следует за ней, и наоборот. */
 const INB_HS_GAP=160;
 let _inbHsBound=false,_inbHsTblAt=0,_inbHsBarAt=0;
+/* «Все заказы» пользуются той же полосой и тенью (15.12.2026): таблица и рамка — по вкладке. */
+function inbHsSc(){return S.tab==='orders_all'?$('oaTable'):S.tab==='ket_orders'?$('inboundTable'):null;}
+function inbHsWrap(){return S.tab==='orders_all'?$('oaTableWrap'):$('inbTableWrap');}
 function inbHScrollUpdate(){
   inbShadowUpdate();
   const bar=$('inbHScroll');
-  const sc=$('inboundTable');
-  if(!sc||S.tab!=='ket_orders'||window.innerWidth<=760){if(bar)bar.style.display='none';return;}
+  const sc=inbHsSc();
+  if(!sc||window.innerWidth<=760){if(bar)bar.style.display='none';return;}
   const r=sc.getBoundingClientRect();
   const pager=$('inboundPager');
   const floor=(pager&&pager.style.display!=='none'&&getComputedStyle(pager).position==='fixed')?pager.getBoundingClientRect().top-6:window.innerHeight;
@@ -1772,7 +1775,7 @@ function inbHScrollUpdate(){
     // прокруткой таблицы, пропускаем — иначе полоса отбрасывала таблицу назад (см. выше)
     b.addEventListener('scroll',()=>{
       if(performance.now()-_inbHsTblAt<INB_HS_GAP)return;
-      const t=$('inboundTable');if(!t)return;
+      const t=inbHsSc();if(!t)return;
       _inbHsBarAt=performance.now();
       if(Math.abs(t.scrollLeft-b.scrollLeft)>=1)t.scrollLeft=b.scrollLeft;
     },{passive:true});
@@ -1792,7 +1795,7 @@ function inbHScrollUpdateSoon(){
 /* ТЕНЬ У ПРАВОГО КРАЯ ТАБЛИЦЫ — подсказка, что колонки продолжаются за краем экрана. Класс more-r
    стоит на обёртке, пока таблицу есть куда прокручивать вправо. */
 function inbShadowUpdate(){
-  const sc=$('inboundTable'),w=$('inbTableWrap');
+  const sc=inbHsSc(),w=inbHsWrap();
   if(!sc||!w)return;
   w.classList.toggle('more-r',sc.scrollWidth-sc.clientWidth-sc.scrollLeft>2);
   w.classList.toggle('more-l',sc.scrollLeft>2);
@@ -1824,7 +1827,7 @@ function inbRowMenu(btn){
   }
 }
 function inbHScrollSetup(){
-  const sc=$('inboundTable');
+  const sc=inbHsSc();
   if(sc)sc.addEventListener('scroll',inbShadowUpdate,{passive:true});
   inbShadowUpdate();
   if(sc)sc.addEventListener('scroll',()=>{
