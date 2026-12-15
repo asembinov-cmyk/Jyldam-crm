@@ -153,7 +153,7 @@ function oaRowHtml(r,i){
     <td data-label="Статус контроля">${oaEd(r,'ctl',oaTag(oaXSt(r,'control')))}</td>
     <td data-label="Курьер">${oaEd(r,'cno',cour?esc(cour):'<span class="oa-na">—</span>')}</td>
     <td data-label="Админ логистики">${esc(r.adm||'—')}${r.oper?`<small class="cell-time">оператор ${esc(r.oper)}</small>`:''}</td>
-    <td data-label="Сумма">${r.paid?'<span class="wh-cat">оплачено отправителем</span>':(r.amount!=null?(disc?'<b class="sum-diff">':'')+Math.round(r.amount).toLocaleString('ru-RU')+' ₸'+(disc?'</b>':''):'—')}${disc?`<small class="cell-time">без скидки ${Math.round(+r.price).toLocaleString('ru-RU')}</small>`:''}</td>
+    <td data-label="Сумма">${oaSumWrap(r,r.paid?'<span class="wh-cat">оплачено отправителем</span>':(r.amount!=null?(disc?'<b class="sum-diff">':'')+Math.round(r.amount).toLocaleString('ru-RU')+' ₸'+(disc?'</b>':''):'—'))}${disc?`<small class="cell-time">без скидки ${Math.round(+r.price).toLocaleString('ru-RU')}</small>`:''}</td>
     <td data-label="Дата оплаты">${oaDay(r.pay)}</td>
     ${typeof kpsCell==='function'?kpsCell(r.sec==='cpa'?'cpa':'orders',r):'<td data-label="Статус оплаты Pay">—</td>'}
     <td data-label="Трек">${r.track?`<span class="id-copy">${esc(r.track)}${typeof copyBtn==='function'?copyBtn(r.track):''}</span>`:'—'}</td>
@@ -289,6 +289,38 @@ function oaCanEdit(r,f){
 }
 function oaEd(r,f,inner){return oaCanEdit(r,f)?`<span class="oa-ed" data-oaed="${f}" title="Нажмите, чтобы изменить">${inner}</span>`:inner;}
 function oaReload(){_oaBase={key:'',n:null,busy:''};return oaLoad();}
+/* СУММА ЗАКАЗА FULLFILMENT В ЯЧЕЙКЕ (15.12.2026, просьба владельца): меняет «Сумму итого» тот же круг, что в карточке —
+   администратор, «Статус Проверки», руководитель отдела Fulfillment, а сотрудник с отметкой cpa_sum_mail — только у
+   почтовых заказов (правило — inb_sum_guard в базе). Изменение пишется в журнал сумм (триггер inbound_orders_sum_log). */
+function oaSumCan(r){
+  if(!r||r.sec!=='cpa'||!oaCanEditSec('cpa')||typeof inbSumCanEdit!=='function')return false;
+  return inbSumCanEdit({delivery_kind:r.dk==='mail'?'mail':r.dk==='courier'?'courier':null});
+}
+function oaSumWrap(r,inner){return oaSumCan(r)?`<span class="oa-ed" data-oasum="1" title="Нажмите, чтобы изменить сумму итого">${inner} ✎</span>`:inner;}
+function oaSumOpen(span){
+  if(span.querySelector('input'))return;
+  const tr=span.closest('tr'),r=((oaData&&oaData.rows)||[]).find(x=>x.id===(tr&&tr.dataset.oaid));if(!r)return;
+  const inp=document.createElement('input');inp.className='oa-ed-sel';inp.inputMode='decimal';inp.style.width='110px';
+  inp.value=r.amount!=null?String(Math.round(+r.amount)):'';
+  span.innerHTML='';span.appendChild(inp);inp.focus();inp.select();
+  inp.onclick=e=>e.stopPropagation();
+  let done=false;
+  const save=async()=>{if(done)return;done=true;
+    const raw=inp.value.replace(/\s/g,'').replace(',','.');
+    if(!/^\d+(\.\d+)?$/.test(raw)){if(raw!=='')toast('Сумма — число');renderOrdersAll();return;}
+    const v=Math.round(+raw);
+    if(r.amount!=null&&v===Math.round(+r.amount)){renderOrdersAll();return;}
+    if(!confirm(`Заказ ${r.code||''}: сумма итого ${r.amount!=null?Math.round(+r.amount).toLocaleString('ru-RU'):'—'} → ${v.toLocaleString('ru-RU')} ₸?\n\nИзменение запишется в журнал сумм и уйдёт в KET.`)){renderOrdersAll();return;}
+    inp.disabled=true;
+    let cur;try{cur=await sb.from('inbound_orders').select('edited_fields').eq('id',r.id).maybeSingle();}catch(e){cur={error:e};}
+    const ef=[...new Set([...((cur&&cur.data&&Array.isArray(cur.data.edited_fields))?cur.data.edited_fields:[]),'total_price'])];
+    let res;try{res=await sb.from('inbound_orders').update({total_price:v,edited_fields:ef,edited_at:new Date(nowMs()).toISOString(),edited_by_name:(S.me&&S.me.full_name)||''}).eq('id',r.id).select('id');}catch(e){res={error:e};}
+    if(res.error||!(res.data||[]).length){toast('Не сохранено: '+(res.error?dbErrText(res.error):'нет прав или заказ удалён'),8000);renderOrdersAll();return;}
+    const o=(S.inbound_orders||[]).find(x=>x.id===r.id);if(o){o.total_price=v;o.edited_fields=ef;}
+    toast('Сумма итого: '+v.toLocaleString('ru-RU')+' ₸ — сохранено');oaReload();};
+  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save();}else if(e.key==='Escape'){done=true;renderOrdersAll();}};
+  inp.onblur=()=>setTimeout(()=>{if(!done)save();},150);
+}
 async function oaEdOpen(span){
   if(span.querySelector('select'))return;
   const tr=span.closest('tr'),r=((oaData&&oaData.rows)||[]).find(x=>x.id===(tr&&tr.dataset.oaid));if(!r)return;
@@ -694,7 +726,7 @@ function renderOrdersAll(){
   if($('oaCkAll'))$('oaCkAll').onchange=e=>{((d&&d.rows)||[]).forEach(r=>{if(e.target.checked)oaSel.set(r.id,r);else oaSel.delete(r.id);});renderOrdersAll();};
   if($('oaSelNone'))$('oaSelNone').onclick=()=>{oaSel.clear();renderOrdersAll();};
   if($('oaSelAllF'))$('oaSelAllF').onclick=()=>oaSelectAllFilter(shown);
-  document.querySelectorAll('.oa-ed').forEach(sp=>sp.onclick=ev=>{ev.stopPropagation();oaEdOpen(sp);});
+  document.querySelectorAll('.oa-ed').forEach(sp=>sp.onclick=ev=>{ev.stopPropagation();if(sp.dataset.oasum)oaSumOpen(sp);else oaEdOpen(sp);});
   // двойной щелчок по строке — карточка заказа (на телефоне двойное касание)
   const skip='button,a,select,input,.oa-ed,.oa-ck';
   let last={id:null,t:0};
