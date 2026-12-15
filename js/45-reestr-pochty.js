@@ -426,6 +426,54 @@ function inbCourierRegWorkbook(list,cityOf){
   XLSX.utils.book_append_sheet(wb,ws,'Реестр заказов');
   return {wb,cols:head.length};
 }
+/* «🧾 РАСШИФРОВКА ПОЧТЫ» (15.12.2026, просьба владельца, как кнопка в панели KET): по оплаченным почтовым заказам
+   отбора — сумма по каждому ИП и внутри него по партнёрам, итог по ИП и общий итог. Считает база:
+   post_breakdown(ид Fullfilment, ид Jyldam) — в счёт идут только почтовые со «Статусом отправки: Оплачен»
+   (Fullfilment — «Сумма итого», Jyldam и Барахолка — сумма заказа); остальные называются числом. */
+let _pbBusy=false;
+async function inbIdsByFilter(){
+  if(inbSelected&&inbSelected.size)return [...inbSelected];
+  if(S.inbound_full_loaded||(typeof inbBulkOn==='function'&&inbBulkOn()))return filteredInbound().map(o=>o.id);
+  const ids=[];
+  for(let a=0;a<20000;a+=1000){
+    const r=await inboundApplyServerFilters(inbOrderQ(sb.from('inbound_orders').select(inbSelSorted('id'))).range(a,a+999));
+    if(r.error)throw r.error;
+    (r.data||[]).forEach(o=>ids.push(o.id));
+    if(!r.data||r.data.length<1000)break;
+  }
+  return ids;
+}
+async function postBreakdownOpen(cpaIds,ordIds,where){
+  if(_pbBusy)return;
+  cpaIds=(cpaIds||[]).filter(Boolean);ordIds=(ordIds||[]).filter(Boolean);
+  if(!cpaIds.length&&!ordIds.length){toast('Нет заказов: выберите фильтры («Статус отправки: Оплачен», «Оплата: сегодня») или отметьте заказы');return;}
+  _pbBusy=true;toast('Считаем расшифровку почты…',15000);
+  try{
+    const r=await sb.rpc('post_breakdown',{p_cpa:cpaIds,p_orders:ordIds});
+    if(r.error)throw r.error;
+    const d=r.data||{},rows=d.rows||[];
+    const fm=v=>Math.round(+v||0).toLocaleString('ru-RU');
+    const byIp=new Map();rows.forEach(x=>{if(!byIp.has(x.ip))byIp.set(x.ip,[]);byIp.get(x.ip).push(x);});
+    const ips=[...byIp.keys()].sort((a,b)=>a==='ИП не указан'?1:b==='ИП не указан'?-1:a.localeCompare(b,'ru'));
+    const lines=[`Расшифровка почты по ${d.n||0} заказам:`,''];let html='';
+    ips.forEach(ip=>{
+      const ps=byIp.get(ip),tot=ps.reduce((t,x)=>t+(+x.s||0),0),n=ps.reduce((t,x)=>t+(+x.n||0),0);
+      lines.push(ip+':');ps.forEach(x=>lines.push(`${x.partner} ${Math.round(+x.s||0)}`));lines.push(`Итого: ${Math.round(tot)}`,'');
+      html+=`<tr class="pb-ip"><td colspan="2"><b>${esc(ip)}</b></td><td class="num">${n}</td><td class="num"><b>${fm(tot)}</b></td></tr>`
+        +ps.map(x=>`<tr><td style="width:18px"></td><td>${esc(x.partner)}</td><td class="num">${x.n}</td><td class="num">${fm(x.s)}</td></tr>`).join('');
+    });
+    lines.push('______','',`Общий итог: ${Math.round(+d.s||0)}`);
+    const skip=[(+d.not_mail?`не почтовые — ${d.not_mail}`:''),(+d.not_paid?`почтовые без «Оплачен» — ${d.not_paid}`:'')].filter(Boolean);
+    const text=lines.join('\n');
+    showInfo('Расшифровка почты',`<div class="hint" style="margin-bottom:8px">${esc(where||'')} · оплаченных почтовых заказов: <b>${d.n||0}</b> · общий итог: <b>${fm(d.s)} ₸</b>${skip.length?`<br><span style="color:var(--rust)">Не вошли (из ${d.all} в отборе): ${esc(skip.join(', '))}.</span>`:''}</div>
+      ${rows.length?`<div class="table-scroll" style="max-height:52vh"><table class="pb-table"><thead><tr><th colspan="2">ИП / партнёр</th><th class="num">Заказов</th><th class="num">Сумма, ₸</th></tr></thead><tbody>${html}</tbody>
+      <tfoot><tr class="pb-ip"><td colspan="2"><b>Общий итог</b></td><td class="num"><b>${d.n||0}</b></td><td class="num"><b>${fm(d.s)}</b></td></tr></tfoot></table></div>
+      <div style="margin-top:10px;display:flex;gap:8px"><button type="button" class="btn" id="pbCopy">📋 Скопировать текстом</button></div>`
+      :'<div class="hint">В отборе нет оплаченных почтовых заказов. Поставьте фильтры «Тип доставки: Почтовая», «Статус отправки: Оплачен» и «Оплата: сегодня».</div>'}`);
+    const b=$('pbCopy');if(b)b.onclick=async()=>{const ok=typeof inbClipWrite==='function'?await inbClipWrite(text):await copyText(text).then(()=>true).catch(()=>false);toast(ok?'Расшифровка скопирована':'Не удалось скопировать');};
+  }catch(e){console.warn('post_breakdown',e);toast('Не удалось посчитать расшифровку: '+(typeof dbErrText==='function'?dbErrText(e):(e&&e.message||e)),8000);}
+  finally{_pbBusy=false;}
+}
 /* «📦 Упаковочный лист» в «Действии» Fullfilment (15.12.2026, просьба владельца): тот же реестр товара,
    что в архивах курьерской доставки и почты, но отдельным файлом и по любым заказам — курьерским и почтовым.
    Отмеченные галочками, а без отметок — все по текущим фильтрам. */

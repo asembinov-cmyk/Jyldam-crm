@@ -343,6 +343,7 @@ function oaActHtml(){
       <button type="button" class="act-item" id="oaActCopy">📋 Скопировать ID заказов</button>
       ${edit?'<button type="button" class="act-item" id="oaActBulk">🧰 Массовые изменения</button>':''}
       ${typeof finPostCan==='function'&&finPostCan()?'<button type="button" class="act-item" id="oaActFin">🏦 Провести в «Движение денежных средств»</button><span class="act-note">Jyldam и Fullfilment одним окном: отмеченные заказы, а без отметок — весь отбор.</span>':''}
+      ${typeof postBreakdownOpen==='function'?'<button type="button" class="act-item" id="oaActPostBr" title="Как в KET: сумма оплаченных почтовых заказов по каждому ИП и партнёру — Jyldam и Fullfilment вместе">🧾 Расшифровка почты</button>':''}
       <button type="button" class="act-item" id="oaActNone">☐ Снять все отметки</button>
     </span></span>`;
 }
@@ -359,6 +360,14 @@ function oaActBind(){
   $('oaActCopy').onclick=()=>oaCopyIds();
   if($('oaActBulk'))$('oaActBulk').onclick=()=>oaBulkModal();
   if($('oaActFin'))$('oaActFin').onclick=()=>oaFinPost();
+  if($('oaActPostBr'))$('oaActPostBr').onclick=async()=>{
+    let rows=[...oaSel.values()];
+    if(!rows.length){toast('Собираем заказы по фильтру…',6000);
+      let r;try{r=await sb.rpc('orders_all_list',{p:{...oaParams(),limit:1,offset:0,ids:true}});}catch(e){r={error:e};}
+      if(r.error||!r.data||!Array.isArray(r.data.ids)){toast('Не удалось собрать заказы: '+(r.error?dbErrText(r.error):'база не вернула список'),7000);return;}
+      rows=r.data.ids;}
+    postBreakdownOpen(rows.filter(x=>x&&x.sec==='cpa').map(x=>x.id),rows.filter(x=>x&&x.sec!=='cpa').map(x=>x.id),'Все заказы');
+  };
   $('oaActNone').onclick=()=>{oaSel.clear();renderOrdersAll();};
 }
 /* «ПРОВЕСТИ В ДДС» ИЗ «ВСЕХ ЗАКАЗОВ» (10.12.2026, просьба владельца): почта Jyldam и Fullfilment одним окном.

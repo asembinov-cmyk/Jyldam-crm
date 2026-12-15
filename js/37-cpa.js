@@ -123,6 +123,7 @@ function inbActHtml(){
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
         ${typeof kpRegOpen==='function'?'<button type="button" class="act-item" id="inbActKpReg">📄 Реестр Казпочты по ИП</button>':''}
+        ${typeof postBreakdownOpen==='function'?'<button type="button" class="act-item" id="inbActPostBr" title="Как в KET: сумма оплаченных почтовых заказов по каждому ИП и партнёру. Отмеченные, а без отметок — все по фильтру">🧾 Расшифровка почты</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActAdmin">👤 Назначить админа логистики</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActBulkEdit">🧰 Массовые изменения</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActStatus">🔁 Изменить статус</button>':''}
@@ -189,6 +190,7 @@ function inbBindActions(){
   if($('inbActRobot'))$('inbActRobot').onclick=()=>{inbActClose();robotQueueCpa();};
   if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
   if($('inbActKpReg'))$('inbActKpReg').onclick=()=>{inbActClose();inbKpRegistry();};
+  if($('inbActPostBr'))$('inbActPostBr').onclick=async()=>{inbActClose();let ids;try{ids=await inbIdsByFilter();}catch(e){toast('Не удалось собрать заказы: '+(typeof dbErrText==='function'?dbErrText(e):e),7000);return;}postBreakdownOpen(ids,[],'Fullfilment');};
   if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
   if($('inbActStatus'))$('inbActStatus').onclick=()=>{inbActClose();inbBulkStatusModal();};
   if($('inbActBulkEdit'))$('inbActBulkEdit').onclick=()=>{inbActClose();inbBulkEditModal();};
