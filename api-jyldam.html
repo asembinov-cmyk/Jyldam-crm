@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>API доставки заказов — Jyldam Logistics</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,900&family=Spline+Sans:wght@400;500;600;700&display=swap');
+  /* ── ПАЛИТРА CRM Jyldam (совпадает 1:1) ── */
+  :root{
+    --ink:#16213a;--paper:#eef2f9;--card:#ffffff;--line:#dde3ee;
+    --rust:#2546c9;--rust-dk:#1c37a0;--gold:#c08a2d;--muted:#6b7488;
+    --shadow:0 1px 0 rgba(20,30,60,.04),0 8px 24px -16px rgba(20,30,60,.30);
+    --sidebar:linear-gradient(180deg,#161d2f 0%,#111726 100%);
+    --ok:#2f7d46;--ok-bg:#e6f4ea;--warn:#9a5b00;--warn-bg:#fdf1dd;--err:#c0392b;--err-bg:#fce8e6;
+    --mono:'SF Mono',ui-monospace,Menlo,Consolas,monospace;
+    /* ── АДРЕС API — единственное место для замены на красивый домен ── */
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:linear-gradient(160deg,#eef3fb 0%,#f7f9fc 55%,#e9eef7 100%);
+    color:var(--ink);font-family:'Spline Sans',system-ui,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
+  a{color:var(--rust)}a:hover{opacity:.85}
+  code{font-family:var(--mono);font-size:.9em}
+  h1,h2,h3{font-family:'Fraunces',serif;letter-spacing:-.01em}
+
+  .topbar{background:#fff;border-bottom:1px solid var(--line)}
+  .topbar-in{max-width:1060px;margin:0 auto;padding:15px 22px;display:flex;align-items:center;gap:12px}
+  .brand-name{font-family:'Fraunces',serif;font-weight:900;font-size:20px;line-height:1;letter-spacing:-.02em}
+  .brand-name small{display:block;font-family:'Spline Sans';font-size:9.5px;font-weight:600;letter-spacing:.16em;color:var(--muted);text-transform:uppercase;margin-top:3px}
+
+  .hero{background:var(--sidebar);color:#fff}
+  .hero-in{max-width:1060px;margin:0 auto;padding:48px 22px 42px}
+  .tag{display:inline-block;font-family:'Spline Sans';font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+    background:linear-gradient(135deg,var(--rust),var(--gold));padding:5px 12px;border-radius:999px;margin-bottom:16px}
+  .hero h1{margin:0 0 12px;font-size:30px;font-weight:900;line-height:1.15}
+  .hero p{margin:0 0 7px;color:#c7d0e6;max-width:660px;font-size:14.5px}
+  .ep-box{margin-top:24px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:16px 18px}
+  .ep-box .lbl{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#98a3c4;margin-bottom:7px}
+  .ep-box code{font-size:14px;color:#eef2ff;word-break:break-all}
+  .ep-note{margin-top:10px;font-size:12px;color:#98a3c4}
+
+  .wrap{max-width:1060px;margin:0 auto;padding:36px 22px 70px;display:grid;grid-template-columns:200px 1fr;gap:36px}
+  nav.toc{position:sticky;top:22px;align-self:start;max-height:calc(100vh - 44px);overflow:auto}
+  nav.toc a{display:block;padding:7px 12px;border-radius:9px;color:var(--muted);font-size:13px;font-weight:500;text-decoration:none}
+  nav.toc a:hover{background:#e7edf8;color:var(--ink)}
+  main{min-width:0}
+
+  section{margin-bottom:34px;scroll-margin-top:22px}
+  section h2{font-size:21px;font-weight:600;margin:0 0 12px}
+  section h3{font-size:14px;font-weight:600;margin:18px 0 7px;font-family:'Spline Sans'}
+  section p{margin:0 0 11px;color:#2b3648;font-size:14.5px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-bottom:14px;box-shadow:var(--shadow)}
+
+  ol.check{counter-reset:c;list-style:none;padding:0;margin:0}
+  ol.check li{counter-increment:c;position:relative;padding:10px 0 10px 40px;border-bottom:1px solid var(--line);font-size:14px}
+  ol.check li:last-child{border-bottom:0}
+  ol.check li::before{content:counter(c);position:absolute;left:0;top:9px;width:27px;height:27px;
+    background:linear-gradient(135deg,var(--rust),var(--rust-dk));color:#fff;border-radius:8px;display:grid;place-items:center;font-size:12.5px;font-weight:700;font-family:'Spline Sans'}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  td code{background:#eef2fb;padding:2px 6px;border-radius:6px;color:var(--rust-dk)}
+  .req{display:inline-block;font-size:9.5px;font-weight:800;color:var(--err);background:var(--err-bg);padding:2px 7px;border-radius:6px;letter-spacing:.03em}
+  .opt{display:inline-block;font-size:9.5px;font-weight:700;color:var(--muted);background:#eef2f6;padding:2px 7px;border-radius:6px}
+
+  pre{background:#111726;color:#d7e0f5;border-radius:12px;padding:16px 18px;overflow:auto;font-family:var(--mono);font-size:12.5px;line-height:1.7;margin:0 0 11px}
+  pre .k{color:#7fd1ff}pre .s{color:#a5e6b0}pre .c{color:#6b7a99}
+
+  .badge{display:inline-block;font-family:var(--mono);font-size:11.5px;padding:2px 8px;border-radius:6px;font-weight:600}
+  .b-post{background:#e8ecff;color:var(--rust-dk)}.b-ok{background:var(--ok-bg);color:var(--ok)}.b-err{background:var(--err-bg);color:var(--err)}
+
+  .note{border-left:3px solid var(--rust);background:#eaeffb;padding:11px 15px;border-radius:0 10px 10px 0;margin:0 0 13px;font-size:13.5px}
+  .note.warn{border-color:var(--gold);background:var(--warn-bg)}
+
+  footer{background:#fff;border-top:1px solid var(--line)}
+  footer .f-in{max-width:1060px;margin:0 auto;padding:22px;color:var(--muted);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+
+  @media(max-width:760px){
+    .wrap{grid-template-columns:1fr;gap:18px}
+    nav.toc{position:static;max-height:none;display:flex;flex-wrap:wrap;gap:4px;border:1px solid var(--line);border-radius:12px;padding:8px;background:#fff}
+    nav.toc a{font-size:12px;padding:5px 9px}
+    .hero h1{font-size:24px}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand-name">JYLDAM<small>Logistics · API</small></div>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="hero-in">
+    <span class="tag">REST · JSON</span>
+    <h1>API для партнёров · Jyldam Logistics — доставка заказов</h1>
+    <p>Передавайте заказы из интернет-магазина, CRM или 1С прямо в нашу систему: курьером по городам Казахстана или почтой в любую точку страны. По тому же адресу забирайте статусы своих заказов.</p>
+    <p>Интеграция работает по схеме <strong>сервер → сервер</strong>. Токен доступа не должен попадать в браузер покупателя.</p>
+    <div class="ep-box">
+      <div class="lbl">Отправка заказов · POST</div>
+      <code>https://tdexhspesodslwgbxojw.supabase.co/functions/v1/receive-order-direct</code>
+      <div class="lbl" style="margin-top:12px">Статусы заказов · GET или POST (тот же адрес)</div>
+      <code>https://tdexhspesodslwgbxojw.supabase.co/functions/v1/receive-order-direct?ids=…</code>
+      <div class="ep-note">Тело запроса — JSON, кодировка UTF-8. Время — по Астане (UTC+5). Документ актуален на 15 декабря 2026 г.</div>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+  <nav class="toc">
+    <a href="#overview">Обзор</a>
+    <a href="#checklist">Чек-лист подключения</a>
+    <a href="#auth">Авторизация</a>
+    <a href="#fields">Поля заказа</a>
+    <a href="#delivery">Доставка и города</a>
+    <a href="#price">Цена и кто платит</a>
+    <a href="#response">Ответ сервера</a>
+    <a href="#batch">Пачка заказов</a>
+    <a href="#examples">Примеры</a>
+    <a href="#idem">Повторная отправка</a>
+    <a href="#status">Статусы заказов</a>
+    <a href="#stages">Этапы и статусы</a>
+    <a href="#errors">Ошибки</a>
+    <a href="#limits">Ограничения</a>
+    <a href="#security">Безопасность</a>
+  </nav>
+
+  <main>
+    <section id="overview">
+      <h2>Обзор</h2>
+      <div class="card">
+        <p>Адрес один, действий два:</p>
+        <p>— <strong>создать заказ</strong> — вы передаёте получателя, адрес и способ доставки. Заказ сразу появляется у нас, а на ваш магазин сама ставится заявка на забор: курьер приедет за посылками (заказ, переданный до 12:00 по Астане, — забор сегодня, после 12:00 — завтра; все заказы дня попадают в одну заявку).<br>
+        — <strong>получить статусы</strong> — вы запрашиваете свои заказы по номерам или за период и видите, где каждый: ждёт забора, принят складом, у курьера, в пути почтой, ждёт в отделении, доставлен, отказ.</p>
+        <p style="margin:0">Мы сами запросов на ваш сервер не отправляем: статусы вы забираете с нужной вам частотой (разумно — раз в 15–30 минут).</p>
+      </div>
+    </section>
+
+    <section id="checklist">
+      <h2>Чек-лист подключения</h2>
+      <div class="card">
+        <ol class="check">
+          <li>Получите у менеджера Jyldam <strong>токен</strong> вашего магазина. Он выдаётся один раз; если потеряли — менеджер выпустит новый, старый перестанет работать.</li>
+          <li>Сверьте с менеджером тарифы (курьер и почта, размеры S/M/L) и кто оплачивает доставку — от этого зависит сумма в ответе.</li>
+          <li>Отправьте один тестовый заказ и проверьте ответ: <code>success: true</code> и номер <code>order_code</code>. Тестовый заказ попросите менеджера удалить.</li>
+          <li>Передавайте свой номер заказа в <code>external_id</code> — тогда повторная отправка не создаст дубль.</li>
+          <li><strong>Напишите <code>order_code</code> на пакете</strong> (у почтового заказа можно трек-номер из ответа) — по нему склад узнаёт посылку. Накладную от руки заполнять не нужно.</li>
+          <li>Настройте запрос статусов по своим номерам.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="auth">
+      <h2>Авторизация</h2>
+      <div class="card">
+        <p>Токен передаётся в заголовке <code>X-Api-Token</code> (рекомендуется) или полем <code>"secret"</code> в теле запроса. Токен определяет ваш магазин: заказы всегда создаются на него, и статусы вы видите только свои.</p>
+<pre>POST /functions/v1/receive-order-direct
+Content-Type: application/json
+X-Api-Token: ВАШ_ТОКЕН</pre>
+        <p style="margin:0">Неверный или отозванный токен — ответ <span class="badge b-err">401</span> <code>Invalid token</code>.</p>
+      </div>
+    </section>
+
+    <section id="fields">
+      <h2>Поля заказа</h2>
+      <div class="card">
+        <table>
+          <tr><th>Поле</th><th></th><th>Что это</th></tr>
+          <tr><td><code>client</code></td><td><span class="req">обязательно</span></td><td>ФИО получателя.</td></tr>
+          <tr><td><code>phone</code></td><td><span class="req">обязательно</span></td><td>Мобильный номер получателя в Казахстане, любой записью: <code>+7 701 123 45 67</code>, <code>87011234567</code>, <code>7011234567</code>. Городские номера не принимаются.</td></tr>
+          <tr><td><code>delivery</code></td><td><span class="opt">желательно</span></td><td><code>courier</code> — курьером до двери, <code>post</code> — почтой (Казпочта). Не указано: есть <code>index</code> — почта, нет — курьер.</td></tr>
+          <tr><td><code>city</code></td><td><span class="req">для курьера</span></td><td>Город доставки курьером — из <a href="#delivery">списка ниже</a>. Регистр, «г.», казахское написание (Ақтөбе, Өскемен) — неважно. Для почты необязательно.</td></tr>
+          <tr><td><code>address</code></td><td><span class="req">обязательно</span></td><td>Адрес: улица, дом, квартира. Для почты — полный адрес с населённым пунктом.</td></tr>
+          <tr><td><code>index</code></td><td><span class="req">для почты</span></td><td>Почтовый индекс, 6 цифр (<code>050000</code>).</td></tr>
+          <tr><td><code>size</code></td><td><span class="opt">необязательно</span></td><td>Размер пакета: <code>S</code> (до 30×40 см), <code>M</code> (до 50×60), <code>L</code> (до 65×80). По умолчанию <code>S</code>.</td></tr>
+          <tr><td><code>weight</code></td><td><span class="opt">необязательно</span></td><td>Вес, кг: <code>1.25</code>. Если не знаете — склад взвесит сам.</td></tr>
+          <tr><td><code>external_id</code></td><td><span class="opt">рекомендуется</span></td><td>Ваш номер заказа, до 80 знаков. Защищает от дублей и позволяет спрашивать статус по вашему номеру.</td></tr>
+          <tr><td><code>payer</code></td><td><span class="opt">необязательно</span></td><td>Кто платит за доставку: <code>recipient</code> — получатель (сумма берётся с него при вручении), <code>sender</code> — вы (по счёту). Не указано — как в договоре.</td></tr>
+          <tr><td><code>pay</code></td><td><span class="opt">необязательно</span></td><td>При <code>payer: "sender"</code>: <code>kaspi</code> — счёт Kaspi (по умолчанию), <code>cash</code> — наличными курьеру при заборе.</td></tr>
+          <tr><td><code>comment</code></td><td><span class="opt">необязательно</span></td><td>Комментарий для нас, до 500 знаков.</td></tr>
+        </table>
+      </div>
+      <div class="note">Неизвестные поля игнорируются. Строки обрезаются по краям, лишние пробелы внутри убираются.</div>
+    </section>
+
+    <section id="delivery">
+      <h2>Доставка и города</h2>
+      <div class="card">
+        <h3 style="margin-top:0">Курьером (<code>courier</code>)</h3>
+        <p>Доставляем до двери в городах:</p>
+        <p style="font-size:13.5px">Аксай, Актау, Актобе, Алматы, Астана, Атырау, Балхаш, Жанаозен, Жезказган, Караганда, Каскелен, Кокшетау, Конаев, Костанай, Кульсары, Кызылорда, Павлодар, Петропавловск, Сатпаев, Семей, Талдыкорган, Тараз, Темиртау, Туркестан, Уральск, Усть-Каменогорск, Шымкент, Экибастуз.</p>
+        <p>Город не из списка — заказ не принимается с подсказкой «отправьте почтой». Список может расширяться — уточняйте у менеджера.</p>
+        <h3>Почтой (<code>post</code>)</h3>
+        <p style="margin:0">В любой населённый пункт Казахстана по индексу. Трек-номер Казпочты присваивается сразу и приходит в ответе (поле <code>track</code>) — его можно отправить покупателю. Отслеживать посылку можно на <a href="https://post.kz" target="_blank" rel="noopener">post.kz</a> или в наших статусах.</p>
+      </div>
+    </section>
+
+    <section id="price">
+      <h2>Цена и кто платит</h2>
+      <div class="card">
+        <p>Цену доставки считаем мы — по тарифу вашего магазина для типа доставки и размера пакета. В ответе два поля:</p>
+        <table>
+          <tr><th>Поле</th><th>Что значит</th></tr>
+          <tr><td><code>price</code></td><td>Цена доставки по вашему тарифу.</td></tr>
+          <tr><td><code>sum</code></td><td>Сколько курьер или почта возьмёт с получателя за доставку. <code>0</code> — доставку оплачиваете вы (<code>paid_by_sender: true</code>).</td></tr>
+        </table>
+        <p style="margin:12px 0 0">Если по договору вы платите раз в месяц по счёту, <code>sum</code> всегда <code>0</code>.</p>
+      </div>
+    </section>
+
+    <section id="response">
+      <h2>Ответ сервера</h2>
+      <div class="card">
+        <p>Заказ создан — <span class="badge b-ok">200</span>:</p>
+<pre>{
+  <span class="k">"success"</span>: <span class="s">true</span>,
+  <span class="k">"order_id"</span>: <span class="s">"0ec58d74-dc4e-4405-8863-e36835871d0e"</span>,
+  <span class="k">"order_code"</span>: <span class="s">"7631275"</span>,       <span class="c">// наш номер — напишите его на пакете</span>
+  <span class="k">"external_id"</span>: <span class="s">"SHOP-1001"</span>,
+  <span class="k">"delivery"</span>: <span class="s">"post"</span>,
+  <span class="k">"city"</span>: <span class="s">null</span>,
+  <span class="k">"index"</span>: <span class="s">"050000"</span>,
+  <span class="k">"track"</span>: <span class="s">"QE505036734KZ"</span>,    <span class="c">// только у почтовых</span>
+  <span class="k">"size"</span>: <span class="s">"S"</span>,
+  <span class="k">"price"</span>: <span class="s">2000</span>,
+  <span class="k">"sum"</span>: <span class="s">2000</span>,
+  <span class="k">"paid_by_sender"</span>: <span class="s">false</span>,
+  <span class="k">"pickup_date"</span>: <span class="s">"2026-12-16"</span>,     <span class="c">// когда курьер заберёт посылку</span>
+  <span class="k">"pickup_id"</span>: <span class="s">"…"</span>,
+  <span class="k">"version"</span>: <span class="s">"2026-12-15.1"</span>
+}</pre>
+        <p>Заказ не принят — <span class="badge b-err">400</span>, в <code>missing</code> — чего не хватает или что не прошло проверку, в <code>notes</code> — пояснения:</p>
+<pre>{
+  <span class="k">"success"</span>: <span class="s">false</span>,
+  <span class="k">"error"</span>: <span class="s">"missing or invalid: phone, index"</span>,
+  <span class="k">"missing"</span>: [<span class="s">"phone"</span>, <span class="s">"index"</span>],
+  <span class="k">"notes"</span>: [<span class="s">"phone: need a Kazakhstan mobile number +7 7XX XXX XX XX"</span>]
+}</pre>
+      </div>
+    </section>
+
+    <section id="batch">
+      <h2>Пачка заказов</h2>
+      <div class="card">
+        <p>До 50 заказов одним запросом — массив <code>orders</code>. Каждый заказ проверяется отдельно: неполный не мешает остальным. Ответ всегда <span class="badge b-ok">200</span>, по каждому заказу — строка в <code>results</code> в том же порядке.</p>
+<pre>{ <span class="k">"orders"</span>: [ { …заказ 1… }, { …заказ 2… } ] }
+
+<span class="c">// ответ</span>
+{
+  <span class="k">"success"</span>: <span class="s">true</span>, <span class="k">"created"</span>: <span class="s">1</span>, <span class="k">"failed"</span>: <span class="s">1</span>,
+  <span class="k">"results"</span>: [
+    { <span class="k">"ok"</span>: <span class="s">true</span>, <span class="k">"order_code"</span>: <span class="s">"7631275"</span>, <span class="k">"external_id"</span>: <span class="s">"SHOP-1001"</span>, … },
+    { <span class="k">"ok"</span>: <span class="s">false</span>, <span class="k">"external_id"</span>: <span class="s">"SHOP-1002"</span>, <span class="k">"error"</span>: <span class="s">"missing or invalid: address"</span>, <span class="k">"missing"</span>: [<span class="s">"address"</span>] }
+  ]
+}</pre>
+      </div>
+    </section>
+
+    <section id="examples">
+      <h2>Примеры</h2>
+      <div class="card">
+        <h3 style="margin-top:0">Курьером, curl</h3>
+<pre>curl -X POST https://tdexhspesodslwgbxojw.supabase.co/functions/v1/receive-order-direct \
+  -H <span class="s">'Content-Type: application/json'</span> \
+  -H <span class="s">'X-Api-Token: ВАШ_ТОКЕН'</span> \
+  -d <span class="s">'{
+    "external_id": "SHOP-1001",
+    "client": "Иванова Анна",
+    "phone": "+7 701 123 45 67",
+    "delivery": "courier",
+    "city": "Алматы",
+    "address": "ул. Абая 10, кв. 25",
+    "size": "S",
+    "payer": "recipient"
+  }'</span></pre>
+        <h3>Почтой</h3>
+<pre>{
+  <span class="k">"external_id"</span>: <span class="s">"SHOP-1002"</span>,
+  <span class="k">"client"</span>: <span class="s">"Серикбаев Нурлан"</span>,
+  <span class="k">"phone"</span>: <span class="s">"87011234567"</span>,
+  <span class="k">"delivery"</span>: <span class="s">"post"</span>,
+  <span class="k">"index"</span>: <span class="s">"100009"</span>,
+  <span class="k">"address"</span>: <span class="s">"г. Караганда, ул. Ерубаева 12, кв. 4"</span>,
+  <span class="k">"weight"</span>: <span class="s">0.8</span>
+}</pre>
+        <h3>PHP</h3>
+<pre>$ch = curl_init(<span class="s">'https://tdexhspesodslwgbxojw.supabase.co/functions/v1/receive-order-direct'</span>);
+curl_setopt_array($ch, [
+  CURLOPT_POST =&gt; true,
+  CURLOPT_RETURNTRANSFER =&gt; true,
+  CURLOPT_HTTPHEADER =&gt; [<span class="s">'Content-Type: application/json'</span>, <span class="s">'X-Api-Token: ВАШ_ТОКЕН'</span>],
+  CURLOPT_POSTFIELDS =&gt; json_encode($order, JSON_UNESCAPED_UNICODE),
+]);
+$res = json_decode(curl_exec($ch), true);
+<span class="k">if</span> (!empty($res[<span class="s">'success'</span>])) { <span class="c">/* сохраните $res['order_code'] и $res['track'] */</span> }</pre>
+      </div>
+    </section>
+
+    <section id="idem">
+      <h2>Повторная отправка</h2>
+      <div class="card">
+        <p>Если заказ с тем же <code>external_id</code> уже есть у вашего магазина, новый не создаётся — в ответ приходит прежний заказ с пометкой <code>"duplicate": true</code>. Поэтому при обрыве связи или ошибке 5xx заказ можно смело отправить ещё раз.</p>
+        <p style="margin:0"><strong>Изменить или отменить</strong> уже принятый заказ через API нельзя — повторная отправка с тем же <code>external_id</code> ничего не меняет. Напишите менеджеру: номер заказа и что поменять.</p>
+      </div>
+    </section>
+
+    <section id="status">
+      <h2>Статусы заказов</h2>
+      <div class="card">
+        <p>Тот же адрес, действие <code>status</code>. Отбор — по номерам (наш <code>order_code</code> или ваш <code>external_id</code>, до 500 за раз) или по дате создания. Без отбора — заказы за последние 30 дней.</p>
+<pre><span class="c">// POST</span>
+{ <span class="k">"action"</span>: <span class="s">"status"</span>, <span class="k">"ids"</span>: [<span class="s">"SHOP-1001"</span>, <span class="s">"7631275"</span>] }
+{ <span class="k">"action"</span>: <span class="s">"status"</span>, <span class="k">"from"</span>: <span class="s">"2026-12-01"</span>, <span class="k">"to"</span>: <span class="s">"2026-12-15"</span>, <span class="k">"limit"</span>: <span class="s">500</span>, <span class="k">"offset"</span>: <span class="s">0</span> }
+
+<span class="c">// GET (токен — в заголовке X-Api-Token)</span>
+GET /functions/v1/receive-order-direct?ids=SHOP-1001,7631275
+GET /functions/v1/receive-order-direct?from=2026-12-01&amp;to=2026-12-15&amp;limit=500&amp;offset=0</pre>
+        <p><code>limit</code> — до 1000 (по умолчанию 500), <code>offset</code> — для следующих страниц; <code>total</code> в ответе — сколько всего подходит под отбор. Заказы — свежие первыми.</p>
+<pre>{
+  <span class="k">"success"</span>: <span class="s">true</span>, <span class="k">"total"</span>: <span class="s">1</span>, <span class="k">"limit"</span>: <span class="s">500</span>, <span class="k">"offset"</span>: <span class="s">0</span>,
+  <span class="k">"orders"</span>: [{
+    <span class="k">"code"</span>: <span class="s">"7631275"</span>, <span class="k">"external_id"</span>: <span class="s">"SHOP-1001"</span>,
+    <span class="k">"created_at"</span>: <span class="s">"2026-12-15T20:20:43+05:00"</span>,
+    <span class="k">"kind"</span>: <span class="s">"courier"</span>, <span class="k">"city"</span>: <span class="s">"Алматы"</span>, <span class="k">"index"</span>: <span class="s">null</span>, <span class="k">"track"</span>: <span class="s">null</span>,
+    <span class="k">"client"</span>: <span class="s">"Иванова Анна"</span>, <span class="k">"phone"</span>: <span class="s">"7011234567"</span>, <span class="k">"address"</span>: <span class="s">"ул. Абая 10, кв. 25"</span>,
+    <span class="k">"size"</span>: <span class="s">"S"</span>, <span class="k">"sum"</span>: <span class="s">3000</span>, <span class="k">"delivery_price"</span>: <span class="s">3000</span>, <span class="k">"paid_by_sender"</span>: <span class="s">false</span>,
+    <span class="k">"stage"</span>: <span class="s">2</span>, <span class="k">"done"</span>: <span class="s">false</span>, <span class="k">"cancel"</span>: <span class="s">false</span>,
+    <span class="k">"head"</span>: <span class="s">"Курьер привезёт заказ сегодня"</span>, <span class="k">"note"</span>: <span class="s">"Курьер позвонит перед приездом."</span>,
+    <span class="k">"pickup_date"</span>: <span class="s">"2026-12-15"</span>, <span class="k">"at_warehouse"</span>: <span class="s">true</span>, <span class="k">"delivery_date"</span>: <span class="s">"2026-12-16"</span>,
+    <span class="k">"send_status"</span>: <span class="s">"0"</span>, <span class="k">"send_status_name"</span>: <span class="s">"Отправлен"</span>,
+    <span class="k">"parcel_status"</span>: <span class="s">"2"</span>, <span class="k">"parcel_status_name"</span>: <span class="s">"На доставку"</span>,
+    <span class="k">"courier_status"</span>: <span class="s">"ВЫЕХАЛ"</span>, <span class="k">"courier_status_at"</span>: <span class="s">"2026-12-16T11:05:12+05:00"</span>,
+    <span class="k">"order_status"</span>: <span class="s">"Новый"</span>, <span class="k">"pay_date"</span>: <span class="s">null</span>,
+    <span class="k">"post_status"</span>: <span class="s">null</span>, <span class="k">"post_office"</span>: <span class="s">null</span>, <span class="k">"post_storage_days_left"</span>: <span class="s">null</span>
+  }]
+}</pre>
+      </div>
+    </section>
+
+    <section id="stages">
+      <h2>Этапы и статусы</h2>
+      <div class="card">
+        <p>Для простой интеграции хватает трёх полей: <code>stage</code>, <code>done</code>, <code>cancel</code> — и текста <code>head</code>, который можно показать покупателю как есть.</p>
+        <table>
+          <tr><th><code>stage</code></th><th>Курьер</th><th>Почта</th></tr>
+          <tr><td><code>0</code></td><td>Заказ оформлен, ждём посылку от вас</td><td>Заказ оформлен</td></tr>
+          <tr><td><code>1</code></td><td>Посылка принята складом и едет к получателю</td><td>Принята складом, сдана на почту, в пути</td></tr>
+          <tr><td><code>2</code></td><td>У курьера, доставка в <code>delivery_date</code></td><td>Ждёт в отделении (<code>post_office</code>, <code>post_storage_days_left</code>)</td></tr>
+          <tr><td><code>3</code> · <code>done: true</code></td><td>Доставлен</td><td>Вручена</td></tr>
+          <tr><td><code>cancel: true</code></td><td colspan="2">Отказ от получения, заказ возвращается</td></tr>
+        </table>
+        <h3>Подробные поля</h3>
+        <table>
+          <tr><th>Поле</th><th>Что это</th></tr>
+          <tr><td><code>at_warehouse</code></td><td>Склад принял посылку.</td></tr>
+          <tr><td><code>send_status</code> / <code>_name</code></td><td>Статус отправки: <code>6</code> На отправку, <code>0</code> Отправлен, <code>5</code> Оплачен (доставлен и оплачен), <code>4</code> Отказ, <code>7</code> Отклонено.</td></tr>
+          <tr><td><code>parcel_status</code> / <code>_name</code></td><td>Статус посылки: <code>17</code> Свежий, <code>0</code> Обработка, <code>2</code> На доставку, <code>1</code> Отложенная доставка, <code>11</code> Груз в дороге, <code>7</code> Хранение, <code>5</code> Заберёт, <code>13</code> Получен, <code>10</code> Груз вручён и др. — смотрите <code>_name</code>.</td></tr>
+          <tr><td><code>courier_status</code></td><td>Отметка курьера: УТОЧНИТЬ, ВЫЕХАЛ, ОЖИДАЕТ, ПЕРЕНОС, НД (не дозвонился), ОД (отложенная доставка), ОТКАЗ, ОПЛ… (оплачен) и др.</td></tr>
+          <tr><td><code>post_status</code></td><td>Последний статус Казпочты по треку.</td></tr>
+          <tr><td><code>pay_date</code></td><td>Дата оплаты заказа.</td></tr>
+          <tr><td><code>sum</code> / <code>delivery_price</code></td><td>С получателя за доставку / цена доставки по вашему тарифу.</td></tr>
+        </table>
+        <div class="note warn" style="margin-top:12px;margin-bottom:0">Новые значения статусов могут появляться. Неизвестное значение не считайте ошибкой — ориентируйтесь на <code>stage</code>, <code>done</code> и <code>cancel</code>.</div>
+      </div>
+    </section>
+
+    <section id="errors">
+      <h2>Ошибки</h2>
+      <div class="card">
+        <table>
+          <tr><th>Код</th><th><code>error</code></th><th>Что делать</th></tr>
+          <tr><td><span class="badge b-err">400</span></td><td><code>missing or invalid: …</code></td><td>Не хватает поля или оно не прошло проверку — см. <code>missing</code> и <code>notes</code>.</td></tr>
+          <tr><td><span class="badge b-err">400</span></td><td><code>Malformed JSON body</code></td><td>Тело — не JSON.</td></tr>
+          <tr><td><span class="badge b-err">400</span></td><td><code>max 50 orders per request</code></td><td>Разбейте пачку.</td></tr>
+          <tr><td><span class="badge b-err">400</span></td><td><code>daily limit 1000 orders reached</code></td><td>Свяжитесь с менеджером.</td></tr>
+          <tr><td><span class="badge b-err">401</span></td><td><code>Missing secret token</code> / <code>Invalid token</code></td><td>Проверьте токен; при сомнении — попросите новый.</td></tr>
+          <tr><td><span class="badge b-err">5xx</span></td><td><code>Server error</code></td><td>Повторите через минуту с тем же <code>external_id</code> — дубля не будет.</td></tr>
+        </table>
+      </div>
+    </section>
+
+    <section id="limits">
+      <h2>Ограничения</h2>
+      <div class="card">
+        <p>— до 50 заказов в одном запросе и до 1000 в день;<br>
+        — изменить или отменить заказ можно только через менеджера;<br>
+        — заказ на тот же номер получателя, что и прошлый, принимается как новый — для защиты от дублей используйте <code>external_id</code>;<br>
+        — состав (товары) и сумма товара не передаются: мы доставляем посылку и берём с получателя только сумму в <code>sum</code>.</p>
+      </div>
+    </section>
+
+    <section id="security">
+      <h2>Безопасность</h2>
+      <div class="card">
+        <p style="margin:0">Храните токен на своём сервере, не вставляйте его в код сайта или мобильного приложения. Если токен мог попасть к посторонним — попросите менеджера перевыпустить его: прежний сразу перестанет работать. В ответах о статусах есть ФИО, телефоны и адреса ваших покупателей — храните их так же бережно, как свои.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  <div class="f-in">
+    <span>Jyldam Logistics · API доставки заказов</span>
+    <span>Вопросы по подключению — ваш менеджер Jyldam</span>
+  </div>
+</footer>
+</body>
+</html>

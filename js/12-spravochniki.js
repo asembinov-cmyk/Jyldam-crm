@@ -194,6 +194,7 @@ function renderApiDocsSettings(){
         <button class="btn ghost" id="docsStatusBtn" style="justify-content:flex-start">📄 Статусы заказов — три набора, кто и когда их ставит</button>
         <button class="btn ghost" id="docsKetBtn" style="justify-content:flex-start">📄 Интеграция с KET — приём заказов «Fullfilment» и отправка наших заказов</button>
         <button class="btn ghost" id="docsPartnerBtn" style="justify-content:flex-start">📄 API «Заказы» — партнёр доставки присылает заказы сам</button>
+        <a class="btn ghost" href="api-jyldam.html" target="_blank" rel="noopener" style="justify-content:flex-start;text-decoration:none">🔗 Страница для партнёра Jyldam — заказы курьером и почтой, статусы (можно отправить ссылкой)</a>
         <a class="btn ghost" href="api-docs.html" target="_blank" rel="noopener" style="justify-content:flex-start;text-decoration:none">🔗 Страница для партнёра Fullfilment — отправка заказов и получение статусов (можно отправить ссылкой)</a>
         <div class="hint">Тексты сверены с кодом функций на сервере. Списки статусов читаются из справочника, поэтому всегда актуальны.</div>
       </div>
@@ -787,7 +788,7 @@ function partnerModal(id){
     if(reveal)reveal.innerHTML=`<div class="hint" style="margin-top:8px;border-color:var(--rust)">
       <b>Новый токен (покажется только сейчас, потом нигде не сохранён):</b><br>
       <code style="user-select:all;word-break:break-all;font-size:13px">${esc(token)}</code><br>
-      <small style="color:var(--muted)">Отдайте это партнёру для настройки интеграции — вместе с адресом приёма заказов.</small>
+      <small style="color:var(--muted)">Отдайте это партнёру вместе со ссылкой на описание: <a href="api-jyldam.html" target="_blank" rel="noopener">${esc(location.origin)}/api-jyldam.html</a></small>
     </div>`;
     toast('Токен выдан');
   };
