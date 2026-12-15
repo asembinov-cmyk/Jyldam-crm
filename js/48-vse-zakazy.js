@@ -4,6 +4,8 @@
    в его карточке (двойной щелчок по строке) или в гриде своего раздела.
    С 08.12.2026 статусы и курьер меняются прямо в ячейках, есть галочки и меню «Действие» — см. блок ниже. */
 const OA_SEC={jy:'Jyldam',bar:'Jyldam Almaty Baraholka',cpa:'Fullfilment'};
+// «Какие заказы видит» из карточки сотрудника (view_prefs.cpa.dk) действует и здесь, на оба раздела (15.12.2026)
+function oaDkLock(){const v=(typeof viewPrefs==='function'&&viewPrefs('cpa').dk)||'';return v==='mail'||v==='courier'?v:'';}
 /* ФИЛЬТРЫ — как во вкладке Fullfilment (просьба владельца 07.12.2026): партнёры, статусы отправки и посылки KET,
    город доставки, статус курьера, курьер, админ логистики, внешний ID партнёра, даты добавления / доставки / оплаты,
    «На доставке сегодня». Считает база (orders_all_list): фильтр, которого у раздела нет (админ логистики, внешний ID
@@ -30,7 +32,7 @@ function oaPext(){return String(oaF.pext||'').split(/[\s,;]+/).map(x=>x.trim()).
 function oaAddOff(){return oaF.addDef&&!!(oaF.ks.length||oaF.kz.length||oaF.cno.length||oaPext().length||oaF.dfrom||oaF.dto||oaF.pfrom||oaF.pto||String(oaF.q||'').trim().length>=3);}
 function oaPipName(id){if(id==='-')return 'не указан';const ip=(S.post_ips||[]).find(x=>x.id===id);return (ip&&ip.name)||'—';}
 function oaParams(){
-  const off=oaAddOff(),p={q:oaF.q,section:oaF.section,delivery:oaF.delivery,from:off?'':oaF.from,to:off?'':oaF.to,
+  const off=oaAddOff(),p={q:oaF.q,section:oaF.section,delivery:oaDkLock()||oaF.delivery,from:off?'':oaF.from,to:off?'':oaF.to,
     dfrom:oaF.dfrom,dto:oaF.dto,pfrom:oaF.pfrom,pto:oaF.pto,limit:oaPer,offset:(oaPage-1)*oaPer};
   if(oaSort.key){p.sort=oaSort.key;p.dir=String(oaSort.dir);}
   ['partners','ks','kz','cst','cno','admins'].forEach(k=>{if(oaF[k].length)p[k]=oaF[k];});
@@ -566,6 +568,7 @@ async function oaExport(){
 function renderOrdersAll(){
   if(!ordersAllCan()){$('main').innerHTML='<div class="empty"><div class="big">Нет доступа</div></div>';return;}
   if(!oaInit){oaInit=true;oaF.from=localToday();oaF.to=localToday();}
+  if(oaDkLock())oaF.delivery=oaDkLock();
   if(!oaData||oaData.key!==oaKey())oaLoad();
   const d=oaData&&oaData.key===oaKey()?oaData:null;
   // отмеченные строки страницы держим свежими (после правки статус в них мог смениться)
@@ -588,7 +591,7 @@ function renderOrdersAll(){
       </div>
       <div class="inbf-grid">
         <button type="button" id="oaPartner" class="inbf-pick${oaF.partners.length?' on':''}" title="Партнёр: можно отметить нескольких — партнёры Jyldam и Fullfilment">${esc(oaF.partners.length?oaPickLabel('Партнёр',oaF.partners,oaPartnerName):'Все партнёры')}</button>
-        <select id="oaDk"><option value="">Все типы доставки</option><option value="courier" ${oaF.delivery==='courier'?'selected':''}>Курьерская</option><option value="mail" ${oaF.delivery==='mail'?'selected':''}>Почтовая</option></select>
+        ${oaDkLock()?'':`<select id="oaDk"><option value="">Все типы доставки</option><option value="courier" ${oaF.delivery==='courier'?'selected':''}>Курьерская</option><option value="mail" ${oaF.delivery==='mail'?'selected':''}>Почтовая</option></select>`}
         <button type="button" id="oaKs" class="inbf-pick${oaF.ks.length?' on':''}" title="Статус отправки — как в панели KET. Можно несколько; заказы покажутся за все даты">${esc(oaPickLabel('Статус отправки',oaF.ks,c=>oaKsName('ks',c)))}</button>
         <button type="button" id="oaKz" class="inbf-pick${oaF.kz.length?' on':''}" title="Статус посылки — как в панели KET. Можно несколько; заказы покажутся за все даты">${esc(oaPickLabel('Статус посылки',oaF.kz,c=>oaKsName('kz',c)))}</button>
         <button type="button" id="oaCity" class="inbf-pick${oaF.cities.length?' on':''}" title="Город доставки (тип доставки KET); у заказов Jyldam — их курьерский город">${esc(oaPickLabel('Город доставки',oaF.cities,k=>oaCityLabels[k]||k))}</button>
@@ -605,7 +608,7 @@ function renderOrdersAll(){
       </div>
       <div class="inb-dr-row">${['add','del','pay'].map(k=>{const v=oaDrValue(k);
         return `<button type="button" class="inb-dr${v.on?' on':''}" data-oadr="${k}" title="${esc(v.title)}"><span class="inb-dr-ic" aria-hidden="true"></span><span class="inb-dr-k">${esc(v.name)}</span><span class="inb-dr-v">${esc(v.text)}</span>${v.on?'<span class="inb-dr-x" data-oadrx="'+k+'" title="Снять">×</span>':''}</button>`;}).join('')}
-        <label class="inb-ontoday${oaOnToday()?' on':''}" title="Курьерские · статус отправки «Отправлен» · статус посылки «На доставку» · дата доставки сегодня"><input type="checkbox" id="oaOnToday" ${oaOnToday()?'checked':''}> На доставке сегодня</label>
+        ${oaDkLock()==='mail'?'':`<label class="inb-ontoday${oaOnToday()?' on':''}" title="Курьерские · статус отправки «Отправлен» · статус посылки «На доставку» · дата доставки сегодня"><input type="checkbox" id="oaOnToday" ${oaOnToday()?'checked':''}> На доставке сегодня</label>`}
         <button type="button" class="btn ghost sm oa-clear" id="oaReset" title="Снять все фильтры">× Сбросить</button>
         <button type="button" class="btn sm ghost" id="oaRefresh">⟳ Обновить</button>
       </div>
@@ -639,7 +642,7 @@ function renderOrdersAll(){
   if(prevQ){q.focus();try{q.setSelectionRange(prevQ.s,prevQ.s);}catch(e){}}
   let qt=null;q.oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{oaF.q=q.value.trim();go();},400);};
   q.onkeydown=ev=>{if(ev.key==='Enter'){clearTimeout(qt);oaF.q=q.value.trim();go();}};
-  $('oaDk').onchange=e=>{oaF.delivery=e.target.value;go();};
+  if($('oaDk'))$('oaDk').onchange=e=>{oaF.delivery=e.target.value;go();};
   document.querySelectorAll('[data-oasec2]').forEach(b=>b.onclick=()=>{oaF.section=b.dataset.oasec2;go();});
   // окна фильтров — то же, что во вкладке Fullfilment (inbPickPop, inbDateRangePop из js/37)
   const pick=(btn,o,key)=>inbPickPop(btn,{...o,picked:oaF[key],apply:ids=>{oaF[key]=ids;go();}});
@@ -718,10 +721,10 @@ function renderOrdersAll(){
       onApply:(f,t,pk)=>{if(pk==='def'){f=localDaysAgo(1);t=localToday();}oaF[F[0]]=f||'';oaF[F[1]]=t||'';if(k==='add')oaF.addDef=false;go();}});});
   document.querySelectorAll('[data-oadrx]').forEach(x=>x.onclick=e=>{e.stopPropagation();const k=x.dataset.oadrx;
     if(k==='add'){oaF.from='';oaF.to='';oaF.addDef=false;}else if(k==='del'){oaF.dfrom='';oaF.dto='';}else{oaF.pfrom='';oaF.pto='';}go();});
-  $('oaOnToday').onchange=e=>{const on=e.target.checked;
+  if($('oaOnToday'))$('oaOnToday').onchange=e=>{const on=e.target.checked;
     if(on){oaF.delivery='courier';oaF.ks=['0'];oaF.kz=['2'];oaF.dfrom=td;oaF.dto=td;}
     else{oaF.delivery='';oaF.ks=[];oaF.kz=[];oaF.dfrom='';oaF.dto='';}go();};
-  $('oaReset').onclick=()=>{oaF=oaFresh();oaF.from=td;oaF.to=td;go();};
+  $('oaReset').onclick=()=>{oaF=oaFresh();oaF.from=td;oaF.to=td;if(oaDkLock())oaF.delivery=oaDkLock();go();};
   $('oaRefresh').onclick=()=>{oaData=null;oaLoad();};
   if($('oaRetry'))$('oaRetry').onclick=()=>{oaData=null;oaLoad();};
   document.querySelectorAll('[data-oapage]').forEach(btn=>btn.onclick=()=>{const k=btn.dataset.oapage;
