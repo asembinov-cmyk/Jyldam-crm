@@ -426,6 +426,28 @@ function inbCourierRegWorkbook(list,cityOf){
   XLSX.utils.book_append_sheet(wb,ws,'Реестр заказов');
   return {wb,cols:head.length};
 }
+/* «📦 Упаковочный лист» в «Действии» Fullfilment (15.12.2026, просьба владельца): тот же реестр товара,
+   что в архивах курьерской доставки и почты, но отдельным файлом и по любым заказам — курьерским и почтовым.
+   Отмеченные галочками, а без отметок — все по текущим фильтрам. */
+let _inbPackBusy=false;
+async function inbPackListDownload(all){
+  if(_inbPackBusy)return;
+  if(typeof XLSX==='undefined'){toast('Библиотека Excel ещё загружается — нажмите ещё раз через пару секунд');return;}
+  const list=all||[];
+  if(!list.length){toast('Нет заказов: отметьте их галочками или выберите фильтры');return;}
+  if(list.length>5000){showInfo('Слишком много заказов',`<div class="hint">В упаковочный лист попало бы <b>${list.length}</b> заказов. Сузьте фильтры или отметьте нужные заказы галочками — за раз не больше 5000.</div>`);return;}
+  _inbPackBusy=true;
+  toast(`Собираем упаковочный лист: ${list.length} заказов…`,30000);
+  try{
+    let itemsOk=true;
+    try{itemsOk=typeof inbEnsureItems==='function'?await inbEnsureItems(list):true;}catch(e){itemsOk=false;}
+    if(typeof refreshInboundLookups==='function')refreshInboundLookups();
+    const pack=kpPackWorkbook('cpa',list.map(o=>({_o:o})));
+    kpDownloadBytes(xlsPrintBytes(pack.wb),`Упаковочный_лист_${kpStamp()}_${list.length}.xls`,'application/vnd.ms-excel');
+    toast(`Упаковочный лист: заказов ${pack.orders}, партнёров ${pack.partners}, товаров ${pack.total}`+(itemsOk?'':' · состав части заказов прочитать не удалось'),8000);
+  }catch(e){console.warn('упаковочный лист не собрался',e);toast('Не удалось собрать упаковочный лист: '+(e&&e.message||e),8000);}
+  finally{_inbPackBusy=false;}
+}
 async function inbCourierRegistry(all){
   if(_inbCrBusy)return;
   if(typeof XLSX==='undefined'){toast('Библиотека Excel ещё загружается — нажмите ещё раз через пару секунд');return;}
