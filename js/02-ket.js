@@ -1571,6 +1571,14 @@ async function autoRefreshTick(){
 /* ---------- ХЕЛПЕРЫ ИМЁН ---------- */
 const cityName=id=>(S.cities.find(c=>c.id===id)||{}).name||'—';
 const districtName=id=>(S.districts.find(d=>d.id===id)||{}).name||'—';
+/* РАЙОНЫ ДВУХ ВИДОВ (16.12.2026, просьба владельца): районы заборов (districts.kind='pickup' —
+   «Верхний / Нижний район», «Левый / Правый берег») — для заявок, партнёров и курьеров-заборщиков;
+   районы Fullfilment ('cpa' — настоящие названия районов) — для заказов Fullfilment.
+   keepId — уже выбранный район остаётся в списке, даже если он другого вида. */
+function districtsOf(kind,cityId,keepId){
+  const all=S.districts||[];const known=all.some(d=>d.kind);
+  return all.filter(d=>(!cityId||d.city_id===cityId)&&(d.id===keepId||!known||(kind==='pickup'?d.kind==='pickup':d.kind!=='pickup')));
+}
 const courierName=id=>(S.couriers.find(c=>c.id===id)||{}).fio||'—';
 const orderCourierName=id=>(S.order_couriers.find(c=>c.id===id)||{}).fio||'—';
 const salesName=id=>(S.sales.find(s=>s.id===id)||{}).fio||'—';

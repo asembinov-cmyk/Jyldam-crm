@@ -1374,7 +1374,7 @@ function inbXStatusPop(th,kind){
    Выбор лежит в inbFilter.districts (id районов, '-none' — район не указан), отбирает база. */
 function inbDistrictFilterPop(th){
   const cityOf=d=>{const c=(S.cities||[]).find(x=>x.id===d.city_id);return c?(c.name||'—'):'Город не указан';};
-  const list=[...(S.districts||[])].map(d=>({id:d.id,name:(d.name||'—')+' · '+cityOf(d),group:cityOf(d),
+  const list=districtsOf('cpa','').map(d=>({id:d.id,name:(d.name||'—')+' · '+cityOf(d),group:cityOf(d),
       html:`${esc(d.name||'—')} <span class="inb-pp-city">· ${esc(cityOf(d))}</span>`}))
     .sort((a,b)=>a.group.localeCompare(b.group,'ru')||a.name.localeCompare(b.name,'ru'));
   const cc={};list.forEach(x=>{cc[x.group]=(cc[x.group]||0)+1;});
@@ -2241,7 +2241,7 @@ function inbDistrictName(o){
 // районы группами по городам; группа города самого заказа — первой
 function inbDistrictOptions(selId,cityText){
   const by={};
-  (S.districts||[]).forEach(d=>{
+  districtsOf('cpa','',selId).forEach(d=>{
     const c=(S.cities||[]).find(x=>x.id===d.city_id);
     const k=c?(c.name||'—'):'Город не указан';
     (by[k]=by[k]||[]).push(d);

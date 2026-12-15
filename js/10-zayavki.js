@@ -1267,7 +1267,7 @@ function pickupModal(id,readonly){
   const draft=!ro?pickupDrafts[pickupDraftKey(id)]:null;
   const d=draft?Object.assign({},base,draft):base;
   const hasDraft=!!draft;
-  const dOpts=cid=>S.districts.filter(x=>!cid||x.city_id===cid);
+  const dOpts=cid=>districtsOf('pickup',cid,d.district_id);
   const cOpts=(cid,keepId)=>pickupCourierChoices(cid,keepId);
   const dis=ro?'disabled':'';
   // Новая карточка на вкладке «Барахолка» без города и района: их там не заполняют.

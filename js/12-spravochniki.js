@@ -31,7 +31,7 @@ const SET_ICO={
   code:'<svg viewBox="0 0 24 24" fill="none"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 const SET_GROUPS=[
-  ['География',[['cities','Города','pin'],['districts','Районы','grid'],['courier_cities','Курьерские города','truck']]],
+  ['География',[['cities','Города','pin'],['districts','Районы заборов','grid'],['districts_ff','Районы Fullfilment','grid'],['courier_cities','Курьерские города','truck']]],
   ['Люди',[['couriers','Курьеры (заборщики)','user'],['order_couriers','Курьеры по заказам','user'],
            ['sales','Менеджеры продаж','users'],['processors','Менеджеры-обработчики','users'],
            // кто, когда и откуда заходил в CRM — js/40-vhody.js, только администратору
@@ -111,7 +111,7 @@ function renderSettings(){
     try{localStorage.setItem('setClosed',JSON.stringify(cur));}catch(e){}
   });
   if($('setPick'))$('setPick').onchange=e=>{S.dir=e.target.value;saveNav();renderSettings();};
-  const map={partners:dirPartners,cities:dirCities,districts:dirDistricts,couriers:dirCouriers,
+  const map={partners:dirPartners,cities:dirCities,districts:()=>dirDistricts('pickup'),districts_ff:()=>dirDistricts('cpa'),couriers:dirCouriers,
     order_couriers:dirOrderCouriers,sales:dirSales,processors:dirProcessors,statuses:dirStatuses,order_statuses:()=>dirOrderStatuses(''),
     order_statuses_courier:()=>dirOrderStatuses('courier'),order_statuses_cpa:()=>dirOrderStatuses('cpa'),order_statuses_post:()=>dirOrderStatuses('post'),
     ket_push:()=>renderKetPush(),ket_send:()=>dirKetStatuses('send_status'),ket_kz:()=>dirKetStatuses('status_kz'),xst_courier:()=>dirExtraStatuses('courier'),xst_check:()=>dirExtraStatuses('check'),xst_control:()=>dirExtraStatuses('control'),
@@ -530,7 +530,7 @@ function partnerModal(id){
   const p=id?S.partners.find(x=>x.id===id):{name:'',city_id:'',district_id:'',address:'',phone:'',sales_id:'',processor_id:'',tariff_post:'',tariff_courier:'',
     sales_margin_fixed:SALES_MARGIN_NEW_POST,sales_margin_courier:SALES_MARGIN_NEW_COUR,
     chat_orders:true}; // приём заказов сообщением включён всем партнёрам (решение владельца 27.11.2026) — новому тоже
-  const dOpts=cid=>S.districts.filter(d=>!cid||d.city_id===cid);
+  const dOpts=cid=>districtsOf('pickup',cid,p.district_id);
   // «Физ лицо Алматы» и «Физ лицо Астана» — не магазины, а разовые клиенты: адрес и район
   // у каждого заказа свои (для этого в карточке заказа есть отдельное поле
   // «Адрес откуда забрали»). Держать их в карточке партнёра нечем — она одна на всех.
@@ -810,21 +810,26 @@ function cityModal(id){const c=id?S.cities.find(x=>x.id===id):{name:''};
       else{const u=await dbInsert('cities',{name});if(!u)return false;S.cities.push(u);}
       toast('Сохранено');renderSettings();return true;});}
 /* Районы */
-function dirDistricts(){
-  dirGrid({title:'Справочник районов',arrKey:'districts',table:'districts',modalFn:districtModal,emptyText:'Нет районов',
+function dirDistricts(kind){
+  kind=kind==='cpa'?'cpa':'pickup';
+  dirGrid({title:kind==='pickup'?'Районы заборов':'Районы Fullfilment',arrKey:'districts',table:'districts',filterKey:'districts_'+kind,
+    modalFn:id=>districtModal(id,kind),emptyText:'Нет районов',
+    filterRows:rows=>rows.filter(d=>kind==='pickup'?d.kind==='pickup':d.kind!=='pickup'),
     sort:(a,b)=>cityName(a.city_id).localeCompare(cityName(b.city_id))||(a.name||'').localeCompare(b.name||''),
     cols:[
       {key:'name',label:'Район',filter:'text',text:d=>d.name||'',cell:d=>`<strong>${esc(d.name)}</strong>`},
       {key:'city',label:'Город',filter:'select',text:d=>cityName(d.city_id),cell:d=>`<span class="pill gold">${esc(cityName(d.city_id))}</span>`},
     ]});
 }
-function districtModal(id){const d=id?S.districts.find(x=>x.id===id):{name:'',city_id:''};
+function districtModal(id,kind){const d=id?S.districts.find(x=>x.id===id):{name:'',city_id:'',kind:kind||'pickup'};
+  const k=d.kind==='pickup'?'pickup':(d.kind||kind||'pickup');
   if(!S.cities.length){toast('Сначала добавьте город');return;}
   showModal(id?'Район':'Новый район',`
     <div class="field"><label>Название района</label><input id="d_name" value="${esc(d.name)}"></div>
-    <div class="field"><label>Город</label><select id="d_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${d.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>`,
+    <div class="field"><label>Город</label><select id="d_city"><option value="">—</option>${S.cities.map(c=>`<option value="${c.id}" ${d.city_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>Вид района</label><select id="d_kind"><option value="pickup" ${k==='pickup'?'selected':''}>Район заборов — заявки, партнёры, заборщики</option><option value="cpa" ${k!=='pickup'?'selected':''}>Район Fullfilment — заказы Fullfilment</option></select></div>`,
     async()=>{const name=val('d_name').trim();if(!name){toast('Укажите название');return false;}if(!val('d_city')){toast('Выберите город');return false;}
-      const row={name,city_id:val('d_city')};
+      const row={name,city_id:val('d_city'),kind:val('d_kind')==='cpa'?'cpa':'pickup'};
       if(id){const u=await dbUpdate('districts',id,row);if(!u)return false;Object.assign(S.districts.find(x=>x.id===id),u);}
       else{const u=await dbInsert('districts',row);if(!u)return false;S.districts.push(u);}
       toast('Сохранено');renderSettings();return true;});}
@@ -845,7 +850,7 @@ async function courierModal(id){
   const c=id?S.couriers.find(x=>x.id===id):{fio:'',city_id:'',district_id:'',phone:'',id_doc:'',account_id:''};
   const kaspi=id&&typeof settlementsKaspiPhone==='function'?await settlementsKaspiPhone('pickup_courier',id):'';
   if(!S.cities.length){toast('Сначала добавьте город');return;}
-  const dOpts=cid=>S.districts.filter(d=>!cid||d.city_id===cid);
+  const dOpts=cid=>districtsOf('pickup',cid,c.district_id);
   showModal(id?'Курьер':'Новый курьер',`
     <div class="field"><label>ФИО</label><input id="k_fio" value="${esc(c.fio)}"></div>
     <div class="field"><label>Город</label><select id="k_city"><option value="">—</option>${S.cities.map(ct=>`<option value="${ct.id}" ${c.city_id===ct.id?'selected':''}>${esc(ct.name)}</option>`).join('')}</select></div>

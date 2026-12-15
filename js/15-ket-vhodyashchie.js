@@ -204,7 +204,7 @@ const INB_SERVER_COL={
 // колонки, где в заказе лежит id из справочника: набранное в фильтре колонки ищем среди
 // названий справочника и спрашиваем базу по их id (район города и три статуса, db/93)
 const INB_ID_COLS={
-  district:['district_id',()=>S.districts||[]],
+  district:['district_id',()=>districtsOf('cpa','')],
   courier_status:['courier_status_id',()=>extraStatusList('courier')],
   check_status:['check_status_id',()=>extraStatusList('check')],
   control_status:['control_status_id',()=>extraStatusList('control')],
