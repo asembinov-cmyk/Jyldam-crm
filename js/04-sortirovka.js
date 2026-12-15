@@ -671,6 +671,12 @@ ${(auto||wauto)&&!phonePrintOn()&&/iPhone|iPad|Android/i.test(navigator.userAgen
       </label>
       <p class="sp-hint">Для термопринтера, подключённого к телефону: после «Принял» телефон готовит этикетку 100×150 мм
         (почте — бланк, курьерским — накладная) и одной кнопкой отдаёт её в приложение принтера.</p>
+      <label class="sp-auto">
+        <input type="checkbox" id="dlAfter" ${dlAfterOn()?'checked':''}>
+        <span>Скачивать файл сразу после «Принял» (ноутбук)</span>
+      </label>
+      ${dlAfterOn()?`<div class="sp-more">Формат: <select id="dlFmt" style="min-height:34px"><option value="a4" ${dlFmt()==='a4'?'selected':''}>A4</option><option value="label" ${dlFmt()==='label'?'selected':''}>100×150 (термопринтер)</option></select></div>`:''}
+      <p class="sp-hint">Нажали «Принял» — на этом устройстве сразу скачивается PDF: почтовому заказу бланк, курьерскому — накладная QP Express. Автопечать на этом устройстве при этом выключена.</p>
 ${_phoneLast?'      <div class="sp-more"><button class="btn ghost sm" id="phoneAgain">↻ Последняя этикетка в Open Label</button></div>\r\n':''}      ${!isToday?'<p class="sp-hint sp-warn">Выбран прошлый день — автопечать выключена, чтобы не напечатать старое. Кнопкой выше можно напечатать вручную.</p>':''}
       <div class="sp-more">
         <button class="btn ghost sm" id="labelOpenPdf" ${queue.length?'':'disabled'}>Открыть PDF</button>
@@ -710,8 +716,11 @@ function bindLabelPrintPanel(queue,isToday,wq){
   if(wnow)wnow.onclick=()=>printWaybillsFor(wq);
   const wrep=$('waybillReprint');
   if(wrep)wrep.onclick=async()=>{if(_lastWaybillSheet)await printPdfBytes(_lastWaybillSheet);};
+  const dchk=$('dlAfter');
+  if(dchk)dchk.onchange=()=>{setDlAfter(dchk.checked);if(dchk.checked){setLabelAutoPrint(false);setWaybillAutoPrint(false);setPhonePrint(false);}renderSorting();toast(dchk.checked?'После «Принял» файл будет скачиваться сразу':'Скачивание после «Принял» выключено');};
+  const dfmt=$('dlFmt');if(dfmt)dfmt.onchange=()=>{try{localStorage.setItem('jyldam_dl_fmt',dfmt.value);}catch(e){}};
   const pchk=$('phonePrint');
-  if(pchk)pchk.onchange=()=>{setPhonePrint(pchk.checked);if(pchk.checked){setLabelAutoPrint(false);setWaybillAutoPrint(false);}renderSorting();toast(pchk.checked?'Печать с телефона включена: после «Принял» появится кнопка «Отправить в Open Label»':'Печать с телефона выключена');};
+  if(pchk)pchk.onchange=()=>{setPhonePrint(pchk.checked);if(pchk.checked){setLabelAutoPrint(false);setWaybillAutoPrint(false);setDlAfter(false);}renderSorting();toast(pchk.checked?'Печать с телефона включена: после «Принял» появится кнопка «Отправить в Open Label»':'Печать с телефона выключена');};
   const pag=$('phoneAgain');
   if(pag)pag.onclick=()=>{if(_phoneLast)phoneShareFile(_phoneLast.bytes,_phoneLast.name);};
   labelAutoPrintTick(queue,isToday);
@@ -722,7 +731,7 @@ function bindLabelPrintPanel(queue,isToday,wq){
 function labelAutoPrintTick(queue,isToday){
   if(_labelSingleTimer){clearTimeout(_labelSingleTimer);_labelSingleTimer=null;}
   if(!queue.length)_labelSingleSince=null;
-  if(!isToday||!labelAutoPrintOn()||phonePrintOn()||_labelPrintBusy||!queue.length)return;
+  if(!isToday||!labelAutoPrintOn()||phonePrintOn()||dlAfterOn()||_labelPrintBusy||!queue.length)return;
   // Пауза после неудачной попытки. Без неё автопечать зацикливается: печать не
   // удалась → заказ остался в очереди → перерисовка → снова попытка, и так без
   // конца, десятки запросов в секунду. Ловилось на проверке.
@@ -883,7 +892,7 @@ async function printWaybillsFor(orders){
   }
 }
 function waybillAutoTick(wq,isToday){
-  if(!isToday||!waybillAutoOn()||phonePrintOn()||_waybillBusy||!wq.length)return;
+  if(!isToday||!waybillAutoOn()||phonePrintOn()||dlAfterOn()||_waybillBusy||!wq.length)return;
   if(Date.now()<_waybillPauseUntil)return;
   printWaybillsFor(wq);
 }
@@ -1349,9 +1358,60 @@ function phoneDeliver(bytes,name,o,kind){
   if(!phoneIosSafari()){phoneDownload(bytes,name);phoneShareSheet(bytes,name,o,kind,1,'dl');return;}
   phoneShareSheet(bytes,name,o,kind);
 }
+/* «ПРИНЯЛ» НА НОУТБУКЕ — ФАЙЛ СРАЗУ СКАЧИВАЕТСЯ (15.12.2026, просьба владельца). Галочка
+   «Скачивать файл сразу после «Принял»» своя у каждого устройства (jyldam_dl_after_accept),
+   формат — A4 или 100×150 (jyldam_dl_fmt). Отметка печати занимается так же, как у автопечати:
+   второе устройство этот заказ не напечатает. Не собралось — отметка снимается. */
+const DL_AFTER_KEY='jyldam_dl_after_accept';
+function dlAfterOn(){try{return localStorage.getItem(DL_AFTER_KEY)==='1';}catch(e){return false;}}
+function setDlAfter(on){try{localStorage.setItem(DL_AFTER_KEY,on?'1':'0');}catch(e){}}
+function dlFmt(){try{return localStorage.getItem('jyldam_dl_fmt')==='label'?'label':'a4';}catch(e){return 'a4';}}
+async function dlAfterAccept(o){
+  try{
+    const thermal=dlFmt()==='label';
+    if(isCourierDelivery(o.delivery_id)){
+      if(!('waybill_printed_at' in o)||o.waybill_printed_at)return;
+      const {claimed,error}=await claimWaybills([o]);
+      if(error){toast('Не удалось отметить накладную: '+error.message);return;}
+      if(!claimed.length){toast('Накладную этого заказа уже печатали');return;}
+      const it=orderWaybillItems(claimed);
+      let bytes=await generateQpWaybillsPdf(it);
+      if(bytes&&thermal){const n=Math.max(1,(it[0].lines||[]).length);bytes=await qpWaybillToThermal(bytes,n*9>(QPW.H/2-357));}
+      if(!bytes){await sb.from('orders').update({waybill_printed_at:null,waybill_printed_by:null}).eq('id',o.id);toast('Не удалось собрать накладную');return;}
+      _lastWaybillSheet=bytes;
+      phoneDownload(bytes,`Накладная_${o.code||''}.pdf`);
+      toast('Накладная скачана · заказ '+(o.code||''));
+      return;
+    }
+    let cur=null;
+    for(let i=0;i<3;i++){
+      const {data}=await sb.from('orders').select('*').eq('id',o.id).single();
+      cur=data;if(cur&&cur.post_ip_id&&String(cur.track||'').trim())break;
+      await new Promise(r=>setTimeout(r,1200));
+    }
+    if(cur)Object.assign(o,cur);
+    if(o.label_printed_at)return;
+    if(!o.post_ip_id||!String(o.track||'').trim()){
+      toast('Бланк не готов: у заказа нет '+(!o.post_ip_id?'«ИП для Почты»':'трек-номера')+'. Впишите вес — система поставит их сама');
+      return;
+    }
+    const {claimed,error}=await claimLabels([o]);
+    if(error){toast('Не удалось отметить бланк: '+error.message);return;}
+    if(!claimed.length){toast('Бланк этого заказа уже печатали');return;}
+    const bytes=thermal?await phoneLabelsBytes(claimed):await buildMailLabelSheet(claimed);
+    if(!bytes){await unclaimLabels(claimed);toast('Не удалось собрать бланк');return;}
+    _lastLabelSheet=bytes;
+    phoneDownload(bytes,`Бланк_${o.code||''}.pdf`);
+    toast('Бланк скачан · заказ '+(o.code||''));
+  }catch(e){
+    console.error('скачивание после «Принял»',e);
+    toast('Ошибка: '+(e&&e.message||e));
+  }
+}
 // зовётся после удачного «Принял» на этом устройстве
 async function phonePrintAfterAccept(o){
-  if(!phonePrintOn()||!o||!o.sorted_at){phoneWinDrop();return;}
+  if(!phonePrintOn()){phoneWinDrop();if(dlAfterOn()&&o&&o.sorted_at)return dlAfterAccept(o);return;}
+  if(!o||!o.sorted_at){phoneWinDrop();return;}
   try{
     const courier=isCourierDelivery(o.delivery_id);
     if(courier){
