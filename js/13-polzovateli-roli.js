@@ -957,6 +957,8 @@ function staffModal(id){
         <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
       ${isAdmin()&&Object.prototype.hasOwnProperty.call(u,'cpa_sum_mail')?`<div class="field full"><label class="pom-paid"><input type="checkbox" id="u_sum_mail" ${u.cpa_sum_mail?'checked':''}> Менять сумму почтовых заказов Fullfilment</label>
         <span class="hint">Только почтовые заказы. Каждое изменение суммы записывается: кто, когда, было, стало и на сколько — Fullfilment → «Действие» → «Журнал изменений сумм».</span></div>`:''}
+      ${isAdmin()&&Object.prototype.hasOwnProperty.call(u,'logist_free')?`<div class="field full"><label class="pom-paid"><input type="checkbox" id="u_logist_free" ${u.logist_free?'checked':''}> Менять статус посылки и дату у заказов других операторов логистики</label>
+        <span class="hint">Для оператора логистики: заказы, закреплённые за другим оператором, ему тоже открыты. Закрепление за прежним оператором при этом не меняется.</span></div>`:''}
       ${isAdmin()?staffViewPrefsHtml(u):''}
       ${holderNow?`<div class="st-sec" id="u_kaspi_sec">Взаиморасчёты: счёт курьеру</div>
       <div class="field full" id="u_kaspi_field"><label>Номер Kaspi курьера — на него приходит счёт, когда курьер сдаёт собранные деньги</label><input id="u_kaspi" inputmode="numeric" ${typeof stCanIssue==="function"&&stCanIssue()?"":"disabled"}><span class="hint">${typeof stCanIssue==="function"&&stCanIssue()?"":"Меняет только тот, у кого право «Взаиморасчёты → редактирование». "}Это не номер терминала Kaspi Pay (его кассир вписывается в блоке «Терминал Kaspi Pay курьера»), не телефон входа и не WhatsApp. Можно оставить пустым.</span></div>`:''}
@@ -1029,6 +1031,7 @@ function staffModal(id){
         const tv=t?+t:null;if(tv!==(u.courier_tariff!=null?+u.courier_tariff:null))row.courier_tariff=tv;}
       if(cOk&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
       if(isAdmin()&&$('u_sum_mail')&&!!$('u_sum_mail').checked!==!!u.cpa_sum_mail)row.cpa_sum_mail=!!$('u_sum_mail').checked;
+      if(isAdmin()&&$('u_logist_free')&&!!$('u_logist_free').checked!==!!u.logist_free)row.logist_free=!!$('u_logist_free').checked;
       let ketBackfill=false;
       if(cOk&&$('u_ketcno')){const v=val('u_ketcno').split(/[\s,;]+/).filter(Boolean);
         if(v.some(x=>!/^\d{1,9}$/.test(x))){stTabShow('access');toast('Номер курьера в KET — числа через запятую');return false;}

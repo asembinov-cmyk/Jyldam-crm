@@ -2698,7 +2698,7 @@ async function inbBulkEditApply(ids){
   if(d&&!/^\d{4}-\d{2}-\d{2}$/.test(d)){toast('Дата доставки указана неверно');return false;}
   if(d)parts.push('дата доставки '+fmtDate(d));
   if(!parts.length){toast('Выберите, что изменить');return false;}
-  const myOp=(typeof inbIsLogist==='function'&&inbIsLogist())?String((S.me&&(S.me.full_name||S.me.email))||'').trim():'';
+  const myOp=(typeof inbIsLogist==='function'&&inbIsLogist()&&!(S.me&&S.me.logist_free))?String((S.me&&(S.me.full_name||S.me.email))||'').trim():'';
   let done=0,dated=0,fail='';const changed=new Map();
   if(Object.keys(patch).length){
     for(let i=0;i<ids.length;i+=200){
@@ -2837,7 +2837,7 @@ async function inbBulkStatusApply(ids){
   /* Статус курьера из набора «ОПЛ Общие» меняют только администратор и администратор логистики: остальным
      такие заказы из запроса исключаются, иначе база отказала бы всей пачке из-за одного заказа. */
   const lockIds=(what==='courier'&&!courierStatusUnlockerCpa()&&!(courierStatusUnlocker()&&!clear&&courierStatusLockedId(v)))?(S.extraStatuses||[]).filter(s=>s.kind==='courier'&&s.opl_common).map(s=>s.id):[];
-  const myOp=(typeof inbIsLogist==='function'&&inbIsLogist())?String((S.me&&(S.me.full_name||S.me.email))||'').trim():'';
+  const myOp=(typeof inbIsLogist==='function'&&inbIsLogist()&&!(S.me&&S.me.logist_free))?String((S.me&&(S.me.full_name||S.me.email))||'').trim():'';
   outer:
   for(const job of jobs){
     for(let i=0;i<ids.length;i+=200){

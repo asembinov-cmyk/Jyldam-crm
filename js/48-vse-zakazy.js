@@ -507,7 +507,7 @@ async function oaBulkApply(rows){
   // --- Fullfilment ---
   const cIds=cpa.filter(live).map(x=>x.id);
   const pc={};if(send)pc.send_status=send;if(kz)pc.status_kz=kz;if(cst)pc.courier_status_id=cst;if(cno)pc.courier_no=cno;
-  const myOp=(typeof inbIsLogist==='function'&&inbIsLogist())?String((S.me&&(S.me.full_name||S.me.email))||'').trim():'';
+  const myOp=(typeof inbIsLogist==='function'&&inbIsLogist()&&!(S.me&&S.me.logist_free))?String((S.me&&(S.me.full_name||S.me.email))||'').trim():'';
   if(cIds.length&&Object.keys(pc).length){
     for(let i=0;i<cIds.length&&!fail;i+=200){
       let q=sb.from('inbound_orders').update(pc).in('id',cIds.slice(i,i+200));
