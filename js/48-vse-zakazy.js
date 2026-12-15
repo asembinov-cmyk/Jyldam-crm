@@ -49,7 +49,7 @@ function oaParams(){
 /* СТАТУС ЗАКАЗА JYLDAM в фильтре: одноимённые статусы курьерского и почтового набора стоят в списке один раз,
    выбранное название отбирает заказы с этим статусом из любого набора (как в гриде «Заказов»). Набор «СРА к/с»
    не берём — у заказов Fullfilment статус заказа на экране не ведётся. */
-function oaOstAll(){return (S.orderStatuses||[]).filter(s=>(typeof statusKind==='function'?statusKind(s):(s.kind||''))!=='cpa');}
+function oaOstAll(){const bar=canMod('baraholka');return (S.orderStatuses||[]).filter(s=>(typeof statusKind==='function'?statusKind(s):(s.kind||''))!=='cpa'&&(bar||s.section!=='baraholka'));}
 function oaOstKey(s){return typeof statusNameKey==='function'?statusNameKey(s):String((s&&s.name)||'').trim().toLowerCase();}
 function oaOstList(){const seen=new Set();return oaOstAll().filter(s=>{const k=oaOstKey(s);if(!k||seen.has(k))return false;seen.add(k);return true;});}
 function oaOstIds(){
@@ -594,7 +594,7 @@ function renderOrdersAll(){
         <button type="button" id="oaCity" class="inbf-pick${oaF.cities.length?' on':''}" title="Город доставки (тип доставки KET); у заказов Jyldam — их курьерский город">${esc(oaPickLabel('Город доставки',oaF.cities,k=>oaCityLabels[k]||k))}</button>
         <button type="button" id="oaCst" class="inbf-pick${oaF.cst.length?' on':''}" title="Статус курьера: можно несколько">${esc(oaCstLabel())}</button>
         <button type="button" id="oaCno" class="inbf-pick${oaF.cno.length?' on':''}" title="Курьеры: можно несколько — их заказы за любые даты">${esc(oaPickLabel('Курьер',oaF.cno,oaCnoName))}</button>
-        <button type="button" id="oaOst" class="inbf-pick${oaF.ost.length?' on':''}" title="Статус заказа Jyldam и Jyldam Almaty Baraholka; у заказов Fullfilment его нет">${esc(oaPickLabel('Статус заказа',oaF.ost,oaOstName))}</button>
+        <button type="button" id="oaOst" class="inbf-pick${oaF.ost.length?' on':''}" title="Статус заказа Jyldam${canMod('baraholka')?' и Jyldam Almaty Baraholka':''}; у заказов Fullfilment его нет">${esc(oaPickLabel('Статус заказа',oaF.ost,oaOstName))}</button>
         <button type="button" id="oaPost" class="inbf-pick${oaF.post.length?' on':''}" title="Статус почты из KET: принято ли отправление на почте, вернулось ли">${esc(oaPickLabel('Статус почты',oaF.post,n=>n==='-none'?'нет статуса':n))}</button>
         <button type="button" id="oaPip" class="inbf-pick${(oaF.pip||[]).length?' on':''}" title="ИП для Почты (отправитель из KET или выбранный у нас): можно несколько, есть «ИП не указан»">${esc(oaPickLabel('ИП для Почты',oaF.pip||[],oaPipName))}</button>
         <button type="button" id="oaKps" class="inbf-pick${(oaF.kps||[]).length?' on':''}" title="Статус последнего счёта Kaspi Pay по заказу: можно несколько">${esc(oaPickLabel('Статус оплаты Pay',oaF.kps||[],k=>((typeof KPS_FILTER!=='undefined'?KPS_FILTER:[]).find(x=>x[0]===k)||[k,k])[1]))}</button>
@@ -646,7 +646,7 @@ function renderOrdersAll(){
   $('oaPartner').onclick=async e=>{e.stopPropagation();const btn=e.currentTarget;
     if(!(S.warehouse_partners||[]).length&&canMod('ket_orders')){const r=await sb.from('warehouse_partners').select('id,name').order('name');if(!r.error)S.warehouse_partners=r.data||[];}
     const list=[];
-    if(canMod('orders')||canMod('baraholka'))(S.partners||[]).forEach(p=>list.push({id:'p:'+p.id,name:p.name||'—',group:p.is_baraholka?'bar':'jy'}));
+    (S.partners||[]).forEach(p=>{const g=p.is_baraholka?'bar':'jy';if(g==='bar'?canMod('baraholka'):canMod('orders'))list.push({id:'p:'+p.id,name:p.name||'—',group:g});});
     if(canMod('ket_orders'))(S.warehouse_partners||[]).forEach(p=>list.push({id:'w:'+p.id,name:p.name||'—',group:'cpa'}));
     list.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ru'));
     const cnt=g=>list.filter(x=>x.group===g).length;
