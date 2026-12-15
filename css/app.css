@@ -5191,3 +5191,12 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
   .inb2 .oa-pgbar .oa-selinfo{font-size:13px;color:#4A5270}
 }
 #oaTable{overscroll-behavior-x:contain}
+/* ПОЛЗУНОК ВИДЕН ВСЕГДА (15.12.2026, «не вижу ползунок»): на Mac полосы прокрутки прячутся, пока ими не двигают,
+   и нижняя полоса #inbHScroll выглядела пустой белой полоской. Свой вид полосы в Chrome и Safari не прячется. */
+#inbHScroll{height:18px}
+#inbHScroll::-webkit-scrollbar,#oaTable::-webkit-scrollbar,#inboundTable::-webkit-scrollbar{height:14px}
+#inbHScroll::-webkit-scrollbar-track,#oaTable::-webkit-scrollbar-track,#inboundTable::-webkit-scrollbar-track{background:#E9EDF8}
+#inbHScroll::-webkit-scrollbar-thumb,#oaTable::-webkit-scrollbar-thumb,#inboundTable::-webkit-scrollbar-thumb{background:#8F9BC2;border-radius:9px;border:3px solid #E9EDF8;min-width:60px}
+#inbHScroll::-webkit-scrollbar-thumb:hover,#oaTable::-webkit-scrollbar-thumb:hover,#inboundTable::-webkit-scrollbar-thumb:hover{background:#5E6A94}
+@supports not selector(::-webkit-scrollbar){#inbHScroll,#oaTable,#inboundTable{scrollbar-width:auto;scrollbar-color:#8F9BC2 #E9EDF8}}
+@media (max-width:760px){#oaTable::-webkit-scrollbar,#inboundTable::-webkit-scrollbar{height:0}}

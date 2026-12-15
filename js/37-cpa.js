@@ -1782,7 +1782,7 @@ function inbHScrollUpdate(){
   }
   b.style.display='block';
   b.style.left=r.left+'px';b.style.width=r.width+'px';
-  b.style.top=(floor-16)+'px';
+  b.style.top=(floor-18)+'px';
   b.firstChild.style.width=sc.scrollWidth+'px';
   if(performance.now()-_inbHsBarAt>=INB_HS_GAP&&Math.abs(b.scrollLeft-sc.scrollLeft)>=1){_inbHsTblAt=performance.now();b.scrollLeft=sc.scrollLeft;}
 }
