@@ -5200,3 +5200,8 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 #inbHScroll::-webkit-scrollbar-thumb:hover,#oaTable::-webkit-scrollbar-thumb:hover,#inboundTable::-webkit-scrollbar-thumb:hover{background:#5E6A94}
 @supports not selector(::-webkit-scrollbar){#inbHScroll,#oaTable,#inboundTable{scrollbar-width:auto;scrollbar-color:#8F9BC2 #E9EDF8}}
 @media (max-width:760px){#oaTable::-webkit-scrollbar,#inboundTable::-webkit-scrollbar{height:0}}
+
+/* «Все заказы»: перетаскивание столбцов (15.12.2026) */
+#oaTable th.oa-th{cursor:grab}
+#oaTable th.oa-th-drag{opacity:.4}
+#oaTable th.oa-th-over{box-shadow:inset 2px 0 0 var(--rust)}

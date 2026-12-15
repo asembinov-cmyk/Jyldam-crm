@@ -25,8 +25,22 @@ const OA_SORT={'Раздел':'sec','ID':'code','Создан':'created','Дос
   'Город':'city','Тип доставки':'dk','Статус заказа':'st','Статус отправки':'ks','Статус посылки':'kz','Статус почты':'post',
   'Статус курьера':'cst','Статус проверки':'chk','Статус контроля':'ctl','Курьер':'cno','Админ логистики':'adm','Сумма':'amount',
   'Дата оплаты':'pay','Трек':'track'};
-function oaTh(t){const k=OA_SORT[t];if(!k)return `<th>${t}</th>`;const on=oaSort.key===k;
-  return `<th>${t}<span class="inb-sort${on?' on':''}" data-oasort="${k}" title="${on?(oaSort.dir===1?'Отсортировано А→Я. Нажмите — Я→А':'Отсортировано Я→А. Нажмите — вернуть как было'):'Сортировать А→Я'}">${on?(oaSort.dir===1?'▲':'▼'):'⇅'}</span></th>`;}
+// столбцы можно переставлять мышкой (15.12.2026): порядок — у каждого сотрудника свой (userPref 'oaColOrder')
+const OA_COLS=["Раздел","ID","Создан","Доставка","Отправитель","Клиент","Телефон","Город","Тип доставки","Статус заказа","Статус заборщика",
+  "Статус отправки","Статус посылки","Статус почты","Статус курьера","Статус проверки","Статус контроля","Курьер","Админ логистики","Сумма",
+  "Дата оплаты","Статус оплаты Pay","Трек","Комментарий"];
+let oaColOrder=null;
+function oaCols(){
+  if(!oaColOrder){let o=typeof userPref==='function'?userPref('oaColOrder'):undefined;
+    if(!Array.isArray(o)){try{o=JSON.parse(localStorage.getItem('up:'+((S.me&&S.me.id)||'')+':oaColOrder')||'null');}catch(e){o=null;}}
+    o=Array.isArray(o)?o.filter(k=>OA_COLS.includes(k)):[];
+    OA_COLS.forEach((k,i)=>{if(!o.includes(k)){const prev=OA_COLS[i-1],at=prev?o.indexOf(prev):-1;o.splice(at+1,0,k);}});
+    oaColOrder=o;}
+  return oaColOrder;
+}
+function oaTh(t){const k=OA_SORT[t],dr=`draggable="true" class="oa-th" data-oacol="${t}" title="Перетащите, чтобы переставить столбец"`;
+  if(!k)return `<th ${dr}>${t}</th>`;const on=oaSort.key===k;
+  return `<th ${dr}>${t}<span class="inb-sort${on?' on':''}" data-oasort="${k}" title="${on?(oaSort.dir===1?'Отсортировано А→Я. Нажмите — Я→А':'Отсортировано Я→А. Нажмите — вернуть как было'):'Сортировать А→Я'}">${on?(oaSort.dir===1?'▲':'▼'):'⇅'}</span></th>`;}
 function oaPext(){return String(oaF.pext||'').split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean).slice(0,500);}
 // дата добавления «по умолчанию» (сегодня) снимается фильтрами, которые ищут по всем датам — как в Fullfilment
 function oaAddOff(){return oaF.addDef&&!!(oaF.ks.length||oaF.kz.length||oaF.cno.length||oaPext().length||oaF.dfrom||oaF.dto||oaF.pfrom||oaF.pto||String(oaF.q||'').trim().length>=3);}
@@ -133,33 +147,35 @@ function oaRowHtml(r,i){
   const post=String(r.post||'').trim(),postAt=post&&r.post_at&&typeof extraStatusAtText==='function'?extraStatusAtText(r.post_at):'';
   const note=String(r.note||'').trim();
   const disc=r.sec==='cpa'&&r.price!=null&&r.amount!=null&&Math.round(+r.price)!==Math.round(+r.amount);
+  const c={};
+  c['Раздел']=`<td data-label="Раздел"><span class="oa-sec oa-sec-${r.sec}">${esc(OA_SEC[r.sec]||r.sec)}</span></td>`;
+  c['ID']=`<td data-label="ID"><span class="id-copy"><strong>${esc(r.code||'—')}</strong>${r.code&&typeof copyBtn==='function'?copyBtn(r.code):''}</span>${r.ext?`<small class="cell-time">внешний ${esc(r.ext)}</small>`:''}${r.pext?`<small class="cell-time">партнёра ${esc(r.pext)}</small>`:''}</td>`;
+  c['Создан']=`<td data-label="Создан">${oaDay(r.created_at)}${ct.time?`<small class="cell-time">${esc(ct.time)}</small>`:''}</td>`;
+  c['Доставка']=`<td data-label="Доставка">${oaDay(r.dday)}</td>`;
+  c['Отправитель']=`<td data-label="Отправитель">${esc(r.who||'—')}</td>`;
+  c['Клиент']=`<td data-label="Клиент">${esc(r.client||'—')}</td>`;
+  c['Телефон']=`<td data-label="Телефон">${oaPhone(r)}</td>`;
+  c['Город']=`<td data-label="Город">${esc(oaCity(r)||'—')}</td>`;
+  c['Тип доставки']=`<td data-label="Тип доставки">${r.dk==='mail'?'Почтовая':r.dk==='courier'?'Курьерская':'—'}</td>`;
+  c['Статус заказа']=`<td data-label="Статус заказа">${oaEd(r,'st',oaTag(st))}</td>`;
+  c['Статус заборщика']=`<td data-label="Статус заборщика">${oaTag(oaPickupSt(r))}</td>`;
+  c['Статус отправки']=`<td data-label="Статус отправки">${oaEd(r,'ks',oaTag(ks,r.ks==='5'?'ok':r.ks==='4'?'bad':''))}</td>`;
+  c['Статус посылки']=`<td data-label="Статус посылки">${oaEd(r,'kz',oaTag(kz))}</td>`;
+  c['Статус почты']=`<td data-label="Статус почты">${oaTag(post,/возврат/i.test(post)?'bad':'')}${postAt?`<div class="xst-at">${esc(postAt)}</div>`:''}</td>`;
+  c['Статус курьера']=`<td data-label="Статус курьера">${oaEd(r,'cst',oaTag(cst,oaCstGreen(r)?'ok':''))}${cstSub}</td>`;
+  c['Статус проверки']=`<td data-label="Статус проверки">${oaEd(r,'chk',oaTag(oaXSt(r,'check')))}</td>`;
+  c['Статус контроля']=`<td data-label="Статус контроля">${oaEd(r,'ctl',oaTag(oaXSt(r,'control')))}</td>`;
+  c['Курьер']=`<td data-label="Курьер">${oaEd(r,'cno',cour?esc(cour):'<span class="oa-na">—</span>')}</td>`;
+  c['Админ логистики']=`<td data-label="Админ логистики">${esc(r.adm||'—')}${r.oper?`<small class="cell-time">оператор ${esc(r.oper)}</small>`:''}</td>`;
+  c['Сумма']=`<td data-label="Сумма">${oaSumWrap(r,r.paid?'<span class="wh-cat">оплачено отправителем</span>':(r.amount!=null?(disc?'<b class="sum-diff">':'')+Math.round(r.amount).toLocaleString('ru-RU')+' ₸'+(disc?'</b>':''):'—'))}${disc?`<small class="cell-time">без скидки ${Math.round(+r.price).toLocaleString('ru-RU')}</small>`:''}</td>`;
+  c['Дата оплаты']=`<td data-label="Дата оплаты">${oaDay(r.pay)}</td>`;
+  c['Статус оплаты Pay']=typeof kpsCell==='function'?kpsCell(r.sec==='cpa'?'cpa':'orders',r):'<td data-label="Статус оплаты Pay">—</td>';
+  c['Трек']=`<td data-label="Трек">${r.track?`<span class="id-copy">${esc(r.track)}${typeof copyBtn==='function'?copyBtn(r.track):''}</span>`:'—'}</td>`;
+  c['Комментарий']=`<td data-label="Комментарий">${note?`<span class="oa-note" title="${esc(note)}">${esc(note)}</span>`:'—'}</td>`;
   return `<tr class="oa-row oa-${r.sec}${oaSel.has(r.id)?' is-sel':''}${oaCstGreen(r)?' oa-done':''}${String(r.ks==null?'':r.ks)==='5'?' oa-paid':''}" data-oaid="${esc(r.id)}" data-oasec="${esc(r.sec)}">
     <td class="oa-ck" data-label="Отметить"><input type="checkbox" data-oack="${esc(r.id)}" ${oaSel.has(r.id)?'checked':''} aria-label="Отметить заказ"></td>
     <td data-label="№">${(oaPage-1)*oaPer+i+1}</td>
-    <td data-label="Раздел"><span class="oa-sec oa-sec-${r.sec}">${esc(OA_SEC[r.sec]||r.sec)}</span></td>
-    <td data-label="ID"><span class="id-copy"><strong>${esc(r.code||'—')}</strong>${r.code&&typeof copyBtn==='function'?copyBtn(r.code):''}</span>${r.ext?`<small class="cell-time">внешний ${esc(r.ext)}</small>`:''}${r.pext?`<small class="cell-time">партнёра ${esc(r.pext)}</small>`:''}</td>
-    <td data-label="Создан">${oaDay(r.created_at)}${ct.time?`<small class="cell-time">${esc(ct.time)}</small>`:''}</td>
-    <td data-label="Доставка">${oaDay(r.dday)}</td>
-    <td data-label="Отправитель">${esc(r.who||'—')}</td>
-    <td data-label="Клиент">${esc(r.client||'—')}</td>
-    <td data-label="Телефон">${oaPhone(r)}</td>
-    <td data-label="Город">${esc(oaCity(r)||'—')}</td>
-    <td data-label="Тип доставки">${r.dk==='mail'?'Почтовая':r.dk==='courier'?'Курьерская':'—'}</td>
-    <td data-label="Статус заказа">${oaEd(r,'st',oaTag(st))}</td>
-    <td data-label="Статус заборщика">${oaTag(oaPickupSt(r))}</td>
-    <td data-label="Статус отправки">${oaEd(r,'ks',oaTag(ks,r.ks==='5'?'ok':r.ks==='4'?'bad':''))}</td>
-    <td data-label="Статус посылки">${oaEd(r,'kz',oaTag(kz))}</td>
-    <td data-label="Статус почты">${oaTag(post,/возврат/i.test(post)?'bad':'')}${postAt?`<div class="xst-at">${esc(postAt)}</div>`:''}</td>
-    <td data-label="Статус курьера">${oaEd(r,'cst',oaTag(cst,oaCstGreen(r)?'ok':''))}${cstSub}</td>
-    <td data-label="Статус проверки">${oaEd(r,'chk',oaTag(oaXSt(r,'check')))}</td>
-    <td data-label="Статус контроля">${oaEd(r,'ctl',oaTag(oaXSt(r,'control')))}</td>
-    <td data-label="Курьер">${oaEd(r,'cno',cour?esc(cour):'<span class="oa-na">—</span>')}</td>
-    <td data-label="Админ логистики">${esc(r.adm||'—')}${r.oper?`<small class="cell-time">оператор ${esc(r.oper)}</small>`:''}</td>
-    <td data-label="Сумма">${oaSumWrap(r,r.paid?'<span class="wh-cat">оплачено отправителем</span>':(r.amount!=null?(disc?'<b class="sum-diff">':'')+Math.round(r.amount).toLocaleString('ru-RU')+' ₸'+(disc?'</b>':''):'—'))}${disc?`<small class="cell-time">без скидки ${Math.round(+r.price).toLocaleString('ru-RU')}</small>`:''}</td>
-    <td data-label="Дата оплаты">${oaDay(r.pay)}</td>
-    ${typeof kpsCell==='function'?kpsCell(r.sec==='cpa'?'cpa':'orders',r):'<td data-label="Статус оплаты Pay">—</td>'}
-    <td data-label="Трек">${r.track?`<span class="id-copy">${esc(r.track)}${typeof copyBtn==='function'?copyBtn(r.track):''}</span>`:'—'}</td>
-    <td data-label="Комментарий">${note?`<span class="oa-note" title="${esc(note)}">${esc(note)}</span>`:'—'}</td>
+    ${oaCols().map(k=>c[k]||'<td>—</td>').join('')}
   </tr>`;
 }
 async function oaOpen(id,sec){
@@ -632,7 +648,7 @@ function renderOrdersAll(){
         <button class="op-btn" data-oapage="last" ${oaPage>=pages?'disabled':''} title="В конец">»</button>
       </div>
     </div>
-    <div class="inb2-tablewrap" id="oaTableWrap"><div class="table-scroll" id="oaTable"><table class="resp-table oa-table"><thead><tr><th class="oa-ck"><input type="checkbox" id="oaCkAll" title="Отметить все заказы на странице" ${d&&d.rows&&d.rows.length&&d.rows.every(r=>oaSel.has(r.id))?'checked':''}></th><th>№</th>${["Раздел", "ID", "Создан", "Доставка", "Отправитель", "Клиент", "Телефон", "Город", "Тип доставки", "Статус заказа", "Статус заборщика", "Статус отправки", "Статус посылки", "Статус почты", "Статус курьера", "Статус проверки", "Статус контроля", "Курьер", "Админ логистики", "Сумма", "Дата оплаты", "Статус оплаты Pay", "Трек", "Комментарий"].map(oaTh).join('')}</tr></thead>
+    <div class="inb2-tablewrap" id="oaTableWrap"><div class="table-scroll" id="oaTable"><table class="resp-table oa-table"><thead><tr><th class="oa-ck"><input type="checkbox" id="oaCkAll" title="Отметить все заказы на странице" ${d&&d.rows&&d.rows.length&&d.rows.every(r=>oaSel.has(r.id))?'checked':''}></th><th>№</th>${oaCols().map(oaTh).join('')}</tr></thead>
     <tbody>${!d?'<tr><td colspan="26" class="hint" style="padding:16px">Загружаем заказы…</td></tr>':d.error?`<tr><td colspan="26" style="padding:16px;color:var(--rust)">Не удалось загрузить: ${esc(d.error)} <button class="btn sm ghost" id="oaRetry">Повторить</button></td></tr>`:(d.rows.length?d.rows.map(oaRowHtml).join(''):'<tr><td colspan="26" class="hint" style="padding:16px">По фильтру заказов нет</td></tr>')}</tbody></table></div></div></div>
   </div>`;
   if(prevSL&&$('oaTable'))$('oaTable').scrollLeft=prevSL;
@@ -737,6 +753,17 @@ function renderOrdersAll(){
   if(typeof inbHScrollSetup==='function')inbHScrollSetup();
   document.querySelectorAll('[data-oasort]').forEach(x=>x.onclick=e=>{e.stopPropagation();const k=x.dataset.oasort;
     if(oaSort.key!==k)oaSort={key:k,dir:1};else if(oaSort.dir===1)oaSort.dir=-1;else oaSort={key:'',dir:1};oaPage=1;oaData=null;renderOrdersAll();});
+  // перетаскивание заголовков — меняет порядок столбцов, запоминается у сотрудника
+  let dragK=null;
+  document.querySelectorAll('#oaTable th.oa-th').forEach(th=>{
+    th.ondragstart=e=>{dragK=th.dataset.oacol;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',dragK);}catch(x){}th.classList.add('oa-th-drag');};
+    th.ondragend=()=>{th.classList.remove('oa-th-drag');document.querySelectorAll('#oaTable th.oa-th-over').forEach(x=>x.classList.remove('oa-th-over'));};
+    th.ondragover=e=>{e.preventDefault();if(th.dataset.oacol!==dragK)th.classList.add('oa-th-over');};
+    th.ondragleave=()=>th.classList.remove('oa-th-over');
+    th.ondrop=e=>{e.preventDefault();th.classList.remove('oa-th-over');const to=th.dataset.oacol;if(!dragK||dragK===to)return;
+      const o=oaCols(),a=o.indexOf(dragK),b=o.indexOf(to);if(a<0||b<0)return;o.splice(a,1);o.splice(b,0,dragK);
+      if(typeof userPrefSet==='function')userPrefSet('oaColOrder',o);renderOrdersAll();};
+  });
   // галочки, правка в ячейках, «Действие»
   oaActBind();
   if(typeof kpsLoad==='function'){kpsLoad('orders',$('main'));kpsLoad('cpa',$('main'));}   // «Статус оплаты Pay» — js/32
