@@ -579,9 +579,10 @@ function renderSortManualPick(data,extraCandidates){
       el.onclick=async()=>{
         const o=pool.find(x=>x.id===el.dataset.sortpick);if(!o)return;
         const meName=(S.me&&(S.me.full_name||S.me.email))||'';
+        phonePrintPrep();
         const u=await dbUpdate('orders',o.id,{sorted_at:new Date().toISOString(),sorted_by_name:meName});
         if(u){Object.assign(o,u);const courier=isCourierDelivery(o.delivery_id);const cty=courier?cityName(o.courier_city_id):cityName(o.city_id);toast(`Отмечено: «${cty}» · ${o.client||''}`);renderSorting();phonePrintAfterAccept(o);}
-        else toast('Не удалось сохранить');
+        else{phoneWinDrop();toast('Не удалось сохранить');}
       };
     });
   };
@@ -988,8 +989,9 @@ function openSortOrderModal(o,opts){
     const bcEl=ov.querySelector('#sortBarcode');
     const bc=bcEl?(bcEl.value||'').trim():'';
     if(bc)payload.track=bc;
+    if(!unmark)phonePrintPrep();
     const u=await dbUpdate('orders',o.id,payload);
-    if(!u){toast('Не удалось сохранить, попробуйте ещё раз');return false;}
+    if(!u){phoneWinDrop();toast('Не удалось сохранить, попробуйте ещё раз');return false;}
     Object.assign(o,u);
     stopBarcodeScan();
     const priced=(payload.order_sum!=null)?` · сумма ${payload.order_sum} ₸ (перевес)`:'';
@@ -1294,7 +1296,7 @@ async function phoneShareImages(pngs,name){
   if(files.length>1)toast('Открыта первая картинка из '+files.length);
   return true;
 }
-function phoneShareSheet(bytes,name,o,kind,count){
+function phoneShareSheet(bytes,name,o,kind,count,sent){
   _phoneLast={bytes,name};
   const pngs=kind==='mail'?_phonePngs:null;
   count=count||1;
@@ -1303,8 +1305,9 @@ function phoneShareSheet(bytes,name,o,kind,count){
   ov.innerHTML=`<div class="phprint-box">
     <div class="phprint-t">${o?`${kind==='mail'?'Бланк почты':'Накладная'} готова · заказ ${esc(o.code||'')}`:`${kind==='mail'?'Бланков':'Накладных'} готово: ${count}`}</div>
     <div class="phprint-s">${o?esc(o.client||''):'одним файлом, по этикетке на заказ'}</div>
-    <button class="btn primary phprint-go">🖨 Отправить в Open Label</button>
-    <div class="phprint-h">${phoneIosSafari()?'Откроется бланк — внизу нажмите «Поделиться» (квадрат со стрелкой) и выберите Open Label.':'Откроется «Поделиться» — выберите Open Label и напечатайте.'} Этикетка 100×150 мм.</div>
+    ${sent?`<div class="phprint-h" style="font-weight:600;color:#1a7f3c">${sent==='tab'?'✓ Этикетка открыта в новой вкладке: там нажмите «Поделиться» (квадрат со стрелкой) → Open Label.':'✓ Файл скачан: в окне «Поделиться» выберите Open Label.'}</div>`:''}
+    <button class="btn ${sent?'ghost':'primary'} phprint-go">${sent?'↻ Открыть ещё раз':'🖨 Отправить в Open Label'}</button>
+    ${sent?'':`<div class="phprint-h">${phoneIosSafari()?'Откроется бланк — внизу нажмите «Поделиться» (квадрат со стрелкой) и выберите Open Label.':'Откроется «Поделиться» — выберите Open Label и напечатайте.'} Этикетка 100×150 мм.</div>`}
     ${pngs&&pngs.length?`<button class="btn ghost phprint-img">🖼 Если Open Label не открывает — отправить картинкой</button>
     <div class="phprint-h">Картинку можно сохранить в «Фото» (Сохранить изображение) и выбрать её в Open Label.</div>`:''}
     <button class="btn ghost phprint-x">Закрыть</button></div>`;
@@ -1315,23 +1318,54 @@ function phoneShareSheet(bytes,name,o,kind,count){
   const ib=ov.querySelector('.phprint-img');
   if(ib)ib.onclick=async()=>{const ok=await phoneShareImages(pngs,name);if(ok)close();};
 }
+/* «ПРИНЯЛ» — И ФАЙЛ СРАЗУ ОТКРЫВАЕТСЯ (15.12.2026, просьба владельца: на iPhone было
+   слишком много нажатий). Safari открывает новую вкладку только прямо в нажатии, а этикетка
+   собирается секунды — поэтому пустая вкладка открывается в самом «Принял» (phonePrintPrep,
+   до первого await), а готовый PDF потом кладётся в неё. Не вышло (не готово, уже печатали) —
+   вкладка закрывается. В приложении Jyldam и на Android файл сразу скачивается. */
+let _phoneWin=null;
+function phoneWinDrop(){try{if(_phoneWin&&!_phoneWin.closed)_phoneWin.close();}catch(e){}_phoneWin=null;}
+function phonePrintPrep(){
+  phoneWinDrop();
+  if(!phonePrintOn()||!phoneIosSafari())return;
+  let w=null;try{w=window.open('','_blank');}catch(e){}
+  if(!w)return;
+  try{w.document.write('<!DOCTYPE html><meta name="viewport" content="width=device-width"><title>Этикетка</title><body style="font:600 20px -apple-system,sans-serif;padding:60px 24px;text-align:center;color:#294397">Готовим этикетку…</body>');w.document.close();}catch(e){}
+  _phoneWin=w;
+}
+function phoneDownload(bytes,name){
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function phoneDeliver(bytes,name,o,kind){
+  _phoneLast={bytes,name};
+  const w=_phoneWin;_phoneWin=null;
+  if(w&&!w.closed){
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    try{w.location.href=url;setTimeout(()=>URL.revokeObjectURL(url),600000);phoneShareSheet(bytes,name,o,kind,1,'tab');return;}
+    catch(e){try{w.close();}catch(e2){}URL.revokeObjectURL(url);}
+  }
+  if(!phoneIosSafari()){phoneDownload(bytes,name);phoneShareSheet(bytes,name,o,kind,1,'dl');return;}
+  phoneShareSheet(bytes,name,o,kind);
+}
 // зовётся после удачного «Принял» на этом устройстве
 async function phonePrintAfterAccept(o){
-  if(!phonePrintOn()||!o||!o.sorted_at)return;
+  if(!phonePrintOn()||!o||!o.sorted_at){phoneWinDrop();return;}
   try{
     const courier=isCourierDelivery(o.delivery_id);
     if(courier){
-      if(!('waybill_printed_at' in o)||o.waybill_printed_at)return;
+      if(!('waybill_printed_at' in o)||o.waybill_printed_at){phoneWinDrop();return;}
       const {claimed,error}=await claimWaybills([o]);
-      if(error){toast('Не удалось отметить накладную: '+error.message);return;}
-      if(!claimed.length){toast('Накладную этого заказа уже печатали');return;}
+      if(error){toast('Не удалось отметить накладную: '+error.message);phoneWinDrop();return;}
+      if(!claimed.length){toast('Накладную этого заказа уже печатали');phoneWinDrop();return;}
       const it=orderWaybillItems(claimed);
       const n=Math.max(1,(it[0].lines||[]).length);
       const full=n*9>(QPW.H/2-357);   // то же правило, что в generateQpWaybillsPdf: много товаров — накладная на весь лист
       const a4=await generateQpWaybillsPdf(it);
-      if(!a4){await sb.from('orders').update({waybill_printed_at:null,waybill_printed_by:null}).eq('id',o.id);toast('Не удалось собрать накладную');return;}
+      if(!a4){await sb.from('orders').update({waybill_printed_at:null,waybill_printed_by:null}).eq('id',o.id);toast('Не удалось собрать накладную');phoneWinDrop();return;}
       const bytes=await qpWaybillToThermal(a4,full);
-      phoneShareSheet(bytes,`Накладная_${o.code||''}.pdf`,o,'courier');
+      phoneDeliver(bytes,`Накладная_${o.code||''}.pdf`,o,'courier');
       return;
     }
     // почтовому бланку нужны ИП и трек — их ставит база по весу, читаем заказ заново
@@ -1342,18 +1376,20 @@ async function phonePrintAfterAccept(o){
       await new Promise(r=>setTimeout(r,1200));
     }
     if(cur)Object.assign(o,cur);
-    if(o.label_printed_at)return;
+    if(o.label_printed_at){phoneWinDrop();return;}
     if(!o.post_ip_id||!String(o.track||'').trim()){
+      phoneWinDrop();
       toast('Бланк не готов: у заказа нет '+(!o.post_ip_id?'«ИП для Почты»':'трек-номера')+'. Впишите вес — система поставит их сама');
       return;
     }
     const {claimed,error}=await claimLabels([o]);
-    if(error){toast('Не удалось отметить бланк: '+error.message);return;}
-    if(!claimed.length){toast('Бланк этого заказа уже печатали');return;}
+    if(error){toast('Не удалось отметить бланк: '+error.message);phoneWinDrop();return;}
+    if(!claimed.length){toast('Бланк этого заказа уже печатали');phoneWinDrop();return;}
     const bytes=await phoneLabelsBytes(claimed);
-    if(!bytes){await unclaimLabels(claimed);toast('Не удалось собрать бланк');return;}
-    phoneShareSheet(bytes,`Бланк_${o.code||''}.pdf`,o,'mail');
+    if(!bytes){await unclaimLabels(claimed);toast('Не удалось собрать бланк');phoneWinDrop();return;}
+    phoneDeliver(bytes,`Бланк_${o.code||''}.pdf`,o,'mail');
   }catch(e){
+    phoneWinDrop();
     console.error('печать с телефона',e);
     toast('Ошибка печати: '+(e&&e.message||e));
   }
