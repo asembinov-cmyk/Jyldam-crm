@@ -11,12 +11,20 @@ const OA_SEC={jy:'Jyldam',bar:'Jyldam Almaty Baraholka',cpa:'Fullfilment'};
    внешний ID, даты доставки и оплаты и поиск от 3 знаков снимают дату добавления «по умолчанию» (сегодня). */
 function oaFresh(){return {q:'',section:'',delivery:'',from:'',to:'',addDef:true,dfrom:'',dto:'',pfrom:'',pto:'',
   partners:[],ks:[],kz:[],cst:[],cno:[],admins:[],cities:[],pext:'',ost:[],post:[],chk:[],ctl:[],pip:[],kps:[]};}
-let oaF=oaFresh(),oaCityLabels={},oaPage=1,oaPer=50,oaData=null,oaLoading=null,oaInit=false,oaSeq=0;
+let oaF=oaFresh(),oaCityLabels={},oaPage=1,oaPer=50,oaSort={key:'',dir:1},oaData=null,oaLoading=null,oaInit=false,oaSeq=0;
 function ordersAllCan(){
   if(typeof isStaff==='function'&&!isStaff())return false;
   return ['orders','baraholka','ket_orders'].filter(k=>canMod(k)).length>=2;
 }
-function oaKey(){return JSON.stringify([oaF,oaPage,oaPer]);}
+function oaKey(){return JSON.stringify([oaF,oaPage,oaPer,oaSort]);}
+// сортировка по заголовку (15.12.2026): считает база — orders_all_list, параметры sort/dir
+const OA_PER=(typeof ORDERS_PAGE_SIZES!=='undefined')?ORDERS_PAGE_SIZES:[50,100,200,500,1000,1500,2000,2500];
+const OA_SORT={'Раздел':'sec','ID':'code','Создан':'created','Доставка':'dday','Отправитель':'who','Клиент':'client','Телефон':'phone',
+  'Город':'city','Тип доставки':'dk','Статус заказа':'st','Статус отправки':'ks','Статус посылки':'kz','Статус почты':'post',
+  'Статус курьера':'cst','Статус проверки':'chk','Статус контроля':'ctl','Курьер':'cno','Админ логистики':'adm','Сумма':'amount',
+  'Дата оплаты':'pay','Трек':'track'};
+function oaTh(t){const k=OA_SORT[t];if(!k)return `<th>${t}</th>`;const on=oaSort.key===k;
+  return `<th>${t}<span class="inb-sort${on?' on':''}" data-oasort="${k}" title="${on?(oaSort.dir===1?'Отсортировано А→Я. Нажмите — Я→А':'Отсортировано Я→А. Нажмите — вернуть как было'):'Сортировать А→Я'}">${on?(oaSort.dir===1?'▲':'▼'):'⇅'}</span></th>`;}
 function oaPext(){return String(oaF.pext||'').split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean).slice(0,500);}
 // дата добавления «по умолчанию» (сегодня) снимается фильтрами, которые ищут по всем датам — как в Fullfilment
 function oaAddOff(){return oaF.addDef&&!!(oaF.ks.length||oaF.kz.length||oaF.cno.length||oaPext().length||oaF.dfrom||oaF.dto||oaF.pfrom||oaF.pto||String(oaF.q||'').trim().length>=3);}
@@ -24,6 +32,7 @@ function oaPipName(id){if(id==='-')return 'не указан';const ip=(S.post_i
 function oaParams(){
   const off=oaAddOff(),p={q:oaF.q,section:oaF.section,delivery:oaF.delivery,from:off?'':oaF.from,to:off?'':oaF.to,
     dfrom:oaF.dfrom,dto:oaF.dto,pfrom:oaF.pfrom,pto:oaF.pto,limit:oaPer,offset:(oaPage-1)*oaPer};
+  if(oaSort.key){p.sort=oaSort.key;p.dir=String(oaSort.dir);}
   ['partners','ks','kz','cst','cno','admins'].forEach(k=>{if(oaF[k].length)p[k]=oaF[k];});
   if(oaF.cities.length){p.cities=oaF.cities;p.city_names=oaF.cities.map(k=>oaCityLabels[k]||k);}
   const pe=oaPext();if(pe.length)p.pext=pe;
@@ -341,6 +350,7 @@ function oaActHtml(){
       <button type="button" class="act-item" id="oaActExport">⬇ Выгрузить Excel</button>
       <span class="act-note">Выгрузка — по отмеченным заказам, а без отметок — по всему отбору (до 10 000 заказов).</span>
       <button type="button" class="act-item" id="oaActCopy">📋 Скопировать ID заказов</button>
+      ${edit&&typeof trackClearRun==='function'?'<button type="button" class="act-item" id="oaActTrackClear" title="Стирает трек у отмеченных заказов, чтобы присвоить новый">🧹 Обнулить ШПИ</button>':''}
       ${edit?'<button type="button" class="act-item" id="oaActBulk">🧰 Массовые изменения</button>':''}
       ${typeof finPostCan==='function'&&finPostCan()?'<button type="button" class="act-item" id="oaActFin">🏦 Провести в «Движение денежных средств»</button><span class="act-note">Jyldam и Fullfilment одним окном: отмеченные заказы, а без отметок — весь отбор.</span>':''}
       ${typeof postBreakdownOpen==='function'?'<button type="button" class="act-item" id="oaActPostBr" title="Как в KET: сумма оплаченных почтовых заказов по каждому ИП и партнёру — Jyldam и Fullfilment вместе">🧾 Расшифровка почты</button>':''}
@@ -358,6 +368,8 @@ function oaActBind(){
   m.querySelectorAll('.act-item').forEach(x=>x.addEventListener('click',()=>oaActClose()));
   $('oaActExport').onclick=()=>oaExport();
   $('oaActCopy').onclick=()=>oaCopyIds();
+  if($('oaActTrackClear'))$('oaActTrackClear').onclick=()=>{const all=[...oaSel.values()];
+    trackClearRun([{src:'cpa',ids:all.filter(r=>r.sec==='cpa').map(r=>r.id)},{src:'orders',ids:all.filter(r=>r.sec!=='cpa').map(r=>r.id)}],async()=>{oaData=null;renderOrdersAll();});};
   if($('oaActBulk'))$('oaActBulk').onclick=()=>oaBulkModal();
   if($('oaActFin'))$('oaActFin').onclick=()=>oaFinPost();
   if($('oaActPostBr'))$('oaActPostBr').onclick=async()=>{
@@ -572,9 +584,9 @@ function renderOrdersAll(){
       <span>${d?(shown?`Показаны ${((oaPage-1)*oaPer+1).toLocaleString('ru-RU')}–${Math.min(oaPage*oaPer,shown).toLocaleString('ru-RU')} из ${shown.toLocaleString('ru-RU')}`:'Заказов нет'):'Загружаем…'}</span>
       <span class="oa-selinfo">${oaSel.size?`Отмечено: <b>${oaSel.size.toLocaleString('ru-RU')}</b> <button type="button" class="oa-link" id="oaSelNone">снять</button>`:''}${d&&d.rows&&shown>d.rows.length&&oaSel.size<shown?` <button type="button" class="oa-link" id="oaSelAllF">отметить все ${shown.toLocaleString('ru-RU')} по фильтру</button>`:''}</span>
       <span class="oa-pg"><button class="btn sm ghost" id="oaPrev" ${oaPage<=1?'disabled':''}>‹ Назад</button> Стр. ${oaPage} / ${pages} <button class="btn sm ghost" id="oaNext" ${oaPage>=pages?'disabled':''}>Вперёд ›</button>
-      <select id="oaPer">${[50,100,200,500].map(n=>`<option ${n===oaPer?'selected':''}>${n}</option>`).join('')}</select></span>
+      <select id="oaPer">${OA_PER.map(n=>`<option ${n===oaPer?'selected':''}>${n}</option>`).join('')}</select></span>
     </div>
-    <div class="table-scroll"><table class="resp-table oa-table"><thead><tr><th class="oa-ck"><input type="checkbox" id="oaCkAll" title="Отметить все заказы на странице" ${d&&d.rows&&d.rows.length&&d.rows.every(r=>oaSel.has(r.id))?'checked':''}></th><th>№</th><th>Раздел</th><th>ID</th><th>Создан</th><th>Доставка</th><th>Отправитель</th><th>Клиент</th><th>Телефон</th><th>Город</th><th>Тип доставки</th><th>Статус заказа</th><th>Статус заборщика</th><th>Статус отправки</th><th>Статус посылки</th><th>Статус почты</th><th>Статус курьера</th><th>Статус проверки</th><th>Статус контроля</th><th>Курьер</th><th>Админ логистики</th><th>Сумма</th><th>Дата оплаты</th><th>Статус оплаты Pay</th><th>Трек</th><th>Комментарий</th></tr></thead>
+    <div class="table-scroll"><table class="resp-table oa-table"><thead><tr><th class="oa-ck"><input type="checkbox" id="oaCkAll" title="Отметить все заказы на странице" ${d&&d.rows&&d.rows.length&&d.rows.every(r=>oaSel.has(r.id))?'checked':''}></th><th>№</th>${["Раздел", "ID", "Создан", "Доставка", "Отправитель", "Клиент", "Телефон", "Город", "Тип доставки", "Статус заказа", "Статус заборщика", "Статус отправки", "Статус посылки", "Статус почты", "Статус курьера", "Статус проверки", "Статус контроля", "Курьер", "Админ логистики", "Сумма", "Дата оплаты", "Статус оплаты Pay", "Трек", "Комментарий"].map(oaTh).join('')}</tr></thead>
     <tbody>${!d?'<tr><td colspan="26" class="hint" style="padding:16px">Загружаем заказы…</td></tr>':d.error?`<tr><td colspan="26" style="padding:16px;color:var(--rust)">Не удалось загрузить: ${esc(d.error)} <button class="btn sm ghost" id="oaRetry">Повторить</button></td></tr>`:(d.rows.length?d.rows.map(oaRowHtml).join(''):'<tr><td colspan="26" class="hint" style="padding:16px">По фильтру заказов нет</td></tr>')}</tbody></table></div>
   </div>`;
   document.querySelectorAll('[data-ordersview]').forEach(b=>{b.onclick=()=>openOrdersSection(b.dataset.ordersview);});
@@ -671,6 +683,8 @@ function renderOrdersAll(){
   if($('oaPrev'))$('oaPrev').onclick=()=>{oaPage=Math.max(1,oaPage-1);renderOrdersAll();};
   if($('oaNext'))$('oaNext').onclick=()=>{oaPage=Math.min(pages,oaPage+1);renderOrdersAll();};
   $('oaPer').onchange=e=>{oaPer=+e.target.value||50;go();};
+  document.querySelectorAll('[data-oasort]').forEach(x=>x.onclick=e=>{e.stopPropagation();const k=x.dataset.oasort;
+    if(oaSort.key!==k)oaSort={key:k,dir:1};else if(oaSort.dir===1)oaSort.dir=-1;else oaSort={key:'',dir:1};oaPage=1;oaData=null;renderOrdersAll();});
   // галочки, правка в ячейках, «Действие»
   oaActBind();
   if(typeof kpsLoad==='function'){kpsLoad('orders',$('main'));kpsLoad('cpa',$('main'));}   // «Статус оплаты Pay» — js/32

@@ -121,6 +121,8 @@ function inbActHtml(){
         ${sel?'<button type="button" class="act-item" id="inbActCopyExt" title="Внутренние ID всех отмеченных заказов — в буфер, каждый с новой строки">📋 Скопировать внутренние ID</button>':''}
         ${wa.map(b=>`<button type="button" class="act-item" data-inbwa="${esc(b[0])}">${esc(b[1])}</button>`).join('')}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActTrack">📮 Присвоить трек-номер</button>':''}
+        ${inbCanEdit()&&typeof trackClearRun==='function'?'<button type="button" class="act-item" id="inbActTrackClear" title="Стирает трек у отмеченных заказов, чтобы присвоить новый">🧹 Обнулить ШПИ</button>':''}
+        ${typeof sumLogCan==='function'&&sumLogCan()?'<button type="button" class="act-item" id="inbActSumLog" title="Только администратор: кто, когда и на сколько менял сумму заказов">📒 Журнал изменений сумм</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
         ${typeof kpRegOpen==='function'?'<button type="button" class="act-item" id="inbActKpReg">📄 Реестр Казпочты по ИП</button>':''}
         ${typeof postBreakdownOpen==='function'?'<button type="button" class="act-item" id="inbActPostBr" title="Как в KET: сумма оплаченных почтовых заказов по каждому ИП и партнёру. Отмеченные, а без отметок — все по фильтру">🧾 Расшифровка почты</button>':''}
@@ -187,6 +189,9 @@ function inbBindActions(){
   }
   document.querySelectorAll('[data-inbwa]').forEach(b=>b.onclick=()=>{inbActClose();inbWaNotify(b.dataset.inbwa);});
   if($('inbActTrack'))$('inbActTrack').onclick=()=>{inbActClose();inbTrackSelected();};
+  if($('inbActTrackClear'))$('inbActTrackClear').onclick=()=>{inbActClose();trackClearRun([{src:'cpa',ids:[...inbSelected]}],async()=>{
+    (S.inbound_orders||[]).forEach(o=>{if(inbSelected.has(o.id))o.kz_code=null;});drawInboundOrders();});};
+  if($('inbActSumLog'))$('inbActSumLog').onclick=()=>{inbActClose();sumLogModal();};
   if($('inbActRobot'))$('inbActRobot').onclick=()=>{inbActClose();robotQueueCpa();};
   if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
   if($('inbActKpReg'))$('inbActKpReg').onclick=()=>{inbActClose();inbKpRegistry();};
@@ -435,9 +440,9 @@ function inbCardModal(id){
       <div class="field"><label>Район города</label><select id="ic_district" ${dis}>${inbDistrictOptions(o.district_id,o.city)}</select></div>
       <div class="field"><label>Курьер</label><select id="ic_cno" ${dis}>${inbCourierSelectOptions(o.courier_no)}</select></div>
       <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
-      <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis||(inbSumCanEdit()?'':'disabled')}></div>
-      <div class="field"><label>Сумма итого, ₸</label><input id="ic_total" inputmode="decimal" value="${total!=null?esc(String(+total)):''}" ${dis||(inbSumCanEdit()?'':'disabled')}>
-        <span class="hint">${inbSumCanEdit()?'Сколько платит клиент — с учётом скидки. Пусто — как «Сумма».':'Сумму меняют администратор, «Статус Проверки» и руководитель отдела Fulfillment.'}</span></div>
+      <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis||(inbSumCanEdit(o)?'':'disabled')}></div>
+      <div class="field"><label>Сумма итого, ₸</label><input id="ic_total" inputmode="decimal" value="${total!=null?esc(String(+total)):''}" ${dis||(inbSumCanEdit(o)?'':'disabled')}>
+        <span class="hint">${inbSumCanEdit(o)?'Сколько платит клиент — с учётом скидки. Пусто — как «Сумма».':'Сумму меняют администратор, «Статус Проверки» и руководитель отдела Fulfillment.'}</span></div>
       <div class="field"><label>Трек-номер</label><input id="ic_track" value="${esc(o.kz_code||'')}" ${dis}>
         ${!ro&&!String(o.kz_code||'').trim()?'<button type="button" class="btn sm" id="ic_trackbtn" style="margin-top:6px;align-self:flex-start">📮 Присвоить трек-номер</button>':''}
         ${String(o.kz_code||'').trim()?`<a class="inbc-postlink" href="https://post.kz/services/postal/${encodeURIComponent(String(o.kz_code).trim().toUpperCase())}" target="_blank" rel="noopener">📮 Отследить на post.kz</a>`:''}
@@ -2340,8 +2345,10 @@ function inbCourierStApply(o,row,tr){
    руководитель отдела Fulfillment. Остальным поля «Сумма» и «Сумма итого» в карточке закрыты. Главное правило —
    в базе (триггер inbound_orders_amount_guard, inb_sum_can_edit): отказ получит и прямой запрос. Сумму по-прежнему
    меняют сами правило «карта партнёр → 0», синхронизация с KET и приём заказов — у них нет вошедшего сотрудника. */
-function inbSumCanEdit(){
+function inbSumCanEdit(o){
   if(isAdmin())return true;
+  // 15.12.2026: отметка «Менять сумму почтовых заказов» в карточке сотрудника — только почтовые (то же проверяет база)
+  if(o&&S.me&&S.me.cpa_sum_mail&&typeof inboundDeliveryType==='function'&&inboundDeliveryType(o)==='mail')return true;
   const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
   const n=String((r&&r.name)||'').trim();
   return /^статус\s+проверки/i.test(n)||/^руководитель\s+отдела\s+(к\/с|ful+fil+ment)/i.test(n);

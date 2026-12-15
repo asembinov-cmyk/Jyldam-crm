@@ -955,6 +955,8 @@ function staffModal(id){
         ${cOk&&Object.prototype.hasOwnProperty.call(u,'app_calls')?`<label class="pom-paid" style="margin-top:10px"><input type="checkbox" id="u_appcalls" ${u.app_calls?'checked':''}> Звонки через приложение <span class="pom-paidhint">(курьер звонит клиенту из приложения через интернет, а не со своей сим-карты; без галочки — как раньше, через номер компании)</span></label>`:''}</div>
       <div class="field full"><label class="pom-paid"><input type="checkbox" id="u_bar" ${u.works_baraholka?'checked':''}> Работает по заявкам на забор, заказам и партнёрам Барахолки</label>
         <span class="hint">Открывает заявки на забор Барахолки, её заказы и её партнёров. Остальные с той же ролью эту галочку не получают.</span></div>
+      ${isAdmin()&&Object.prototype.hasOwnProperty.call(u,'cpa_sum_mail')?`<div class="field full"><label class="pom-paid"><input type="checkbox" id="u_sum_mail" ${u.cpa_sum_mail?'checked':''}> Менять сумму почтовых заказов Fullfilment</label>
+        <span class="hint">Только почтовые заказы. Каждое изменение суммы записывается: кто, когда, было, стало и на сколько — Fullfilment → «Действие» → «Журнал изменений сумм».</span></div>`:''}
       ${isAdmin()?staffViewPrefsHtml(u):''}
       ${holderNow?`<div class="st-sec" id="u_kaspi_sec">Взаиморасчёты: счёт курьеру</div>
       <div class="field full" id="u_kaspi_field"><label>Номер Kaspi курьера — на него приходит счёт, когда курьер сдаёт собранные деньги</label><input id="u_kaspi" inputmode="numeric" ${typeof stCanIssue==="function"&&stCanIssue()?"":"disabled"}><span class="hint">${typeof stCanIssue==="function"&&stCanIssue()?"":"Меняет только тот, у кого право «Взаиморасчёты → редактирование». "}Это не номер терминала Kaspi Pay (его кассир вписывается в блоке «Терминал Kaspi Pay курьера»), не телефон входа и не WhatsApp. Можно оставить пустым.</span></div>`:''}
@@ -1026,6 +1028,7 @@ function staffModal(id){
         if(t&&!(/^\d+(\.\d+)?$/.test(t))){stTabShow('access');toast('Тариф курьера — число');return false;}
         const tv=t?+t:null;if(tv!==(u.courier_tariff!=null?+u.courier_tariff:null))row.courier_tariff=tv;}
       if(cOk&&$('u_appcalls'))row.app_calls=baseType==='courier'&&!!$('u_appcalls').checked;
+      if(isAdmin()&&$('u_sum_mail')&&!!$('u_sum_mail').checked!==!!u.cpa_sum_mail)row.cpa_sum_mail=!!$('u_sum_mail').checked;
       let ketBackfill=false;
       if(cOk&&$('u_ketcno')){const v=val('u_ketcno').split(/[\s,;]+/).filter(Boolean);
         if(v.some(x=>!/^\d{1,9}$/.test(x))){stTabShow('access');toast('Номер курьера в KET — числа через запятую');return false;}

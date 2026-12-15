@@ -1621,6 +1621,7 @@ function renderOrders(mode){
               ?`<span class="act-note">по фильтру статуса доступна одна рассылка — чтобы не перепутать</span>`:''}
             ${isStaff()?'<button type="button" class="act-item" id="ordersCopyIds" title="ID отмеченных заказов — в буфер, каждый с новой строки">📋 Скопировать ID заказов</button>':''}
             ${(canOrder('create')&&isStaff())?'<button type="button" class="act-item" id="kazpostAssignSel">📮 Присвоить трек-номер</button>':''}
+            ${(canOrder('edit')&&isStaff()&&typeof trackClearRun==='function')?'<button type="button" class="act-item" id="ordersTrackClear" title="Стирает трек у отмеченных заказов, чтобы присвоить новый">🧹 Обнулить ШПИ</button>':''}
             ${(canOrder('edit')&&isStaff())?'<button type="button" class="act-item" id="ordersAssignIp">🏷 Присвоить ИП</button>':''}
             ${(typeof finPostCan==='function'&&finPostCan()&&isStaff())?'<button type="button" class="act-item" id="ordersFinPost" title="Только администратор. Оплаченные заказы — в «Движение денежных средств»: курьерские со статусом курьера «ОПЛ…», почтовые со статусом отправки «Оплачен», в Барахолке — «Успешно вручено адресату». Отмеченные галочками, а без отметок — весь список по фильтрам">🏦 Провести в «Движение денежных средств»</button>':''}
             ${(canOrder('edit')&&isStaff()&&!bar&&orderCourierNoReady())?'<button type="button" class="act-item" id="ordersAssignCourier">🚚 Назначить курьера</button>':''}
@@ -1769,6 +1770,7 @@ function renderOrders(mode){
   if($('ordersBulkStatus'))$('ordersBulkStatus').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersBulkStatusModal();};
   if($('ordersBulkEdit'))$('ordersBulkEdit').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersBulkEditModal();};
   if($('ordersFinPost'))$('ordersFinPost').onclick=()=>{if(actMenu)actMenu.style.display='none';finPostFromOrders();};
+  if($('ordersTrackClear'))$('ordersTrackClear').onclick=()=>{if(actMenu)actMenu.style.display='none';const ids=ketSelIds();trackClearRun([{src:'orders',ids}],async()=>{(S.orders||[]).forEach(o=>{if(ids.includes(o.id)){o.track=null;o.track_src=null;o.label_printed_at=null;}});drawOrders();});};
   if($('ordersKpReg'))$('ordersKpReg').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersKpRegistry();};
   if($('ordersPostBr'))$('ordersPostBr').onclick=()=>{if(actMenu)actMenu.style.display='none';const sel=ketSelRows();postBreakdownOpen([],(sel.length?sel:filteredOrders()).map(o=>o.id),ordersMode==='baraholka'?'Jyldam Almaty Baraholka':'Jyldam');};
   if($('kazpostAssignSel'))$('kazpostAssignSel').onclick=async()=>{
