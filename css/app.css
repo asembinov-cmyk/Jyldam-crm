@@ -5205,3 +5205,7 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 #oaTable th.oa-th{cursor:grab}
 #oaTable th.oa-th-drag{opacity:.4}
 #oaTable th.oa-th-over{box-shadow:inset 2px 0 0 var(--rust)}
+
+/* Fullfilment: звонок со своего телефона, пока линия не работает (15.12.2026) */
+.inbc-teldial{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.inbc-teldial a.btn{justify-content:flex-start;font-weight:600}
