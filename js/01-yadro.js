@@ -1732,7 +1732,7 @@ async function compressImage(file,maxSide=1280,quality=0.72){
     const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
     const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0,w,h);
     const blob=await new Promise(res=>canvas.toBlob(res,'image/jpeg',quality));
-    canvas.width=canvas.height=0;   // освобождаем память сразу, не ждём сборщик мусора
+    canvas.width=canvas.height=0;try{img.src='';}catch(e){}   // освобождаем память сразу, не ждём сборщик мусора
     if(!blob||blob.size>=file.size)return file; // если не стало меньше — оставляем оригинал
     return blob;
   }catch(e){console.error('compress',e);return file;}

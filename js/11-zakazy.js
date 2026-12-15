@@ -1415,6 +1415,17 @@ async function pickupOrdersModal(pickupId){
         if(!files.length)return;
         if(!confirm(`Создать ${files.length} заказ(ов) и прикрепить к ним ${files.length} фото?`))return;
         const label=po.closest('label');const origLabel=label?label.textContent:'';
+        // Сначала сжимаем ВСЕ фото, и только потом создаём заказы. В приложении iPhone
+        // страницу на распаковке снимков с камеры iOS выгружает из памяти (15.12.2026:
+        // заказы создались, фото — нет, остались 12 пустых). Если страница упадёт здесь,
+        // заказов ещё нет и чистить нечего.
+        const small=[];
+        for(let i=0;i<files.length;i++){
+          if(label)label.textContent=`Готовим фото ${i+1}/${files.length}…`;
+          small.push(await compressImage(files[i]));
+          await new Promise(r=>setTimeout(r,60));
+        }
+        files.length=0;files.push(...small);
         if(label)label.textContent='Создаём…';
         const made=await addOrdersToPickup(pickupId,files.length);
         if(!made.length){if(label)label.textContent=origLabel;toast('Не удалось создать заказы');return;}
