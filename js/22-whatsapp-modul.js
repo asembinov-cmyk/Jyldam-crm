@@ -39,6 +39,13 @@ let waModSub='dialogs';   // dialogs | history | autoreply | broadcast
 let waModRows=null;       // последние сообщения — из них собираются диалоги
 let waModErr='';
 let waModPhone='';        // открытый диалог (phone_norm)
+/* КАНАЛ ДИАЛОГА (16.12.2026). У Fullfilment свой номер WhatsApp — QP Express (канал Kelesu
+   1472), у Jyldam — свой (425). Один клиент может писать на оба, и это ДВА диалога: ответ
+   уходит с того номера, на который клиент писал, — Fullfilment с номера Jyldam не уходит. */
+let waModCh='';           // канал открытого диалога ('' — старые сообщения без канала)
+const WA_CH_NAME={'425':'Jyldam','1472':'QP Express'};
+const waChName=ch=>WA_CH_NAME[String(ch||'')]||(ch?'канал '+ch:'');
+const waChBadge=ch=>{const n=waChName(ch);return n?`<span class="wam-tag ${String(ch)==='1472'?'qp':'mute'}">${esc(n)}</span>`:'';};
 let waModChat=null;       // сообщения открытого диалога
 let waModChatErr='';
 let waModSearch='';
@@ -80,7 +87,7 @@ let waModRobotToday=null;   // сколько робот ответил сего
 // поля перечислены по именам: `raw` в переписке — тяжёлый jsonb на каждое сообщение
 /* `media_url` — ССЫЛКА, а не сам файл, поэтому её брать можно. Колонку `raw` (целый
    ответ Kelesu в jsonb на каждое сообщение) по-прежнему НЕ берём. */
-const WA_MSG_COLS='id,phone,phone_norm,direction,body_text,message_type,media_url,created_at,status,ai_status,ai_intent,ai_note';
+const WA_MSG_COLS='id,phone,phone_norm,channel_id,direction,body_text,message_type,media_url,created_at,status,ai_status,ai_intent,ai_note';
 
 const WA_INTENT_RU={
   status:'где посылка',track:'трек-номер',when:'когда доставят',sum:'сколько платить',
@@ -112,8 +119,9 @@ async function waModLoad(){
 async function waModChatLoad(norm){
   waModChatErr='';
   try{
-    const {data,error}=await sb.from('kelesu_messages').select(WA_MSG_COLS)
-      .eq('phone_norm',norm).order('created_at',{ascending:false}).limit(WA_MOD_CHAT);
+    let q=sb.from('kelesu_messages').select(WA_MSG_COLS).eq('phone_norm',norm);
+    q=waModCh?q.eq('channel_id',Number(waModCh)):q.is('channel_id',null);
+    const {data,error}=await q.order('created_at',{ascending:false}).limit(WA_MOD_CHAT);
     if(error)throw error;
     // Берём СВЕЖИЕ и разворачиваем: «по возрастанию, первые N» у переписки длиннее
     // предела отдавало её начало, и новые сообщения в открытом диалоге не появлялись.
@@ -259,7 +267,7 @@ function waModApplyRow(row){
     if(desc)arr.unshift(m); else arr.push(m);
   };
   put(waModRows,true);                                   // список — свежие сверху
-  if(waModPhone&&String(m.phone_norm||'')===waModPhone)
+  if(waModPhone&&String(m.phone_norm||'')===waModPhone&&String(m.channel_id||'')===waModCh)
     put(waModChat,false);                                // переписка — свежие снизу
   // Пачку событий (клиент шлёт реплики подряд) рисуем одним разом.
   if(waModRtDraw)return;
@@ -313,9 +321,9 @@ async function waModSync(){
 function waModDialogs(){
   const by=new Map();
   (waModRows||[]).forEach(m=>{
-    const key=String(m.phone_norm||'')||('id:'+m.id);
+    const key=(String(m.phone_norm||'')||('id:'+m.id))+'|'+String(m.channel_id||'');
     let d=by.get(key);
-    if(!d){d={norm:String(m.phone_norm||''),last:m,lastIn:null,cnt:0,unread:0,closed:false,waiting:false,voice:false};by.set(key,d);}
+    if(!d){d={norm:String(m.phone_norm||''),ch:String(m.channel_id||''),last:m,lastIn:null,cnt:0,unread:0,closed:false,waiting:false,voice:false};by.set(key,d);}
     d.cnt++;
     /* ХВОСТ БЕЗ ОТВЕТА. Список идёт по убыванию даты, поэтому идём от свежих к старым и
        считаем входящие, пока не упрёмся в наш ответ или в отметку «разобрано». */
@@ -433,7 +441,8 @@ async function waModSend(){
     // Отправка идёт через Edge Function kelesu-send: она проверяет вход сотрудника и
     // САМА пишет отправленное в kelesu_messages — поэтому после неё просто
     // перечитываем диалог, а не дописываем строку руками.
-    const res=await callKelesuSend({phone:'7'+waModPhone,text});
+    // Отвечаем с ТОГО номера, на который писал клиент (канал диалога): QP Express или Jyldam.
+    const res=await callKelesuSend({phone:'7'+waModPhone,text,...(waModCh?{channel:Number(waModCh)}:{})});
     if(res&&res.error)throw new Error(res.error);
     ta.value='';
     delete waModDrafts[waModPhone];
@@ -826,12 +835,12 @@ function waModChatHtml(){
   const head=`<div class="wam-chead">
     <button class="btn sm ghost wam-back" id="waModBack">← к списку</button>
     ${waModAvatar(waModPhone)}
-    <div class="wam-ctitle">${esc(phoneDisplay('7'+waModPhone))}<span>${sub}</span></div>
+    <div class="wam-ctitle">${esc(phoneDisplay('7'+waModPhone))} ${waChBadge(waModCh)}<span>${sub}</span></div>
     ${pill}
   </div>`;
   /* Полоса «клиент ждёт» — не украшение: это единственное место, где видно, что робот
      вопрос НЕ взял, а менеджер его ещё не открыл. */
-  const dlg=waModDialogs().find(d=>d.norm===waModPhone);
+  const dlg=waModDialogs().find(d=>d.norm===waModPhone&&d.ch===waModCh);
   const waitMin=waModWaitMin(dlg);
   const strip=(dlg&&dlg.flagged&&waitMin>0)
     ? `<div class="wam-wait">Клиент ждёт ответа уже ${esc(waModLeftText(waitMin))} — робот на это сообщение не ответил</div>`:'';
@@ -871,7 +880,7 @@ function waModListHtml(){
     const m=d.last;
     const prev=String(m.body_text||(m.message_type&&m.message_type!=='text'?(WA_MEDIA_RU[m.message_type]||m.message_type):'—')).slice(0,70);
     const left=waModDlgLeft(d);
-    return `<div class="wam-item${d.norm===waModPhone?' on':''}" data-wadlg="${esc(d.norm)}">
+    return `<div class="wam-item${d.norm===waModPhone&&d.ch===waModCh?' on':''}" data-wadlg="${esc(d.norm)}" data-wach="${esc(d.ch)}">
       ${waModAvatar(d.norm)}
       <div class="wam-i-body">
         <div class="wam-i-top">
@@ -882,6 +891,7 @@ function waModListHtml(){
         <div class="wam-i-tags">
           ${d.waiting?`<span class="wam-tag warn">ждёт ответа · ${d.unread}</span>`:''}
           ${left>0&&left<=WA_SOON_MIN?`<span class="wam-tag soon">окно ${esc(waModLeftText(left))}</span>`:''}
+          ${waChBadge(d.ch)}
           <span class="wam-tag mute">${d.cnt} сообщ.</span>
         </div>
       </div>
@@ -919,7 +929,7 @@ function waModHistHtml(){
           <td data-label="Вопрос клиента">${esc(String(m.body_text||'—').slice(0,120))}</td>
           <td data-label="Распознано">${esc(intent)}</td>
           <td data-label="Исход"><span style="color:${oc[1]}">${esc(oc[0])}</span>${m.ai_note?`<div class="hint" style="margin:2px 0 0">${esc(m.ai_note)}</div>`:''}</td>
-          <td data-label=""><button class="btn sm ghost" data-waopen="${esc(String(m.phone_norm||''))}">Диалог</button></td>
+          <td data-label=""><button class="btn sm ghost" data-waopen="${esc(String(m.phone_norm||''))}" data-wach="${esc(String(m.channel_id||''))}">Диалог</button></td>
         </tr>`;
       }).join('')}</tbody></table></div>`;
   return cards+`<div class="filters" style="margin:0 20px 12px">${chips}</div>`+table+
@@ -1051,7 +1061,7 @@ function waModBind(){
     };
   });
 
-  main.querySelectorAll('[data-wadlg]').forEach(el=>el.onclick=()=>waModOpenDialog(el.dataset.wadlg));
+  main.querySelectorAll('[data-wadlg]').forEach(el=>el.onclick=()=>waModOpenDialog(el.dataset.wadlg,el.dataset.wach||''));
   const back=$('waModBack');if(back)back.onclick=()=>{waModPhone='';waModChat=null;waModStick=true;waModRedraw();};
   const scb=$('waModScroll');
   if(scb)scb.onscroll=()=>{waModStick=scb.scrollTop+scb.clientHeight>=scb.scrollHeight-40;};
@@ -1077,7 +1087,7 @@ function waModBind(){
     const norm=b.dataset.waopen;if(!norm)return;
     waModSub='dialogs';
     renderWhatsapp();
-    waModOpenDialog(norm);
+    waModOpenDialog(norm,b.dataset.wach||'');
   });
   main.querySelectorAll('[data-wafl]').forEach(b=>b.onclick=()=>{waModFilter=b.dataset.wafl;waModRedraw();});
   main.querySelectorAll('[data-wapick]').forEach(b=>b.onclick=()=>{
@@ -1112,16 +1122,19 @@ function waModBind(){
 
 /* Открыть диалог: переписка, заказы клиента и заметка. Заказы и заметка грузятся
    ПАРАЛЛЕЛЬНО с перепиской — три последовательных запроса человек бы заметил. */
-async function waModOpenDialog(norm){
+async function waModOpenDialog(norm,ch){
   if(!norm)return;
-  waModPhone=norm;waModChat=null;waModStick=true;
+  if(ch===undefined){                       // открыли не из списка: берём канал свежего диалога номера
+    const d=waModDialogs().find(x=>x.norm===norm);ch=d?d.ch:'425';
+  }
+  waModPhone=norm;waModCh=String(ch||'');waModChat=null;waModStick=true;
   waModOrders=null;waModOrdPhone=norm;waModOrdErr='';
   waModRedraw();
   await Promise.all([
     waModChatLoad(norm),
     waModOrdersLoad(norm),
   ]);
-  if(waModPhone!==norm)return;   // пока грузили, открыли другой диалог
+  if(waModPhone!==norm||waModCh!==String(ch||''))return;   // пока грузили, открыли другой диалог
   waModRedraw();
   // на телефоне подводим окно переписки к низу экрана — видно свежее, а не начало (js/30)
   if(typeof waChatIntoView==='function')waChatIntoView('waModScroll');

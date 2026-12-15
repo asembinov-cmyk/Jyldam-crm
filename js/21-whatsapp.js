@@ -21,7 +21,16 @@ const WA_CHUNK = 50;        // заказов за один вызов функ�
 // В ОЧЕРЕДЬ кладём крупнее: это обычная запись без пауз, и 1594 строки встают за секунды.
 // Ограничивает только размер запроса — у каждой строки внутри лежат подстановки шаблона.
 const WA_QUEUE_CHUNK = 500;
-let waTemplates = null;     // список шаблонов; грузится раз за сеанс
+let waTemplates = null;     // список шаблонов канала Jyldam; грузится раз за сеанс
+let waTemplatesCpa = null;  // шаблоны канала QP Express (Fullfilment) — у него свой номер
+let waCfgCh = 'main';       // «Настройки → Рассылка»: какой номер настраиваем
+/* КАНАЛ ПО РАЗДЕЛУ (16.12.2026, слово владельца: «с Jyldam фулфилмент уходить не должен,
+   это обязательно»). У Fullfilment свой номер WhatsApp — QP Express, в Kelesu отдельный
+   канал со своими шаблонами. Привязка кнопки для него — строка wa_buttons «<кнопка>_cpa»;
+   её нет — рассылка Fullfilment не уходит вовсе, к шаблону Jyldam она не откатывается.
+   Канал выбирает сервер (kelesu-waba, chFor) по разделу строки — браузер его не задаёт. */
+const waIsCpa = sec => sec === 'cpa';
+const waCfgKeyFor = (key, sec) => waIsCpa(sec) ? key + '_cpa' : key;
 let waSpecCache = {};       // подсказки по шаблону: что значит каждый {{N}}
 
 /* Поля заказа, которые можно подставить в параметр шаблона. Берём их теми же
@@ -145,19 +154,23 @@ async function waSendFromSelection(){
 }
 
 /* ---------- список шаблонов ---------- */
-async function waLoadTemplates(force){
-  if (waTemplates && !force) return waTemplates;
-  const r = await callEdge('kelesu-waba', { action: 'templates' });
-  if (!r || r.error) { waTemplates = null; return { error: (r && r.error) || 'не удалось получить список шаблонов' }; }
-  waTemplates = r.templates || [];
-  waTemplates._key = r.key || '';
-  return waTemplates;
+async function waLoadTemplates(force, sec){
+  const cpa = waIsCpa(sec);
+  const have = cpa ? waTemplatesCpa : waTemplates;
+  if (have && !force) return have;
+  const r = await callEdge('kelesu-waba', cpa ? { action: 'templates', section: 'cpa' } : { action: 'templates' });
+  if (!r || r.error) { if (cpa) waTemplatesCpa = null; else waTemplates = null; return { error: (r && r.error) || 'не удалось получить список шаблонов' }; }
+  const list = r.templates || [];
+  list._key = r.key || ''; list._channel = r.channel || '';
+  if (cpa) waTemplatesCpa = list; else waTemplates = list;
+  return list;
 }
-async function waLoadSpec(name){
-  if (waSpecCache[name]) return waSpecCache[name];
-  const r = await callEdge('kelesu-waba', { action: 'spec', name });
-  waSpecCache[name] = (r && r.spec) ? r.spec : null;
-  return waSpecCache[name];
+async function waLoadSpec(name, sec){
+  const ck = (waIsCpa(sec) ? 'cpa:' : '') + name;
+  if (waSpecCache[ck]) return waSpecCache[ck];
+  const r = await callEdge('kelesu-waba', waIsCpa(sec) ? { action: 'spec', name, section: 'cpa' } : { action: 'spec', name });
+  waSpecCache[ck] = (r && r.spec) ? r.spec : null;
+  return waSpecCache[ck];
 }
 
 /* ---------- окно рассылки ---------- */
@@ -570,7 +583,8 @@ function waBlockModal(title,html){
    получен ли список у Kelesu, не переименован ли шаблон, одобрен ли он у Meta. Каждая
    причина требует СВОЕГО действия, поэтому показывается окном с конкретным шагом, а не
    тостом (раздел 12). Возвращает {t,pin} либо null — причина уже на экране. */
-async function waResolveForButton(key,label){
+async function waResolveForButton(key,label,sec){
+  const cpa=waIsCpa(sec);
   const cfg=await waCfgLoad();
   if(cfg===null){
     waBlockModal('Раздел ещё не включён',
@@ -579,6 +593,15 @@ async function waResolveForButton(key,label){
     return null;
   }
   const pin=cfg[key];
+  if(cpa&&(!pin||!pin.template)){
+    waBlockModal('Шаблон QP Express не выбран',
+      `Заказы Fullfilment уходят только с номера <b>QP Express</b>, его шаблонами. Для кнопки
+       «${esc(label)}» шаблон QP Express не выбран, поэтому отправлять нечего — с номера Jyldam
+       Fullfilment не уходит.
+       <br><br>Откройте <b>WhatsApp → Рассылка</b>, переключатель «Номер» → <b>QP Express</b>,
+       нажмите чип «${esc(label)}», выберите шаблон и сохраните.`);
+    return null;
+  }
   if(!pin||!pin.template){
     waBlockModal('Шаблон не выбран',
       `Для кнопки «${esc(label)}» не выбран шаблон WhatsApp, поэтому отправлять нечего.
@@ -586,7 +609,7 @@ async function waResolveForButton(key,label){
        выберите шаблон и сохраните.`);
     return null;
   }
-  const tpls=await waLoadTemplates();
+  const tpls=await waLoadTemplates(false,sec);
   if(!tpls||tpls.error){
     waBlockModal('Шаблоны не получены',
       `Не удалось спросить список шаблонов у Kelesu:<br><br><b>${esc((tpls&&tpls.error)||'ошибка')}</b>
@@ -598,7 +621,7 @@ async function waResolveForButton(key,label){
   const t=tpls.find(x=>x.name===pin.template);
   if(!t){
     waBlockModal('Шаблона больше нет',
-      `Шаблон <b>${esc(pin.template)}</b> у Kelesu не найден — его переименовали или удалили.
+      `Шаблон <b>${esc(pin.template)}</b> ${cpa?'в канале QP Express':'у Kelesu'} не найден — его переименовали или удалили.
        <br><br>Выберите другой в <b>Настройки → Оповещения WhatsApp</b>.`);
     return null;
   }
@@ -780,6 +803,10 @@ async function waNotifySelection(key,src,opt){
   key=key||WA_BUTTONS[0][0];
   // кнопка-реестр шлёт партнёрам, а не получателям — у неё своя ветка
   if(waBtnKind(key)==='partner'&&!src)return waRegistrySelection(key);
+  const sec=src?src.section:'';
+  if(waIsCpa(sec)&&waBtnKind(key)==='partner'){
+    waBlockModal('Нет для Fullfilment','Реестр партнёра есть только у Барахолки.');return;
+  }
   /* СВОЙ ШАБЛОН ДЛЯ ЗАКАЗОВ JYLDAM (15.12.2026, слово владельца «только для Jyldam»):
      строка wa_buttons с ключом «<кнопка>_main» — шаблон и подстановки для заказов Jyldam;
      Барахолка остаётся на строке самой кнопки. Смешанный выбор уходит двумя рассылками. */
@@ -803,7 +830,8 @@ async function waNotifySelection(key,src,opt){
       +(ketSelected.size?`<br><br>В памяти отмечено ${ketSelected.size}, но в текущем списке их нет: рассылка идёт только по отмеченным заказам, которые сейчас видны в гриде. Смените фильтр или отметьте заказы заново.`:''));
     return;
   }
-  const got=await waResolveForButton((opt&&opt.cfgKey)||key,label);
+  const got=await waResolveForButton(waIsCpa(sec)?waCfgKeyFor(key,sec):((opt&&opt.cfgKey)||key),
+    label+(waIsCpa(sec)?' · QP Express':''),sec);
   if(!got)return;                       // причина уже показана окном
   const {t,pin}=got;
 
@@ -1296,20 +1324,33 @@ async function renderWaSettings(boxId,only){
       <p>Нет таблицы настроек. Выполните <b>db/34-WHATSAPP-рассылка.sql</b>, блок 3, и обновите страницу.</p></div>`;
     return;
   }
-  const tpls=await waLoadTemplates(true);
+  const isCpaCh=waCfgCh==='cpa';
+  // Свой номер у Fullfilment (QP Express): шаблоны своего канала, привязки — «<кнопка>_cpa».
+  const ck=k=>isCpaCh?k+'_cpa':k;
+  const chSwitch=`<div class="filters" style="padding:0;margin:0 0 10px;gap:8px;flex-wrap:wrap;align-items:center">
+      <span class="hint" style="margin:0">Номер WhatsApp:</span>
+      <button type="button" class="btn sm ${isCpaCh?'ghost':'primary'}" data-wacfgch="main">Jyldam · заказы Jyldam и Барахолки</button>
+      <button type="button" class="btn sm ${isCpaCh?'primary':'ghost'}" data-wacfgch="cpa">QP Express · заказы Fullfilment</button></div>`;
+  const bindCh=()=>rest.querySelectorAll('[data-wacfgch]').forEach(b=>{
+    b.onclick=()=>{if(waCfgCh===b.dataset.wacfgch)return;waCfgCh=b.dataset.wacfgch;renderWaSettings(boxId,only);};
+  });
+  const tpls=await waLoadTemplates(true,isCpaCh?'cpa':'');
   if(!tpls||tpls.error){
-    rest.innerHTML=`<div class="empty"><div class="big">Шаблоны не получены</div>
+    rest.innerHTML=chSwitch+`<div class="empty"><div class="big">Шаблоны не получены</div>
       <p>${esc((tpls&&tpls.error)||'ошибка')}</p>
       <p class="hint">Проверьте функцию <b>kelesu-waba</b> и секреты <b>KELESU_API_KEY</b>, <b>KELESU_CHANNEL_ID</b>.</p></div>`;
+    bindCh();
     return;
   }
   const appr=tpls.filter(t=>t.status==='APPROVED');
-  if(!WA_BUTTONS.some(b=>b[0]===waCfgBtn))waCfgBtn=WA_BUTTONS[0][0];
+  // У номера QP Express реестра партнёра нет — это кнопка Барахолки.
+  const btns=WA_BUTTONS.filter(b=>!(isCpaCh&&waBtnKind(b[0])==='partner'));
+  if(!btns.some(b=>b[0]===waCfgBtn))waCfgBtn=btns[0][0];
 
   // Чип показывает не только название кнопки, но и привязанный шаблон: главный вопрос здесь —
   // «что по какой кнопке уйдёт», и отвечать на него перебором чипов было бы странно.
-  const chips=()=>WA_BUTTONS.map(([key,label])=>{
-    const t=(cfg[key]&&cfg[key].template)||'';
+  const chips=()=>btns.map(([key,label])=>{
+    const t=(cfg[ck(key)]&&cfg[ck(key)].template)||'';
     // Кнопка — это flex-контейнер, и обычный <br> в ней не переносит: подпись и шаблон
     // должны быть ОТДЕЛЬНЫМИ элементами, иначе имя шаблона встаёт в ту же строку.
     return `<button type="button" class="btn sm ${key===waCfgBtn?'primary':'ghost'}" data-wacfgbtn="${esc(key)}"
@@ -1321,7 +1362,7 @@ async function renderWaSettings(boxId,only){
   // недели — перечитывать его на каждое нажатие чипа незачем.
   rest.innerHTML='<div id="waCfgPanel"></div><div id="waQueueBox"></div><div id="waRepBox"></div>';
   const drawBtn=()=>{
-    const pin=cfg[waCfgBtn]||{template:'',params:null};
+    const pin=cfg[ck(waCfgBtn)]||{template:'',params:null};
     // У НЕПРИВЯЗАННОЙ кнопки в списке стоит «— не выбран —», а не первый шаблон по порядку.
     // Иначе чип пишет «шаблон не выбран», а список показывает order_accepted — и человек
     // уходит с вкладки, считая, что привязка есть. Та же ловушка, что с пустым пунктом в
@@ -1330,8 +1371,10 @@ async function renderWaSettings(boxId,only){
     $('waCfgPanel').innerHTML=`
       <div class="panel">
         <div class="panel-head"><h2>Оповещения в WhatsApp</h2></div>
-        <p class="hint">Выберите кнопку из меню «⚙ Действие» в «Заказах» и «Барахолке», затем шаблон,
-          который по ней уйдёт. Отправка идёт без окна — только с подтверждением «отправить N?».</p>
+        ${chSwitch}
+        <p class="hint">${isCpaCh
+          ?'Заказы <b>Fullfilment</b> уходят только с номера <b>QP Express</b> и только его шаблонами. Кнопка без шаблона QP Express по Fullfilment не шлёт ничего — с номера Jyldam Fullfilment не уходит.'
+          :'Выберите кнопку из меню «⚙ Действие» в «Заказах» и «Барахолке», затем шаблон, который по ней уйдёт. Отправка идёт без окна — только с подтверждением «отправить N?».'}</p>
         <div class="filters" style="padding:0;margin:0 0 12px;gap:8px;flex-wrap:wrap">${chips()}</div>
         <div class="field"><label>Шаблон для «${esc(waBtnLabel(waCfgBtn))}»</label>
           <select id="waCfgTpl">${cur?'':'<option value="" selected>— шаблон не выбран —</option>'}${appr.map(t=>`<option value="${esc(t.name)}" ${cur&&cur.name===t.name?'selected':''}>${esc(t.name)}${t.language?' · '+esc(t.language):''}</option>`).join('')}</select>
@@ -1346,6 +1389,7 @@ async function renderWaSettings(boxId,only){
     $('waCfgPanel').querySelectorAll('[data-wacfgbtn]').forEach(b=>{
       b.onclick=()=>{waCfgBtn=b.dataset.wacfgbtn;drawBtn();};
     });
+    bindCh();
     const drawBody=()=>{
       const bodyBox=$('waCfgBody');if(!bodyBox)return;
       const t=appr.find(x=>x.name===$('waCfgTpl').value);
@@ -1385,10 +1429,10 @@ async function renderWaSettings(boxId,only){
       const params={};
       $('waCfgPanel').querySelectorAll('.wa-cfg').forEach(s=>{params[s.dataset.k]=s.value;});
       const btn=$('waCfgSave');btn.disabled=true;
-      const okSave=await waCfgSave(waCfgBtn,t.name,params);
+      const okSave=await waCfgSave(ck(waCfgBtn),t.name,params);
       btn.disabled=false;
       if(okSave){
-        cfg[waCfgBtn]={template:t.name,params};
+        cfg[ck(waCfgBtn)]={template:t.name,params};
         toast(`«${waBtnLabel(waCfgBtn)}» будет слать шаблон ${t.name}`);
         drawBtn();   // чип этой кнопки должен сразу показать новый шаблон
       }
@@ -1398,9 +1442,9 @@ async function renderWaSettings(boxId,only){
     if($('waCfgClear'))$('waCfgClear').onclick=async()=>{
       if(!confirm(`Отвязать шаблон от «${waBtnLabel(waCfgBtn)}»?\n\nКнопка останется в меню, но будет писать, что шаблон не выбран.`))return;
       const btn=$('waCfgClear');btn.disabled=true;
-      const okSave=await waCfgSave(waCfgBtn,'',null);
+      const okSave=await waCfgSave(ck(waCfgBtn),'',null);
       btn.disabled=false;
-      if(okSave){cfg[waCfgBtn]={template:'',params:null};toast('Отвязано');drawBtn();}
+      if(okSave){cfg[ck(waCfgBtn)]={template:'',params:null};toast('Отвязано');drawBtn();}
     };
   };
   drawBtn();

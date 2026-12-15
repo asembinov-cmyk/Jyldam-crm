@@ -2123,6 +2123,7 @@ td .ft-dot{margin:0 0 0 8px}
 .wam-tag{font-size:10px;padding:2px 7px;border-radius:999px;background:rgba(0,0,0,.06);color:var(--muted)}
 .wam-tag.warn{background:rgba(180,83,9,.14);color:#b45309;font-weight:600}
 .wam-tag.mute{background:transparent;color:var(--muted);padding-left:0}
+.wam-tag.qp{background:rgba(234,88,12,.13);color:#c2410c;font-weight:600}  /* номер QP Express (Fullfilment) */
 .wam-chat{flex:1;display:flex;flex-direction:column;min-width:0}
 .wam-chead{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
 .wam-ctitle{font-weight:600;font-size:14px;margin-right:auto}
