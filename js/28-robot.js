@@ -241,7 +241,7 @@ function robotCpaFilterText(f,src){
   if(f.delivery)p.push(f.delivery==='mail'?'почтовые':'курьерские');
   if((f.send_status||[]).length)p.push('отправка: '+f.send_status.map(c=>ROBOT_SEND[c]||c).join(', '));
   if((f.status_kz||[]).length)p.push('посылка: '+f.status_kz.map(c=>ROBOT_KZ[c]||c).join(', '));
-  return (f.auto?'сам, раз в 10 мин: ':(src==='orders'?'вручную из «Заказов» · ':'вручную из Fullfilment · '))+(p.join(' · ')||'все заказы');
+  return (f.auto?(f.once?'сам, один звонок на заказ: ':'сам, раз в 10 мин: '):(src==='orders'?'вручную из «Заказов» · ':'вручную из Fullfilment · '))+(p.join(' · ')||'все заказы');
 }
 function robotKeyRow(k){
   k=k||{digit:'',label:'',status_id:'',say_ru:'',say_kz:'',rec_ru:'',rec_kz:''};
@@ -280,6 +280,7 @@ function robotScriptModal(id){
         <div class="field"><label>Статус посылки</label><div>${Object.keys(ROBOT_KZ).map(c=>`<label style="display:block;font-size:14px"><input type="checkbox" data-rsf="kz" value="${c}" ${((s.auto_filter||{}).status_kz||[]).includes(c)?'checked':''}> ${ROBOT_KZ[c]}</label>`).join('')}</div></div>
       </div>
       <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="rs_f_auto" ${(s.auto_filter||{}).auto?'checked':''}> Звонить само: раз в 10 минут ставить в очередь все такие заказы (один звонок в сутки на заказ)</label>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" id="rs_f_once" ${(s.auto_filter||{}).once?'checked':''}> Звонить каждому заказу только один раз (не повторять на следующий день)</label>
       <div class="field" style="margin-top:6px;max-width:260px"><label>Брать заказы, добавленные за последние, дней</label><input id="rs_f_days" inputmode="numeric" value="${esc(String((s.auto_filter||{}).days||30))}"></div>
       <span class="hint" style="font-size:12px">Без галочки «звонить само» заказы ставят вручную: отметить в гриде → «⚙ Действие → 🤖 Робот-обзвон». У Jyldam отбор не обязателен: без статусов робот звонит только по заказам, поставленным вручную или по статусу заказа. Заказ, который пока ждал звонка, ушёл из отбора (логист уже поставил на доставку) — робот ему не звонит.</span>
     </div>
@@ -386,7 +387,7 @@ function robotReadForm(){
     const pick=k=>[...document.querySelectorAll(`[data-rsf="${k}"]:checked`)].map(e=>e.value);
     const days=parseInt(val('rs_f_days'),10);
     if(!(days>=1&&days<=120))return {error:'«За последние, дней»: от 1 до 120'};
-    auto_filter={auto:$('rs_f_auto').checked,delivery:val('rs_f_dk')||'',send_status:pick('send'),status_kz:pick('kz'),days};
+    auto_filter={auto:$('rs_f_auto').checked,delivery:val('rs_f_dk')||'',send_status:pick('send'),status_kz:pick('kz'),days,once:!!($('rs_f_once')&&$('rs_f_once').checked)};
     if(auto_filter.auto&&!auto_filter.send_status.length&&!auto_filter.status_kz.length)return {error:'Для автозапуска выберите хотя бы один статус — иначе робот позвонит по всем заказам'};
     // у Jyldam отбор не обязателен: пустой — как раньше (по статусу заказа или вручную)
     if(src==='orders'&&!auto_filter.auto&&!auto_filter.delivery&&!auto_filter.send_status.length&&!auto_filter.status_kz.length)auto_filter=null;

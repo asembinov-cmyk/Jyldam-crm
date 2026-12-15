@@ -776,12 +776,26 @@ async function waCodeAlreadySent(codes,template,section){
 /* src — рассылка не из грида «Заказов»: {rows, section}. Строки — готовые «заказы» с теми же
    полями, что читают подстановки (client, code, track, phone…), но без записи в orders:
    в очередь они уходят без order_id, с номером заказа в code. Так шлёт «CPA трафик». */
-async function waNotifySelection(key,src){
+async function waNotifySelection(key,src,opt){
   key=key||WA_BUTTONS[0][0];
   // кнопка-реестр шлёт партнёрам, а не получателям — у неё своя ветка
   if(waBtnKind(key)==='partner'&&!src)return waRegistrySelection(key);
-  const label=waBtnLabel(key);
-  const list=src?(src.rows||[]):ketSelRows();
+  /* СВОЙ ШАБЛОН ДЛЯ ЗАКАЗОВ JYLDAM (15.12.2026, слово владельца «только для Jyldam»):
+     строка wa_buttons с ключом «<кнопка>_main» — шаблон и подстановки для заказов Jyldam;
+     Барахолка остаётся на строке самой кнопки. Смешанный выбор уходит двумя рассылками. */
+  if(!src&&!opt){
+    const cfg=await waCfgLoad();
+    const mk=key+'_main';
+    if(cfg&&cfg[mk]&&cfg[mk].template){
+      const all=ketSelRows();
+      const isB=o=>typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(o);
+      const m=all.filter(o=>!isB(o)), b=all.filter(isB);
+      if(m.length&&b.length)await waNotifySelection(key,null,{rows:b});
+      if(m.length)return waNotifySelection(key,null,{rows:m,cfgKey:mk,tag:'Jyldam'});
+    }
+  }
+  const label=waBtnLabel(key)+(opt&&opt.tag?' · '+opt.tag:'');
+  const list=src?(src.rows||[]):((opt&&opt.rows)||ketSelRows());
   const kid=r=>src?String(r.o.code||''):r.o.id;
   if(!list.length){
     waBlockModal('Заказы не отмечены',
@@ -789,7 +803,7 @@ async function waNotifySelection(key,src){
       +(ketSelected.size?`<br><br>В памяти отмечено ${ketSelected.size}, но в текущем списке их нет: рассылка идёт только по отмеченным заказам, которые сейчас видны в гриде. Смените фильтр или отметьте заказы заново.`:''));
     return;
   }
-  const got=await waResolveForButton(key,label);
+  const got=await waResolveForButton((opt&&opt.cfgKey)||key,label);
   if(!got)return;                       // причина уже показана окном
   const {t,pin}=got;
 
