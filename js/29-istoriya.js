@@ -363,6 +363,7 @@ let _histSearchT=null;
 function histGridSearch(kind){
   const raw=String((kind==='orders'?of.q:pf.q)||'').trim();
   if(raw.length<4)return;
+  if(kind==='orders'&&typeof ordersListTerms==='function'&&ordersListTerms())return;   // список ищет ordersListFetch
   const key=kind+':'+raw.toLowerCase();
   if(_hist.searched.has(key))return;
   clearTimeout(_histSearchT);
@@ -425,7 +426,7 @@ histWrap('intercityAssignModal',function(){
 // Гриды: после отрисовки дописываем строку про охват и догружаем недостающее
 ['drawOrders','drawPickups'].forEach(name=>{
   const base=window[name];if(typeof base!=='function')return;
-  window[name]=function(){const r=base.apply(this,arguments);histGridNote(name==='drawOrders'?'orders':'pickups');return r;};
+  window[name]=function(){const r=base.apply(this,arguments);histGridNote(name==='drawOrders'?'orders':'pickups');if(name==='drawOrders'&&typeof ordersListNote==='function'){try{ordersListNote();}catch(e){console.warn('ordersListNote',e);}}return r;};
 });
 /* Центр контроля: списки месяцев собирались ИЗ ЗАГРУЖЕННЫХ заказов, и после сужения окна
    прошлые месяцы из них пропали бы. Добавляем последние полгода всегда. */

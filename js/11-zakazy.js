@@ -2234,6 +2234,51 @@ function ordersHiddenDom(){
 // список с учётом режима вкладки И фильтра по дате создания (для статистики вверху)
 /* ПОИСК ИЩЕТ ЗА ВСЕ ДАТЫ ДОБАВЛЕНИЯ (10.12.2026, как в Fullfilment): при «Добавлен: сегодня» по умолчанию
    заказ, созданный вчера, поиском не находился. Даты, выбранные руками, главнее. */
+/* ПОИСК СПИСКОМ (15.12.2026, видео владельца: в «Заказы» Jyldam вставили столбец трек-номеров из реестра почты —
+   0 заказов, хотя в Fullfilment такой поиск работает). Два и больше значений, в каждом есть цифра (ID заказа, номер KET,
+   трек), — ищем ТОЧНО по каждому: ID, номер KET, трек (без регистра), телефон (последние 10 цифр). Заказы, которых нет
+   в памяти, дочитываются из базы по треку, ID и номеру KET (ordersListFetch), над списком — сколько не найдено. */
+function ordersListTerms(){
+  const s=String(of.q||'').trim();if(s.length<6)return null;
+  const w=s.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean);
+  if(w.length<2||!w.every(x=>/\d/.test(x)))return null;
+  // телефон, набранный с пробелами («8 701 123 45 67»), — одно значение, его ищет обычный поиск
+  if(/^[\d\s()+\-]+$/.test(s)&&w.some(x=>x.replace(/\D/g,'').length<6))return null;
+  return [...new Set(w.map(x=>x.toUpperCase()))];
+}
+function orderListKeys(o){
+  const k=[String(o.code||'').trim(),String(o.ket_id||'').trim(),String(o.track||'').replace(/\s/g,'').toUpperCase()];
+  const ph=String(o.phone||'').replace(/\D/g,'');if(ph.length>=10)k.push(ph.slice(-10));
+  return k.filter(Boolean);
+}
+const _ordListDone=new Set();let _ordListBusy=false;
+async function ordersListFetch(terms){
+  const key=terms.join(' ');if(_ordListDone.has(key)||_ordListBusy)return;
+  const have=new Set();(S.orders||[]).forEach(o=>orderListKeys(o).forEach(k=>have.add(k)));
+  const miss=terms.filter(t=>!have.has(t)&&!have.has(t.replace(/\D/g,'').slice(-10)));
+  _ordListDone.add(key);if(!miss.length)return;
+  const tracks=miss.filter(t=>/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(t)),nums=miss.filter(t=>/^\d{5,9}$/.test(t));
+  _ordListBusy=true;let added=0;
+  try{
+    const jobs=[];
+    for(let i=0;i<tracks.length;i+=150)jobs.push(['track',tracks.slice(i,i+150)]);
+    for(let i=0;i<nums.length;i+=150){jobs.push(['code',nums.slice(i,i+150)]);jobs.push(['ket_id',nums.slice(i,i+150)]);}
+    for(let i=0;i<jobs.length;i+=4){
+      const rs=await Promise.all(jobs.slice(i,i+4).map(([col,v])=>sb.from('orders').select('*').in(col,v).limit(1000)));
+      for(const r of rs){if(r.error)throw r.error;if(r.data&&r.data.length){const m=typeof histMerge==='function'?histMerge('orders',r.data):mergeRows(S.orders,r.data);added+=(m&&m.added)||0;}}
+    }
+  }catch(e){_ordListDone.delete(key);console.warn('ordersListFetch',e);toast('Не удалось дочитать заказы из базы: '+(typeof dbErrText==='function'?dbErrText(e):(e&&e.message||e)),6000);}
+  finally{_ordListBusy=false;}
+  if(added&&$('orderTable'))drawOrders();
+}
+function ordersListNote(){
+  const lt=ordersListTerms();const el=$('orderTable');if(!lt||!el)return;
+  const found=new Set();filteredOrders().forEach(o=>orderListKeys(o).forEach(k=>found.add(k)));
+  const miss=lt.filter(t=>!found.has(t)&&!found.has(t.replace(/\D/g,'').slice(-10)));
+  el.insertAdjacentHTML('afterbegin',`<div class="hint hist-note">Поиск по списку: значений <b>${lt.length}</b> · найдено заказов <b>${lt.length-miss.length}</b>${miss.length?` · не найдено <b style="color:var(--rust)">${miss.length}</b> <button type="button" class="btn sm ghost" id="ordListMiss">показать</button>`:''}${_ordListBusy?' · ищем в базе…':''}</div>`);
+  const b=$('ordListMiss');if(b)b.onclick=()=>showInfo('Не найдено',`<div class="hint" style="margin-bottom:6px">Этих значений нет среди заказов с учётом выбранных фильтров (раздел, тип доставки, статусы).</div><textarea readonly style="width:100%;height:240px;font:13px/1.4 ui-monospace,Menlo,monospace">${esc(miss.join('\n'))}</textarea>`);
+  ordersListFetch(lt);
+}
 function ordersSearchAllDates(){
   if(String(of.q||'').replace(/\s/g,'').length<3)return false;
   const t=localToday();return (!of.createFrom&&!of.createTo)||(of.createFrom===t&&of.createTo===t);
@@ -2371,7 +2416,8 @@ function filteredOrders(){
         :(String(a.track||'').localeCompare(String(b.track||''))
         ||String(a.code||'').localeCompare(String(b.code||''))));
   }
-  const q=of.q.toLowerCase().trim();
+  const lTerms=ordersListTerms(),lSet=lTerms?new Set(lTerms):null;
+  const q=lTerms?'':of.q.toLowerCase().trim();
   // название партнёра — из таблицы, а не перебором справочника на каждый заказ (09.12.2026: поиск по 14 тыс. заказов тормозил)
   const pnMap=q?new Map((S.partners||[]).map(p=>[p.id,p.name||''])):null;
   const stAct=ordersStatusFilterIds();
@@ -2439,6 +2485,7 @@ function filteredOrders(){
     // «Кто оплачивает»: любой из отмеченных вариантов
     if(fPayer.length&&!fPayer.some(x=>orderMatchesPayer(o,x)))return false;
     if(fPip.length&&!fPip.includes(o.post_ip_id||'-'))return false;
+    if(lSet&&!orderListKeys(o).some(k=>lSet.has(k)))return false;
     if(q){
       const hay=[o.code,o.track,o.client,phoneDisplay(o.phone),o.phone,o.sender,o.address,o.index,(o.partner_id&&pnMap.get(o.partner_id))||''].join(' ').toLowerCase();
       // поиск по телефону — устойчивый к формату ввода (с +7/8 впереди, с пробелами/скобками или просто цифрами)
