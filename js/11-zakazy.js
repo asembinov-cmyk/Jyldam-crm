@@ -2854,11 +2854,12 @@ async function generateMailLabelsPdf(items,opts){
           // x≈699 не затрагивается — иначе в ней осталась бы дыра.
           page.drawRectangle({x:512,y:yOf(292),width:128,height:72,color:rgb(1,1,1)});
           // на этикетке 100×150 бланк ужат в 0,61 — код 58 мм выходил 35 мм; там он во всю колонку (232 пт, ~50 мм на этикетке)
-          const bw=(opts&&opts.wideBc)?232:A4_BC_W,bh=A4_BC_H;
+          const rs=!!(opts&&opts.bcRaster);   // этикетка 100×150 для сканера: место под код 58×30 мм на этикетке (+ пустые поля), см. mailBcOverlay
+          const bw=rs?308:(opts&&opts.wideBc)?232:A4_BC_W,bh=rs?128:A4_BC_H;
           // по центру правой колонки (она идёт от 455 до 699)
-          const bx=455+(244-bw)/2,by=yOf(226)-bh;
+          const bx=rs?697-bw:455+(244-bw)/2,by=yOf(226)-bh;
           // ТИХОЕ ПОЛЕ: по краям штрих-кода сканеру нужна пустая полоса (без неё код не читается)
-          page.drawRectangle({x:Math.max(457,bx-12),y:by,width:Math.min(697,bx+bw+12)-Math.max(457,bx-12),height:bh,color:rgb(1,1,1)});
+          page.drawRectangle(rs?{x:bx,y:by,width:bw,height:bh,color:rgb(1,1,1)}:{x:Math.max(457,bx-12),y:by,width:Math.min(697,bx+bw+12)-Math.max(457,bx-12),height:bh,color:rgb(1,1,1)});
           if(opts&&opts.bcRaster){
             // этикетка для термопринтера: код рисуется уже по точкам принтера (pdfRasterize → mailBcOverlay),
             // иначе при переводе в картинку полоски выходят неровными и сканер код не видит
