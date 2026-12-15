@@ -2817,8 +2817,9 @@ async function generateMailLabelsPdf(items,opts){
     // прямоугольником и вылезает при копировании текста из PDF.
     // Правее x=666 стоит «теңге» из самого бланка — под него не залезаем.
     const sumText=amountForLabel(it.amount);
-    drawFitText(page,sumText,470,yOf(142),193,fontBold,10);
-    drawFitText(page,sumText,470,yOf(167.5),193,fontBold,10);
+    // сумма и номер ШПИ — обычным шрифтом (просьба владельца 15.12.2026: жирный расплывается на термопринтере)
+    drawFitText(page,sumText,470,yOf(142),193,font,10);
+    drawFitText(page,sumText,470,yOf(167.5),193,font,10);
     // 3) Кому — линия поля: x 454–665, ширина ~200пт (не 360!)
     drawFitText(page,it.client||'',458,yOf(388),195,font,10);
     // 4) Куда — та же узкая ширина, обязательно переносим на несколько строк
@@ -2842,7 +2843,7 @@ async function generateMailLabelsPdf(items,opts){
       // 208.5 пт от верха (замерено по отрисованному бланку, не на глаз), а база текста
       // стояла на 211 — то есть линия проходила сквозь нижнюю треть цифр. База 206.5
       // ставит номер ровно над линией с зазором в 2 пт.
-      drawFitText(page,trackText,470,yOf(206.5),195,fontBold,11);
+      drawFitText(page,trackText,470,yOf(206.5),195,font,11);
       const png=barcodePngBytes(trackText,140);   // выше обычного: код стал крупным
       if(png){
         try{
@@ -2855,7 +2856,16 @@ async function generateMailLabelsPdf(items,opts){
           // на этикетке 100×150 бланк ужат в 0,61 — код 58 мм выходил 35 мм; там он во всю колонку (232 пт, ~50 мм на этикетке)
           const bw=(opts&&opts.wideBc)?232:A4_BC_W,bh=A4_BC_H;
           // по центру правой колонки (она идёт от 455 до 699)
-          page.drawImage(img,{x:455+(244-bw)/2,y:yOf(226)-bh,width:bw,height:bh});
+          const bx=455+(244-bw)/2,by=yOf(226)-bh;
+          // ТИХОЕ ПОЛЕ: по краям штрих-кода сканеру нужна пустая полоса (без неё код не читается)
+          page.drawRectangle({x:Math.max(457,bx-12),y:by,width:Math.min(697,bx+bw+12)-Math.max(457,bx-12),height:bh,color:rgb(1,1,1)});
+          if(opts&&opts.bcRaster){
+            // этикетка для термопринтера: код рисуется уже по точкам принтера (pdfRasterize → mailBcOverlay),
+            // иначе при переводе в картинку полоски выходят неровными и сканер код не видит
+            (opts.bcRaster[outDoc.getPageCount()-1]=opts.bcRaster[outDoc.getPageCount()-1]||[]).push({code:trackText,ax0:bx,ax1:bx+bw,ay0:by,ay1:by+bh});
+          }else{
+            page.drawImage(img,{x:bx,y:by,width:bw,height:bh});
+          }
         }catch(e){console.error('вставка штрих-кода',e);}
       }
     }

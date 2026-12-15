@@ -1164,9 +1164,10 @@ async function qpWaybillToThermal(a4Bytes,full){
 // каждая этикетка отрисовывается в 203 точки на дюйм (родное разрешение термопринтера) и
 // кладётся в простой PDF одной картинкой на страницу.
 async function phoneLabelsBytes(orders){
-  const a4=await generateMailLabelsPdf(mailLabelItems(orders),{wideBc:true});
+  const bc=[];   // штрих-коды по страницам: рисуются уже по точкам принтера (mailBcOverlay)
+  const a4=await generateMailLabelsPdf(mailLabelItems(orders),{wideBc:true,bcRaster:bc});
   const th=a4?await a4LabelsToThermal(a4):null;
-  try{return th?await pdfRasterize(th,203):null;}
+  try{return th?await pdfRasterize(th,203,(cx,i,k)=>mailBcOverlay(cx,bc[i],k)):null;}
   catch(e){console.error('бланк картинкой',e);toast('Не удалось подготовить бланк: '+(e&&e.message||e));return null;}
 }
 let _pdfjsP=null;
@@ -1179,7 +1180,35 @@ function loadPdfJs(){
     sc.onerror=()=>{_pdfjsP=null;rej(new Error('pdf.js не загрузился — проверьте интернет'));};document.head.appendChild(sc);});
   return _pdfjsP;
 }
-async function pdfRasterize(bytes,dpi){
+// ШТРИХ-КОД НА ЭТИКЕТКЕ — ПО ТОЧКАМ ПРИНТЕРА (15.12.2026: сканер не читал код с этикетки).
+// Раньше код был картинкой внутри бланка; при переводе этикетки в картинку 203 dpi полоска
+// в 2,2 точки выходила то в 2, то в 3 точки — ширины полос «плясали», и Code128 не читался.
+// Теперь код рисуется прямо в готовую картинку: каждая полоса — ровно m точек (обычно 2),
+// по краям — пустое поле. Место берётся из бланка A4 и переносится тем же поворотом и масштабом,
+// что в a4LabelsToThermal.
+function mailBcOverlay(cx,list,k){
+  if(!list||!list.length||!window.JsBarcode)return;
+  const s=LABEL_SCALE,x0=LABEL_W-LABEL_DY,y0=LABEL_DX;
+  for(const b of list){
+    try{
+      // A4 (ax,ay) → этикетка (x0−s·ay, y0+s·ax) → картинка (lx·k, (LABEL_H−ly)·k)
+      const left=Math.round((x0-s*b.ay1)*k),right=Math.round((x0-s*b.ay0)*k);
+      const top=Math.round((LABEL_H-(y0+s*b.ax1))*k),bottom=Math.round((LABEL_H-(y0+s*b.ax0))*k);
+      const len=bottom-top,thick=right-left;
+      const cv=document.createElement('canvas');
+      JsBarcode(cv,b.code,{format:'CODE128',width:1,height:1,displayValue:false,margin:0});
+      const M=cv.width,row=cv.getContext('2d').getImageData(0,0,M,1).data;
+      let m=Math.floor(len/(M+20));            // ширина модуля в точках, с полем 10 модулей с каждой стороны
+      if(m<2&&Math.floor(len/(M+8))>=2)m=2;    // 2 точки важнее широкого поля
+      if(m<1)m=1;
+      const off=top+Math.floor((len-M*m)/2);
+      cx.fillStyle='#fff';cx.fillRect(left,top,thick,len);
+      cx.fillStyle='#000';
+      for(let i=0;i<M;i++)if(row[i*4]<128)cx.fillRect(left,off+i*m,thick,m);
+    }catch(e){console.error('штрих-код на этикетке',e);}
+  }
+}
+async function pdfRasterize(bytes,dpi,over){
   const lib=await loadPdfJs();
   await ensurePdfLib();
   const {PDFDocument}=PDFLib;
@@ -1197,6 +1226,7 @@ async function pdfRasterize(bytes,dpi){
     const im=cx.getImageData(0,0,cv.width,cv.height),px=im.data;
     for(let k=0;k<px.length;k+=4){const v=(px[k]*299+px[k+1]*587+px[k+2]*114)/1000<185?0:255;px[k]=px[k+1]=px[k+2]=v;px[k+3]=255;}
     cx.putImageData(im,0,0);
+    if(over)over(cx,i-1,sc);
     const png=await new Promise(r=>cv.toBlob(r,'image/png'));
     const img=await out.embedPng(new Uint8Array(await png.arrayBuffer()));
     const page=out.addPage([vp1.width,vp1.height]);
