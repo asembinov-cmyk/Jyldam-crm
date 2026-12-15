@@ -923,7 +923,19 @@ function sfPeerText(num){
   return String(num||'');
 }
 let sfPending='';     // номер из карточки, который ждёт кнопки «Позвонить» (когда номер скрыт и в поле не пишется)
-function sfDial(raw,opts){
+/* КЛИЕНТАМ ПАРТНЁРОВ С ОТМЕТКОЙ «НЕ ЗВОНИТЬ» (warehouse_partners.no_calls, сейчас Vector; 15.12.2026)
+   номер проверяет база (tel_phone_no_call): есть заказ этого партнёра на этот номер — звонка нет.
+   Ответ помним до перезагрузки страницы; сбой проверки звонок не останавливает. */
+const SF_NOCALL={};
+async function sfNoCall(raw){
+  const d=String(raw||'').replace(/\D/g,'');if(d.length<10)return false;const k=d.slice(-10);
+  if(k in SF_NOCALL)return SF_NOCALL[k];
+  try{const r=await sb.rpc('tel_phone_no_call',{p_phone:k});if(r.error)return false;SF_NOCALL[k]=!!r.data;return !!r.data;}catch(_){return false;}
+}
+const SF_NOCALL_MSG='Этому клиенту звонить нельзя: заказ партнёра, которому мы не звоним (Vector)';
+async function sfDial(raw,opts){
+  if(sfState!=='online'||sfSession)return;
+  if(await sfNoCall(raw)){sfNote=SF_NOCALL_MSG;sfRender();toast(SF_NOCALL_MSG,7000);return;}
   if(sfState!=='online'||sfSession)return;
   // Оставляем только то, что бывает в номере. Пробелы, скобки и дефисы человек вставляет
   // вместе с номером из карточки — их просто убираем.
@@ -1237,6 +1249,7 @@ async function callFromCard(btn){
   const num=d.length===10?d:(d.length===11&&(d[0]==='7'||d[0]==='8')?d.slice(1):'');
   if(!num){toast('В карточке нет номера телефона или он записан не полностью',5000);return;}
   const orderId=btn.dataset.callorder||'';
+  if(await sfNoCall(num)){toast(SF_NOCALL_MSG,7000);return;}
   if(sfOp){
     sfCard={num:'7'+num,orderId};
     if(sfMask()){sfNum='';sfPending='7'+num;}else{sfNum='7'+num;sfPending='';}

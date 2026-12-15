@@ -395,6 +395,8 @@ function dcabDial(){return (typeof window.cbDial==='string'&&window.cbDial)||DCA
 // кнопки звонка: курьеру — ссылка на номер компании (номер клиента ему не отдаётся), офису — сам номер
 function dcabCallBtns(o,pri){
   const cls='dc2-btn'+(pri?' pri':'');
+  // заказ партнёра, которому не звоним (no_call из courier_cab; сейчас Vector, 15.12.2026)
+  if(o.no_call)return `<span class="dc2-btn off" title="Клиентам этого партнёра не звоним">${DC.phone} Не звонить</span>`;
   if(dcabIsOffice()){
     const one=(p,t,c)=>{const d=phoneStored(p);return d?`<a class="${c}" href="tel:+7${d}">${DC.phone} ${esc(t||phoneDisplay(p))}</a>`:'';};
     return (one(o.phone,'',cls)||`<span class="dc2-btn off">${DC.phone} Нет телефона</span>`)+(pri?one(o.phone2,'Доп. номер','dc2-btn'):'');
@@ -410,7 +412,7 @@ function dcabCallBtns(o,pri){
    их обрабатывают те же dcabVoipCall / dcabCall. Номера курьеру по-прежнему не показываются. */
 function dcabHas2(o){return dcabIsOffice()?!!phoneStored(o.phone2):!!o.has_phone2;}
 function dcabCardCallBtns(o){
-  if(!dcabHas2(o))return dcabCallBtns(o);
+  if(o.no_call||!dcabHas2(o))return dcabCallBtns(o);
   const main=dcabIsOffice()?!!phoneStored(o.phone):!!o.has_phone;
   if(!main)return dcabCallBtns(o,true);   // основного нет — «Нет телефона» и сразу «Доп. номер»
   return `<button type="button" class="dc2-btn" data-dcabcallpick="${o.id}">${DC.phone} Позвонить ▾</button>`;
@@ -1465,7 +1467,7 @@ function dcabKpAct(btn){
 function dcabKpPhoneOk(v){let d=String(v||'').replace(/\D/g,'');if(d.length===11&&(d[0]==='7'||d[0]==='8'))d=d.slice(1);return d.length===10&&d[0]==='7'?d:'';}
 function dcabKpOpen(id){
   const o=dcabOrderOf(id);if(!o)return;
-  const hasPh=dcabIsOffice()?!!phoneStored(o.phone):!!o.has_phone;
+  const hasPh=dcabIsOffice()?!!phoneStored(o.phone):(!!o.has_phone||!!o.no_call);
   const k0=dcabKpOf(id),paid0=k0?(+k0.paid_sum||0):0;
   const total=Math.max(0,(+o.amount||0)-paid0);   // сколько ещё можно выставить
   dcabSheet={id,mode:'kaspi',q:'',own:!hasPh,part:false};
