@@ -1495,7 +1495,7 @@ async function waQueueRender(){
    Пока не дописано, в этих колонках стоит прочерк и сказано, почему: «нет данных» и «не
    доставлено» — разные вещи, и путать их в отчёте о платной рассылке нельзя. */
 const WA_REP_PAGE=1000;
-let waRepDays=14;
+let waRepDays=14,waRepSec='';   // waRepSec: '' — все разделы, иначе main / baraholka / cpa
 // Коды Meta, которые реально встречаются. Текст её ответа длинный и английский, а человеку
 // нужно одно: можно ли что-то сделать.
 const WA_ERR_HINT=[
@@ -1620,7 +1620,7 @@ async function waReportLoad(days){
   const rows=[];
   for(let i=0;;i+=WA_REP_PAGE){
     const {data,error}=await sb.from('wa_sends')
-      .select('created_at,section,button,template,status,error')
+      .select('created_at,section,button,template,status,error,order_id,order_code')
       .gte('created_at',from).order('created_at',{ascending:false})
       .range(i,i+WA_REP_PAGE-1);
     if(error)return {error:dbErrText?dbErrText(error):(error.message||'ошибка запроса')};
@@ -1655,26 +1655,43 @@ async function waReportRender(){
     return;
   }
   // Группируем по дню + разделу + кнопке: ровно та разбивка, которую просил владелец.
+  /* ДОСЛАНО ПОЗЖЕ: отказ, после которого тому же заказу тем же шаблоном сообщение всё-таки ушло, —
+     клиент его получил. Иначе «Не ушло» висит в таблице и после повтора (вопрос владельца 15.12.2026). */
+  const okKey=new Set();
+  rows.forEach(r=>{if(!(r.status==='failed'||r.error))okKey.add((r.order_id||r.order_code||'')+'|'+(r.template||''));});
+  const secStat={};
+  rows.forEach(r=>{const k=r.section||'?',x=secStat[k]||(secStat[k]={sent:0,fail:0,left:0});
+    if(r.status==='failed'||r.error){x.fail++;if(!okKey.has((r.order_id||r.order_code||'')+'|'+(r.template||'')))x.left++;}else x.sent++;});
   const g={};
-  rows.forEach(r=>{
-    const day=String(r.created_at||'').slice(0,10);
+  rows.filter(r=>!waRepSec||(r.section||'?')===waRepSec).forEach(r=>{
+    const day=typeof localDay==='function'?localDay(r.created_at):String(r.created_at||'').slice(0,10);
     const key=day+'|'+(r.section||'?')+'|'+(r.button||'?')+'|'+(r.template||'');
     const c=g[key]||(g[key]={day,section:r.section||'',button:r.button||'',template:r.template||'',
-      sent:0,deliv:0,read:0,fail:0,err:{}});
+      sent:0,deliv:0,read:0,fail:0,left:0,err:{}});
     /* «ОТПРАВЛЕНО» — ЭТО ПРИНЯТЫЕ Meta, А НЕ ВСЕ ПОПЫТКИ. Сначала считались все подряд, и
        в строке выходило «отправлено 1608 · не ушло 14» — то есть четырнадцать штук были
        посчитаны дважды. Владелец и формулировал иначе: «отправлено 1594, доставлено 1500,
        столько-то не доставлено». Теперь столбцы складываются: принято + не ушло = попыток. */
     const failed=(r.status==='failed'||!!r.error);
-    if(failed){c.fail++;const k=waErrLabel(r.error);c.err[k]=(c.err[k]||0)+1;}
+    if(failed){c.fail++;const k=waErrLabel(r.error);c.err[k]=(c.err[k]||0)+1;
+      if(!okKey.has((r.order_id||r.order_code||'')+'|'+(r.template||'')))c.left++;}
     else c.sent++;
     if(r.status==='read'){c.read++;c.deliv++;}
     else if(r.status==='delivered')c.deliv++;
   });
   const list=Object.values(g).sort((a,b)=>b.day.localeCompare(a.day)
     ||String(a.section).localeCompare(String(b.section))||String(a.button).localeCompare(String(b.button)));
-  const tot=list.reduce((t,c)=>({sent:t.sent+c.sent,deliv:t.deliv+c.deliv,read:t.read+c.read,fail:t.fail+c.fail}),
-    {sent:0,deliv:0,read:0,fail:0});
+  const tot=list.reduce((t,c)=>({sent:t.sent+c.sent,deliv:t.deliv+c.deliv,read:t.read+c.read,fail:t.fail+c.fail,left:t.left+c.left}),
+    {sent:0,deliv:0,read:0,fail:0,left:0});
+  const num=n=>n.toLocaleString('ru-RU');
+  const secBadge=k=>`<span class="wa-sec wa-sec-${esc(k||'x')}">${esc(WA_SECTION_RU[k]||'не записан')}</span>`;
+  const failCell=c=>!c.fail?'0':`<b style="color:${c.left?'var(--rust)':'inherit'}">${num(c.fail)}</b>`
+    +(c.left<c.fail?`<div class="wh-cat" style="color:#2e7d32">дослано позже: ${num(c.fail-c.left)}</div>`:'')
+    +(c.left?`<div class="wh-cat" style="color:var(--rust)">так и не ушло: ${num(c.left)}</div>`:'');
+  const secCards=['main','baraholka','cpa'].map(k=>{const x=secStat[k]||{sent:0,fail:0,left:0};
+    return `<button type="button" class="wa-seccard${waRepSec===k?' on':''}" data-wasec="${k}">${secBadge(k)}
+      <div class="wa-sc-n">${num(x.sent)}</div><div class="wa-sc-l">отправлено</div>
+      <div class="wa-sc-f">${x.left?`<b style="color:var(--rust)">не дошло: ${num(x.left)}</b>`:'всё дошло'}${x.fail>x.left?` · дослано: ${num(x.fail-x.left)}`:''}</div></button>`;}).join('');
   /* ПРОЧЕРК СЧИТАЕТСЯ ПО СТРОКЕ, А НЕ ПО ПЕРИОДУ. Сначала флаг был один на весь отчёт, и
      стоило одному дню получить статусы — у всех остальных вместо прочерка вставал «0», то
      есть «ничего не доставлено». А это разные вещи: пока вебхук не дописывает статус, у
@@ -1682,30 +1699,30 @@ async function waReportRender(){
      отличить нечем — Meta события «не доставлено» не присылает вовсе (отказ приходит сразу
      и считается в «Не ушло»), поэтому прочерк здесь честнее нуля. */
   const noData=list.some(c=>!c.deliv&&!c.read);
-  const num=n=>n.toLocaleString('ru-RU');
   const cell=(n,on)=>on?`<b>${num(n)}</b>`:'<span class="wh-cat" title="Meta присылает статус доставки отдельным событием — см. примечание">—</span>';
   const body=list.map(c=>`<tr class="open">
       <td data-label="Дата">${esc(fmtDate(c.day))}</td>
-      <td data-label="Раздел">${esc(WA_SECTION_RU[c.section]||'не записан')}</td>
+      <td data-label="Раздел">${secBadge(c.section)}</td>
       <td data-label="Кнопка">${esc(c.button?(typeof waBtnLabel==='function'?waBtnLabel(c.button):c.button):'не записана')}</td>
-      <td data-label="Шаблон"><span class="wh-cat">${esc(c.template||'—')}</span></td>
+      <td data-label="Шаблон"><span class="wh-cat">${esc(c.template||'—')}</span>${c.button==='arrived'&&c.section!=='baraholka'?'<div class="wh-cat" style="font-size:11px">общий шаблон «Прибыл заказ»</div>':''}</td>
       <td data-label="Отправлено"><b>${num(c.sent)}</b></td>
       <td data-label="Доставлено">${cell(c.deliv,c.deliv>0||c.read>0)}</td>
       <td data-label="Прочитано">${cell(c.read,c.deliv>0||c.read>0)}</td>
-      <td data-label="Не ушло">${c.fail?`<b style="color:var(--rust)">${num(c.fail)}</b>`:'0'}</td>
+      <td data-label="Не ушло">${failCell(c)}</td>
       <td data-label="Почему не ушло">${Object.keys(c.err).length
         ? Object.entries(c.err).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<div class="wh-cat">${esc(k)} — ${num(n)}</div>`).join('')
         : '<span class="wh-cat">—</span>'}</td>
     </tr>`).join('');
-  wrap(`<div class="table-scroll"><table class="resp-table"><thead><tr>
+  wrap(`<div class="wa-seccards">${secCards}${waRepSec?`<button type="button" class="btn sm ghost" data-wasec="">✕ Все разделы</button>`:''}</div>
+    <div class="table-scroll"><table class="resp-table"><thead><tr>
       <th>Дата</th><th>Раздел</th><th>Кнопка</th><th>Шаблон</th><th>Отправлено</th>
       <th>Доставлено</th><th>Прочитано</th><th>Не ушло</th><th>Почему не ушло</th></tr></thead>
       <tbody>${body}<tr class="open" style="font-weight:700;background:var(--bg)">
-        <td data-label="Дата">Итого</td><td data-label="Раздел">за ${waRepDays} дней</td><td></td><td></td>
+        <td data-label="Дата">Итого</td><td data-label="Раздел">${waRepSec?secBadge(waRepSec)+' · ':''}за ${waRepDays} дней</td><td></td><td></td>
         <td data-label="Отправлено">${num(tot.sent)}</td>
         <td data-label="Доставлено">${cell(tot.deliv,tot.deliv>0)}</td>
         <td data-label="Прочитано">${cell(tot.read,tot.deliv>0)}</td>
-        <td data-label="Не ушло">${num(tot.fail)}</td><td></td></tr></tbody></table></div>
+        <td data-label="Не ушло">${failCell(tot)}</td><td></td></tr></tbody></table></div>
     ${!noData?'':`<div class="hint" style="margin-top:10px;line-height:1.6">
       <b>Про «Доставлено» и «Прочитано»:</b> прочерк означает «нет данных», а НЕ «не доставлено».
       Отправку подтвердила Meta, а статус доставки она присылает позже отдельным событием
@@ -1720,4 +1737,7 @@ function waReportBind(){
     b.onclick=()=>{waRepDays=+b.dataset.warepd||14;waReportRender();};
   });
   if($('waRepReload'))$('waRepReload').onclick=()=>waReportRender();
+  document.querySelectorAll('[data-wasec]').forEach(b=>{
+    b.onclick=()=>{const k=b.dataset.wasec||'';waRepSec=(waRepSec===k?'':k);waReportRender();};
+  });
 }
