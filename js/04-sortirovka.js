@@ -1134,6 +1134,7 @@ async function startBarcodeScan(ov){
 // повёрнутый на этикетку), курьерскому — накладная QP Express. Галочка — своя у каждого устройства.
 const PHONE_PRINT_KEY='jyldam_phone_print';
 let _phoneLast=null;   // {bytes,name} — последняя этикетка, для «↻ Ещё раз»
+let _phonePngs=null;   // те же бланки картинками PNG — запасной путь, если приложение принтера не открывает PDF
 function phonePrintOn(){try{return localStorage.getItem(PHONE_PRINT_KEY)==='1';}catch(e){return false;}}
 function setPhonePrint(on){try{localStorage.setItem(PHONE_PRINT_KEY,on?'1':'0');}catch(e){}}
 // накладная QP Express одного заказа → страница 100×150. Накладная занимает верхнюю половину A4
@@ -1167,7 +1168,8 @@ async function phoneLabelsBytes(orders){
   const bc=[];   // штрих-коды по страницам: рисуются уже по точкам принтера (mailBcOverlay)
   const a4=await generateMailLabelsPdf(mailLabelItems(orders),{wideBc:true,bcRaster:bc});
   const th=a4?await a4LabelsToThermal(a4):null;
-  try{return th?await pdfRasterize(th,203,(cx,i,k)=>mailBcOverlay(cx,bc[i],k)):null;}
+  const pngs=[];_phonePngs=null;
+  try{const r=th?await pdfRasterize(th,203,(cx,i,k)=>mailBcOverlay(cx,bc[i],k),pngs):null;if(r&&pngs.length)_phonePngs=pngs;return r;}
   catch(e){console.error('бланк картинкой',e);toast('Не удалось подготовить бланк: '+(e&&e.message||e));return null;}
 }
 let _pdfjsP=null;
@@ -1208,7 +1210,7 @@ function mailBcOverlay(cx,list,k){
     }catch(e){console.error('штрих-код на этикетке',e);}
   }
 }
-async function pdfRasterize(bytes,dpi,over){
+async function pdfRasterize(bytes,dpi,over,pngs){
   const lib=await loadPdfJs();
   await ensurePdfLib();
   const {PDFDocument}=PDFLib;
@@ -1227,13 +1229,19 @@ async function pdfRasterize(bytes,dpi,over){
     for(let k=0;k<px.length;k+=4){const v=(px[k]*299+px[k+1]*587+px[k+2]*114)/1000<185?0:255;px[k]=px[k+1]=px[k+2]=v;px[k+3]=255;}
     cx.putImageData(im,0,0);
     if(over)over(cx,i-1,sc);
-    const png=await new Promise(r=>cv.toBlob(r,'image/png'));
-    const img=await out.embedPng(new Uint8Array(await png.arrayBuffer()));
+    if(pngs){const pb=await new Promise(r=>cv.toBlob(r,'image/png'));if(pb)pngs.push(pb);}
+    // САМЫЙ ПРОСТОЙ PDF (15.12.2026: Open Label на iPhone снова не открывал файл): картинка 1 бит
+    // на точку, DeviceGray, без прозрачности (PNG из canvas всегда с альфа-каналом → маска SMask).
+    const W=cv.width,H=cv.height,bpr=Math.ceil(W/8),bits=new Uint8Array(bpr*H).fill(255),d=cx.getImageData(0,0,W,H).data;
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(d[(y*W+x)*4]<128)bits[y*bpr+(x>>3)]&=~(128>>(x&7));
+    const stream=out.context.flateStream(bits,{Type:'XObject',Subtype:'Image',Width:W,Height:H,ColorSpace:'DeviceGray',BitsPerComponent:1});
+    const ref=out.context.register(stream);
     const page=out.addPage([vp1.width,vp1.height]);
-    page.drawImage(img,{x:0,y:0,width:vp1.width,height:vp1.height});
+    const nm=page.node.newXObject('Im',ref);
+    page.pushOperators(PDFLib.pushGraphicsState(),PDFLib.concatTransformationMatrix(vp1.width,0,0,vp1.height,0,0),PDFLib.drawObject(nm),PDFLib.popGraphicsState());
     cv.width=cv.height=0;
   }
-  return await out.save();
+  return await out.save({useObjectStreams:false});
 }
 // пачка накладных: каждая накладная своей этикеткой (на A4 их по две — так не годится)
 async function phoneWaybillsBytes(orders){
@@ -1272,8 +1280,23 @@ async function phoneShareFile(bytes,name){
   setTimeout(()=>URL.revokeObjectURL(url),60000);
   return true;
 }
+// запасной путь: бланки картинками PNG (по картинке на этикетку) — «Сохранить изображение» в Фото
+// или сразу в приложение принтера, если оно принимает картинки
+async function phoneShareImages(pngs,name){
+  const base=String(name||'Бланк').replace(/\.pdf$/i,'');
+  const files=pngs.map((b,i)=>new File([b],base+(pngs.length>1?'_'+(i+1):'')+'.png',{type:'image/png'}));
+  try{
+    if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files});return true;}
+  }catch(e){if(e&&e.name==='AbortError')return false;console.error('поделиться картинкой',e);}
+  const url=URL.createObjectURL(files[0]);
+  const w=window.open(url,'_blank');if(!w)location.href=url;
+  setTimeout(()=>URL.revokeObjectURL(url),600000);
+  if(files.length>1)toast('Открыта первая картинка из '+files.length);
+  return true;
+}
 function phoneShareSheet(bytes,name,o,kind,count){
   _phoneLast={bytes,name};
+  const pngs=kind==='mail'?_phonePngs:null;
   count=count||1;
   const ov=document.createElement('div');
   ov.className='phprint-ov';
@@ -1282,11 +1305,15 @@ function phoneShareSheet(bytes,name,o,kind,count){
     <div class="phprint-s">${o?esc(o.client||''):'одним файлом, по этикетке на заказ'}</div>
     <button class="btn primary phprint-go">🖨 Отправить в Open Label</button>
     <div class="phprint-h">${phoneIosSafari()?'Откроется бланк — внизу нажмите «Поделиться» (квадрат со стрелкой) и выберите Open Label.':'Откроется «Поделиться» — выберите Open Label и напечатайте.'} Этикетка 100×150 мм.</div>
+    ${pngs&&pngs.length?`<button class="btn ghost phprint-img">🖼 Если Open Label не открывает — отправить картинкой</button>
+    <div class="phprint-h">Картинку можно сохранить в «Фото» (Сохранить изображение) и выбрать её в Open Label.</div>`:''}
     <button class="btn ghost phprint-x">Закрыть</button></div>`;
   document.body.appendChild(ov);
   const close=()=>ov.remove();
   ov.querySelector('.phprint-x').onclick=close;
   ov.querySelector('.phprint-go').onclick=async()=>{const ok=await phoneShareFile(bytes,name);if(ok)close();};
+  const ib=ov.querySelector('.phprint-img');
+  if(ib)ib.onclick=async()=>{const ok=await phoneShareImages(pngs,name);if(ok)close();};
 }
 // зовётся после удачного «Принял» на этом устройстве
 async function phonePrintAfterAccept(o){
