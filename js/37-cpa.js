@@ -373,7 +373,7 @@ const INB_FIELD_RU={courier_time:'Время к статусу курьера',c
    в реестре и на бланке, которые выгружает сам KET. Новое место, куда попадает номер клиента CPA, — через эту функцию. */
 /* ВРЕМЕННО (15.12.2026, линия Beeline не работает): номер клиента целиком видят и администраторы логистики —
    звонят клиентам со своих телефонов. Вернуть как было — CPA_PHONE_OPEN = false. */
-const CPA_PHONE_OPEN=true;
+const CPA_PHONE_OPEN=false;
 function inbPhoneSee(){return (typeof isAdmin==='function'&&isAdmin())||(CPA_PHONE_OPEN&&typeof courierStatusUnlocker==='function'&&courierStatusUnlocker());}
 function inbPhoneOut(v){
   const d=String(v||'').replace(/\D/g,'');
