@@ -5209,3 +5209,5 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 /* Fullfilment: звонок со своего телефона, пока линия не работает (15.12.2026) */
 .inbc-teldial{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 .inbc-teldial a.btn{justify-content:flex-start;font-weight:600}
+/* «Все заказы»: строка поиска списком (15.12.2026) */
+.oa-qnote{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#EEF2FB;font-size:13px;color:#2A3350}

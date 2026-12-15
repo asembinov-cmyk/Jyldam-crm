@@ -41,13 +41,23 @@ function oaCols(){
 function oaTh(t){const k=OA_SORT[t],dr=`draggable="true" class="oa-th" data-oacol="${t}" title="Перетащите, чтобы переставить столбец"`;
   if(!k)return `<th ${dr}>${t}</th>`;const on=oaSort.key===k;
   return `<th ${dr}>${t}<span class="inb-sort${on?' on':''}" data-oasort="${k}" title="${on?(oaSort.dir===1?'Отсортировано А→Я. Нажмите — Я→А':'Отсортировано Я→А. Нажмите — вернуть как было'):'Сортировать А→Я'}">${on?(oaSort.dir===1?'▲':'▼'):'⇅'}</span></th>`;}
+/* ПОИСК СПИСКОМ: два и больше значений, в каждом есть цифра (ID, номер KET, трек, телефон) — точное совпадение
+   по всем датам, до 2000 значений (orders_all_list: qlist, недостающие — qmiss). Телефон с пробелами — одно значение. */
+function oaListTerms(){
+  const s=String(oaF.q||'').trim();if(s.length<6)return null;
+  const w=s.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean);
+  if(w.length<2||!w.every(x=>/\d/.test(x)))return null;
+  if(/^[\d\s()+\-]+$/.test(s)&&w.some(x=>x.replace(/\D/g,'').length<6))return null;
+  return [...new Set(w)].slice(0,2000);
+}
 function oaPext(){return String(oaF.pext||'').split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean).slice(0,500);}
 // дата добавления «по умолчанию» (сегодня) снимается фильтрами, которые ищут по всем датам — как в Fullfilment
 function oaAddOff(){return oaF.addDef&&!!(oaF.ks.length||oaF.kz.length||oaF.cno.length||oaPext().length||oaF.dfrom||oaF.dto||oaF.pfrom||oaF.pto||String(oaF.q||'').trim().length>=3);}
 function oaPipName(id){if(id==='-')return 'не указан';const ip=(S.post_ips||[]).find(x=>x.id===id);return (ip&&ip.name)||'—';}
 function oaParams(){
-  const off=oaAddOff(),p={q:oaF.q,section:oaF.section,delivery:oaDkLock()||oaF.delivery,from:off?'':oaF.from,to:off?'':oaF.to,
+  const ql=oaListTerms(),off=oaAddOff(),p={q:ql?'':oaF.q,section:oaF.section,delivery:oaDkLock()||oaF.delivery,from:off?'':oaF.from,to:off?'':oaF.to,
     dfrom:oaF.dfrom,dto:oaF.dto,pfrom:oaF.pfrom,pto:oaF.pto,limit:oaPer,offset:(oaPage-1)*oaPer};
+  if(ql)p.qlist=ql;
   if(oaSort.key){p.sort=oaSort.key;p.dir=String(oaSort.dir);}
   ['partners','ks','kz','cst','cno','admins'].forEach(k=>{if(oaF[k].length)p[k]=oaF[k];});
   if(oaF.cities.length){p.cities=oaF.cities;p.city_names=oaF.cities.map(k=>oaCityLabels[k]||k);}
@@ -100,12 +110,18 @@ function oaCstLabel(){
 function oaCstName(id){if(id==='-none')return 'без статуса';return typeof extraStatusName==='function'?extraStatusName(id):id;}
 function oaCnoName(no){if(no==='-')return 'не назначен';return typeof inbCourierLabel==='function'?inbCourierLabel(no):'№ '+no;}
 function oaKsName(which,c){return which==='ks'?(typeof ketSendLabel==='function'?ketSendLabel(c):c):(typeof ketKzLabel==='function'?ketKzLabel(c):c);}
+function oaListNoteHtml(d,total){
+  const ql=oaListTerms();if(!ql)return '';
+  if(!d||d.error||!d.qn)return `<div class="oa-qnote">Поиск списком: значений ${ql.length}${ql.length>=2000?' (больше 2000 не ищем)':''} · ищем…</div>`;
+  const miss=d.qmiss||[];
+  return `<div class="oa-qnote">Поиск списком: значений ${d.qn} · найдено заказов ${total} · <b style="color:${miss.length?'var(--rust)':'inherit'}">не найдено ${miss.length}</b>${miss.length?` <button class="btn sm ghost" id="oaQMiss">показать</button>`:''} · точное совпадение по ID, номеру KET, треку, внешнему ID партнёра и телефону, по всем датам</div>`;
+}
 function oaLoad(){
   const key=oaKey();
   if(oaLoading&&oaLoading.key===key)return oaLoading.p;
   const seq=++oaSeq;
   const p=sb.rpc('orders_all_list',{p:oaParams()})
-    .then(({data,error})=>{if(seq!==oaSeq)return;oaData=error?{key,error:dbErrText(error)}:{key,rows:(data&&data.rows)||[],counts:(data&&data.counts)||{},counts_dk:(data&&data.counts_dk)||{},sums:(data&&data.sums)||null,zp:(data&&data.zp)||null};})
+    .then(({data,error})=>{if(seq!==oaSeq)return;oaData=error?{key,error:dbErrText(error)}:{key,rows:(data&&data.rows)||[],counts:(data&&data.counts)||{},counts_dk:(data&&data.counts_dk)||{},sums:(data&&data.sums)||null,zp:(data&&data.zp)||null,qmiss:(data&&data.qmiss)||null,qn:(data&&data.qn)||0};})
     .catch(e=>{if(seq===oaSeq)oaData={key,error:dbErrText(e)};})
     .finally(()=>{if(oaLoading&&oaLoading.key===key)oaLoading=null;if(S.tab==='orders_all')renderOrdersAll();});
   oaLoading={key,p};return p;
@@ -599,6 +615,7 @@ function renderOrdersAll(){
   $('main').innerHTML=`<div class="page-head oa-head">${ordersViewSwitch(false)}</div>
   ${oaStatsHtml(d)}
   ${oaKassaHtml(d,shown)}
+  ${oaListNoteHtml(d,total)}
   <div class="panel oa-panel">
     <div class="inb2"><div class="inbf oa-inbf">
       <div class="inbf-top">
@@ -658,6 +675,14 @@ function renderOrdersAll(){
   if(prevQ){q.focus();try{q.setSelectionRange(prevQ.s,prevQ.s);}catch(e){}}
   let qt=null;q.oninput=()=>{clearTimeout(qt);qt=setTimeout(()=>{oaF.q=q.value.trim();go();},400);};
   q.onkeydown=ev=>{if(ev.key==='Enter'){clearTimeout(qt);oaF.q=q.value.trim();go();}};
+  // столбец из Excel: однострочное поле склеило бы значения — переносы строк меняем на запятые
+  q.onpaste=e=>{const txt=(e.clipboardData||window.clipboardData).getData('text')||'';if(!/[\r\n]/.test(txt))return;
+    e.preventDefault();const ins=txt.split(/[\r\n\t]+/).map(x=>x.trim()).filter(Boolean).join(', ');
+    const a=q.selectionStart!=null?q.selectionStart:q.value.length,b=q.selectionEnd!=null?q.selectionEnd:a;
+    q.value=q.value.slice(0,a)+ins+q.value.slice(b);clearTimeout(qt);oaF.q=q.value.trim();go();};
+  if($('oaQMiss'))$('oaQMiss').onclick=()=>{const m=(oaData&&oaData.qmiss)||[];
+    showInfo('Не найдено: '+m.length,`<div class="hint" style="margin-bottom:6px">Этих значений нет ни среди заказов Jyldam, ни среди Fullfilment (по всем датам). <button type="button" class="btn sm ghost" id="oaQMissCopy">Скопировать</button></div><textarea readonly style="width:100%;height:280px;font:13px/1.4 ui-monospace,Menlo,monospace">${esc(m.join('\n'))}</textarea>`);
+    setTimeout(()=>{const c=$('oaQMissCopy');if(c)c.onclick=()=>{copyText(m.join('\n'));toast('Скопировано: '+m.length);};},0);};
   if($('oaDk'))$('oaDk').onchange=e=>{oaF.delivery=e.target.value;go();};
   document.querySelectorAll('[data-oasec2]').forEach(b=>b.onclick=()=>{oaF.section=b.dataset.oasec2;go();});
   // окна фильтров — то же, что во вкладке Fullfilment (inbPickPop, inbDateRangePop из js/37)
