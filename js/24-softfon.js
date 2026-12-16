@@ -243,8 +243,8 @@ function sfNativeSend(cmd,extra){
 /* ДИАГНОСТИКА: короткие события звонка уходят на сервер телефонии (мост, /api/call/diag) и
    ложатся в его журнал. Как звук ведёт себя в телефоне — куда идёт, пережил ли разговор
    сворачивание приложения — иначе узнать неоткуда. Номеров клиентов в событиях нет. */
-function sfDiag(ev,d){
-  if(!sfCourier)return;
+function sfDiag(ev,d,force){
+  if(!sfCourier&&!force)return;
   (async()=>{
     try{
       const {data}=await sb.auth.getSession();
@@ -757,15 +757,14 @@ const SF_PC={iceServers:[]};   // у АТС белый адрес — посре
    voiceIsolation — более сильная обработка голоса там, где браузер её умеет (иначе молча не действует). */
 const SF_MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:true,voiceIsolation:true};
 /* МИКРОФОН ОПЕРАТОРА (16.12.2026, жалоба владельца: «в наушниках говорят, а слышно соседей»).
-   1) Автоусиление (autoGainControl) у операторов выключено: в паузах оно «вытягивает» до громкости
-      голоса всё, что слышно в кабинете. С гарнитурой у рта голос оператора и без него громкий.
-      У курьеров (телефон в руке, далеко от рта) оставлено.
+   1) Автоусиление (autoGainControl) ВКЛЮЧЕНО у всех. С утра 16.12 у операторов его выключали
+      (чтобы не тянуло фон кабинета) — и голос оператора в линии стал тихим: замер на станции —
+      пики голоса −18…−27 дБ при громком клиенте, клиенты не слышали и клали трубку. Вернули.
    2) Свой микрофон: браузер нередко берёт встроенный микрофон ноутбука, даже когда надеты наушники
       (у наушников без микрофона его нет вовсе) — тогда в разговор идёт весь кабинет. В панели телефона
       видно, какой микрофон работает, и его можно выбрать; выбор хранится в браузере (sfMicId). */
 function sfMic(){
   const c=Object.assign({},SF_MIC);
-  if(!(S.me&&S.me.role==='courier'))c.autoGainControl=false;
   let id='';try{id=localStorage.getItem('sfMicId')||'';}catch(e){}
   if(id)c.deviceId={ideal:id};
   return c;
@@ -782,6 +781,58 @@ function sfMicBuiltin(label){return /built-?in|встроен|macbook|imac|micro
 function sfMicTrackNote(stream){
   try{const t=stream&&stream.getAudioTracks&&stream.getAudioTracks()[0];if(t&&t.label){sfMicLabel=t.label;sfDiag('mic',{builtin:sfMicBuiltin(t.label)});}}catch(e){}
   sfMicsLoad();
+}
+/* ГРОМКОСТЬ СВОЕГО ГОЛОСА (16.12.2026, жалоба владельца: «клиенты не слышат админов»).
+   Во время разговора панель телефона показывает полоску громкости голоса оператора — того, что
+   реально уходит клиенту (дорожка после шумоподавления и автоусиления браузера). Микрофон молчит
+   8 секунд при включённом звуке — красное «Вас не слышно»; голос всё время тихий — «говорите
+   ближе к микрофону». В конце звонка итог уходит в журнал моста (событие opend: кто положил трубку,
+   громкость голоса оператора и клиента, какой микрофон, включены ли обработки браузера). */
+let sfLvl=null;
+function sfLvlTrack(s,kind){
+  try{const pc=s&&s.connection;if(!pc)return null;
+    const list=kind==='send'?(pc.getSenders?pc.getSenders():[]):(pc.getReceivers?pc.getReceivers():[]);
+    const t=list.map(x=>x.track).find(t=>t&&t.kind==='audio');return t||null;}catch(e){return null;}
+}
+function sfLvlStart(s){
+  sfLvlStop();
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  const tr=sfLvlTrack(s,'send');if(!tr)return;
+  try{
+    const ctx=new AC();
+    const mk=t=>{if(!t)return null;const an=ctx.createAnalyser();an.fftSize=1024;ctx.createMediaStreamSource(new MediaStream([t])).connect(an);return {an,buf:new Float32Array(an.fftSize),peak:0,vsum:0,vn:0,n:0};};
+    const L={ctx,me:mk(tr),cl:mk(sfLvlTrack(s,'recv')),t0:Date.now(),last:Date.now(),w:0,warn:'',set:{}};
+    try{const g=tr.getSettings?tr.getSettings():{};L.set={agc:g.autoGainControl,ns:g.noiseSuppression,ec:g.echoCancellation,vi:g.voiceIsolation};}catch(e){}
+    if(ctx.state!=='running'){try{ctx.resume();}catch(e){}}
+    L.timer=setInterval(()=>sfLvlTick(L),200);
+    sfLvl=L;
+  }catch(e){sfLvl=null;}
+}
+function sfLvlRms(m){
+  if(!m)return 0;m.an.getFloatTimeDomainData(m.buf);let x=0;for(let i=0;i<m.buf.length;i++)x+=m.buf[i]*m.buf[i];
+  const r=Math.sqrt(x/m.buf.length);m.n++;if(r>m.peak)m.peak=r;if(r>0.01){m.vsum+=r;m.vn++;}return r;
+}
+function sfLvlTick(L){
+  if(sfLvl!==L)return;
+  if(L.ctx.state!=='running'){try{L.ctx.resume();}catch(e){}return;}
+  const r=sfLvlRms(L.me);sfLvlRms(L.cl);
+  const now=Date.now();if(r>0.01)L.last=now;
+  const db=r>0?20*Math.log10(r):-90;L.w=Math.max(0,Math.min(100,Math.round((db+60)*2)));
+  let warn='';
+  if(!sfMuted&&now-L.t0>6000){
+    if(now-L.last>8000)warn='Вас не слышно: микрофон молчит. Проверьте, что микрофон гарнитуры не выключен (кнопка на проводе) и выбран в строке «Микрофон».';
+    else if(L.me.vn>25&&(L.me.vsum/L.me.vn)<0.02)warn='Голос очень тихий — поднесите микрофон гарнитуры ближе ко рту.';
+  }
+  L.warn=warn;
+  const bar=document.getElementById('sfLvlBar');if(bar){bar.style.width=L.w+'%';bar.style.background=L.w<25?'#dc2626':(L.w<45?'#f59e0b':'#16a34a');}
+  const w=document.getElementById('sfLvlWarn');if(w&&w.textContent!==warn)w.textContent=warn;
+}
+function sfLvlStop(){
+  const L=sfLvl;sfLvl=null;if(!L)return null;
+  clearInterval(L.timer);try{L.ctx.close();}catch(e){}
+  const db=v=>v>0?Math.round(20*Math.log10(v)):-90;
+  const pk=m=>m?db(m.peak):null, av=m=>m&&m.vn?db(m.vsum/m.vn):null, vp=m=>m&&m.n?Math.round(100*m.vn/m.n):null;
+  return {me_pk:pk(L.me),me_av:av(L.me),me_vp:vp(L.me),cl_pk:pk(L.cl),cl_av:av(L.cl),cl_vp:vp(L.cl),silent:L.warn?1:0,ctx:L.ctx.state,set:L.set};
 }
 function sfMicHtml(){
   if(S.me&&S.me.role==='courier')return '';
@@ -863,6 +914,7 @@ function sfBindSession(s){
     if(sfCourier){if(sfNativeCalls)sfNativeSend('callConnected');sfRouteInit();}
     sfRender();
     if(!sfCourier&&typeof cdOnTalk==='function'){try{cdOnTalk(s);}catch(x){}}
+    if(!sfCourier){sfLvlStart(s);sfRender();}
     // какой микрофон реально в разговоре — для строки «Микрофон» в панели
     if(!sfCourier){try{const pc=s.connection;const tr=pc&&pc.getSenders&&pc.getSenders().map(x=>x.track).find(t=>t&&t.kind==='audio');if(tr&&tr.label){sfMicLabel=tr.label;sfDiag('mic',{builtin:sfMicBuiltin(tr.label)});}}catch(x){}}
   };
@@ -874,6 +926,7 @@ function sfBindSession(s){
     const wasTalk=sfCall==='talk', wasOut=sfCall==='out';
     sfSession=null;sfCall='';sfProg=false;sfStuck='';sfStage='';clearTimeout(sfWatchT);
     if(sfCourier)sfDiag('end',{talk:wasTalk,cause:String((e&&e.cause)||''),dur:wasTalk?sfDur():''});
+    if(!sfCourier){const st=sfLvlStop();if(wasTalk||wasOut)sfDiag('opend',Object.assign({talk:wasTalk,by:String((e&&e.originator)||''),cause:String((e&&e.cause)||''),dur:wasTalk?sfDur():'',mic:sfMicBuiltin(sfMicLabel)?'встроенный':'внешний'},st||{}),true);}
     sfWakeOff();
     if(sfCourier&&sfNativeCalls)sfNativeSend('callEnd',{failed:!wasTalk});
     const cause=e&&e.cause;
@@ -1125,6 +1178,7 @@ function sfPanelHtml(){
     const keys=['1','2','3','4','5','6','7','8','9','*','0','#'];
     body=`<div class="sf-peer">${esc(sfPeer)}</div>
       <div class="sf-sub">Разговор · <span id="sfDur">${sfDur()}</span>${sfMuted?' · микрофон выключен':''}</div>
+      ${sfLvl?`<div class="sf-lvl" title="Громкость вашего голоса в разговоре"><span>Ваш голос</span><b><i id="sfLvlBar" style="width:${sfLvl.w||0}%"></i></b></div><div id="sfLvlWarn" class="sf-note">${esc(sfLvl.warn||'')}</div>`:''}
       <div class="sf-row">
         <button type="button" class="sf-btn${sfMuted?' sf-on':''}" data-sf="mute">${sfMuted?'Включить микрофон':'Выключить микрофон'}</button>
         <button type="button" class="sf-btn" data-sf="keys">Клавиши</button>
