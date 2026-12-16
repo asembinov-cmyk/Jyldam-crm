@@ -291,7 +291,7 @@
           <div class="flt">
             <div class="wide"><label for="fq">Поиск</label><input id="fq" placeholder="номер заказа, трек, телефон или ФИО" enterkeyhint="search"></div>
             <div><label for="fd">Доставка</label><select id="fd"><option value="">Любая</option><option value="courier">Курьер</option><option value="post">Почта</option></select></div>
-            <div><button class="btn" id="fReset" type="button">Сбросить</button></div>
+            <div style="display:flex;gap:8px"><button class="btn" id="fReset" type="button">Сбросить</button><button class="btn" id="xOrd" type="button">⬇ Excel</button></div>
           </div>
           <div id="geoNote"></div>
           <div class="scroll"><div id="ordBox"><div class="empty">Загружаем заказы…</div></div></div>
@@ -310,7 +310,7 @@
     <div class="hide" id="tabProducts">
       <div class="hero" id="prodHero"></div>
       <div class="card">
-        <div class="card-h"><h3>Товары</h3><div class="sp" style="flex:1;max-width:380px"><input id="pq" placeholder="поиск: название или тех. название"></div></div>
+        <div class="card-h"><h3>Товары</h3><div class="sp" style="flex:1;max-width:380px"><input id="pq" placeholder="поиск: название или тех. название"></div><button class="btn" id="xProd" type="button">⬇ Excel</button></div>
         <div class="scroll"><div id="prodBox"><div class="empty">Загружаем товары…</div></div></div>
       </div>
       <p class="note">Нажмите на товар — откроется, в какие города и в какие заказы он ушёл, и журнал склада. «Доступно» — можно отгружать, «В резерве» — отложено под заказы, «В доставке» — у курьера или на почте, «Ждёт возврата» — заказ не выкуплен, товар едет обратно.</p>
@@ -319,7 +319,7 @@
     <!-- СОТРУДНИКИ (только директору) -->
     <div class="hide" id="tabStaff">
       <div class="card">
-        <div class="card-h"><h3>Сотрудники кабинета</h3><div class="sp" style="flex:1"></div><button class="btn pri" id="stAdd" type="button">＋ Сотрудник</button></div>
+        <div class="card-h"><h3>Сотрудники кабинета</h3><div class="sp" style="flex:1"></div><button class="btn" id="xStaff" type="button">⬇ Excel</button><button class="btn pri" id="stAdd" type="button">＋ Сотрудник</button></div>
         <div class="scroll"><div id="stBox"><div class="empty">Загружаем…</div></div></div>
       </div>
       <p class="note">Каждому сотруднику — свой логин и пароль и только те разделы, которые вы отметите: «Заказы», «Товары и склад», «Движение денег». Директор видит всё и один управляет сотрудниками. Отключённый сотрудник войти не сможет; сменили пароль или разделы — он войдёт заново.</p>
@@ -333,7 +333,7 @@
           <div class="flt">
             <div class="wide"><label for="mq">Поиск</label><input id="mq" placeholder="статья или комментарий"></div>
             <div><label for="mt">Тип</label><select id="mt"><option value="">Приход и расход</option><option value="income">Приход</option><option value="expense">Расход</option></select></div>
-            <div></div>
+            <div><button class="btn" id="xMon" type="button">⬇ Excel</button></div>
           </div>
           <div class="scroll"><div id="monBox"><div class="empty">Загружаем проводки…</div></div></div>
           <div class="foot" id="monFoot"></div>
@@ -739,6 +739,81 @@
 
   setPeriod('month');resetOrders();paintTabs();
   if(token){show(true);switchTab(firstTab());call({action:'me'}).then(j=>{if(j&&j.ok){setMe(j);if(!canTab(tab))switchTab(firstTab());}}).catch(()=>{});}else show(false);
+  // ================= ВЫГРУЗКА В EXCEL (16.12.2026) =================
+  /* Каждая вкладка выгружает ВСЁ по своему периоду и отбору, а не страницу на экране:
+     заказы и проводки читаются с сервера по 1000 строк (fp_orders / fp_finance, параметр limit).
+     SheetJS грузится только по нажатию; не загрузился — файл CSV. */
+  let xlsxP=null;
+  function loadXlsx(){
+    if(window.XLSX)return Promise.resolve(true);
+    if(!xlsxP)xlsxP=new Promise(res=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';sc.async=true;sc.onload=()=>res(!!window.XLSX);sc.onerror=()=>{xlsxP=null;res(false);};document.head.appendChild(sc);});
+    return xlsxP;
+  }
+  const fileStamp=()=>{const d=new Date();return ymd(d)+'_'+String(d.getHours()).padStart(2,'0')+'-'+String(d.getMinutes()).padStart(2,'0');};
+  const safeName=t=>String(t||'').replace(/[\\/:*?"<>|]+/g,' ').trim().slice(0,60);
+  async function saveSheet(base,head,rows,widths){
+    const name=[safeName(partner)||'Кабинет',base,P.from||P.to?(dmy(P.from)||'…')+'-'+(dmy(P.to)||'…'):'',fileStamp()].filter(Boolean).join('_').replace(/\s+/g,'_');
+    if(await loadXlsx()){
+      const ws=XLSX.utils.aoa_to_sheet([head].concat(rows));
+      ws['!cols']=(widths||head.map(h=>Math.max(10,String(h).length+2))).map(w=>({wch:w}));
+      const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,base.slice(0,31));
+      XLSX.writeFile(wb,name+'.xlsx');
+    }else{
+      const q=v=>{v=v==null?'':String(v);return /[;"\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+      const csv='﻿'+[head].concat(rows).map(r=>r.map(q).join(';')).join('\r\n');
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=name+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);
+    }
+  }
+  async function pullAll(body,key,totalKey,btn){
+    const out=[];let off=0,total=null;
+    for(let i=0;i<200;i++){
+      const j=await call(Object.assign({},body,{offset:off,limit:1000}));
+      if(j.error)throw new Error(j.error);
+      if(j.none)return {none:true,rows:[]};
+      const r=j[key]||[];out.push(...r);
+      total=Number(j[totalKey])||0;
+      if(btn)btn.textContent='Готовим… '+nf(out.length)+(total?' из '+nf(total):'');
+      if(!r.length||out.length>=total)break;
+      off+=r.length;
+    }
+    return {rows:out,total};
+  }
+  async function xRun(btn,fn){
+    if(btn.disabled)return;const t=btn.textContent;btn.disabled=true;btn.textContent='Готовим…';
+    try{await fn();}catch(err){if(err.message!=='auth')alert('Не удалось выгрузить: '+err.message);}
+    finally{btn.disabled=false;btn.textContent=t;}
+  }
+  const byLbl=()=>({created:'по дате заказа',delivery:'по дате доставки',pay:'по дате оплаты'})[P.by]||'';
+  $('xOrd').onclick=()=>xRun($('xOrd'),async()=>{
+    const r=await pullAll({action:'orders',by:P.by,from:P.from,to:P.to,q:f.q,send:f.send,delivery:f.delivery,geo:f.geo},'orders','shown',$('xOrd'));
+    if(!r.rows.length){alert('Заказов по этому отбору нет.');return;}
+    const head=['Ваш номер заказа','Наш номер','Дата заказа','Получатель','Телефон','Куда','Адрес','Индекс','Трек','Товар','Статус отправки','Статус посылки','Статус курьера','Статус почты','Выкуп','Дата доставки','Дата оплаты','Сумма итого','Комментарий'];
+    const rows=r.rows.map(o=>[o.order_id||'',o.code||'',o.date||'',o.client||'',o.phone||'',o.geo||'',o.address||'',o.index||'',o.track||'',o.goods||'',o.send_name||o.send_status||'',o.kz_name||'',o.courier_status||'',o.post_status||'',o.paid?'да':'',dmy(o.date_delivery),dmy(o.pay_date),o.total!=null?Number(o.total):'',o.comment||'']);
+    await saveSheet('Заказы',head,rows,[16,11,16,26,14,18,40,8,16,40,16,16,18,18,7,12,12,12,30]);
+  });
+  $('xProd').onclick=()=>xRun($('xProd'),async()=>{
+    if(!products){await loadProducts();}
+    const q=$('pq').value.trim().toLowerCase();
+    const list=(products||[]).filter(p=>!q||String(p.name||'').toLowerCase().includes(q)||String(p.tech||'').toLowerCase().includes(q));
+    if(!list.length){alert('Товаров нет.');return;}
+    const head=['Товар','Тех. название','Ушло в заказы, шт','Заказов','Выкуплено, шт','Выкуп, %','Отказ, шт','В работе, шт','Доступно','Резерв','В доставке','Ждёт возврата','По складам','Куда больше всего'];
+    const rows=list.map(p=>{const qty=+p.qty||0,pd=+p.paid_qty||0,rf=+p.ref_qty||0;return [p.name||'',p.tech||'',qty,+p.ord_n||0,pd,qty?pct(pd,qty):'',rf,Math.max(0,qty-pd-rf),+p.available||0,+p.reserved||0,+p.in_delivery||0,+p.awaiting_return||0,(p.by_wh||[]).map(w=>w.warehouse+': '+w.available).join('; '),(p.top||[]).map(t=>t.geo+' '+t.qty).join('; ')];});
+    await saveSheet('Товары_'+byLbl().replace(/\s+/g,'_'),head,rows,[34,22,12,9,12,9,9,11,10,9,11,12,30,40]);
+  });
+  $('xMon').onclick=()=>xRun($('xMon'),async()=>{
+    const r=await pullAll({action:'finance',from:P.from,to:P.to,type:m.type,q:m.q},'rows','n',$('xMon'));
+    if(r.none){alert('Расчёты по вашему магазину пока не ведутся в CRM.');return;}
+    if(!r.rows.length){alert('Проводок по этому отбору нет.');return;}
+    const head=['Дата','Тип','Статья','Сумма','Баланс после проводки','Комментарий'];
+    const rows=r.rows.map(x=>[x.date||'',x.type==='income'?'Приход':'Расход',x.cat||'',(x.type==='income'?1:-1)*(Number(x.amount)||0),x.balance!=null?Number(x.balance):'',x.grp==='cour'||x.grp==='post'?'':(x.comment||'')]);
+    await saveSheet('Движение_денег',head,rows,[12,9,32,14,16,50]);
+  });
+  $('xStaff').onclick=()=>xRun($('xStaff'),async()=>{
+    if(!staff.length){alert('Сотрудников нет.');return;}
+    const head=['Сотрудник','Логин','Роль','Разделы','Может входить','Последний вход'];
+    const rows=staff.map(u=>{const pr=u.perms||{};return [u.name||'',u.login||'',u.role==='director'?'директор':'сотрудник',u.role==='director'?'все разделы':PERMS.filter(p=>pr[p[0]]).map(p=>p[1]).join(', '),u.active?'да':'нет',u.last_login_at?new Date(u.last_login_at).toLocaleString('ru-RU'):''];});
+    await saveSheet('Сотрудники',head,rows,[28,18,12,40,13,18]);
+  });
 })();
 </script>
 </body>

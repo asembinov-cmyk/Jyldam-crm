@@ -744,8 +744,10 @@ function partnerModal(id){
     if(!code){qrBox.innerHTML='';return;}
     qrBox.dataset.shown='1';
     qrBox.innerHTML='<div style="background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;display:inline-block">'+
-      '<img id="p_qr_img" width="200" height="200" alt="QR партнёра"></div>';
+      '<img id="p_qr_img" width="200" height="200" alt="QR партнёра"></div>'+
+      ' <button type="button" class="btn sm" id="p_qr_print" style="vertical-align:top">🖨 Наклейка 100×150</button>';
     renderQrInto($('p_qr_img'),partnerCabinetLink(code),200);
+    $('p_qr_print').onclick=()=>qrStickerPrint(partnerCabinetLink(code),($('p_name')&&$('p_name').value.trim())||p.name||'');
   };
   if(typeof settlementsBindPartner==='function')settlementsBindPartner(p);
   const genQr=$('p_gen_qr');
@@ -1376,13 +1378,7 @@ async function partnerShopQrLoad(pid,mayEdit){
       <button type="button" class="btn sm" id="pqrPrint">🖨 Печать</button> <button type="button" class="btn ghost sm" id="pqrCopy">Скопировать ссылку</button></div></div>`;
     await renderQrInto($('pqrImg'),url,360);
     $('pqrCopy').onclick=()=>copyText(url);
-    $('pqrPrint').onclick=()=>{
-      const w=window.open('','_blank');if(!w){toast('Браузер не дал открыть окно печати');return;}
-      w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>QR-вход</title></head><body style="font-family:sans-serif;text-align:center;padding:30px">`
-        +`<h2 style="margin:0 0 6px">Jyldam Logistics</h2><div style="font-size:18px;margin-bottom:14px">${esc(name)}</div>`
-        +`<img src="${$('pqrImg').src}" style="width:320px;height:320px;image-rendering:pixelated"><p style="font-size:16px">Отсканируйте камерой телефона — откроется кабинет магазина:<br>вызов курьера и создание заказов.</p>`
-        +`<script>onload=()=>{print()}<\/script></body></html>`);w.document.close();
-    };
+    $('pqrPrint').onclick=()=>qrStickerPrint(url,name);
   };
   if($('pqrOff'))$('pqrOff').onclick=async()=>{
     if(!confirm('Отключить вход по QR? Входы по нему закроются.'))return;
