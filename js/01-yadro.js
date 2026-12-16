@@ -1926,14 +1926,30 @@ async function callEdge(name,payload){
       // которые проверяют вход на сервере (смена пароля, логина, удаление сотрудника), уже отказывают.
       // Функция могла ответить своим текстом («Вход не принят…»), по которому причину не узнать, —
       // спрашиваем сервер входа сами (прямым запросом: клиент на такой отказ стёр бы сессию молча).
-      let dead=/session_not_found|Session from session_id claim/i.test(String(srv)+' '+String(r.raw||''));
-      if(!dead){try{const {data:cur}=await sb.auth.getSession();const tk=cur&&cur.session?cur.session.access_token:'';
-        if(tk){const ur=await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:{apikey:SUPABASE_ANON,Authorization:'Bearer '+tk}});if(ur.status===401||ur.status===403)dead=true;}
-        else dead=true;}catch(e){}}
+      // ВАЖНО (16.12.2026): «вход закрыт» — ТОЛЬКО если сервер входа прямо говорит session_not_found
+      // (или пользователь удалён / уволен). Просроченный токен (телефон проснулся, 4G медленный,
+      // обновление токена идёт 10+ секунд) — это НЕ закрытый вход: ждём и пробуем ещё раз.
+      // Раньше любой 401 от /auth/v1/user считался «закрытым входом», и курьер видел ложное «выйдите».
+      const deadRe=/session_not_found|Session from session_id claim|user_not_found|user_banned/i;
+      let dead=deadRe.test(String(srv)+' '+String(r.raw||''));
+      if(!dead){try{
+        const {data:cur}=await sb.auth.getSession();const tk=cur&&cur.session?cur.session.access_token:'';
+        if(tk){const ur=await fetch(`${SUPABASE_URL}/auth/v1/user`,{headers:{apikey:SUPABASE_ANON,Authorization:'Bearer '+tk}});
+          const ub=await ur.text().catch(()=>'');
+          if((ur.status===401||ur.status===403)&&deadRe.test(ub))dead=true;
+          else if(ur.status===401||ur.status===403){
+            // токен просрочен — даём клиенту обновить его и повторяем запрос
+            await new Promise(res=>setTimeout(res,2500));
+            await refreshSessionOnce();
+            const {data:c2}=await sb.auth.getSession();const t3=c2&&c2.session?c2.session.access_token:'';
+            if(t3){const r3=await send(t3);if(r3.status!==401){if(!r3.ok&&!r3.out.error)return {success:false,error:'Ошибка '+r3.status};return r3.out;}}
+          }
+        }
+      }catch(e){}}
       if(dead)
         return {success:false,error:'Ваш вход в CRM закрыт на сервере: под этим аккаунтом вышли на другом устройстве или сменили пароль. Нажмите «Выйти», войдите заново — и повторите действие.'};
-      return {success:false,error:`Доступ не принят (401): ${srv}. Если после обновления страницы `
-        +`и повторного входа то же самое — дело не в сессии, покажите это сообщение разработчику`};
+      return {success:false,error:`Связь с сервером медленная — вход не успел обновиться. Подождите 10 секунд и повторите. `
+        +`(Ответ сервера: ${srv})`};
     }
     if(!r.ok&&!r.out.error)return {success:false,error:'Ошибка '+r.status};
     return r.out;
