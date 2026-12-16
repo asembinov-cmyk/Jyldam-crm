@@ -1531,9 +1531,22 @@
     const st = w.slice(0, 7), toks = norm.split(' ');
     return toks.some(t => t.indexOf(st) === 0 || (st.indexOf(t) === 0 && t.length >= 6)) || toks.some(t => KP_OBL[t] && w.indexOf(KP_OBL[t]) === 0);
   }
+  function kpCityIdx(tbl){
+    if (!kpC) { kpC = {}; for (const k in tbl) { if (!KP_REAL.test(k)) continue; const n = kpN(tbl[k].c); if (n) (kpC[n] || (kpC[n] = [])).push(k); } }
+    return kpC;
+  }
+  /* «Общий индекс города» (16.12.2026): главный индекс города, где отделений больше одного
+     (больше всего нулей на конце — 010000 Астана, 050000 Алматы). Такой индекс клиенты пишут вместо
+     индекса своего дома — его заменяем индексом дома по адресу; любой другой индекс оставляем. */
+  function kpIsCityMain(tbl, idx){
+    const r = tbl[idx]; if (!r || !KP_REAL.test(idx)) return false;
+    const codes = (kpCityIdx(tbl)[kpN(r.c)] || []).slice(); if (codes.length < 2) return false;
+    codes.sort((x, y) => kpZ(y) - kpZ(x) || x.localeCompare(y));
+    return codes[0] === idx;
+  }
   function kpMatch(tbl, text){
     const norm = kpN(text); if (norm.length < 3) return null;
-    if (!kpC) { kpC = {}; for (const k in tbl) { if (!KP_REAL.test(k)) continue; const n = kpN(tbl[k].c); if (n) (kpC[n] || (kpC[n] = [])).push(k); } }
+    kpCityIdx(tbl);
     const w = norm.split(' '); let best = null;
     for (let i = 0; i < w.length; i++) for (let len = Math.min(4, w.length - i); len >= 1; len--) {
       const name = w.slice(i, i + len).join(' ');
@@ -1629,6 +1642,16 @@
         if (!d.city.trim()) d.city = r.c;
         const other = d.city.trim() && kpN(d.city) !== kpN(r.c) && kpN(d.address).indexOf(kpN(r.c)) < 0;
         if (!d.address.trim() && kpA(r)) d.address = kpA(r);
+        else if (!other && kpIsCityMain(tbl, idx) && kpN(d.address) !== kpN(kpA(r))) {
+          const city0 = d.city, addr0 = d.address, idx0 = d.index, seq = sa.kpSeq = (sa.kpSeq || 0) + 1;
+          const hc = await kpHouse(d.city.trim() || r.c, d.address);
+          if (seq !== sa.kpSeq || d.city !== city0 || d.address !== addr0 || d.index !== idx0) return false;   // пока ждали — поля поменяли
+          if (hc && hc.code !== idx) {
+            d.index = hc.code; sa.kpAuto = hc.code;
+            sa.kpNote = `📮 ${idx} — общий индекс города ${esc(r.c)}. По ${hc.how === 'house' ? 'дому' : 'улице'} — <b>${hc.code}</b>: ${esc(hc.txt)}${hc.how === 'street' ? ' (этот дом у Казпочты не нашли — сверьте с бланком)' : ''}`;
+            return was !== JSON.stringify([d.city, d.index, d.address, sa.kpNote]);
+          }
+        }
         sa.kpNote = other ? `<span class="bad">⚠ Индекс ${idx} — это ${esc(kpPlace(r))}, а город указан «${esc(d.city)}». Проверьте.</span>`
           : `📮 Индекс ${idx} — ${esc(kpPlace(r))}${kpA(r) ? ', отделение ' + esc(kpA(r)) : ''}`;
       }
