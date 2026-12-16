@@ -468,8 +468,11 @@
       +card('c-cash','Выкуп курьерских заказов',money(cour),pct(cour,p)+'% общей кассы',pct(cour,p))
       +card('c-post','Выкуп почтовых заказов',money(mm),pct(mm,p)+'% общей кассы · наложенный платёж',pct(mm,p));
     $('ordSts').classList.toggle('hide',isPay());
-    $('ordSts').innerHTML=STS.map(x=>'<button type="button" class="st'+(f.send===x[0]?' on':'')+'" data-send="'+x[0]+'"><i style="background:'+x[3]+'"></i>'+x[2]+' <b>'+nf(s[x[1]])+'</b>'+(x[1]==='paid'&&s.paid_sum?' <span style="color:var(--muted);font-weight:500">'+money(s.paid_sum)+'</span>':'')+'</button>').join('');
-    $('ordSts').querySelectorAll('.st').forEach(b=>b.onclick=()=>{const v=b.dataset.send;f.send=(f.send===v?'':v);f.offset=0;loadOrders();});
+    $('ordSts').innerHTML=STS.map(x=>'<button type="button" class="st'+((x[0]===''?!f.send:(','+f.send+',').includes(','+x[0]+','))?' on':'')+'" data-send="'+x[0]+'"><i style="background:'+x[3]+'"></i>'+x[2]+' <b>'+nf(s[x[1]])+'</b>'+(x[1]==='paid'&&s.paid_sum?' <span style="color:var(--muted);font-weight:500">'+money(s.paid_sum)+'</span>':'')+'</button>').join('');
+    $('ordSts').querySelectorAll('.st').forEach(b=>b.onclick=()=>{const v=b.dataset.send;
+      /* несколько статусов сразу: нажатие ставит или снимает статус, «Все» снимает всё */
+      if(!v)f.send='';else{const a=f.send?f.send.split(','):[];const i=a.indexOf(v);if(i>=0)a.splice(i,1);else a.push(v);f.send=a.length===STS.length-1?'':a.join(',');}
+      f.offset=0;loadOrders();});
   }
   function drawGeos(){
     const g=lastGeos||[];
