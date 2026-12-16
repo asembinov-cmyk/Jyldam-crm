@@ -215,7 +215,7 @@ const INB_ID_COLS={
 const INB_NUM_COLS={amount:1,total:1};
 const INB_DAY_COLS={created_at:'created_at',sent_city:'sent_to_city_at',pay_date:'pay_date'};
 // колонки, по которым поиска в заголовке нет: значение считается в браузере, база по нему не отберёт
-const INB_NOFILTER_COLS={kaspi:1,weight:1,calls_total:1,calls_today:1,calls_admin:1,call:1,call_hist:1};
+const INB_NOFILTER_COLS={goods:1,kaspi:1,weight:1,calls_total:1,calls_today:1,calls_admin:1,call:1,call_hist:1};
 function inbNumLike(v){const t=String(v==null?'':v).replace(/[\s\u00a0₸]/g,'').replace(',','.');if(!t||!/^\d+(\.\d+)?$/.test(t))return null;return +t;}
 // «08.12.2026», «08.12» (год — текущий) или «2026-12-08» → «2026-12-08»; иначе пусто
 function inbDayLike(v){
@@ -1521,6 +1521,10 @@ const INB_COLUMNS=[
   // тип доставки как прислал KET (ket_delivery: «Почта» или код курьерского города) — ket-sync, db/125
   {key:'ket_delivery',label:'Город доставки',text:o=>o.ket_delivery||'',cell:o=>`<td data-label="Город доставки">${esc(o.ket_delivery||'—')}</td>`},
   {key:'shop',label:'Партнёр',text:o=>inboundOrderShopLabel(o),cell:o=>`<td data-label="Партнёр">${esc(inboundOrderShopLabel(o))}</td>`},
+  // «Товар» — состав заказа из карточек товаров склада (просьба владельца 16.12.2026): «Название ×2, …»,
+  // у непривязанной позиции — тех. название; до трёх строк, целиком — во всплывающей подписи
+  {key:'goods',label:'Товар',text:o=>typeof inbGoodsText==='function'?inbGoodsText(o):'',
+    cell:o=>{const g=typeof inbGoodsText==='function'?inbGoodsText(o):'';return `<td data-label="Товар" class="td-addr" title="${esc(g)}">${g?`<span class="inb-addr">${esc(g)}</span>`:'—'}</td>`;}},
   // Админ логистики — наше поле (db/91): отправитель его не присылает, ставится в карточке и через «Действие»
   {key:'logist_admin',label:'Админ логистики',text:o=>o.logist_admin||'',cell:o=>typeof inbLogiCell==='function'?inbLogiCell('admin',o):`<td data-label="Админ логистики">${esc(o.logist_admin||'—')}</td>`},
   // НАШ статус заказа (01.12.2026): у курьерских — набор «СРА к/с», у почтовых — «Почта».
@@ -1643,7 +1647,7 @@ async function inbSetOrderStatus(sel){
 function inbColumnsInOrder(){inbColsSync();return inbColOrder.map(k=>INB_COLUMNS.find(c=>c.key===k)).filter(Boolean);}
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
 const INB_COL_DEFAULT_WIDTHS={address:250,send_status:150,status_kz:170,post_status:170,call_hist:130,district:152,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:116,call:72,comment:200,sent_city:190,code:124,external_id:124,partner_ext_id:140,created_at:132,date_delivery:116,client:224,phone:156,city:112,index:96,
-  weight:90,amount:110,total:120,delivery:130,ket_delivery:150,shop:170,ket_status:170,return_status:170,calls_total:110,
+  weight:90,amount:110,total:120,delivery:130,ket_delivery:150,shop:170,goods:240,ket_status:170,return_status:170,calls_total:110,
   calls_today:120,calls_admin:120,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
 let inbColWidths={};
 function inbColWidth(key){return inbColWidths[key]||INB_COL_DEFAULT_WIDTHS[key]||140;}
