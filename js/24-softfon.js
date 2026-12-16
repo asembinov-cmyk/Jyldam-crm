@@ -747,7 +747,12 @@ function sfGoOffline(){
 
 /* ---------- Звонок ---------- */
 
-const SF_PC={iceServers:[]};   // у АТС белый адрес — посредники для связи не нужны
+/* ОПЕРАТОРАМ — ТОТ ЖЕ STUN, ЧТО КУРЬЕРАМ (16.12.2026, жалоба «клиенты нас не слышат»). Итог звонков за день:
+   в звонках, которые станция ДАЁТ оператору (входящая линия, предиктив, автоперезвон), у ~27 % разговоров
+   браузер не получил ни одного звука от станции, в записи — только клиент: медиасоединение браузер ↔ станция
+   не установилось. Без STUN браузер отдаёт станции только скрытый адрес (.local), и станции приходится
+   угадывать его по встречным пакетам; со STUN — внешний адрес офиса напрямую. */
+const SF_PC={iceServers:[{urls:'stun:ats.jyldam-crm.kz:3478'}]};
 /* КУРЬЕРУ — СВОЙ STUN (05.12.2026). У части телефонов браузер не выдаёт ни одного «своего»
    сетевого адреса (журнал: микрофон есть, связь со станцией есть, сбор адресов идёт минутами
    и пуст) — вызов не уходит вовсе. Через STUN телефон узнаёт свой внешний адрес другим путём.
@@ -805,8 +810,34 @@ function sfLvlStart(s){
     try{const g=tr.getSettings?tr.getSettings():{};L.set={agc:g.autoGainControl,ns:g.noiseSuppression,ec:g.echoCancellation,vi:g.voiceIsolation};}catch(e){}
     if(ctx.state!=='running'){try{ctx.resume();}catch(e){}}
     L.timer=setInterval(()=>sfLvlTick(L),200);
+    L.net=null;[4000,10000].forEach(ms=>setTimeout(()=>sfNetProbe(L,s,ms),ms));
     sfLvl=L;
   }catch(e){sfLvl=null;}
+}
+/* Состояние соединения браузер ↔ станция в разговоре: ICE, DTLS, выбранная пара адресов, сколько байт пришло
+   и ушло. Через 4 с: от станции не пришло ни байта — оператору предупреждение (клиент его не слышит) и
+   событие nomedia в журнал моста; итог уходит в opend полем net. */
+async function sfNetProbe(L,s,ms){
+  if(sfLvl!==L)return;
+  const pc=s&&s.connection;if(!pc||!pc.getStats)return;
+  try{
+    const r=await pc.getStats();const m={};r.forEach(x=>{m[x.id]=x;});
+    let tp=null,pair=null,inb=null,out=null;
+    r.forEach(x=>{if(x.type==='transport')tp=x;if(x.type==='inbound-rtp'&&x.kind==='audio')inb=x;if(x.type==='outbound-rtp'&&x.kind==='audio')out=x;});
+    if(tp&&tp.selectedCandidatePairId)pair=m[tp.selectedCandidatePairId];
+    if(!pair)r.forEach(x=>{if(x.type==='candidate-pair'&&(x.nominated||x.selected)&&x.state==='succeeded')pair=x;});
+    const lc=pair&&m[pair.localCandidateId],rc=pair&&m[pair.remoteCandidateId];
+    const n={ms,ice:pc.iceConnectionState,conn:pc.connectionState||'',dtls:tp?tp.dtlsState:'',pair:pair?((lc&&lc.candidateType)||'?')+'-'+((rc&&rc.candidateType)||'?'):'',
+      rx:inb?inb.bytesReceived:null,rxp:inb?inb.packetsReceived:null,tx:out?out.bytesSent:null,lost:inb?inb.packetsLost:null};
+    if(sfLvl!==L)return;
+    L.net=n;
+    if(ms===4000&&!(n.rxp>0)){
+      L.nomedia=1;
+      sfDiag('nomedia',n,true);
+      sfNote='Нет связи со станцией — клиент вас, скорее всего, не слышит. Положите трубку и перезвоните.';sfRender();
+      toast(sfNote,8000);
+    }
+  }catch(e){}
 }
 function sfLvlRms(m){
   if(!m)return 0;m.an.getFloatTimeDomainData(m.buf);let x=0;for(let i=0;i<m.buf.length;i++)x+=m.buf[i]*m.buf[i];
@@ -832,7 +863,7 @@ function sfLvlStop(){
   clearInterval(L.timer);try{L.ctx.close();}catch(e){}
   const db=v=>v>0?Math.round(20*Math.log10(v)):-90;
   const pk=m=>m?db(m.peak):null, av=m=>m&&m.vn?db(m.vsum/m.vn):null, vp=m=>m&&m.n?Math.round(100*m.vn/m.n):null;
-  return {me_pk:pk(L.me),me_av:av(L.me),me_vp:vp(L.me),cl_pk:pk(L.cl),cl_av:av(L.cl),cl_vp:vp(L.cl),silent:L.warn?1:0,ctx:L.ctx.state,set:L.set};
+  return {me_pk:pk(L.me),me_av:av(L.me),me_vp:vp(L.me),cl_pk:pk(L.cl),cl_av:av(L.cl),cl_vp:vp(L.cl),silent:L.warn?1:0,ctx:L.ctx.state,set:L.set,net:L.net,nomedia:L.nomedia||0};
 }
 function sfMicHtml(){
   if(S.me&&S.me.role==='courier')return '';
