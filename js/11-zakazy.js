@@ -166,7 +166,7 @@ function orderXCell(kind,o){
   const s=extraStatusObj(id)||{};
   const badge=`<span class="status-badge" style="${extraStatusStyle(s)}">${id?esc(s.name||'—'):'— нет —'}</span>`;
   if(!(isStaff()&&canOrder('edit'))||(kind==='control'&&!controlStatusCan()))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell"${kind==='control'&&isStaff()?` title="${CONTROL_LOCK_HINT}"`:''}>${badge}</div></td>`;
-  return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" onclick="event.stopPropagation()">${badge}<select class="status-overlay" data-ocstatus="${o.id}" data-xkind="${kind}" title="${label}: изменить">${extraStatusOptions(kind,id)}</select></div></td>`;
+  return `<td data-label="${label}" class="td-xstatus"><div class="status-cell olz" data-olz="x" data-oid="${o.id}" data-xkind="${kind}" onclick="event.stopPropagation()" title="${label}: изменить">${badge}</div></td>`;
 }
 /* «ИСТОРИЯ ЗВОНКА» В «ЗАКАЗАХ» JYLDAM (просьба владельца 08.12.2026: «как в фулфилменте»). Кнопка «Просмотр» в строке:
    все звонки клиенту заказа по журналу станции (tel_calls_for_order_all — по номеру клиента, без ограничения по дате
@@ -548,12 +548,13 @@ function ordersCourierBind(el){
   if(!el||el._cnoBound)return;el._cnoBound=true;
   const make=e=>{const t=e.target&&e.target.closest?e.target:null;if(!t)return;
     const c=t.closest('.ocno-lz');if(c)ordersCourierMake(c);
-    const k=t.closest('.okst-lz');if(k)ordersKetMake(k);};
+    const k=t.closest('.okst-lz');if(k)ordersKetMake(k);
+    const z=t.closest('.olz');if(z)ordersLzMake(z);};
   el.addEventListener('pointerover',make,{passive:true});
   el.addEventListener('touchstart',make,{passive:true});
-  el.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('.ocno-lz'),k=e.target.closest&&e.target.closest('.okst-lz');
-    if((!c&&!k)||e.target.tagName==='SELECT'||e.target.tagName==='OPTION')return;
-    const sel=c?ordersCourierMake(c):ordersKetMake(k);if(!sel)return;
+  el.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('.ocno-lz'),k=e.target.closest&&e.target.closest('.okst-lz'),z=e.target.closest&&e.target.closest('.olz');
+    if((!c&&!k&&!z)||e.target.tagName==='SELECT'||e.target.tagName==='OPTION')return;
+    const sel=c?ordersCourierMake(c):k?ordersKetMake(k):ordersLzMake(z);if(!sel)return;
     try{if(typeof sel.showPicker==='function')sel.showPicker();else sel.focus();}catch(_){try{sel.focus();}catch(__){}}});
 }
 // имена курьеров грузит общая с CPA функция (раз в пять минут); когда пришли — дописываем их в уже нарисованное
@@ -726,11 +727,63 @@ function orderStatusBadgeStyle(so){return `color:${so.color||'var(--muted)'};bac
 function orderStatusCells(o,cols,barGrid,pkMap){
   const own=orderStatusCellList(o,cols,barGrid);
   return ordersStatusColsAll().map(c=>c==='pickup'?orderPickupStatusCell(o,pkMap)
-    :c==='cstatus'?extraStatusCell('courier',o,'data-ocstatus',canOrder('edit'))
+    :c==='cstatus'?orderCourierStCell(o)
     :c==='cno'?orderCourierNoCell(o)
     :c==='xcheck'?orderXCell('check',o):c==='xcontrol'?orderXCell('control',o):c==='chist'?orderCallHistCell(o):c==='kps'?kpsCell('orders',o)
     :c==='ksend'?orderKetStatusCell(o,'send'):c==='kkz'?orderKetStatusCell(o,'kz'):c==='kpost'?orderPostStatusCell(o)
     :(own[cols.indexOf(c)]||'')).join('');
+}
+/* ЛЕНИВЫЕ СПИСКИ СТАТУСОВ В ГРИДЕ «ЗАКАЗОВ» (16.12.2026, видео «СРМ подвисает» от руководителя отдела почты).
+   В каждой строке было четыре списка — статус заказа, статус курьера (47 пунктов), проверки, контроля: на странице
+   в 1 000 строк это около 70 тысяч элементов, и каждая смена фильтра строила их заново — страница вставала на
+   несколько секунд. Теперь в ячейке только значок, а список создаётся при наведении, касании или нажатии
+   (ordersLzMake; обработчики — ordersCourierBind), как в Fullfilment (inb-lz). */
+function orderCourierStCell(o){
+  const kind='courier',label=EXTRA_STATUS_KINDS[kind],id=o[EXTRA_STATUS_FIELD[kind]]||'';
+  const s=extraStatusObj(id)||{};
+  const badge=`<span class="status-badge" style="${extraStatusStyle(s)}">${id?esc(s.name||'—'):'— нет —'}</span>`;
+  const at=extraStatusAtHtml(kind,o);
+  if(!canOrder('edit'))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell">${badge}</div>${at}</td>`;
+  if(courierStatusFrozen(o))return `<td data-label="${label}" class="td-xstatus"><div class="status-cell" title="${COURIER_ST_LOCK_HINT}">${badge}</div>${at}</td>`;
+  return `<td data-label="${label}" class="td-xstatus"><div class="status-cell olz" data-olz="x" data-oid="${o.id}" data-xkind="${kind}" onclick="event.stopPropagation()" title="${label}: изменить">${badge}</div>${at}</td>`;
+}
+function ordersLzMake(c){
+  if(!c)return null;
+  let sel=c.querySelector('select');if(sel)return sel;
+  const o=(S.orders||[]).find(x=>x.id===c.dataset.oid);if(!o)return null;
+  sel=document.createElement('select');sel.className='status-overlay';
+  if(c.dataset.olz==='o'){
+    sel.dataset.ostatus=o.id;
+    sel.innerHTML=orderStatusOptions(c.dataset.oval||'',{bar:c.dataset.obar==='1',kind:c.dataset.okind||orderStatusKindOf(o)});
+    sel.onchange=()=>ordersOStatusChange(sel);
+  }else{
+    const k=c.dataset.xkind;
+    sel.dataset.ocstatus=o.id;sel.dataset.xkind=k;sel.title=(EXTRA_STATUS_KINDS[k]||'Статус')+': изменить';
+    sel.innerHTML=extraStatusOptions(k,k==='courier'?(o[EXTRA_STATUS_FIELD[k]]||''):(extraStatusEff(k,o)||''));
+    sel.onchange=()=>ordersXStatusChange(sel);
+  }
+  c.appendChild(sel);return sel;
+}
+// статус курьера, проверки, контроля (js/01-yadro.js, extraStatusSet)
+async function ordersXStatusChange(sel){
+  const o=S.orders.find(x=>x.id===sel.dataset.ocstatus);if(!o)return;
+  const was=[o.control_status_id||null,String(o.deliver_date||'')];
+  await extraStatusSet(sel,'orders',o,orderLabel(o));
+  // смена статуса курьера: база возвращает контроль в «В работе», а у «ОПЛ…» ставит дату доставки = день доставки
+  if(sel.dataset.xkind==='courier'&&((o.control_status_id||null)!==was[0]||String(o.deliver_date||'')!==was[1]))drawOrders();
+}
+async function ordersOStatusChange(sel){
+  const o=S.orders.find(x=>x.id===sel.dataset.ostatus);if(!o)return;
+  const oldS=o.status_id;
+  const u=await dbUpdate('orders',o.id,{status_id:sel.value||null});
+  if(u){o.status_id=u.status_id;
+    logAction('status','orders',{entity_id:o.id,entity_label:orderLabel(o),changes:[{field:'status_id',label:'Статус',old:logFieldValue('status_id',oldS),new:logFieldValue('status_id',o.status_id)}]});
+    const so=orderStatusObj(o.status_id)||{};
+    const b=sel.parentElement&&sel.parentElement.querySelector('.status-badge');
+    if(b){b.textContent=o.status_id?(so.name||'—'):'— нет —';b.style.color=so.color||'var(--muted)';b.style.background=so.color?(so.color+'1a'):'transparent';b.style.borderColor=so.color||'var(--line)';}
+    if(sel.parentElement)sel.parentElement.dataset.oval=o.status_id||'';
+    toast('Статус обновлён');}
+  else sel.value=oldS||'';
 }
 function orderStatusCellList(o,cols,barGrid){
   const so=orderStatusObj(o.status_id)||{};
@@ -742,9 +795,9 @@ function orderStatusCellList(o,cols,barGrid){
     if(cols.length>1&&ok&&c!==ok)return `<td data-label="${label}" class="td-ostatus st-na">—</td>`;
     const mine=c===home&&!!o.status_id;
     const st=mine?so:{};
-    return `<td data-label="${label}" class="td-ostatus"><div class="status-cell" onclick="event.stopPropagation()">
+    // список статусов создаётся при наведении или касании (ordersLzMake) — не строим 1 000 списков на страницу (16.12.2026)
+    return `<td data-label="${label}" class="td-ostatus"><div class="status-cell olz" data-olz="o" data-oid="${o.id}" data-oval="${esc(mine?o.status_id:'')}" data-obar="${barGrid?1:''}" data-okind="${esc(c||orderStatusKindOf(o)||'')}" onclick="event.stopPropagation()">
         <span class="status-badge" style="${orderStatusBadgeStyle(st)}">${mine?esc(so.name||'—'):'— нет —'}</span>
-        <select class="status-overlay" data-ostatus="${o.id}">${orderStatusOptions(mine?o.status_id:'',{bar:barGrid,kind:c||orderStatusKindOf(o)})}</select>
       </div></td>`;
   });
 }
@@ -3944,31 +3997,8 @@ function drawOrders(){
   if(typeof kpsLoad==='function')kpsLoad('orders',el);   // статус счёта Kaspi — js/32
   // статус курьера — свой справочник и своё поле заказа (js/01-yadro.js, extraStatusSet)
   // статус проверки и статус контроля — те же списки (data-xkind), то же сохранение
-  el.querySelectorAll('[data-ocstatus]').forEach(sel=>sel.onchange=async()=>{
-    const o=S.orders.find(x=>x.id===sel.dataset.ocstatus);if(!o)return;
-    const was=[o.control_status_id||null,String(o.deliver_date||'')];
-    await extraStatusSet(sel,'orders',o,orderLabel(o));
-    // смена статуса курьера: база возвращает контроль в «В работе», а у «ОПЛ…» ставит дату доставки = день доставки
-    if(sel.dataset.xkind==='courier'&&((o.control_status_id||null)!==was[0]||String(o.deliver_date||'')!==was[1]))drawOrders();
-  });
+  // списки статусов в ячейках — ленивые, обработчики вешает ordersLzMake (16.12.2026)
   el.querySelectorAll('[data-ochist]').forEach(b=>b.onclick=e=>{e.stopPropagation();ordersCallHistModal(S.orders.find(x=>x.id===b.dataset.ochist));});
-  el.querySelectorAll('[data-ostatus]').forEach(sel=>sel.onchange=async()=>{
-    const o=S.orders.find(x=>x.id===sel.dataset.ostatus);if(!o)return;
-    const oldS=o.status_id;
-    const u=await dbUpdate('orders',o.id,{status_id:sel.value||null});
-    if(u){o.status_id=u.status_id;
-      logAction('status','orders',{entity_id:o.id,entity_label:orderLabel(o),changes:[{field:'status_id',label:'Статус',old:logFieldValue('status_id',oldS),new:logFieldValue('status_id',o.status_id)}]});
-      const so=orderStatusObj(o.status_id)||{};
-      const paint=(cell,st,on)=>{const b=cell&&cell.querySelector('.status-badge');if(!b)return;
-        b.textContent=on?(st.name||'—'):'— нет —';b.style.color=st.color||'var(--muted)';b.style.background=st.color?(st.color+'1a'):'transparent';b.style.borderColor=st.color||'var(--line)';};
-      const row=sel.closest('tr');
-      if(row)row.querySelectorAll('.status-cell').forEach(cell=>{
-        if(cell===sel.parentElement)return;
-        const other=cell.querySelector('select[data-ostatus]');if(!other)return;
-        other.value='';paint(cell,{},false);
-      });
-      paint(sel.parentElement,so,!!o.status_id);
-      toast('Статус обновлён');}});
   // статус обзвона клиента (Недозвон / Прозвонен / Изменен)
   // отдельные чекбоксы строк — обновляют множество выбранных
   el.querySelectorAll('.ketChk').forEach(c=>c.onchange=()=>{
