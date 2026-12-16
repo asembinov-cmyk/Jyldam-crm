@@ -1503,8 +1503,8 @@
   /* Копия правил CRM (kpIndexTable, kpOfficeAddress, kpAddrMatch в js/01-yadro.js): страница CRM
      здесь не подключена. Меняете правило там — поправьте и здесь. Только почтовые заказы.
      Есть индекс → город и (если адреса нет) адрес отделения. Нет индекса → индекс по городу и
-     адресу: одно отделение или до 8 — подставляем (на этой улице, иначе главное — с нулями на
-     конце); больше 8 (большие города) — не угадываем, предлагаем выбрать. */
+     адресу: сначала индекс дома у Казпочты (kpHouse), иначе по справочнику — отделение на этой
+     улице, иначе главное (с нулями на конце); ставится всегда, другие отделения — кнопками. */
   let kpT = null, kpW = null, kpC = null;
   function kpTbl(){
     if (kpT) return Promise.resolve(kpT);
@@ -1551,6 +1551,69 @@
     codes.sort((a, b) => kpZ(b) - kpZ(a) || a.localeCompare(b));
     return {codes, street, rec: tbl[codes[0]]};
   }
+  /* ── Индекс ДОМА у самой Казпочты (16.12.2026) ──
+     api.post.kz/api/byAddress/<текст> — открытый поиск адресов Казпочты (тот же, что на post.kz «Индекс»):
+     до 35 домов, у каждого старый 6-значный индекс (oldPostcode). Поиск нечёткий — оставляем только
+     дома этого города и этой улицы, берём дом с тем же номером, иначе самый частый индекс улицы.
+     Не нашли — справочник отделений (ниже). Уходит только город и адрес. */
+  const KP_KZ = {'ә':'а','ғ':'г','қ':'к','ң':'н','ө':'о','ұ':'у','ү':'у','һ':'х','і':'и'};
+  const kpF = t => kpN(t).replace(/[әғқңөұүһі]/g, c => KP_KZ[c]);
+  const KP_LOC = /город|село|поселок|посёлок|аул|станц|кент|поселение/i;
+  const KP_STREET = /улица|проспект|переулок|микрорайон|бульвар|шоссе|квартал|массив|тупик|проезд|площадь|набережн|аллея|трасса|тракт/i;
+  const KP_JUNK = /^(г|гор|город|с|село|п|пос|поселок|пгт|аул|ул|улица|пр|просп|проспект|пр-т|мкр|микрорайон|д|дом|пер|переулок|бульвар|б-р|шоссе|квартал|кв-л|жм|жилой|массив|район|р-н|рн|обл|область|казахстан|рк|республика|корпус|корп|блок|здание|строение)$/;
+  const kpHouseCache = {};
+  function kpCleanAddr(a){
+    return String(a || '').replace(/\b\d{6}\b/g, ' ')
+      .replace(/(^|[\s,.])(квартира|кв-ра|кв|офис|оф|подъезд|подьезд|под|этаж|эт|п-д)\.?\s*№?\s*\d[\dа-яa-z\/-]*/gi, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+  function kpHouseNo(a){
+    const t = kpCleanAddr(a).toLowerCase();
+    let m = t.match(/(?:^|[\s,.])(?:д|дом|үй)\.?\s*№?\s*(\d+\s*[а-яa-z]?(?:\s*[\/-]\s*\d+)?)/);
+    if (!m) { const all = t.match(/\d+\s*[а-яa-z]?(?:\s*[\/-]\s*\d+)?(?![\dа-яa-z])/g); m = all && [0, all[all.length - 1]]; }
+    return m ? String(m[1]).replace(/\s+/g, '').replace('-', '/') : '';
+  }
+  async function kpHouse(city, address){
+    const cityF = kpF(city), addr = kpCleanAddr(address);
+    if (!cityF || addr.replace(/[^а-яa-zәғқңөұүһі]/gi, '').length < 3) return null;
+    const q = (kpF(addr).indexOf(cityF) >= 0 ? addr : city + ', ' + addr).slice(0, 160);
+    let data = kpHouseCache[q];
+    if (data === undefined) {
+      const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const tm = ctl ? setTimeout(() => ctl.abort(), 7000) : 0;
+      try {
+        const r = await fetch('https://api.post.kz/api/byAddress/' + encodeURIComponent(q) + '?from=0', ctl ? {signal: ctl.signal} : {});
+        data = r.ok ? ((await r.json()).data || []) : null;
+      } catch(e) { data = null; }
+      clearTimeout(tm);
+      if (data) kpHouseCache[q] = data;
+    }
+    if (!data || !data.length) return null;
+    const cityToks = cityF.split(' ');
+    const toks = kpF(addr).replace(/-/g, ' ').split(' ').filter(t => t.length >= 4 && !/\d/.test(t) && !KP_JUNK.test(t) && cityToks.indexOf(t) < 0);
+    if (!toks.length) return null;
+    const house = kpHouseNo(address).toLowerCase(), base = house.replace(/\D.*$/, '');
+    const addrN = ' ' + kpF(addr).replace(/-/g, ' ') + ' ';
+    const hits = [];
+    for (const x of data) {
+      const f = x && x.fullAddress; if (!f) continue;
+      const pc = String(f.oldPostcode || ''); if (!KP_REAL.test(pc)) continue;
+      const parts = f.parts || [];
+      if (!parts.some(p => kpF(p.nameRus) === cityF && p.type && KP_LOC.test(p.type.nameRus || '') && !/район/i.test(p.type.nameRus || ''))) continue;
+      const stFull = parts.filter(p => p.type && KP_STREET.test(p.type.nameRus || '')).map(p => kpF(p.nameRus).replace(/-/g, ' ')).join(' ');
+      const st = stFull.split(' ').filter(w => w.length >= 4);
+      if (!st.length || !toks.some(t => st.some(w => w.indexOf(t.slice(0, 5)) === 0 || t.indexOf(w.slice(0, 5)) === 0))) continue;
+      const num = String(f.number || '').toLowerCase().replace(/\s+/g, '');
+      hits.push({pc, num, full: addrN.indexOf(' ' + stFull + ' ') >= 0 ? 1 : 0, txt: x.addressRus || f.address || ''});
+    }
+    if (!hits.length) return null;
+    hits.sort((a, b) => b.full - a.full);   // сначала улица, названная целиком («Аксай-4», а не любой «Аксай»)
+    const ex = house && (hits.find(h => h.num === house) || (base && hits.find(h => h.num.replace(/\D.*$/, '') === base && h.num.replace(/^\d+/, '') === '')));
+    if (ex) return {code: ex.pc, how: 'house', txt: ex.txt};
+    const cnt = {}; hits.forEach(h => { cnt[h.pc] = (cnt[h.pc] || 0) + 1; });
+    const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || kpZ(a) - kpZ(b))[0];
+    return {code: top, how: 'street', txt: hits.find(h => h.pc === top).txt.replace(/,\s*(дом|здание|строение)\s+\S+$/i, '')};
+  }
   /* src: 'paste' | 'index' | 'addr'. Возвращает true, если что-то поменялось (поле или подсказка).
      Индекс, набранный руками, адрес не трогает; адрес, набранный руками, не затирается. */
   async function kpFill(src){
@@ -1571,23 +1634,26 @@
       }
     } else {
       const m = kpMatch(tbl, [d.city, d.address].filter(Boolean).join(', '));
-      if (!m) sa.kpNote = (d.city.trim() || d.address.trim()) ? `<span class="bad">Город не нашли в справочнике Казпочты — впишите индекс</span>` : '';
+      const city0 = d.city, addr0 = d.address, seq = sa.kpSeq = (sa.kpSeq || 0) + 1;
+      const hc = (d.city.trim() || (m && m.rec.c) || '') && d.address.trim() ? await kpHouse(d.city.trim() || m.rec.c, d.address) : null;
+      if (seq !== sa.kpSeq || d.city !== city0 || d.address !== addr0) return false;   // пока ждали — поля поменяли
+      if (hc) {
+        if (!d.city.trim() && m) d.city = m.rec.c;
+        d.index = hc.code; sa.kpAuto = hc.code;
+        sa.kpNote = `📮 Индекс ${hc.code} подставлен по ${hc.how === 'house' ? 'дому' : 'улице'} — ${esc(hc.txt)}${hc.how === 'street' ? ' (этот дом у Казпочты не нашли — сверьте с бланком)' : ''}`;
+      } else if (!m) sa.kpNote = (d.city.trim() || d.address.trim()) ? `<span class="bad">Город не нашли в справочнике Казпочты — впишите индекс</span>` : '';
       else {
         if (!d.city.trim()) d.city = m.rec.c;
         const place = [m.rec.ct, m.rec.c].filter(Boolean).join(' ');
-        if (m.codes.length <= 8) {
-          const onSt = m.street[0] && m.codes.indexOf(m.street[0]) >= 0 ? m.street[0] : '';
-          const code = (idx && m.codes.indexOf(idx) >= 0) ? idx : (onSt || m.codes[0]);
-          d.index = code; sa.kpAuto = code;
-          const why = m.codes.length === 1 ? 'единственное отделение' : onSt === code ? 'отделение на этой улице' : kpZ(code) ? 'главное отделение' : 'сверьте по улице';
-          sa.kpNote = `📮 Индекс ${code} подставлен по адресу — ${esc(place)} (${why}${m.codes.length > 1 ? ', всего ' + m.codes.length : ''})`
-            + (m.codes.length > 1 ? '<div class="kpb">' + m.codes.filter(k => k !== code).slice(0, 6).map(btn).join('') + '</div>' : '');
-        } else {
-          const list = [...m.street, ...m.codes.filter(k => m.street.indexOf(k) < 0)].slice(0, 6);
-          if (idx && idx === sa.kpAuto) { d.index = ''; sa.kpAuto = ''; }
-          sa.kpNote = `📮 ${esc(place)} — отделений ${m.codes.length}, индекс зависит от улицы. Выберите${m.street.length ? ' (по улице похоже на первый)' : ''} или впишите с бланка:`
-            + '<div class="kpb">' + list.map(btn).join('') + '</div>';
-        }
+        const onSt = m.street[0] && m.codes.indexOf(m.street[0]) >= 0 ? m.street[0] : '';
+        const code = (idx && idx === sa.kpAuto && m.codes.indexOf(idx) >= 0) ? idx : (onSt || m.codes[0]);
+        d.index = code; sa.kpAuto = code;
+        const many = m.codes.length > 8;
+        const why = m.codes.length === 1 ? 'единственное отделение' : onSt === code ? 'отделение на этой улице' : kpZ(code) ? 'главное отделение' : 'первое по справочнику';
+        const alt = [...m.street, ...m.codes.filter(k => m.street.indexOf(k) < 0)].filter(k => k !== code).slice(0, 6);
+        sa.kpNote = `📮 Индекс ${code} подставлен — ${esc(place)} (${why}${m.codes.length > 1 ? ', всего отделений ' + m.codes.length : ''})`
+          + (many ? '. <b>Индекс зависит от улицы — сверьте с бланком</b>' : '')
+          + (alt.length ? '<div class="kpb">' + alt.map(btn).join('') + '</div>' : '');
       }
     }
     return was !== JSON.stringify([d.city, d.index, d.address, sa.kpNote]);
