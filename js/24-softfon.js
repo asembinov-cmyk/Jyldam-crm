@@ -537,7 +537,7 @@ function sfDialOrder(id,which,label){
   let s;
   try{
     s=sfUA.call('sip:o'+(+which===2?2:1)+hex+'@'+sfDomain,{
-      mediaConstraints:{audio:SF_MIC,video:false},
+      mediaConstraints:{audio:sfMic(),video:false},
       pcConfig:SF_PC_COURIER,
       rtcOfferConstraints:{offerToReceiveAudio:true,offerToReceiveVideo:false},
     });
@@ -639,7 +639,8 @@ async function sfMicWarm(){
       const st=await navigator.permissions.query({name:'microphone'}).catch(()=>null);
       if(st&&st.state==='granted')return;
     }
-    const stream=await md.getUserMedia({audio:SF_MIC,video:false});
+    const stream=await md.getUserMedia({audio:sfMic(),video:false});
+    sfMicTrackNote(stream);
     stream.getTracks().forEach(t=>{try{t.stop();}catch(e){}});
   }catch(e){sfMicAsked=false;}     // отказали или микрофона нет — спросит сам звонок, как раньше
 }
@@ -755,6 +756,54 @@ const SF_PC={iceServers:[]};   // у АТС белый адрес — посре
 /* Шумоподавление микрофона (09.12.2026): логисты сидят в одном кабинете. Браузер сам гасит фон и эхо;
    voiceIsolation — более сильная обработка голоса там, где браузер её умеет (иначе молча не действует). */
 const SF_MIC={echoCancellation:true,noiseSuppression:true,autoGainControl:true,voiceIsolation:true};
+/* МИКРОФОН ОПЕРАТОРА (16.12.2026, жалоба владельца: «в наушниках говорят, а слышно соседей»).
+   1) Автоусиление (autoGainControl) у операторов выключено: в паузах оно «вытягивает» до громкости
+      голоса всё, что слышно в кабинете. С гарнитурой у рта голос оператора и без него громкий.
+      У курьеров (телефон в руке, далеко от рта) оставлено.
+   2) Свой микрофон: браузер нередко берёт встроенный микрофон ноутбука, даже когда надеты наушники
+      (у наушников без микрофона его нет вовсе) — тогда в разговор идёт весь кабинет. В панели телефона
+      видно, какой микрофон работает, и его можно выбрать; выбор хранится в браузере (sfMicId). */
+function sfMic(){
+  const c=Object.assign({},SF_MIC);
+  if(!(S.me&&S.me.role==='courier'))c.autoGainControl=false;
+  let id='';try{id=localStorage.getItem('sfMicId')||'';}catch(e){}
+  if(id)c.deviceId={ideal:id};
+  return c;
+}
+let sfMics=null,sfMicLabel='';
+async function sfMicsLoad(){
+  const md=navigator.mediaDevices;
+  if(!md||!md.enumerateDevices)return;
+  try{sfMics=(await md.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId&&d.deviceId!=='communications');}catch(e){sfMics=[];}
+  if(sfOpen)sfRender();
+}
+// встроенный микрофон компьютера — по названию устройства
+function sfMicBuiltin(label){return /built-?in|встроен|macbook|imac|microphone array|массив микрофонов|realtek|intel|smart sound|internal|внутрен/i.test(String(label||''));}
+function sfMicTrackNote(stream){
+  try{const t=stream&&stream.getAudioTracks&&stream.getAudioTracks()[0];if(t&&t.label){sfMicLabel=t.label;sfDiag('mic',{builtin:sfMicBuiltin(t.label)});}}catch(e){}
+  sfMicsLoad();
+}
+function sfMicHtml(){
+  if(S.me&&S.me.role==='courier')return '';
+  let cur='';try{cur=localStorage.getItem('sfMicId')||'';}catch(e){}
+  const list=sfMics||[];
+  const curLabel=(list.find(d=>d.deviceId===cur)||{}).label||sfMicLabel||'';
+  const warn=curLabel&&sfMicBuiltin(curLabel);
+  const opts=`<option value="">По умолчанию${!cur&&sfMicLabel?' — '+esc(sfMicLabel):''}</option>`
+    +list.map(d=>`<option value="${esc(d.deviceId)}" ${d.deviceId===cur?'selected':''}>${esc(d.label||'Микрофон')}</option>`).join('');
+  return `<div class="sf-mic"><label>Микрофон</label>
+      ${list.length?`<select data-sfmic="1">${opts}</select>`:`<span>${esc(sfMicLabel||'определится при первом звонке')}</span>`}
+      ${warn?'<div class="sf-note">Сейчас работает микрофон компьютера — он слышит весь кабинет. Выберите микрофон гарнитуры.</div>':''}</div>`;
+}
+document.addEventListener('change',e=>{
+  const sel=e.target.closest&&e.target.closest('#sfRoot [data-sfmic]');
+  if(!sel)return;
+  try{if(sel.value)localStorage.setItem('sfMicId',sel.value);else localStorage.removeItem('sfMicId');}catch(_){}
+  const d=(sfMics||[]).find(x=>x.deviceId===sel.value);
+  sfMicLabel=d?d.label:sfMicLabel;
+  toast('Микрофон выбран — подействует со следующего звонка');
+  sfRender();
+});
 let sfEarly=false;   // в этом звонке сеть шлёт ранний звук — свой гудок не нужен
 const SF_PC_COURIER={iceServers:[{urls:'stun:ats.jyldam-crm.kz:3478'}]};
 
@@ -814,6 +863,8 @@ function sfBindSession(s){
     if(sfCourier){if(sfNativeCalls)sfNativeSend('callConnected');sfRouteInit();}
     sfRender();
     if(!sfCourier&&typeof cdOnTalk==='function'){try{cdOnTalk(s);}catch(x){}}
+    // какой микрофон реально в разговоре — для строки «Микрофон» в панели
+    if(!sfCourier){try{const pc=s.connection;const tr=pc&&pc.getSenders&&pc.getSenders().map(x=>x.track).find(t=>t&&t.kind==='audio');if(tr&&tr.label){sfMicLabel=tr.label;sfDiag('mic',{builtin:sfMicBuiltin(tr.label)});}}catch(x){}}
   };
   s.on('accepted',talk);
   s.on('confirmed',talk);
@@ -949,7 +1000,7 @@ async function sfDial(raw,opts){
   try{
     s=sfUA.call('sip:'+num+'@'+sfDomain,{
       extraHeaders:hdr,
-      mediaConstraints:{audio:SF_MIC,video:false},
+      mediaConstraints:{audio:sfMic(),video:false},
       pcConfig:SF_PC,
       rtcOfferConstraints:{offerToReceiveAudio:true,offerToReceiveVideo:false},
     });
@@ -962,7 +1013,7 @@ async function sfDial(raw,opts){
 function sfAnswer(){
   if(!sfSession||sfCall!=='in')return;
   sfStopTone();
-  try{sfSession.answer({mediaConstraints:{audio:SF_MIC,video:false},pcConfig:SF_PC});}catch(e){}
+  try{sfSession.answer({mediaConstraints:{audio:sfMic(),video:false},pcConfig:SF_PC});}catch(e){}
 }
 function sfHangup(){
   sfStopTone();
@@ -1087,7 +1138,8 @@ function sfPanelHtml(){
       </div>
       ${sfPending&&sfMask()?`<div class="sf-note">Номер клиента подставлен (•••• ${esc(sfPending.slice(-4))}) — нажмите «Позвонить».</div>`:''}
       ${sfNote?`<div class="sf-note">${esc(sfNote)}</div>`:''}
-      <div class="sf-hint">Коллеге — его внутренний номер. 600 — проверка звука, 601 — точное время.</div>`;
+      <div class="sf-hint">Коллеге — его внутренний номер. 600 — проверка звука, 601 — точное время.</div>
+      ${sfMicHtml()}`;
   }else{
     body=`${sfErr?`<div class="sf-note">${esc(sfErr)}</div>`:''}
       <div class="sf-hint">${sfState==='connecting'?'Соединяемся с сервером телефонии…'
@@ -1139,7 +1191,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('#sfRoot [data-sf]');
   if(!b)return;
   const a=b.dataset.sf;
-  if(a==='toggle'){sfOpen=!sfOpen;sfRender();if(sfOpen){const i=document.getElementById('sfNum');if(i)i.focus();}}
+  if(a==='toggle'){sfOpen=!sfOpen;sfRender();if(sfOpen){if(sfMics===null)sfMicsLoad();const i=document.getElementById('sfNum');if(i)i.focus();}}
   else if(a==='close'){sfOpen=false;sfRender();}
   else if(a==='on')sfGoOnline(true);
   else if(a==='off')sfGoOffline();

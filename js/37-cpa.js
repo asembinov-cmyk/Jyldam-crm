@@ -11,7 +11,7 @@
    правили руками, в inbound_orders.edited_fields, а functions/receive-order эти поля при
    обновлении не трогает. Меняете список полей здесь — поменяйте KEEP_EDITED в функции. */
 const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery','comment'];
-const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,ket_delivery,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no,partner_ext_id,post_status,post_status_at,carry_days';
+const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,ket_delivery,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no,partner_ext_id,post_status,post_status_at,carry_days,packed_at';
 function inbCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbCanDelete(){return isAdmin()||can('ket_orders','delete');}
 // галочки нужны и тому, кто рассылает или присваивает ИП, а не только тому, кто удаляет
@@ -127,6 +127,7 @@ function inbActHtml(){
         ${typeof kpRegOpen==='function'?'<button type="button" class="act-item" id="inbActKpReg">📄 Реестр Казпочты по ИП</button>':''}
         ${typeof postBreakdownOpen==='function'?'<button type="button" class="act-item" id="inbActPostBr" title="Как в KET: сумма оплаченных почтовых заказов по каждому ИП и партнёру. Отмеченные, а без отметок — все по фильтру">🧾 Расшифровка почты</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActAdmin">👤 Назначить админа логистики</button>':''}
+        ${inbCanEdit()&&!inbIsOperLogist()?'<button type="button" class="act-item" id="inbActOper">🧑‍💼 Назначить оператора логистики</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActBulkEdit">🧰 Массовые изменения</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActStatus">🔁 Изменить статус</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActCourier">🚚 Назначить номер курьера</button>':''}
@@ -197,6 +198,7 @@ function inbBindActions(){
   if($('inbActKpReg'))$('inbActKpReg').onclick=()=>{inbActClose();inbKpRegistry();};
   if($('inbActPostBr'))$('inbActPostBr').onclick=async()=>{inbActClose();let ids;try{ids=await inbIdsByFilter();}catch(e){toast('Не удалось собрать заказы: '+(typeof dbErrText==='function'?dbErrText(e):e),7000);return;}postBreakdownOpen(ids,[],'Fullfilment');};
   if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
+  if($('inbActOper'))$('inbActOper').onclick=()=>{inbActClose();inbAssignAdminModal('operator');};
   if($('inbActStatus'))$('inbActStatus').onclick=()=>{inbActClose();inbBulkStatusModal();};
   if($('inbActBulkEdit'))$('inbActBulkEdit').onclick=()=>{inbActClose();inbBulkEditModal();};
   if($('inbActCourier'))$('inbActCourier').onclick=()=>{inbActClose();inbAssignCourierModal();};
@@ -477,7 +479,7 @@ function inbCardModal(id){
     <h4 class="inbc-h">Статусы</h4>
     <div class="inbc-stgrid">
       <div class="inbc-st"><span>Дата доставки</span><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
-      <div class="inbc-st"><span>Оператор логистики</span><select id="ic_oper" ${dis}>${inbLogiOptions('operator',o.logistics_operator)}</select></div>
+      <div class="inbc-st"><span>Оператор логистики</span><select id="ic_oper" ${dis}>${inbLogiOptions('operator',o.logistics_operator)}</select>${!dis&&inbIsOperLogist()&&S.me&&S.me.full_name&&String(o.logistics_operator||'').trim().toLowerCase()!==String(S.me.full_name).trim().toLowerCase()?`<button type="button" class="btn ghost" id="ic_take" style="margin-top:6px">✋ Взять на себя</button>`:''}</div>
       ${INB_ORDER_STATUS_ON?`<div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
         ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`
         :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>`:''}
@@ -534,6 +536,11 @@ function inbCardModal(id){
   const cnoInp=ov.querySelector('#ic_cno'),cnoName=ov.querySelector('#ic_cno_name');
   void cnoInp,cnoName;
   inbItemsBind(ov);
+  // «Взять на себя» (16.12.2026): оператор логистики вписывает себя оператором заказа — запишется по «Сохранить»;
+  // база это пропускает (inb_logist_own), даже если заказ был закреплён за другим оператором
+  if($('ic_take'))$('ic_take').onclick=()=>{const sel=$('ic_oper'),me=String(S.me.full_name).trim();if(!sel)return;
+    if(![...sel.options].some(x=>x.value===me))sel.insertAdjacentHTML('beforeend',`<option value="${esc(me)}">${esc(me)}</option>`);
+    sel.value=me;$('ic_take').textContent='✓ Будет закреплён за вами — нажмите «Сохранить»';$('ic_take').disabled=true;};
   const tb=ov.querySelector('#ic_trackbtn');
   if(tb)tb.onclick=async()=>{
     // номер выдаёт база по СОХРАНЁННОМУ заказу: индекс, набранный в форме, она ещё не видит
@@ -817,30 +824,40 @@ function inbAdminNames(){
   (S.profiles||[]).forEach(p=>{const n=String(p.full_name||'').trim();if(n&&p.role!=='courier')out.add(n);});
   return [...out].sort((a,b)=>a.localeCompare(b,'ru'));
 }
-function inbAssignAdminModal(){
-  if(!_inbLogiAt){inbLogiLoad().then(()=>inbAssignAdminModal());return;}
+/* «Назначить оператора логистики» (16.12.2026, просьба владельца для руководителя отдела): тот же список,
+   что «Админ логистики», но поле logistics_operator. Операторам пункт не показывается — им база разрешает
+   вписать только себя (inb_logist_own); перебить заказ на себя оператор может в карточке («Взять на себя»). */
+function inbIsOperLogist(){
+  if(isAdmin())return false;
+  const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
+  return !!r&&/^оператор\s+логист/i.test(String(r.name||''));
+}
+function inbAssignAdminModal(kind){
+  kind=kind==='operator'?'operator':'admin';
+  const F=INB_LOGI_FIELD[kind],L=INB_LOGI_LABEL[kind];
+  if(!_inbLogiAt){inbLogiLoad().then(()=>inbAssignAdminModal(kind));return;}
   const ids=[...inbSelected];
   if(!ids.length){toast('Сначала отметьте заказы галочками');return;}
-  showModal('Назначить админа логистики',`
+  showModal('Назначить '+(kind==='admin'?'админа':'оператора')+' логистики',`
     <p style="color:var(--muted);font-size:13px;margin:0 0 12px">Отмечено заказов: <b>${ids.length}</b>.</p>
-    <div class="field"><label>Админ логистики</label><select id="inbAdminName">${inbLogiOptions('admin','')}</select></div>
-    <div class="hint">Список — сотрудники роли «Администратор логистики СРА». «— нет —» снимает админа у отмеченных заказов.</div>`,
+    <div class="field"><label>${L}</label><select id="inbAdminName">${inbLogiOptions(kind,'')}</select></div>
+    <div class="hint">${kind==='admin'?'Список — сотрудники роли «Администратор логистики».':'Список — сотрудники роли «Оператор логистики». Заказ перейдёт к выбранному оператору, даже если был закреплён за другим.'} «— нет —» снимает его у отмеченных заказов.</div>`,
     async()=>{
       const name=String($('inbAdminName').value||'').trim();
-      if(!name&&!confirm('Снять админа логистики у отмеченных заказов?'))return false;
+      if(!name&&!confirm('Снять «'+L+'» у отмеченных заказов?'))return false;
       let done=0,fail='';
       const changed=new Set();
       for(let i=0;i<ids.length;i+=200){
-        const {data,error}=await sb.from('inbound_orders').update({logist_admin:name||null}).in('id',ids.slice(i,i+200)).select('id');
+        const {data,error}=await sb.from('inbound_orders').update({[F]:name||null}).in('id',ids.slice(i,i+200)).select('id');
         if(error){fail=dbErrText(error);break;}
         (data||[]).forEach(r=>changed.add(r.id));
         done+=(data||[]).length;
       }
-      (S.inbound_orders||[]).forEach(o=>{if(changed.has(o.id))o.logist_admin=name||null;});
-      if(done)logAction('update','inbound_orders',{entity_label:`CPA: админ логистики «${name||'снят'}» — заказов ${done}`,meta:{count:done}});
+      (S.inbound_orders||[]).forEach(o=>{if(changed.has(o.id))o[F]=name||null;});
+      if(done)logAction('update','inbound_orders',{entity_label:`CPA: ${L.toLowerCase()} «${name||'снят'}» — заказов ${done}`,meta:{count:done}});
       drawInboundOrders();
       if(fail){showInfo('Назначено не всем',`<div class="hint">Назначено: <b>${done}</b> из ${ids.length}.<br>Дальше база ответила отказом: ${esc(fail)}</div>`);return true;}
-      toast(done?`Админ логистики ${name?'назначен':'снят'}: ${done}`:'Ни один заказ не изменён');
+      toast(done?`${L} ${name?'назначен':'снят'}: ${done}`:'Ни один заказ не изменён');
       return true;
     },{mid:true});
 }
@@ -2377,7 +2394,7 @@ async function inbKetCellChange(sel,o,field){
   sel.disabled=true;
   let row=null,err='';
   // .select — чтобы отличить запись от молчаливого отказа правила доступа и забрать статус заказа, который поставила база
-  try{const r=await sb.from('inbound_orders').update({[field]:next}).eq('id',o.id).select('id,send_status,status_kz,order_status_id,sent_to_city_at,logistics_operator,courier_status_id,courier_status_at,courier_time');
+  try{const r=await sb.from('inbound_orders').update({[field]:next}).eq('id',o.id).select('id,send_status,status_kz,order_status_id,sent_to_city_at,logistics_operator,courier_status_id,courier_status_at,courier_time,packed_at');
     if(r.error)err=dbErrText(r.error);else row=(r.data||[])[0]||null;}
   catch(e){err=dbErrText(e);}
   sel.disabled=false;
@@ -2387,6 +2404,9 @@ async function inbKetCellChange(sel,o,field){
   // «На доставку» + дата доставки закрепляет заказ за оператором логистики (триггер inb_logist_own)
   if('logistics_operator' in row&&row.logistics_operator!==o.logistics_operator){o.logistics_operator=row.logistics_operator;
     const oc=sel.closest('tr')&&sel.closest('tr').querySelector('td[data-col="logistics_operator"]');if(oc)oc.textContent=row.logistics_operator||'—';}
+  // «Упакован» ставит дату упаковки (триггер inb_packed_stamp, 16.12.2026) — показываем сразу
+  if('packed_at' in row&&row.packed_at!==o.packed_at){o.packed_at=row.packed_at;
+    const pc=sel.closest('tr')&&sel.closest('tr').querySelector('td[data-col="packed_at"]');if(pc)pc.outerHTML=inbPackedCell(o);}
   const v=sel.parentElement.querySelector('.inb-cellval');
   if(v){v.textContent=nm(String(o[field]));v.classList.remove('is-empty');}
   const changes=[{field,label,old:nm(old),new:nm(String(o[field]))}];
