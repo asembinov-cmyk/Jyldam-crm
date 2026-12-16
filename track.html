@@ -526,20 +526,39 @@
   .sa-nav button svg{width:26px;height:26px}
   .sa-nav button.on{color:#1d3a9e;font-weight:800}
   .sa-toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:60;max-width:calc(100% - 32px);padding:12px 18px;border-radius:14px;background:#14205a;color:#fff;font-weight:600;font-size:15px;box-shadow:0 14px 30px -14px rgba(0,0,0,.6)}
-  /* накладная */
+  /* накладная — этикетка 100×150 по макету 16.12.2026 */
   #saPrint{position:fixed;inset:0;z-index:300;background:#e9ecf3;overflow:auto;padding:calc(16px + env(safe-area-inset-top)) 12px 30px}
-  .sa-wb{max-width:560px;margin:0 auto;background:#fff;border-radius:6px;padding:22px;color:#000;font-size:15px;box-shadow:0 10px 30px -20px rgba(0,0,0,.6)}
-  .sa-wb h1{font-size:18px;margin:0;font-weight:800;letter-spacing:.02em}
-  .sa-wb .hdr{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:8px}
-  .sa-wb .no{font-size:34px;font-weight:800;margin:14px 0 2px;text-align:center;letter-spacing:.04em}
-  .sa-wb svg.bc{display:block;margin:0 auto;max-width:100%;height:auto}
-  .sa-wb .bl{border:1.5px solid #000;border-radius:4px;padding:10px 12px;margin-top:12px}
-  .sa-wb .bl small{display:block;font-size:11px;text-transform:uppercase;font-weight:800;letter-spacing:.06em;color:#333}
-  .sa-wb .bl b{display:block;font-size:17px}
-  .sa-wb .pay{margin-top:12px;padding:10px 12px;border:2px solid #000;font-weight:800;font-size:17px;text-align:center}
-  .sa-wbb{max-width:560px;margin:14px auto 0;display:flex;gap:10px}
+  .sa-wb{width:100mm;height:150mm;margin:0 auto;background:#fff;color:#000;display:flex;flex-direction:column;box-shadow:0 10px 30px -20px rgba(0,0,0,.6);font-family:Inter,system-ui,sans-serif;overflow:hidden;box-sizing:border-box}
+  .sa-wb *{box-sizing:border-box}
+  .sa-wb .wh{background:#000;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:4mm 5mm;flex:none}
+  .sa-wb .wh img{height:9.5mm;width:auto;display:block}
+  .sa-wb .wh .d{text-align:right;line-height:1.15}.sa-wb .wh .d small{display:block;font-size:6.5pt;font-weight:800;letter-spacing:.22em;color:#bbb}.sa-wb .wh .d b{font-size:12pt;font-weight:800}
+  .sa-wb .wr{display:flex;border-bottom:.8mm solid #000;flex:none}
+  .sa-wb .wr .to{flex:1;min-width:0;padding:3.2mm 4mm;border-right:.8mm solid #000}
+  .sa-wb .lb{display:block;font-size:6.5pt;font-weight:800;letter-spacing:.2em}
+  .sa-wb .wr .to b{display:block;font-size:17pt;font-weight:800;line-height:1.1;margin:1mm 0;white-space:nowrap;overflow:hidden}
+  .sa-wb .wr .to span{font-size:9.5pt;font-weight:700}
+  .sa-wb .sq{width:21mm;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .sa-wb .sq b{font-size:34pt;font-weight:900;line-height:1}.sa-wb .sq small{font-size:5.5pt;font-weight:800;letter-spacing:.2em;margin-top:1mm}
+  .sa-wb .sq.k{background:#000;color:#fff}
+  .sa-wb .bc{padding:3mm 4mm 2.5mm;text-align:center;border-bottom:.8mm solid #000;flex:none}
+  .sa-wb .bc svg{display:block;margin:0 auto;height:16mm;width:auto;max-width:66mm}
+  .sa-wb .bc .n{font-size:18pt;font-weight:900;letter-spacing:.22em;margin-top:1mm;padding-left:.22em}
+  .sa-wb .bc .t{font-size:8pt;font-weight:700;margin-top:.5mm}
+  .sa-wb .rc{padding:2.8mm 5mm;border-bottom:.4mm solid #000;flex:none}
+  .sa-wb .rc .nm{font-size:14pt;font-weight:800;line-height:1.15;margin-top:1mm;overflow-wrap:anywhere}
+  .sa-wb .rc .ph{font-size:13pt;font-weight:800;margin-top:.5mm}
+  .sa-wb .rc .ad{font-size:10pt;margin-top:1mm;line-height:1.25;overflow-wrap:anywhere}
+  .sa-wb .sd{padding:2.4mm 5mm 2mm;flex:1;min-height:0;overflow:hidden}
+  .sa-wb .sd .nm{font-size:10.5pt;font-weight:800;margin-top:1.2mm}.sa-wb .sd .ad{font-size:9pt;margin-top:.5mm;line-height:1.25}
+  .sa-wb .py{margin:0 4mm;border-radius:2.5mm;flex:none;display:flex;align-items:center;gap:3mm;padding:3mm 4mm}
+  .sa-wb .py.ok{border:.8mm solid #000;justify-content:center;font-size:11.5pt;font-weight:800}
+  .sa-wb .py.ok svg{width:6mm;height:6mm;flex:none}
+  .sa-wb .py.cod{background:#000;color:#fff;justify-content:space-between}.sa-wb .py.cod span{font-size:10pt;font-weight:800;line-height:1.2}.sa-wb .py.cod b{font-size:20pt;font-weight:900;white-space:nowrap}
+  .sa-wb .ft{display:flex;justify-content:space-between;font-size:7pt;padding:2mm 5mm 2.5mm;flex:none}
+  .sa-wbb{max-width:378px;margin:14px auto 0;display:flex;gap:10px}
   .sa-wbb button{flex:1;height:54px;border-radius:14px;border:0;font:inherit;font-size:17px;font-weight:800;cursor:pointer}
-  @media print{body.sa-printing>*:not(#saPrint){display:none!important}body.sa-printing #saPrint{position:static;background:#fff;padding:0}.sa-wbb{display:none!important}.sa-wb{box-shadow:none;max-width:none}}
+  @media print{@page{size:100mm 150mm;margin:0}body.sa-printing>*:not(#saPrint){display:none!important}body.sa-printing{background:#fff!important}body.sa-printing #saPrint{position:static;background:#fff;padding:0;overflow:visible}.sa-wbb{display:none!important}.sa-wb{box-shadow:none;zoom:1!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
   @media(max-width:380px){.sa-call h2{font-size:26px}.sa-go{width:210px;height:210px}.sa-dv .p b{font-size:19px}.sa-fr label{width:66px}}
   @media(min-width:760px){.sa-hd-in{padding-bottom:84px}}
   .sa-fh .ic{width:48px;height:48px}.sa-fh .sa-bdg{align-self:flex-start}.sa-fh .sa-ttl{white-space:nowrap;font-size:21px}
@@ -1785,19 +1804,30 @@
     const o = Object.assign({}, (sa.saved && sa.saved.id === id) ? sa.saved : {}, (sa.ords || []).find(x => x.id === id) || {});
     if (!o.code) return;
     const p = (sa.me.partner || {}), post = (o.kind || o.delivery) === 'post';
-    const pay = o.sender ? 'Доставка оплачена отправителем' : 'К оплате при получении: ' + money(o.sum);
+    const to = String(o.city || '').trim() || (post ? 'Почта' : '—');
+    const sub = post ? ('Почта' + (o.index ? ' · индекс ' + o.index : '')) : 'Курьер до двери';
+    const pay = o.sender
+      ? `<div class="py ok"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#000"/><path d="M7 12.5l3.3 3.3L17.2 9" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Доставка оплачена отправителем</div>`
+      : `<div class="py cod"><span>Оплата доставки<br>при получении</span><b>${esc(money(o.sum))}</b></div>`;
     const box = document.createElement('div'); box.id = 'saPrint';
-    box.innerHTML = `<div class="sa-wb"><div class="hdr"><h1>JYLDAM LOGISTICS</h1><span>${esc(fmtD(dayOf(o.created_at || Date.now())))}</span></div>`
-      + `<div class="no">№ ${esc(o.code)}</div><svg class="bc" id="saBc"></svg>`
-      + `<div class="bl"><small>Получатель</small><b>${esc(o.client || '')}</b>${esc(phTxt(o.phone))}<br>${esc(addrOf(o))}${o.index ? '<br>Индекс ' + esc(o.index) : ''}</div>`
-      + `<div class="bl"><small>Отправитель</small><b>${esc(p.name || '')}</b>${esc(phTxt(sa.me.phone))}${p.address ? '<br>' + esc([p.city, p.address].filter(Boolean).join(', ')) : ''}</div>`
-      + `<div class="bl"><small>Доставка</small><b>${post ? 'Почта (Казпочта)' : 'Курьер до двери'} · размер ${esc(o.size || 'S')}</b>${o.track ? 'Трек-номер: <b style="display:inline">' + esc(o.track) + '</b>' : ''}</div>`
-      + `<div class="pay">${pay}</div></div>`
-      + `<div class="sa-wbb"><button type="button" style="background:#eef1fb;color:#1d3a9e" data-wbx>Закрыть</button><button type="button" style="background:#1d3a9e;color:#fff" data-wbp>${'Печать'}</button></div>`;
+    box.innerHTML = `<div class="sa-wb">`
+      + `<div class="wh"><img src="assets/logo-white.svg" alt="JYLDAM LOGISTICS"><div class="d"><small>НАКЛАДНАЯ</small><b>${esc(fmtD(dayOf(o.created_at || Date.now())))}</b></div></div>`
+      + `<div class="wr"><div class="to"><span class="lb">КУДА</span><b>${esc(to)}</b><span>${esc(sub)}</span></div>`
+      + `<div class="sq"><b>${esc(String(o.size || 'S').toUpperCase())}</b><small>РАЗМЕР</small></div>`
+      + `<div class="sq k"><b>${post ? 'П' : 'К'}</b><small>${post ? 'ПОЧТА' : 'КУРЬЕР'}</small></div></div>`
+      + `<div class="bc"><svg id="saBc"></svg><div class="n">${esc(o.code)}</div>${o.track ? '<div class="t">Трек: ' + esc(o.track) + '</div>' : ''}</div>`
+      + `<div class="rc"><span class="lb">ПОЛУЧАТЕЛЬ</span><div class="nm">${esc(o.client || '')}</div><div class="ph">${esc(phTxt(o.phone))}</div><div class="ad">${esc(addrOf(o))}</div></div>`
+      + `<div class="sd"><span class="lb">ОТПРАВИТЕЛЬ</span><div class="nm">${esc(p.name || '')}</div><div class="ad">${esc([p.city, p.address].filter(Boolean).join(', '))}</div></div>`
+      + pay
+      + `<div class="ft"><span>Отследить: jyldam-crm.kz</span><span>JYLDAM LOGISTICS</span></div></div>`
+      + `<div class="sa-wbb"><button type="button" style="background:#eef1fb;color:#1d3a9e" data-wbx>Закрыть</button><button type="button" style="background:#1d3a9e;color:#fff" data-wbp>Печать</button></div>`;
     document.body.appendChild(box);
-    box.querySelector('[data-wbx]').onclick = () => box.remove();
-    box.querySelector('[data-wbp]').onclick = () => { document.body.classList.add('sa-printing'); window.print(); setTimeout(() => document.body.classList.remove('sa-printing'), 500); };
-    try { await loadBarcode(); JsBarcode('#saBc', String(o.code), {format:'CODE128', height:70, width:2.4, displayValue:false, margin:4}); } catch(e) {}
+    const wb = box.querySelector('.sa-wb'), fit = () => { const w = wb.offsetWidth || 378; wb.style.zoom = Math.min(1, (window.innerWidth - 24) / w); };
+    const cb = wb.querySelector('.wr .to b'); for (let f = 17; f > 9 && cb.scrollWidth > cb.clientWidth; f -= .5) cb.style.fontSize = f + 'pt';
+    fit(); window.addEventListener('resize', fit);
+    box.querySelector('[data-wbx]').onclick = () => { window.removeEventListener('resize', fit); box.remove(); };
+    box.querySelector('[data-wbp]').onclick = () => { document.body.classList.add('sa-printing'); wb.style.zoom = 1; window.print(); setTimeout(() => { document.body.classList.remove('sa-printing'); fit(); }, 500); };
+    try { await loadBarcode(); JsBarcode('#saBc', String(o.code), {format:'CODE128', height:80, width:2.6, displayValue:false, margin:0}); } catch(e) {}
   }
 
   // ── Посылки ──
