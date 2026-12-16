@@ -1354,11 +1354,11 @@ async function partnerShopQrLoad(pid,mayEdit){
   const q=inf.qr;
   box.innerHTML=`<label>Вход по QR-коду</label><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px">`
     +(q?`<span class="wh-cat">✅ QR выдан</span><small style="color:var(--muted)">${esc(fmtDateTime(q.created_at))}${q.by?' · '+esc(q.by):''} · ключ ${esc(q.hint||'')}… · входов сейчас: ${inf.sessions||0}</small>`
-       :`<small style="color:var(--muted);font-size:12px">QR не выдан. По QR магазин без пароля вызывает курьера и создаёт заказы; «Посылки» и «Финансы» — после пароля.</small>`)
+       :`<small style="color:var(--muted);font-size:12px">QR не выдан. По QR магазин входит в кабинет без пароля — весь кабинет: вызов курьера, заказы, посылки, финансы.</small>`)
     +(mayEdit?` <button type="button" class="btn sm" id="pqrGo">${q?'Перевыпустить QR':'Выдать QR'}</button>`
       +(q?` <button type="button" class="btn ghost sm" id="pqrOff">Отключить QR</button>`:'')
-      +` <button type="button" class="btn ghost sm" id="pqrPw">🔑 Пароль для «Посылок» и «Финансов»</button>`:'')
-    +`</div><small style="color:var(--muted);font-size:12px;display:block;margin-top:4px">${inf.has_pass?'Пароль задан — подходит и пароль входа по телефону.':'Пароль для «Посылок» и «Финансов» не задан'+(q?' — задайте, иначе магазин увидит только вызов курьера и создание заказов.':'.')}</small><div id="pqrShow"></div>`;
+      :'')
+    +`</div><small style="color:var(--muted);font-size:12px;display:block;margin-top:4px">Кто отсканировал QR — входит в кабинет магазина целиком, без пароля (16.12.2026). Вход в приложении по телефону — с паролем, как раньше.</small><div id="pqrShow"></div>`;
   if(!mayEdit)return;
   $('pqrGo').onclick=async()=>{
     if(q&&!confirm('Выдать новый QR? Прежний перестанет работать, входы по нему закроются.'))return;
@@ -1386,7 +1386,7 @@ async function partnerShopQrLoad(pid,mayEdit){
     if(r.error||(r.data&&r.data.error)){toast('Не удалось: '+((r.error&&r.error.message)||r.data.error));return;}
     toast('QR отключён');partnerShopQrLoad(pid,mayEdit);
   };
-  $('pqrPw').onclick=async()=>{
+  if($('pqrPw'))$('pqrPw').onclick=async()=>{
     const gen=Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>'abcdefghjkmnpqrstuvwxyz23456789'[x%31]).join('');
     const pw=prompt('Пароль для «Посылок» и «Финансов» в кабинете магазина (не короче 6 знаков).\nМожно оставить придуманный:',gen);
     if(pw==null)return;

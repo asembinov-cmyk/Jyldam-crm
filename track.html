@@ -294,6 +294,12 @@
   /* ═══ КАБИНЕТ МАГАЗИНА — макет владельца jyldam_partner_flow_vector (14.12.2026): своя шапка, нижняя панель, вызов курьера одной кнопкой, заказ формой ═══ */
   body.shop-on .hd,body.shop-on .sheet,body.shop-on #swipeHint{display:none}
   body.shop-on{background:#f1f3f9}
+  .sa-appbar{display:flex;align-items:center;gap:10px;padding:7px 12px;background:#fff;border-bottom:1px solid #e3e7f1;font:500 13px/1.25 Inter,system-ui,sans-serif;color:#26304a}
+  .sa-appbar img{width:30px;height:30px;border-radius:8px;flex:0 0 auto}
+  .sa-appbar span{flex:1;min-width:0;display:flex;flex-direction:column}
+  .sa-appbar small{color:#6b7590;font-size:12px}
+  .sa-appbar a{flex:0 0 auto;background:#2443b4;color:#fff;text-decoration:none;font-weight:700;padding:6px 12px;border-radius:999px;font-size:13px}
+  .sa-appbar button{flex:0 0 auto;border:0;background:none;color:#8a93ab;font-size:15px;padding:4px 6px;cursor:pointer}
   #shopApp{min-height:100vh;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   .sa-hd{position:relative;overflow:hidden;color:#fff;background:linear-gradient(165deg,#3159d0 0%,#2443b4 50%,#16349a 100%);padding-top:env(safe-area-inset-top)}
   .sa-hd::before{content:'';position:absolute;width:420px;height:420px;border-radius:50%;right:-150px;top:-120px;background:rgba(160,185,245,.14)}
@@ -1305,10 +1311,21 @@
   };
   window.saClose = function(){ document.body.classList.remove('shop-on'); const a = document.getElementById('shopApp'); if (a) a.remove(); Object.assign(sa, {pks:null, ords:null, saved:null, editId:null, fin:null, view:'home'}); };
 
+  // «Скачать приложение» — только вошедшим по QR, не в самом приложении; «✕» прячет на 30 дней (16.12.2026)
+  const APP_URL = 'https://apps.apple.com/app/id6838953084';
+  const inApp = () => /JyldamApp/i.test(navigator.userAgent) || /[?&]app=ios/.test(location.search);
+  function appBar(){
+    const m = sa.me || {};
+    if (!m.via_qr || inApp()) return '';
+    const hid = +localStorage.getItem('jyAppBarHid') || 0; if (Date.now() - hid < 30 * 864e5) return '';
+    const and = /android/i.test(navigator.userAgent);
+    return `<div class="sa-appbar"><img src="assets/icon-192.png" alt=""><span><b>Приложение Jyldam</b><small>${and ? 'для iPhone — в App Store; Android скоро' : 'быстрее и удобнее — в App Store'}</small></span>`
+      + (and ? '' : `<a href="${APP_URL}" target="_blank" rel="noopener">Скачать</a>`) + `<button type="button" data-sa="appbarx" aria-label="Скрыть">✕</button></div>`;
+  }
   function head(){
     const p = (sa.me && sa.me.partner) || {};
     const bad = (sa.ords || []).filter(o => o.send === '8' && Date.now() - new Date(o.created_at) < 7 * 864e5).length;
-    return `<div class="sa-hd">${CITY}<div class="sa-hd-in"><div class="sa-top"><img class="sa-logo" src="assets/logo-white.svg" alt="Jyldam Logistics">`
+    return appBar() + `<div class="sa-hd">${CITY}<div class="sa-hd-in"><div class="sa-top"><img class="sa-logo" src="assets/logo-white.svg" alt="Jyldam Logistics">`
       + `<button class="sa-ib" type="button" data-sa="find" aria-label="Поиск посылки">${I.search}</button>`
       + `<button class="sa-ib" type="button" data-sa="bell" aria-label="Отказы за неделю">${I.bell}${bad ? '<i>' + bad + '</i>' : ''}</button></div>`
       + `<button class="sa-shop" type="button" data-sa="prof"><span class="ic">${I.shop}</span><span class="tx"><b><span>${esc(p.name || 'Магазин')}</span>${I.chev}</b><small>${esc([p.city, p.address].filter(Boolean).join(', ') || phTxt(sa.me.phone))}</small></span></button></div></div>`;
@@ -1755,7 +1772,7 @@
     const m = sa.me, p = m.partner || {}, pr = m.prices || {}, z = m.zero || {};
     const row = (k) => `<tr><td>${k === 'courier' ? 'Курьер' : 'Почта'}</td>${['S','M','L'].map(s => `<td>${z[k] ? 'по счёту' : (pr[k] || {})[s] != null ? money(pr[k][s]) : '—'}</td>`).join('')}</tr>`;
     return `<div class="sa-card"><h2 class="sa-vh">${esc(p.name || 'Магазин')}</h2><div class="sa-kv"><span>Город</span><b>${esc(p.city || '—')}</b><span>Адрес забора</span><b>${esc(p.address || '—')}</b>`
-      + (m.via_qr ? `<span>Вход</span><b>по QR-коду${QR() ? '' : ' · пароль введён'}</b>` : `<span>Телефон</span><b>${esc(phTxt(m.phone))}</b>`)
+      + (m.via_qr ? `<span>Вход</span><b>по QR-коду</b>` : `<span>Телефон</span><b>${esc(phTxt(m.phone))}</b>`)
       + `${p.manager ? `<span>Менеджер</span><b>${esc(p.manager)}</b>` : ''}</div>`
       + (p.standard ? `<div class="sa-note" style="background:#eef2fc;color:#1d3a9e;margin-top:14px">${I.clock}<div>До проверки менеджером действуют стандартные цены. После проверки встанут цены из договора.</div></div>` : '')
       + `<h3 style="margin:18px 0 0;font-size:17px;font-weight:800">Цены доставки</h3><table class="sa-pr"><tr><th></th><th>S</th><th>M</th><th>L</th></tr>${row('post')}${row('courier')}</table>`
@@ -1800,6 +1817,7 @@
       if (a === 'find') { sa.view = 'parcels'; sa.psub = 'orders'; saPaint(); const q = document.getElementById('saOq'); if (q) q.focus(); return; }
       if (a === 'bell') { sa.view = 'parcels'; sa.psub = 'orders'; sa.ofilt = 'bad'; saPaint(); return; }
       if (a === 'prof') { sa.view = 'prof'; saPaint(); return; }
+      if (a === 'appbarx') { localStorage.setItem('jyAppBarHid', String(Date.now())); const x = document.querySelector('.sa-appbar'); if (x) x.remove(); return; }
       if (a === 'recheck') return paLoad();
       if (a === 'unlock') return doUnlock();
       if (a === 'logout') { if (confirm('Выйти из кабинета магазина?')) paLogout(); return; }
