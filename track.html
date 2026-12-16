@@ -379,6 +379,10 @@
   .sa-pbtn:disabled{opacity:.6}
   .sa-fr{display:flex;align-items:center;gap:12px;min-height:54px;border-bottom:1px solid #eef1f7}
   .sa-fr:last-child{border-bottom:0}
+  .sa-kpn{margin-top:8px;padding:10px 12px;border-radius:12px;background:#eef3ff;color:#1c3fa6;font-size:13.5px;line-height:1.4}
+  .sa-kpn .bad{color:#c0392b;font-weight:600}
+  .sa-kpn .kpb{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .sa-kpn .kpb button{border:1px solid #c9d6f5;background:#fff;color:#1c3fa6;border-radius:999px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
   .sa-ck{width:22px;height:22px;border-radius:50%;flex:none;border:2px solid #d3d9e6;display:flex;align-items:center;justify-content:center}
   .sa-ck.on{border:0;background:#22a057;color:#fff}
   .sa-ck svg{width:13px;height:13px}
@@ -1427,7 +1431,8 @@
       + `<div class="sa-sec"><div class="sa-sh"><i>1</i><b>Получатель</b><span class="sa-bdg ok">ИИ заполнит</span></div>`
       + `<div class="sa-paste"><textarea id="saPaste" rows="2" placeholder="Вставьте сообщение с данными получателя: имя, телефон, город, адрес">${esc(d.paste)}</textarea>`
       + `<div class="bar"><span>${sa.parsing ? 'Разбираем…' : 'Поля ниже заполнятся сами'}</span><button class="sa-pbtn" type="button" data-sa="paste" ${sa.parsing ? 'disabled' : ''}>${I.clip}Вставить</button></div></div>`
-      + `<div style="margin-top:8px">${f('client', 'Имя', 'Имя и фамилия')}${f('phone', 'Телефон', '+7 700 000 00 00', 'inputmode="tel"')}${cityF}${post ? f('index', 'Индекс', '6 цифр', 'inputmode="numeric" maxlength="6"') : ''}${f('address', 'Адрес', 'Улица, дом, квартира')}</div></div>`
+      + `<div style="margin-top:8px">${f('client', 'Имя', 'Имя и фамилия')}${f('phone', 'Телефон', '+7 700 000 00 00', 'inputmode="tel"')}${cityF}${post ? f('index', 'Индекс', '6 цифр', 'inputmode="numeric" maxlength="6"') : ''}${f('address', 'Адрес', 'Улица, дом, квартира')}</div>`
+      + (post && sa.kpNote ? `<div class="sa-kpn">${sa.kpNote}</div>` : '') + `</div>`
       + `<div class="sa-sec"><div class="sa-sh"><i>2</i><b>Доставка</b></div><div class="sa-dvs">${dv('post', 'Почта', 'Казпочта', '5–7 дней')}${dv('courier', 'Курьер', 'до двери', '1–2 дня')}</div>`
       + `<div class="sa-sz"><span>Размер</span>${['S','M','L'].map(z => `<button type="button" data-sz="${z}" class="${d.size === z ? 'on' : ''}">${z}</button>`).join('')}</div>`
       + (post ? `<div class="sa-trk"><span class="ic">${I.bars}</span><div class="tx"><small>Трек-номер Казпочты</small><b>Присвоим автоматически</b><em>сразу после сохранения заказа</em></div><span class="sa-bdg blue">авто</span></div>` : '') + `</div>`
@@ -1477,6 +1482,100 @@
     return `<div class="sa-card sa-list"><h3>Заказы ${k.date === sa.me.today ? 'за сегодня' : 'на завтра'}<button class="sa-lnk" type="button" data-nav="parcels">Все →</button></h3>${xs.slice(0, 30).map(o => ordRow(o, true)).join('')}</div>`;
   }
 
+  // ── ИНДЕКС ⇄ АДРЕС ПО СПРАВОЧНИКУ КАЗПОЧТЫ (16.12.2026) ──
+  /* Копия правил CRM (kpIndexTable, kpOfficeAddress, kpAddrMatch в js/01-yadro.js): страница CRM
+     здесь не подключена. Меняете правило там — поправьте и здесь. Только почтовые заказы.
+     Есть индекс → город и (если адреса нет) адрес отделения. Нет индекса → индекс по городу и
+     адресу: одно отделение или до 8 — подставляем (на этой улице, иначе главное — с нулями на
+     конце); больше 8 (большие города) — не угадываем, предлагаем выбрать. */
+  let kpT = null, kpW = null, kpC = null;
+  function kpTbl(){
+    if (kpT) return Promise.resolve(kpT);
+    if (!kpW) kpW = fetch('assets/kazpost-index.json?v=5c674e0b').then(r => r.ok ? r.json() : null)
+      .then(j => (kpT = (j && j.i) || {})).catch(() => (kpT = {}));
+    return kpW;
+  }
+  const KP_REAL = /^(0[1-9]|1[0-6])\d{4}$/;
+  const KP_MARK = /^(г|гор|город|қ|с|село|п|пос|поселок|пгт|ст|станция|аул|а)$/;
+  const KP_STR = /^(ул|улица|уч|пр|просп|проспект|пр-т|мкр|микрорайон|д|дом|кв|шоссе|пер|переулок|бульвар|б-р|тупик|квартал|проезд|тракт|жм|жилой)$/;
+  const KP_OBL = {вко:'восточно', зко:'западно', ско:'северно', юко:'южно', кзо:'кызылорд', акм:'акмолин', актоб:'актюбин'};
+  const kpN = t => String(t || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-яәғқңөұүһі0-9-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const kpZ = k => k.length - k.replace(/0+$/, '').length;
+  const kpA = r => String((r && r.a) || '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
+  function kpPlace(r){
+    const city = [r.ct, r.c].filter(Boolean).join(' ');
+    const obl = r.o && r.o !== r.c ? r.o : '';
+    const rb = (r.r || '').replace(/\s*район\s*/i, '').trim().toLowerCase();
+    const ray = r.r && r.ct !== 'г.' && !(r.o && r.o === r.c) && rb !== String(r.c || '').toLowerCase() ? r.r : '';
+    return [city, ray, obl].filter(Boolean).join(', ');
+  }
+  function kpRegion(norm, o){
+    const w = kpN(o).split(' ')[0]; if (!w || w.length < 5) return false;
+    const st = w.slice(0, 7), toks = norm.split(' ');
+    return toks.some(t => t.indexOf(st) === 0 || (st.indexOf(t) === 0 && t.length >= 6)) || toks.some(t => KP_OBL[t] && w.indexOf(KP_OBL[t]) === 0);
+  }
+  function kpMatch(tbl, text){
+    const norm = kpN(text); if (norm.length < 3) return null;
+    if (!kpC) { kpC = {}; for (const k in tbl) { if (!KP_REAL.test(k)) continue; const n = kpN(tbl[k].c); if (n) (kpC[n] || (kpC[n] = [])).push(k); } }
+    const w = norm.split(' '); let best = null;
+    for (let i = 0; i < w.length; i++) for (let len = Math.min(4, w.length - i); len >= 1; len--) {
+      const name = w.slice(i, i + len).join(' ');
+      if (!kpC[name]) continue;
+      if (i > 0 && KP_STR.test(w[i - 1])) break;
+      const c = {len, at: i, mark: i > 0 && KP_MARK.test(w[i - 1]) ? 1 : 0, codes: kpC[name]};
+      if (!best || c.len > best.len || (c.len === best.len && (c.mark > best.mark || (c.mark === best.mark && c.at < best.at)))) best = c;
+      break;
+    }
+    if (!best) return null;
+    let codes = best.codes.slice();
+    if (codes.length > 1) { const n2 = codes.filter(k => kpRegion(norm, tbl[k].o)); if (n2.length) codes = n2; }
+    const street = codes.filter(k => { const st = kpN(tbl[k].a).split(' ').filter(x => x.length > 5);
+      return st.some(x => w.some(t => t.length > 5 && (t.indexOf(x.slice(0, 6)) === 0 || x.indexOf(t.slice(0, 6)) === 0))); });
+    codes.sort((a, b) => kpZ(b) - kpZ(a) || a.localeCompare(b));
+    return {codes, street, rec: tbl[codes[0]]};
+  }
+  /* src: 'paste' | 'index' | 'addr'. Возвращает true, если что-то поменялось (поле или подсказка).
+     Индекс, набранный руками, адрес не трогает; адрес, набранный руками, не затирается. */
+  async function kpFill(src){
+    const d = sa.draft, was = JSON.stringify([d.city, d.index, d.address, sa.kpNote]);
+    if (d.delivery !== 'post') { sa.kpNote = ''; return was !== JSON.stringify([d.city, d.index, d.address, sa.kpNote]); }
+    const tbl = await kpTbl(); if (!tbl || !Object.keys(tbl).length) return false;
+    const idx = String(d.index || '').replace(/\D/g, '');
+    const btn = k => `<button type="button" data-kpidx="${k}">${k}${tbl[k] && kpA(tbl[k]) ? ' · ' + esc(kpA(tbl[k])) : ''}</button>`;
+    if (idx.length === 6 && !(src === 'addr' && idx === sa.kpAuto)) {
+      const r = tbl[idx];
+      if (!r) sa.kpNote = `<span class="bad">⚠ Индекса ${idx} нет в справочнике Казпочты — проверьте цифры</span>`;
+      else {
+        if (!d.city.trim()) d.city = r.c;
+        const other = d.city.trim() && kpN(d.city) !== kpN(r.c) && kpN(d.address).indexOf(kpN(r.c)) < 0;
+        if (!d.address.trim() && kpA(r)) d.address = kpA(r);
+        sa.kpNote = other ? `<span class="bad">⚠ Индекс ${idx} — это ${esc(kpPlace(r))}, а город указан «${esc(d.city)}». Проверьте.</span>`
+          : `📮 Индекс ${idx} — ${esc(kpPlace(r))}${kpA(r) ? ', отделение ' + esc(kpA(r)) : ''}`;
+      }
+    } else {
+      const m = kpMatch(tbl, [d.city, d.address].filter(Boolean).join(', '));
+      if (!m) sa.kpNote = (d.city.trim() || d.address.trim()) ? `<span class="bad">Город не нашли в справочнике Казпочты — впишите индекс</span>` : '';
+      else {
+        if (!d.city.trim()) d.city = m.rec.c;
+        const place = [m.rec.ct, m.rec.c].filter(Boolean).join(' ');
+        if (m.codes.length <= 8) {
+          const onSt = m.street[0] && m.codes.indexOf(m.street[0]) >= 0 ? m.street[0] : '';
+          const code = (idx && m.codes.indexOf(idx) >= 0) ? idx : (onSt || m.codes[0]);
+          d.index = code; sa.kpAuto = code;
+          const why = m.codes.length === 1 ? 'единственное отделение' : onSt === code ? 'отделение на этой улице' : kpZ(code) ? 'главное отделение' : 'сверьте по улице';
+          sa.kpNote = `📮 Индекс ${code} подставлен по адресу — ${esc(place)} (${why}${m.codes.length > 1 ? ', всего ' + m.codes.length : ''})`
+            + (m.codes.length > 1 ? '<div class="kpb">' + m.codes.filter(k => k !== code).slice(0, 6).map(btn).join('') + '</div>' : '');
+        } else {
+          const list = [...m.street, ...m.codes.filter(k => m.street.indexOf(k) < 0)].slice(0, 6);
+          if (idx && idx === sa.kpAuto) { d.index = ''; sa.kpAuto = ''; }
+          sa.kpNote = `📮 ${esc(place)} — отделений ${m.codes.length}, индекс зависит от улицы. Выберите${m.street.length ? ' (по улице похоже на первый)' : ''} или впишите с бланка:`
+            + '<div class="kpb">' + list.map(btn).join('') + '</div>';
+        }
+      }
+    }
+    return was !== JSON.stringify([d.city, d.index, d.address, sa.kpNote]);
+  }
+
   // ── сохранение и разбор ──
   function readForm(){
     const d = sa.draft; const box = document.getElementById('saForm'); if (!box) return;
@@ -1500,6 +1599,9 @@
         if (f.delivery === 'post' || f.delivery === 'courier') d.delivery = f.delivery;
         if (/^[SML]$/.test(f.size || '')) d.size = f.size;
         if (d.phone) d.phone = phTxt(d.phone);
+        if (f.index && !f.delivery) d.delivery = 'post';
+        sa.kpAuto = ''; sa.kpNote = '';
+        try { await kpFill('paste'); } catch(e) {}
         toast('Данные разобраны — проверьте поля');
       }
     } catch(e) { sa.err = 'Нет связи с сервером. Попробуйте ещё раз.'; }
@@ -1680,7 +1782,7 @@
       if (d.wb) { waybill(d.wb); return; }
       if (d.edit) { startEdit(d.edit); return; }
       if (d.oid) { sa.openId = sa.openId === d.oid ? '' : d.oid; saPaint(); return; }
-      if (d.dv) { readForm(); sa.draft.delivery = d.dv; saPaint(); return; }
+      if (d.dv) { readForm(); sa.draft.delivery = d.dv; saPaint(); if (d.dv === 'post') kpFill('addr').then(ch => { if (ch) saPaint(); }); return; }
       if (d.sz) { readForm(); sa.draft.size = d.sz; saPaint(); return; }
       if (d.payer) { readForm(); sa.draft.payer = d.payer; saPaint(); return; }
       if (d.pay) { readForm(); sa.draft.pay = d.pay; saPaint(); return; }
@@ -1709,6 +1811,14 @@
     const ph = document.getElementById('saF_phone');
     if (ph) ph.addEventListener('blur', () => { if (ph10(ph.value).length === 10) ph.value = phTxt(ph.value); });
     app.querySelectorAll('#saForm [data-fk]').forEach(el => el.addEventListener('change', () => { readForm(); const ck = el.closest('.sa-fr').querySelector('.sa-ck'); const on = !!String(el.value).trim(); ck.classList.toggle('on', on); ck.innerHTML = on ? I.check : ''; }));
+    app.querySelectorAll('#saForm [data-fk="index"],#saForm [data-fk="address"],#saForm [data-fk="city"]').forEach(el => el.addEventListener('change', async () => {
+      readForm(); const k = el.dataset.fk;
+      if (k === 'index' && sa.draft.index.replace(/\D/g, '') !== sa.kpAuto) sa.kpAuto = '';
+      if (await kpFill(k === 'index' ? 'index' : 'addr')) saPaint();
+    }));
+    app.querySelectorAll('#saForm [data-kpidx]').forEach(b => b.addEventListener('click', () => {
+      readForm(); sa.draft.index = b.dataset.kpidx; sa.kpAuto = ''; kpFill('index').then(() => saPaint());
+    }));
     const pk = document.getElementById('saPkList'); if (pk) paMyInto(pk);
     if (sa.view === 'chat') {
       paChatLoad(); paChatPaint();
