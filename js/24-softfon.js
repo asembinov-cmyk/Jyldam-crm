@@ -810,7 +810,7 @@ function sfLvlStart(s){
     try{const g=tr.getSettings?tr.getSettings():{};L.set={agc:g.autoGainControl,ns:g.noiseSuppression,ec:g.echoCancellation,vi:g.voiceIsolation};}catch(e){}
     if(ctx.state!=='running'){try{ctx.resume();}catch(e){}}
     L.timer=setInterval(()=>sfLvlTick(L),200);
-    L.net=null;[4000,10000].forEach(ms=>setTimeout(()=>sfNetProbe(L,s,ms),ms));
+    L.net=null;[4000,8000,11000,15000].forEach(ms=>setTimeout(()=>sfNetProbe(L,s,ms),ms));
     sfLvl=L;
   }catch(e){sfLvl=null;}
 }
@@ -831,11 +831,20 @@ async function sfNetProbe(L,s,ms){
       rx:inb?inb.bytesReceived:null,rxp:inb?inb.packetsReceived:null,tx:out?out.bytesSent:null,lost:inb?inb.packetsLost:null};
     if(sfLvl!==L)return;
     L.net=n;
-    if(ms===4000&&!(n.rxp>0)){
+    const none=!(n.rxp>0);
+    if(ms===4000&&none){
+      /* Звука нет — пробуем перезапустить соединение (ICE restart повторным INVITE): теперь предлагает
+         браузер, и пара адресов ищется заново. Звонок при этом не обрывается. */
       L.nomedia=1;
-      sfDiag('nomedia',n,true);
-      sfNote='Нет связи со станцией — клиент вас, скорее всего, не слышит. Положите трубку и перезвоните.';sfRender();
-      toast(sfNote,8000);
+      let ok=false;
+      try{if(typeof s.renegotiate==='function')ok=s.renegotiate({rtcOfferConstraints:{iceRestart:true,offerToReceiveAudio:true,offerToReceiveVideo:false}})!==false;}catch(e){ok=false;}
+      L.rtry=ok?1:0;
+      sfDiag('nomedia',Object.assign({restart:ok?1:0},n),true);
+      sfNote=ok?'Нет звука — переподключаем связь со станцией…':'Нет связи со станцией — клиент вас, скорее всего, не слышит. Положите трубку и перезвоните.';sfRender();
+      toast(sfNote,6000);
+    }else if(ms>4000&&L.nomedia&&L.nomedia!==2){
+      if(!none){L.nomedia=2;sfDiag('restartok',n,true);sfNote='';sfRender();toast('Связь восстановлена',3000);}
+      else if(ms>=15000){sfDiag('restartfail',n,true);sfNote='Нет связи со станцией — клиент вас не слышит. Положите трубку и перезвоните.';sfRender();toast(sfNote,8000);}
     }
   }catch(e){}
 }
