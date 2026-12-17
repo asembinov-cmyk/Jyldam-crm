@@ -216,6 +216,9 @@ async function histDo(kind,arg){
     const [a,b]=String(arg||'').split('~'),col=kind==='pd'?'pay_date':'deliver_date';
     if(!a&&!b)return;
     histMerge('orders',await histPull('orders',q=>{if(a)q=q.gte(col,a);if(b)q=q.lte(col,b);return older(q);}));
+  }else if(kind==='zabor'){
+    // (17.12.2026) «Сортировка»: заказы с датой забора этого дня, заведённые раньше окна истории
+    histMerge('orders',await histPull('orders',q=>older(q.eq('pickup_date',arg))));
   }else if(kind==='sorted'){
     const m1=arg+'-01', m2=histNextMonth(arg)+'-01';
     histMerge('orders',await histPull('orders',q=>older(q.gte('sorted_at',histDayTs(m1)).lt('sorted_at',histDayTs(m2)))));
@@ -259,6 +262,7 @@ function histWhat(kind,arg){
   if(kind==='sorted')return 'приёмку склада за '+histMonthName(arg);
   if(kind==='since')return 'заказы с '+histFmt(arg);
   if(kind==='pd')return 'заказы с датой оплаты';
+  if(kind==='zabor')return 'заказы с датой забора '+histFmt(arg);
   if(kind==='dd')return 'заказы с датой доставки';
   if(kind==='ids')return 'заказы этой отправки';
   return 'всю историю заказов';
@@ -408,6 +412,7 @@ histWrap('renderCalc',()=>canMod('calc')?histGatePage('month',calcViewPeriod(),'
 histWrap('renderDashboard',()=>histGatePage('month',dashPeriod.year+'-'+String(dashPeriod.month+1).padStart(2,'0'),'Статистика'));
 histWrap('renderSorting',()=>{
   const d=sortingDate||localToday();
+  const z=histGatePage('zabor',d,'Сортировка');if(z!==true)return z;
   // день в «Сортировке» берётся по Гринвичу, отсюда запас в сутки
   return d>=localToday()?true:histGatePage('since',histDayShift(d,-1),'Сортировка');
 });

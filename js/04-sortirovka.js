@@ -384,7 +384,11 @@ function bindSortRowClicks(){
    списка — поэтому у него день забора. */
 function sortingOrderDay(o){
   if(typeof orderFromChat==='function'&&orderFromChat(o)&&o.pickup_date)return String(o.pickup_date).slice(0,10);
-  return (o.created_at||'').slice(0,10);
+  /* (17.12.2026) заказ, который завели раньше, а забрали позже (дату забора перенесли), стоит в дне ЗАБОРА:
+     иначе склад искал бы его в дне создания и не видел. Дата забора раньше создания не берётся. */
+  const cd=typeof localDay==='function'?localDay(o.created_at):(o.created_at||'').slice(0,10);
+  const pd=o.pickup_date?String(o.pickup_date).slice(0,10):'';
+  return pd&&pd>cd?pd:cd;
 }
 /* НОМЕР С ПАКЕТА (26.11.2026). Партнёр, который присылает заказы сообщением, пишет номер
    заказа на пакете от руки — бланка на таком пакете нет, фотографировать нечего. Кладовщик
