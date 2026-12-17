@@ -361,6 +361,28 @@ function finHalfDefault(){const t=localToday();const d=+t.slice(8,10);
 function finHalfLabel(month,half){const [y,m]=month.split('-').map(Number);const last=new Date(y,m,0).getDate();
   const mn=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'][m-1];
   return half===1?'1–15 '+mn:'16–'+last+' '+mn;}
+/* ЗП КУРЬЕРОВ (17.12.2026, просьба владельца «и курьеров сделай»): у сотрудника с номером курьера к сумме добавляются
+   ставки «Зарплаты курьера» за заказы, которым он поставил статус в расчётный период — fin_courier_pay(с, по), то же
+   правило, что в его отчёте (рабочий день с 04:00). Период: «по полмесяца» — выбранная половина, «за неделю» — прошлая
+   неделя пн–вс, «за день» — вчера, «за месяц» и не задан — с 1-го числа по сегодня. */
+let finCpCache={};
+function finCpLoad(r){
+  const key=r.from+'|'+r.to;
+  if(finCpCache[key])return Promise.resolve(finCpCache[key]);
+  return sb.rpc('fin_courier_pay',{p_from:r.from,p_to:r.to}).then(({data,error})=>{
+    finCpCache[key]=error?{_err:dbErrText(error)}:(data||{});setTimeout(()=>{delete finCpCache[key];},120000);return finCpCache[key];});
+}
+function finDayAdd(d,n){const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10);}
+function finCourierRange(per,hp){
+  const t=localToday();const ddmm=d=>d.slice(8,10)+'.'+d.slice(5,7);
+  let from,to;
+  if(per==='half'){const [y,m]=hp.month.split('-').map(Number);const last=new Date(y,m,0).getDate();
+    from=hp.month+'-'+(hp.half===1?'01':'16');to=hp.month+'-'+(hp.half===1?'15':String(last));}
+  else if(per==='daily'){from=to=finDayAdd(t,-1);}
+  else if(per==='week'){const wd=(new Date(t+'T12:00:00').getDay()+6)%7;to=finDayAdd(t,-wd-1);from=finDayAdd(to,-6);}
+  else{from=t.slice(0,8)+'01';to=t;}
+  return {from,to,label:from===to?ddmm(from):ddmm(from)+'–'+ddmm(to)};
+}
 const FIN_PAY_PERIOD={daily:'за день',week:'за неделю',half:'за ½ месяца',month:'за месяц'};
 function finSalForPeriod(monthTotal,per,month){
   const t=Number(monthTotal)||0;if(!t)return 0;
@@ -397,6 +419,11 @@ function finPayrollUi(o){
     if((($(o.dept)||{}).dataset||{}).selid!==dId)return;
     const sal=salM._err?salM:(salH._err?salH:salM);
     const salOf=p=>p.pay_period==='half'?salH[p.id]:salM[p.id];
+    const cpR={};people.forEach(p=>{if(p.courier_no!=null){const r=finCourierRange(p.pay_period||'',hp);cpR[p.id]=r;}});
+    const cpKeys=[...new Set(Object.values(cpR).map(r=>r.from+'|'+r.to))];
+    const cpRes={};await Promise.all(cpKeys.map(k=>{const [from,to]=k.split('|');return finCpLoad({from,to}).then(d=>{cpRes[k]=d;});}));
+    if((($(o.dept)||{}).dataset||{}).selid!==dId)return;
+    const cpOf=p=>{const r=cpR[p.id];if(!r)return null;const d=cpRes[r.from+'|'+r.to]||{};return {r,err:d._err,v:Number(d[p.id])||0};};
     const hpOpts=(()=>{const a=[];const t=localToday();let [y,m]=t.slice(0,7).split('-').map(Number);
       for(let i=0;i<3;i++){const mm=y+'-'+String(m).padStart(2,'0');a.push([mm,2],[mm,1]);m--;if(!m){m=12;y--;}}
       return a.filter(([mm,h])=>!(mm===t.slice(0,7)&&h===2));})();
@@ -404,8 +431,8 @@ function finPayrollUi(o){
     box.innerHTML=`<div class="fe-pr-head"><label><input type="checkbox" data-prall> Выбрать всех</label><span>Отдел «${esc(deptName(dId))}» · ЗП за расчётный период · ${esc(['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'][+month.slice(5)-1]+' '+month.slice(0,4))}</span></div>
       ${anyHalf?`<div class="fe-pr-half">«По полмесяца» — за <select data-prhalf>${hpOpts.map(([mm,h])=>`<option value="${mm}|${h}" ${mm===hp.month&&h===hp.half?'selected':''}>${esc(finHalfLabel(mm,h)+' '+mm.slice(0,4))}</option>`).join('')}</select> · заказы за эти дни, оклад — половина</div>`:''}
       ${sal._err?`<div class="fe-pr-err">Суммы ЗП не загрузились: ${esc(sal._err)} — впишите руками</div>`:''}
-      <div class="fe-pr-list">${people.map(p=>{const per=p.pay_period||'';const amt=sal._err?0:finSalForPeriod(salOf(p),per,month);
-        return `<label class="fe-pr-row"><input type="checkbox" data-prid="${p.id}"><span class="fe-pr-nm">${esc(p.full_name||p.email||'—')}<small>${esc([deptPositions(p).filter(Boolean).join(', '),per?(per==='half'?'за '+finHalfLabel(hp.month,hp.half):FIN_PAY_PERIOD[per]):'период не задан — за месяц'].filter(Boolean).join(' · '))}</small></span>
+      <div class="fe-pr-list">${people.map(p=>{const per=p.pay_period||'';const cp=cpOf(p);const amt=(sal._err?0:finSalForPeriod(salOf(p),per,month))+(cp&&!cp.err?cp.v:0);
+        return `<label class="fe-pr-row"><input type="checkbox" data-prid="${p.id}"><span class="fe-pr-nm">${esc(p.full_name||p.email||'—')}<small>${esc([deptPositions(p).filter(Boolean).join(', '),per?(per==='half'?'за '+finHalfLabel(hp.month,hp.half):FIN_PAY_PERIOD[per]):'период не задан — за месяц',cp?(cp.err?'ставки курьера не загрузились':'ставки курьера за '+cp.r.label+': '+Math.round(cp.v).toLocaleString('ru-RU')+' ₸'):''].filter(Boolean).join(' · '))}</small></span>
           <input type="text" inputmode="decimal" data-pramt="${p.id}" value="${amt||''}" placeholder="0"><span class="fe-pr-cur">₸</span></label>`;}).join('')}</div>
       <div class="fe-pr-tot"></div>`;
     const hs=box.querySelector('[data-prhalf]');if(hs)hs.onchange=()=>{const [mm,h]=hs.value.split('|');hp={month:mm,half:+h};draw(dId,pos);};
