@@ -2818,20 +2818,25 @@ const A4_BC_W=58*72/25.4, A4_BC_H=30*72/25.4;
 // Товар на бланке: первая строка стоит правее подписи «Товар:» и короче остальных. Раскладываем по словам в заданные
 // ширины строк; не поместилось — пробуем шрифт помельче, а если и так не влезло, последняя строка кончается «…»
 // (сжимать весь хвост в одну строку нельзя — выходит нечитаемо мелко).
-function mailLabelGoodsLines(text,font,sizes,widths){
+// (17.12.2026) Число строк — сколько влезает до «Кімге»: чем мельче шрифт, тем больше строк (widths — ширины строк,
+// последняя повторяется; room — высота от первой строки до последней, пт).
+function mailLabelGoodsLines(text,font,sizes,widths,room){
   const words=String(text||'').split(' ').filter(Boolean);
+  const wBase=widths;
   for(let si=0;si<sizes.length;si++){
     const size=sizes[si],lines=[];let i=0;
+    const lh=room?size+1.1:10.5, n=room?Math.floor(room/lh+1e-6)+1:wBase.length;
+    widths=[];for(let k=0;k<n;k++)widths.push(wBase[Math.min(k,wBase.length-1)]);
     for(let li=0;li<widths.length&&i<words.length;li++){
       let line='';
       for(;i<words.length;i++){const t=line?line+' '+words[i]:words[i];if(line&&font.widthOfTextAtSize(t,size)>widths[li])break;line=t;}
       lines.push(line);
     }
-    if(i>=words.length)return {size,lines};
+    if(i>=words.length)return {size,lines,lh};
     if(si===sizes.length-1){
       let last=lines[lines.length-1]+' …';const w=widths[lines.length-1];
       while(last.length>2&&font.widthOfTextAtSize(last,size)>w){const t=last.replace(/\s*…$/,''),k=t.lastIndexOf(' ');last=(k>0?t.slice(0,k):t.slice(0,-2)).replace(/[\s,]+$/,'')+' …';}
-      lines[lines.length-1]=last;return {size,lines};
+      lines[lines.length-1]=last;return {size,lines,lh};
     }
   }
   return {size:sizes[0],lines:[]};
@@ -2885,8 +2890,9 @@ async function generateMailLabelsPdf(items,opts){
     // 6а) ТОВАР ЗАКАЗА — как в карточке («Название ×2, …»), между штрих-кодом и «Кому» (просьба владельца 08.12.2026)
     {const g=String(it.goods||'').replace(/\s+/g,' ').trim();
       if(g){page.drawText('Товар:',{x:404,y:yOf(327),size:9,font:fontBold});
-        const gl=mailLabelGoodsLines(g,font,[9,8,7.5],[255,291,291]);
-        gl.lines.forEach((ln,k)=>drawFitText(page,ln,k?404:440,yOf(327+k*10.5),k?291:255,font,gl.size));}}
+        // место — от 327 до 363 пт сверху (ниже стоит «Кімге / Кому»)
+        const gl=mailLabelGoodsLines(g,font,[9,8,7.5,7,6.5,6],[255,291],36);
+        gl.lines.forEach((ln,k)=>drawFitText(page,ln,k?404:440,yOf(327+k*gl.lh),k?291:255,font,gl.size));}}
     // 7) НОМЕР ШПИ и штрих-код — правая колонка, вокруг поля «№ ШПИ».
     // Координаты сняты из самого шаблона, а не на глаз: подпись «№ ШПИ» стоит на 511/219,
     // подписи штамп-квадрата — на 273 и 283. Номер ставим над подписью, код — под штампом,
