@@ -341,18 +341,30 @@ function finStaffRead(ids){
    ниже список его сотрудников с галочками и «Выбрать всех»; напротив каждого — ЗП за его расчётный период
    (profiles.pay_period: ежедневно / еженедельно / по полмесяца / раз в месяц), сумму можно поправить. «Сохранить» создаёт
    по проводке на каждого отмеченного. ЗП за месяц — fin_salary_totals(месяц): запись ЗП месяца из «Прибыли»
-   (с переносом из прошлых месяцев), а без неё — постоянный оклад. За полмесяца — половина, за день — месяц ÷ дней в месяце. */
+   (с переносом из прошлых месяцев), а без неё — постоянный оклад. За полмесяца — отдельный расчёт за 1–15 или 16–конец (ниже), за день — месяц ÷ дней в месяце. */
 let finSalCache={};
-function finSalLoad(month){
-  if(finSalCache[month])return Promise.resolve(finSalCache[month]);
-  return sb.rpc('fin_salary_totals',{p_month:month}).then(({data,error})=>{
-    if(error){finSalCache[month]={_err:dbErrText(error)};return finSalCache[month];}
-    finSalCache[month]=data||{};setTimeout(()=>{delete finSalCache[month];},120000);return finSalCache[month];});
+/* half — 1 (1–15 число) или 2 (16–конец): ЗП сотрудника «по полмесяца» (17.12.2026, просьба владельца). База считает
+   объём заказов только за эти дни (по тому же источнику, что запись ЗП: «Оплачен» по дате оплаты и т. д.), а оклад
+   и сумма «вручную» — половина месячных. Раньше бралась ЗП за месяц на сегодняшний день и делилась пополам. */
+function finSalLoad(month,half){
+  const key=month+'|'+(half||'');
+  if(finSalCache[key])return Promise.resolve(finSalCache[key]);
+  const args={p_month:month};if(half)args.p_half=half;
+  return sb.rpc('fin_salary_totals',args).then(({data,error})=>{
+    if(error){finSalCache[key]={_err:dbErrText(error)};return finSalCache[key];}
+    finSalCache[key]=data||{};setTimeout(()=>{delete finSalCache[key];},120000);return finSalCache[key];});
 }
+// какую половину месяца платим по умолчанию: с 16-го — 1–15 этого месяца, до 16-го — 16–конец прошлого
+function finHalfDefault(){const t=localToday();const d=+t.slice(8,10);
+  if(d>=16)return {month:t.slice(0,7),half:1};
+  const [y,m]=t.slice(0,7).split('-').map(Number);const pm=m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0');return {month:pm,half:2};}
+function finHalfLabel(month,half){const [y,m]=month.split('-').map(Number);const last=new Date(y,m,0).getDate();
+  const mn=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'][m-1];
+  return half===1?'1–15 '+mn:'16–'+last+' '+mn;}
 const FIN_PAY_PERIOD={daily:'за день',week:'за неделю',half:'за ½ месяца',month:'за месяц'};
 function finSalForPeriod(monthTotal,per,month){
   const t=Number(monthTotal)||0;if(!t)return 0;
-  if(per==='half')return Math.round(t/2);
+  if(per==='half')return Math.round(t); // уже за полмесяца — fin_salary_totals(месяц, половина)
   if(per==='daily'){const [y,m]=month.split('-').map(Number);return Math.round(t/new Date(y,m,0).getDate());}
   if(per==='week'){const [y,m]=month.split('-').map(Number);return Math.round(t*7/new Date(y,m,0).getDate());}
   return Math.round(t);
@@ -360,7 +372,7 @@ function finSalForPeriod(monthTotal,per,month){
 /* Ведомость — общая для карточки и для строки новой проводки (просьба владельца 05.12.2026: «в строке нету»).
    o: {box, dept, cat, amount, one, after} — id элементов; one — обёртка поля «Сотрудник», прячется, когда отмечен хоть один. */
 function finPayrollUi(o){
-  let sel=null;const month=localToday().slice(0,7);
+  let sel=null;const month=localToday().slice(0,7);let hp=finHalfDefault();
   const B=()=>$(o.box);
   const num=v=>parseFloat(String(v).replace(/\s/g,'').replace(',','.'));
   const sync=()=>{
@@ -379,16 +391,24 @@ function finPayrollUi(o){
     const box=B();if(!box)return;
     if(!dId||!finCatNeedStaff(($(o.cat).dataset||{}).selid)){hide();return;}
     box.style.display='';if(o.toggle)o.toggle(true);box.innerHTML='<div class="fe-pr-head">Загружаем сотрудников отдела…</div>';
-    const sal=await finSalLoad(month);
-    if((($(o.dept)||{}).dataset||{}).selid!==dId)return;
     const people=(S.profiles||[]).filter(p=>deptInDept(p.id,dId)&&(!pos||deptPositions(p).includes(pos))).sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||'','ru'));
+    const anyHalf=people.some(p=>p.pay_period==='half');
+    const [salM,salH]=await Promise.all([finSalLoad(month),anyHalf?finSalLoad(hp.month,hp.half):Promise.resolve({})]);
+    if((($(o.dept)||{}).dataset||{}).selid!==dId)return;
+    const sal=salM._err?salM:(salH._err?salH:salM);
+    const salOf=p=>p.pay_period==='half'?salH[p.id]:salM[p.id];
+    const hpOpts=(()=>{const a=[];const t=localToday();let [y,m]=t.slice(0,7).split('-').map(Number);
+      for(let i=0;i<3;i++){const mm=y+'-'+String(m).padStart(2,'0');a.push([mm,2],[mm,1]);m--;if(!m){m=12;y--;}}
+      return a.filter(([mm,h])=>!(mm===t.slice(0,7)&&h===2));})();
     if(!people.length){box.innerHTML='<div class="fe-pr-head">В отделе нет сотрудников'+(pos?' с этой должностью':'')+'.</div>';sync();return;}
     box.innerHTML=`<div class="fe-pr-head"><label><input type="checkbox" data-prall> Выбрать всех</label><span>Отдел «${esc(deptName(dId))}» · ЗП за расчётный период · ${esc(['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'][+month.slice(5)-1]+' '+month.slice(0,4))}</span></div>
+      ${anyHalf?`<div class="fe-pr-half">«По полмесяца» — за <select data-prhalf>${hpOpts.map(([mm,h])=>`<option value="${mm}|${h}" ${mm===hp.month&&h===hp.half?'selected':''}>${esc(finHalfLabel(mm,h)+' '+mm.slice(0,4))}</option>`).join('')}</select> · заказы за эти дни, оклад — половина</div>`:''}
       ${sal._err?`<div class="fe-pr-err">Суммы ЗП не загрузились: ${esc(sal._err)} — впишите руками</div>`:''}
-      <div class="fe-pr-list">${people.map(p=>{const per=p.pay_period||'';const amt=sal._err?0:finSalForPeriod(sal[p.id],per,month);
-        return `<label class="fe-pr-row"><input type="checkbox" data-prid="${p.id}"><span class="fe-pr-nm">${esc(p.full_name||p.email||'—')}<small>${esc([deptPositions(p).filter(Boolean).join(', '),per?FIN_PAY_PERIOD[per]:'период не задан — за месяц'].filter(Boolean).join(' · '))}</small></span>
+      <div class="fe-pr-list">${people.map(p=>{const per=p.pay_period||'';const amt=sal._err?0:finSalForPeriod(salOf(p),per,month);
+        return `<label class="fe-pr-row"><input type="checkbox" data-prid="${p.id}"><span class="fe-pr-nm">${esc(p.full_name||p.email||'—')}<small>${esc([deptPositions(p).filter(Boolean).join(', '),per?(per==='half'?'за '+finHalfLabel(hp.month,hp.half):FIN_PAY_PERIOD[per]):'период не задан — за месяц'].filter(Boolean).join(' · '))}</small></span>
           <input type="text" inputmode="decimal" data-pramt="${p.id}" value="${amt||''}" placeholder="0"><span class="fe-pr-cur">₸</span></label>`;}).join('')}</div>
       <div class="fe-pr-tot"></div>`;
+    const hs=box.querySelector('[data-prhalf]');if(hs)hs.onchange=()=>{const [mm,h]=hs.value.split('|');hp={month:mm,half:+h};draw(dId,pos);};
     box.querySelector('[data-prall]').onchange=ev=>{box.querySelectorAll('[data-prid]').forEach(c=>c.checked=ev.target.checked);sync();};
     box.querySelectorAll('[data-prid]').forEach(c=>c.onchange=sync);
     box.querySelectorAll('[data-pramt]').forEach(a=>{a.oninput=()=>{const c=box.querySelector(`[data-prid="${a.dataset.pramt}"]`);if(c&&!c.checked&&a.value.trim())c.checked=true;sync();};a.onclick=ev=>ev.stopPropagation();a.onkeydown=ev=>ev.stopPropagation();});

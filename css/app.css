@@ -5234,3 +5234,5 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 #sfRoot .sf-lvl{display:flex;align-items:center;gap:8px;margin:6px 0 2px;font-size:12px;color:var(--muted)}
 #sfRoot .sf-lvl b{flex:1;height:8px;border-radius:5px;background:#e5e7eb;overflow:hidden}
 #sfRoot .sf-lvl i{display:block;height:100%;width:0;background:#16a34a;transition:width .15s linear}
+.fe-pr-half{margin-top:8px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fe-pr-half select{height:32px;min-height:0;padding:0 8px;font-size:13px;width:auto}
