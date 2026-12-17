@@ -2936,8 +2936,8 @@ function inbHistVal(field,v){
 function inbHistoryHtml(o,events,calls){
   const rows=[];
   // звонки — тем же видом, что в карточке заказа доставки
-  rows.push(calls===null?ohistRow('📞','Звонки','—','журнал звонков недоступен')
-    :(typeof orderCallsRows==='function'?orderCallsRows({_calls:calls,_callsAsked:true}):''));
+  rows.push(calls===null&&!(o._robot||[]).length?ohistRow('📞','Звонки','—','журнал звонков недоступен')
+    :(typeof orderCallsRows==='function'?orderCallsRows({_calls:calls||[],_callsAsked:true,_robot:o._robot||[]}):''));
   if(events===null)rows.push(ohistRow('🕓','Изменения','—','история недоступна'));
   else{
     let created=false;
@@ -2961,7 +2961,8 @@ async function inbHistoryLoad(o,box){
   box.innerHTML=ohistRow('🕓','История','загружаем…');
   let events=null,calls=null;
   try{
-    const [h,c]=await Promise.all([sb.rpc('inb_order_history',{p_id:o.id}),sb.rpc('tel_calls_for_inbound',{p_id:o.id})]);
+    const [h,c,rb]=await Promise.all([sb.rpc('inb_order_history',{p_id:o.id}),sb.rpc('tel_calls_for_inbound',{p_id:o.id}),robotCallsGet('cpa',o.id)]);
+    o._robot=rb;
     events=h.error?null:(h.data||[]);
     calls=c.error?null:(c.data||[]);
   }catch(e){}
@@ -3463,9 +3464,10 @@ function inbCallHistHtml(o,calls,events){
       :ohistRow('📊','Звонков клиенту','0','сегодня этому клиенту не звонили'));
     if(o.logist_admin)rows.push(ohistRow('👤','Админ логистики',`<b>${st.admin}</b>${st.admin?` · дозвон ${st.adminOk}`:''}`,esc(o.logist_admin)));
   }
-  rows.push(`<h4 class="inbc-h">Звонки клиенту${calls&&calls.length?' · '+calls.length:''}</h4>`);
-  rows.push(calls===null?ohistRow('📞','Звонки','—','журнал звонков недоступен')
-    :(calls.length?orderCallsRows({_calls:calls,_callsAsked:true}):ohistRow('📞','Звонки','—','этому клиенту через станцию не звонили')));
+  const robot=o._robot||[];
+  rows.push(`<h4 class="inbc-h">Звонки клиенту${calls&&calls.length?' · '+calls.length:''}${robot.length?' · робот '+robot.length:''}</h4>`);
+  rows.push(calls===null&&!robot.length?ohistRow('📞','Звонки','—','журнал звонков недоступен')
+    :((calls||[]).length||robot.length?orderCallsRows({_calls:calls||[],_callsAsked:true,_robot:robot}):ohistRow('📞','Звонки','—','этому клиенту через станцию не звонили')));
   rows.push('<h4 class="inbc-h">Статус курьера за сегодня</h4>');
   const cur=extraStatusObj(o.courier_status_id);
   const curBadge=cur?`<span class="status-badge ro" style="${extraStatusStyle(cur)}">${esc(cur.name||'—')}</span>`:'— нет —';
@@ -3511,7 +3513,8 @@ async function inbCallHistModal(o){
   const box=$('inbCH');
   let calls=null,events=null;
   try{
-    const [c,h]=await Promise.all([sb.rpc('tel_calls_for_inbound_all',{p_id:o.id}),sb.rpc('inb_order_history',{p_id:o.id})]);
+    const [c,h,rb]=await Promise.all([sb.rpc('tel_calls_for_inbound_all',{p_id:o.id}),sb.rpc('inb_order_history',{p_id:o.id}),robotCallsGet('cpa',o.id)]);
+    o._robot=rb;
     calls=c.error?null:(c.data||[]);
     events=h.error?null:(h.data||[]);
   }catch(e){}

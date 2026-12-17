@@ -201,7 +201,8 @@ async function ordersCallHistModal(o){
     </aside></div>`,{mid:true});
   const box=$('ordCH');
   let calls=null;
-  try{const c=await sb.rpc('tel_calls_for_order_all',{p_id:o.id});calls=c.error?null:(c.data||[]);}catch(e){}
+  let robot=[];
+  try{const [c,rb]=await Promise.all([sb.rpc('tel_calls_for_order_all',{p_id:o.id}),robotCallsGet('orders',o.id)]);calls=c.error?null:(c.data||[]);robot=rb;}catch(e){}
   if(!box||!box.isConnected)return;      // окно успели закрыть
   const rows=[];
   const st=(calls!==null&&typeof inbCallTodayStats==='function')?inbCallTodayStats(o,calls):null;
@@ -211,9 +212,9 @@ async function ordersCallHistModal(o){
       ?ohistRow('📊','Звонков клиенту',`<b>${st.total}</b> · дозвон ${st.ok}`,st.by.map(x=>`${esc(x.name)} — <b>${x.n}</b>`).join(' · '))
       :ohistRow('📊','Звонков клиенту','0','сегодня этому клиенту не звонили'));
   }
-  rows.push(`<h4 class="inbc-h">Звонки клиенту${calls&&calls.length?' · '+calls.length:''}</h4>`);
-  rows.push(calls===null?ohistRow('📞','Звонки','—','журнал звонков недоступен')
-    :(calls.length?orderCallsRows({_calls:calls,_callsAsked:true}):ohistRow('📞','Звонки','—','этому клиенту через станцию не звонили')));
+  rows.push(`<h4 class="inbc-h">Звонки клиенту${calls&&calls.length?' · '+calls.length:''}${robot.length?' · робот '+robot.length:''}</h4>`);
+  rows.push(calls===null&&!robot.length?ohistRow('📞','Звонки','—','журнал звонков недоступен')
+    :((calls||[]).length||robot.length?orderCallsRows({_calls:calls||[],_callsAsked:true,_robot:robot}):ohistRow('📞','Звонки','—','этому клиенту через станцию не звонили')));
   rows.push('<h4 class="inbc-h">Статусы сейчас</h4>');
   rows.push(ohistRow('🚚',EXTRA_STATUS_KINDS.courier,xs(o.courier_status_id),o.courier_status_id&&o.courier_status_at?'поставлен '+esc(extraStatusAtText(o.courier_status_at)):''));
   if(orderXStatusReady()){
@@ -4750,17 +4751,22 @@ function callCauseText(c){
 function ocallDur(s){s=Math.max(0,+s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
 function orderCallsRows(o){
   if(o._calls===undefined)return o._callsAsked?ohistRow('📞','Звонки','загружаем…'):'';
-  if(o._calls===null)return ohistRow('📞','Звонки','—','журнал звонков недоступен');
-  if(!o._calls.length)return ohistRow('📞','Звонки','—','по этому заказу не звонили');
+  if(o._calls===null&&!(o._robot&&o._robot.length))return ohistRow('📞','Звонки','—','журнал звонков недоступен');
+  /* ЗВОНКИ РОБОТА (17.12.2026, просьба владельца): робот в tel_calls не пишется — его задания читает
+     tel_robot_calls_for и они встают в тот же список по времени (строки с 🤖). */
+  const _list=[...(o._calls||[]),...(o._robot||[]).map(r=>Object.assign({},r,{_robot:true}))]
+    .sort((a,b)=>String(b.started_at||'').localeCompare(String(a.started_at||'')));
+  if(!_list.length)return ohistRow('📞','Звонки','—','по этому заказу не звонили');
   /* ЗВОНКИ РАЗДЕЛЕНЫ ПО ДНЯМ (просьба владельца 10.12.2026): перед звонками нового дня — отступ и строка с датой,
      иначе вчерашний разговор сливался с сегодняшними. День — местный (localDay). */
   const today=typeof localToday==='function'?localToday():'',yday=typeof localDaysAgo==='function'?localDaysAgo(1):'';
   let lastDay=null;
-  return o._calls.map(c=>{
+  return _list.map(c=>{
     const day=typeof localDay==='function'?localDay(c.started_at):String(c.started_at||'').slice(0,10);
     let sep='';
     if(day!==lastDay){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(day||'');
       sep=`<div class="ocall-day${lastDay===null?' first':''}">${m?m[3]+'.'+m[2]+'.'+m[1]:'дата не указана'}${day===today?' · сегодня':day===yday?' · вчера':''}</div>`;lastDay=day;}
+    if(c._robot)return sep+robotCallRow(c);
     const who=c.operator_name?`<b>${esc(c.operator_name)}</b>`:(c.direction==='in'?'<b>клиент</b>':'<b>—</b>');
     const st=OCALL_STATUS[c.status];
     const parts=[who,esc(fmtDateTime(c.started_at)),OCALL_DIR[c.direction]||''];
@@ -4772,13 +4778,26 @@ function orderCallsRows(o){
     return sep+(c.status==='answered'?html.replace('class="ohist-row"','class="ohist-row ocall-ok"'):html);
   }).join('');
 }
+const ROBOT_RES_RU={heard:'взял трубку, дослушал сообщение',noanswer:'не ответил',nokey:'взял трубку, кнопку не нажал',skip:'не звонил',busy:'занято'};
+function robotCallRow(c){
+  const got=c.result==='heard'||c.result==='key'||Number(c.talk_sec)>0;
+  const res=c.result==='key'?'нажал '+(c.digit||'кнопку'):(ROBOT_RES_RU[c.result]||(c.status==='pending'?'ждёт следующей попытки':c.status==='calling'?'звонит сейчас':(c.result||'')));
+  const parts=[c.script_name?`<b>${esc(c.script_name)}</b>`:'<b>робот</b>',esc(fmtDateTime(c.started_at))];
+  if(Number(c.talk_sec)>0)parts.push(ocallDur(c.talk_sec));
+  const note=[res,c.result==='skip'&&c.last_error?c.last_error:'',(+c.attempts||0)>1?'попыток '+c.attempts:'',c.status==='pending'&&c.result?'будет ещё попытка':''].filter(Boolean).join(' · ');
+  const html=ohistRow('🤖','Робот звонил',parts.join(' · '),esc(note));
+  return got?html.replace('class="ohist-row"','class="ohist-row ocall-ok"'):html;
+}
+async function robotCallsGet(src,id){
+  try{const r=await sb.rpc('tel_robot_calls_for',{p_src:src,p_id:id});return r.error?[]:(r.data||[]);}catch(e){return [];}
+}
 async function orderCallsLoad(o){
   if(!o||!o.id||o._callsAsked)return;
   o._callsAsked=true;
   const box=$('o_hist');if(box)box.innerHTML=orderHistoryInner(o);
   try{
-    const {data,error}=await sb.rpc('tel_calls_for_order',{p_order:o.id});
-    o._calls=error?null:(data||[]);
+    const [{data,error},rb]=await Promise.all([sb.rpc('tel_calls_for_order',{p_order:o.id}),robotCallsGet('orders',o.id)]);
+    o._calls=error?null:(data||[]);o._robot=rb;
   }catch(e){o._calls=null;}
   const b2=$('o_hist');if(b2)b2.innerHTML=orderHistoryInner(o);
 }

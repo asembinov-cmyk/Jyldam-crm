@@ -170,7 +170,8 @@ def sig(row):
 # Писать можно только после `ket-sync.py grant` (право UPDATE на нужные колонки).
 # =====================================================================
 PUSH_COLS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "kz_curier",
-             "date_delivery", "deliv_desc", "kz_code", "price", "total_price", "return_date", "index"]
+             "date_delivery", "deliv_desc", "kz_code", "price", "total_price", "return_date", "index", "offer"]
+# СОСТАВ (17.12.2026): состав заказа, исправленный в карточке CRM, — строка «тех. название - кол-во, …», как KET хранит её в offer.
 # ИНДЕКС (14.12.2026): исправленный у нас индекс почтового заказа (только 6 цифр). `index` — слово MariaDB, отсюда кавычки в запросах.
 # статусы: записываем ТОЛЬКО значения, которые в KET уже есть (в их написании), новых не выдумываем
 PUSH_DICT = ["send_status", "status_kz", "status_cur", "status_check", "control_status"]
@@ -417,6 +418,13 @@ def push_plan(field, value, cur, dic):
         if is_num(now) and abs(float(now) - float(value)) < 0.005:
             return "same", [], "в KET уже %s" % now
         return "set", ["`%s` = %s" % (field, repr(float(value)))], "%s → %s" % (now or "пусто", value)
+    if field == "offer":
+        v = ", ".join(x.strip() for x in value.split(",") if x.strip())
+        if not v or " - " not in v:
+            return "skip", [], "пустой состав не передаётся"
+        if norm(now) == norm(v):
+            return "same", [], "в KET уже такой состав"
+        return "set", ["`offer` = %s" % sql_text(v, 530)], "состав «%s» → «%s»" % (short(now), short(v))
     return "skip", [], "поле не поддерживается"
 
 
