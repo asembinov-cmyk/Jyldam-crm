@@ -393,6 +393,14 @@ function finSalForPeriod(monthTotal,per,month){
 }
 /* Ведомость — общая для карточки и для строки новой проводки (просьба владельца 05.12.2026: «в строке нету»).
    o: {box, dept, cat, amount, one, after} — id элементов; one — обёртка поля «Сотрудник», прячется, когда отмечен хоть один. */
+/* (17.12.2026) курьеры в ведомости ЗП — группами по городу из карточки сотрудника; у города своя галочка и сумма */
+function finPrListHtml(people,row){
+  if(!people.some(p=>p.courier_no!=null))return people.map(row).join('');
+  const cn=id=>((S.cities||[]).find(c=>c.id===id)||{}).name||'';
+  const g=new Map();people.forEach(p=>{const k=p.city_id&&cn(p.city_id)?p.city_id:'-';if(!g.has(k))g.set(k,[]);g.get(k).push(p);});
+  const ks=[...g.keys()].sort((a,b)=>a==='-'?1:b==='-'?-1:cn(a).localeCompare(cn(b),'ru'));
+  return ks.map(k=>`<div class="fe-pr-city" data-prcg="${esc(k)}"><label class="fe-pr-cityh"><input type="checkbox" data-prcity="${esc(k)}"> <b>${esc(k==='-'?'Город не указан':cn(k))}</b> <span>${g.get(k).length} чел.</span><span class="fe-pr-csum" data-prcsum="${esc(k)}"></span></label>${g.get(k).map(row).join('')}</div>`).join('');
+}
 function finPayrollUi(o){
   let sel=null;const month=localToday().slice(0,7);let hp=finHalfDefault();
   const B=()=>$(o.box);
@@ -402,6 +410,8 @@ function finPayrollUi(o){
     const on=[...box.querySelectorAll('[data-prid]')].filter(x=>x.checked);let sum=0;
     on.forEach(c=>{sum+=num(box.querySelector(`[data-pramt="${c.dataset.prid}"]`).value)||0;});
     const tot=box.querySelector('.fe-pr-tot');if(tot)tot.innerHTML=on.length?`Отмечено: <b>${on.length}</b> · к выплате <b>${Math.round(sum).toLocaleString('ru-RU')} ₸</b> — создастся ${on.length} проводк${on.length===1?'а':(on.length<5?'и':'')}`:'Никто не отмечен — проводка по одному сотруднику из поля «Сотрудник»';
+    box.querySelectorAll('[data-prcity]').forEach(cc=>{const g=box.querySelector(`[data-prcg="${cc.dataset.prcity}"]`);if(!g)return;const cs=[...g.querySelectorAll('[data-prid]')];const k=cs.filter(c=>c.checked).length;cc.checked=!!cs.length&&k===cs.length;cc.indeterminate=k>0&&k<cs.length;
+      let t=0;cs.forEach(c=>{t+=num(g.querySelector(`[data-pramt="${c.dataset.prid}"]`).value)||0;});const sm=box.querySelector(`[data-prcsum="${cc.dataset.prcity}"]`);if(sm)sm.textContent=Math.round(t).toLocaleString('ru-RU')+' ₸';});
     const all=box.querySelector('[data-prall]');if(all){const n=box.querySelectorAll('[data-prid]').length;all.checked=!!n&&on.length===n;all.indeterminate=on.length>0&&on.length<n;}
     const one=$(o.one);if(one)one.style.display=on.length?'none':'';
     const amt=$(o.amount);if(amt){amt.readOnly=!!on.length;if(on.length)amt.value=String(Math.round(sum));}
@@ -431,13 +441,14 @@ function finPayrollUi(o){
     box.innerHTML=`<div class="fe-pr-head"><label><input type="checkbox" data-prall> Выбрать всех</label><span>Отдел «${esc(deptName(dId))}» · ЗП за расчётный период · ${esc(['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'][+month.slice(5)-1]+' '+month.slice(0,4))}</span></div>
       ${anyHalf?`<div class="fe-pr-half">«По полмесяца» — за <select data-prhalf>${hpOpts.map(([mm,h])=>`<option value="${mm}|${h}" ${mm===hp.month&&h===hp.half?'selected':''}>${esc(finHalfLabel(mm,h)+' '+mm.slice(0,4))}</option>`).join('')}</select> · заказы за эти дни, оклад — половина</div>`:''}
       ${sal._err?`<div class="fe-pr-err">Суммы ЗП не загрузились: ${esc(sal._err)} — впишите руками</div>`:''}
-      <div class="fe-pr-list">${people.map(p=>{const per=p.pay_period||'';const cp=cpOf(p);const amt=(sal._err?0:finSalForPeriod(salOf(p),per,month))+(cp&&!cp.err?cp.v:0);
+      <div class="fe-pr-list">${finPrListHtml(people,p=>{const per=p.pay_period||'';const cp=cpOf(p);const amt=(sal._err?0:finSalForPeriod(salOf(p),per,month))+(cp&&!cp.err?cp.v:0);
         return `<label class="fe-pr-row"><input type="checkbox" data-prid="${p.id}"><span class="fe-pr-nm">${esc(p.full_name||p.email||'—')}<small>${esc([deptPositions(p).filter(Boolean).join(', '),per?(per==='half'?'за '+finHalfLabel(hp.month,hp.half):FIN_PAY_PERIOD[per]):'период не задан — за месяц',cp?(cp.err?'ставки курьера не загрузились':'ставки курьера за '+cp.r.label+': '+Math.round(cp.v).toLocaleString('ru-RU')+' ₸'):''].filter(Boolean).join(' · '))}</small></span>
-          <input type="text" inputmode="decimal" data-pramt="${p.id}" value="${amt||''}" placeholder="0"><span class="fe-pr-cur">₸</span></label>`;}).join('')}</div>
+          <input type="text" inputmode="decimal" data-pramt="${p.id}" value="${amt||''}" placeholder="0"><span class="fe-pr-cur">₸</span></label>`;})}</div>
       <div class="fe-pr-tot"></div>`;
     const hs=box.querySelector('[data-prhalf]');if(hs)hs.onchange=()=>{const [mm,h]=hs.value.split('|');hp={month:mm,half:+h};draw(dId,pos);};
     box.querySelector('[data-prall]').onchange=ev=>{box.querySelectorAll('[data-prid]').forEach(c=>c.checked=ev.target.checked);sync();};
     box.querySelectorAll('[data-prid]').forEach(c=>c.onchange=sync);
+    box.querySelectorAll('[data-prcity]').forEach(cc=>cc.onchange=()=>{box.querySelectorAll(`[data-prcg="${cc.dataset.prcity}"] [data-prid]`).forEach(c=>c.checked=cc.checked);sync();});
     box.querySelectorAll('[data-pramt]').forEach(a=>{a.oninput=()=>{const c=box.querySelector(`[data-prid="${a.dataset.pramt}"]`);if(c&&!c.checked&&a.value.trim())c.checked=true;sync();};a.onclick=ev=>ev.stopPropagation();a.onkeydown=ev=>ev.stopPropagation();});
     sync();
   };

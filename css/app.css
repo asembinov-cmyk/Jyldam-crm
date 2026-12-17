@@ -5236,3 +5236,9 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 #sfRoot .sf-lvl i{display:block;height:100%;width:0;background:#16a34a;transition:width .15s linear}
 .fe-pr-half{margin-top:8px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .fe-pr-half select{height:32px;min-height:0;padding:0 8px;font-size:13px;width:auto}
+/* ведомость ЗП: курьеры по городам (17.12.2026) */
+.fe-pr-city{border-top:1px solid #e3e7f1;padding-top:4px;margin-top:4px}
+.fe-pr-city:first-child{border-top:0;margin-top:0}
+.fe-pr-cityh{display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;cursor:pointer;background:#f3f5fb;border-radius:8px;position:sticky;top:0;z-index:1}
+.fe-pr-cityh span{color:var(--muted);font-size:12px}
+.fe-pr-cityh .fe-pr-csum{margin-left:auto;color:var(--ink,#14112b);font-weight:600}
