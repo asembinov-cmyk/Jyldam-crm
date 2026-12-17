@@ -609,7 +609,9 @@ async function inbCardSave(o){
   const dkSel=$('ic_dkind')?$('ic_dkind').value:'';
   if(dkSel==='mail'&&!index){toast('Почтовому заказу нужен индекс — шесть цифр');return false;}
   const dkNext=dkSel?(dkSel===inbAutoType(o)?null:dkSel):(o.delivery_kind||null);
-  // состав заказа
+  // состав заказа; товар, набранный в поле, но не добавленный кнопкой, добавляется сам
+  const addTyped=$('ic_additem');
+  if(addTyped&&String(addTyped.value||'').trim()&&typeof window._inbAddTyped==='function'&&!window._inbAddTyped())return false;
   const itemsLive=_inbCardItems?_inbCardItems.filter(x=>!x._del):null;
   const itemsDirty=!!_inbCardItems&&_inbCardItems.some(x=>x._del?!x._new:(x._new||x.qty!==x.qty0));
   if(itemsDirty&&!itemsLive.length){toast('В заказе должен остаться хотя бы один товар');return false;}
@@ -3188,6 +3190,17 @@ function inbProdLabelMap(){
   });
   return m;
 }
+// товар по набранному названию: подпись из списка, иначе то же без учёта регистра, «ё» и лишних
+// пробелов, иначе единственный товар с таким названием (16.12.2026: «Точилка для свёрл» не находилась)
+function inbProdNorm(v){return String(v||'').toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ').trim();}
+function inbProdFind(label){
+  let p=_inbProdLabels.get(label);if(p)return p;
+  const n=inbProdNorm(label);if(!n)return null;
+  let hit=[..._inbProdLabels.entries()].filter(([k])=>inbProdNorm(k)===n);
+  if(hit.length===1)return hit[0][1];
+  const byName=(S.products||[]).filter(x=>inbProdNorm(x.name)===n);
+  return byName.length===1?byName[0]:null;
+}
 function inbItemName(it){const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;return p?(p.name||''):(it.ket_sku||'');}
 function inbItemsEditorInner(){
   const list=(_inbCardItems||[]).map((it,i)=>({it,i})).filter(x=>!x.it._del);
@@ -3215,15 +3228,15 @@ function inbItemsBind(ov){
   });
   const addInp=ov.querySelector('#ic_additem'),addBtn=ov.querySelector('#ic_addbtn');
   const add=()=>{
-    const label=String(addInp.value||'').trim();if(!label){addInp.focus();return;}
-    let p=_inbProdLabels.get(label);
-    if(!p){const low=label.toLowerCase();const hit=[..._inbProdLabels.entries()].filter(([k])=>k.toLowerCase()===low);if(hit.length===1)p=hit[0][1];}
-    if(!p){toast('Выберите товар из списка: начните вводить название и нажмите на подсказку');return;}
+    const label=String(addInp.value||'').trim();if(!label){addInp.focus();return false;}
+    const p=inbProdFind(label);
+    if(!p){toast('Товар «'+label+'» не найден — начните вводить название и нажмите на подсказку');addInp.focus();return false;}
     const ex=_inbCardItems.find(x=>!x._del&&x.product_id===p.id);
     if(ex)ex.qty=Math.min(999,(+ex.qty||1)+1);
     else _inbCardItems.push({id:null,_new:true,product_id:p.id,ket_sku:(typeof productKetSkuList==='function'&&productKetSkuList(p)[0])||p.name||'',qty:1,qty0:0,matched:true});
-    addInp.value='';redraw();
+    addInp.value='';redraw();return true;
   };
+  window._inbAddTyped=add;   // «Сохранить» добавляет товар, набранный в поле, но не добавленный кнопкой (16.12.2026)
   if(addBtn)addBtn.onclick=add;
   if(addInp)addInp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
 }
