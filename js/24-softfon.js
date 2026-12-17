@@ -1045,11 +1045,11 @@ function sfOnSession(e){
   sfRender();
   if(sfDialCall){
     const d=sfDialCall;
-    if(!document.hidden)setTimeout(()=>{if(sfSession===s&&sfCall==='in')sfAnswer();},500);
+    if(!document.hidden)setTimeout(()=>{if(sfSession===s&&sfCall==='in'){sfAnswer();sfLiveBeep();}},500);
     if(typeof cdIncoming==='function'){try{cdIncoming(d);}catch(x){}}
   }else{
     const rc=sfRecall;
-    if(rc&&!document.hidden)setTimeout(()=>{if(sfSession===s&&sfCall==='in')sfAnswer();},500);
+    if(rc&&!document.hidden)setTimeout(()=>{if(sfSession===s&&sfCall==='in'){sfAnswer();sfLiveBeep();}},500);
     if(typeof cdIncomingAny==='function'){try{cdIncomingAny(num,s,rc);}catch(x){}}
   }
 }
@@ -1179,6 +1179,22 @@ function sfHangBeep(){
     osc.start(t0);osc.stop(t0+1.6);
     osc.onended=()=>{try{osc.disconnect();gain.disconnect();}catch(e){}};
   }catch(e){}
+}
+/* СИГНАЛ «КЛИЕНТ НА ЛИНИИ» (17.12.2026). Звонок обзвона и автоперезвона телефон берёт сам — оператор мог не заметить
+   подключения и молчать, пока клиент говорит «Алло?» и кладёт трубку. Два высоких коротких писка, тост и вибрация. */
+function sfLiveBeep(){
+  try{
+    if(!sfAudioCtx)sfAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(sfAudioCtx.state==='suspended')sfAudioCtx.resume().catch(()=>{});
+    const ctx=sfAudioCtx,osc=ctx.createOscillator(),gain=ctx.createGain();
+    osc.frequency.value=880;gain.gain.value=0;osc.connect(gain);gain.connect(ctx.destination);
+    const t0=ctx.currentTime+0.05;
+    for(let i=0;i<2;i++){gain.gain.setValueAtTime(0.14,t0+i*0.22);gain.gain.setValueAtTime(0,t0+i*0.22+0.12);}
+    osc.start(t0);osc.stop(t0+0.6);
+    osc.onended=()=>{try{osc.disconnect();gain.disconnect();}catch(e){}};
+  }catch(e){}
+  try{navigator.vibrate&&navigator.vibrate(150);}catch(e){}
+  try{typeof toast==='function'&&toast('📞 Клиент на линии — говорите');}catch(e){}
 }
 function sfStopTone(){
   clearInterval(sfToneTimer);sfToneTimer=null;
