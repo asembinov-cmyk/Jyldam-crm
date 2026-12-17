@@ -818,6 +818,20 @@ async function waNotifySelection(key,src,opt){
       const isB=o=>typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(o);
       const m=all.filter(o=>!isB(o)), b=all.filter(isB);
       if(m.length&&b.length)await waNotifySelection(key,null,{rows:b});
+      /* (17.12.2026) «WhatsApp оповещение» у Jyldam — ПОЧТОВЫЙ шаблон («передана на почтовую
+         доставку, трек …»). Курьерским заказам он уходил с треком «—»: они получают курьерский
+         шаблон (кнопка «Курьерское оповещение»), а почтовые без трека не получают ничего. */
+      if(m.length&&key==='notify'){
+        const kd=o=>typeof orderStatusKindOf==='function'?orderStatusKindOf(o):'';
+        const cour=m.filter(o=>kd(o)==='courier');
+        const post=m.filter(o=>kd(o)!=='courier'&&String(o.track||'').trim());
+        const skip=m.length-cour.length-post.length;
+        if(skip)toast(`Без трек-номера (не курьерские) — не уйдут: ${skip}`);
+        if(cour.length&&post.length)await waNotifySelection('courier',null,{rows:cour,tag:'Jyldam · курьерские'});
+        if(post.length)return waNotifySelection(key,null,{rows:post,cfgKey:mk,tag:'Jyldam · почтовые'});
+        if(cour.length)return waNotifySelection('courier',null,{rows:cour,tag:'Jyldam · курьерские'});
+        return;
+      }
       if(m.length)return waNotifySelection(key,null,{rows:m,cfgKey:mk,tag:'Jyldam'});
     }
   }
