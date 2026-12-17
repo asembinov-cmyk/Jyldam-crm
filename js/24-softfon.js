@@ -782,9 +782,11 @@ async function sfMicsLoad(){
   if(sfOpen)sfRender();
 }
 // встроенный микрофон компьютера — по названию устройства
-function sfMicBuiltin(label){return /built-?in|встроен|macbook|imac|microphone array|массив микрофонов|realtek|intel|smart sound|internal|внутрен/i.test(String(label||''));}
+// «Realtek» встроенным не считается: на ноутбуках с Windows так же называется гнездо, куда воткнута гарнитура (17.12.2026).
+function sfMicBuiltin(label){return /built-?in|встроен|macbook|imac|microphone array|массив микрофонов|intel|smart sound|internal|внутрен/i.test(String(label||''));}
+function sfMicKind(label){const l=String(label||'');if(!l)return '';if(sfMicBuiltin(l))return 'встроенный';if(/realtek|high definition audio|аудио высокой четкости/i.test(l))return 'гнездо Realtek';return 'внешний';}
 function sfMicTrackNote(stream){
-  try{const t=stream&&stream.getAudioTracks&&stream.getAudioTracks()[0];if(t&&t.label){sfMicLabel=t.label;sfDiag('mic',{builtin:sfMicBuiltin(t.label)});}}catch(e){}
+  try{const t=stream&&stream.getAudioTracks&&stream.getAudioTracks()[0];if(t&&t.label){sfMicLabel=t.label;sfDiag('mic',{builtin:sfMicBuiltin(t.label),kind:sfMicKind(t.label),label:String(t.label).slice(0,60)});}}catch(e){}
   sfMicsLoad();
 }
 /* ГРОМКОСТЬ СВОЕГО ГОЛОСА (16.12.2026, жалоба владельца: «клиенты не слышат админов»).
@@ -956,7 +958,7 @@ function sfBindSession(s){
     if(!sfCourier&&typeof cdOnTalk==='function'){try{cdOnTalk(s);}catch(x){}}
     if(!sfCourier){sfLvlStart(s);sfRender();}
     // какой микрофон реально в разговоре — для строки «Микрофон» в панели
-    if(!sfCourier){try{const pc=s.connection;const tr=pc&&pc.getSenders&&pc.getSenders().map(x=>x.track).find(t=>t&&t.kind==='audio');if(tr&&tr.label){sfMicLabel=tr.label;sfDiag('mic',{builtin:sfMicBuiltin(tr.label)});}}catch(x){}}
+    if(!sfCourier){try{const pc=s.connection;const tr=pc&&pc.getSenders&&pc.getSenders().map(x=>x.track).find(t=>t&&t.kind==='audio');if(tr&&tr.label){sfMicLabel=tr.label;sfDiag('mic',{builtin:sfMicBuiltin(tr.label),kind:sfMicKind(tr.label),label:String(tr.label).slice(0,60)});}}catch(x){}}
   };
   s.on('accepted',talk);
   s.on('confirmed',talk);
@@ -966,7 +968,7 @@ function sfBindSession(s){
     const wasTalk=sfCall==='talk', wasOut=sfCall==='out';
     sfSession=null;sfCall='';sfProg=false;sfStuck='';sfStage='';clearTimeout(sfWatchT);
     if(sfCourier)sfDiag('end',{talk:wasTalk,cause:String((e&&e.cause)||''),dur:wasTalk?sfDur():''});
-    if(!sfCourier){const st=sfLvlStop();if(wasTalk||wasOut)sfDiag('opend',Object.assign({talk:wasTalk,by:String((e&&e.originator)||''),cause:String((e&&e.cause)||''),dur:wasTalk?sfDur():'',mic:sfMicBuiltin(sfMicLabel)?'встроенный':'внешний'},st||{}),true);}
+    if(!sfCourier){const st=sfLvlStop();if(wasTalk||wasOut)sfDiag('opend',Object.assign({talk:wasTalk,by:String((e&&e.originator)||''),cause:String((e&&e.cause)||''),dur:wasTalk?sfDur():'',mic:sfMicKind(sfMicLabel)||'?',micl:String(sfMicLabel||'').slice(0,60)},st||{}),true);}
     sfWakeOff();
     if(sfCourier&&sfNativeCalls)sfNativeSend('callEnd',{failed:!wasTalk});
     const cause=e&&e.cause;
