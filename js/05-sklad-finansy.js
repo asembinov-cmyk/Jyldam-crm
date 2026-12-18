@@ -456,6 +456,8 @@ function finPayrollUi(o){
 }
 // сохранение ведомости: по проводке на каждого отмеченного. base — общие поля проводки. true — сохранено, false — ошибка
 async function finPayrollSave(pr,base,dId,pos){
+  // партнёр не выбран — «кур служба» (просьба владельца 18.12.2026): иначе ЗП не видна в отборе расходов курслужбы
+  if(!base.partner_id)base={...base,partner_id:FIN_PARTNER_COURIER};
   const bad=[...pr].find(([,a])=>!isFinite(a)||a<0);if(bad){toast('Сумма у «'+finStaffName(bad[0])+'» — число, 0 или больше');return false;}
   const rows=[...pr].map(([sid,a])=>{const pp=(S.profiles||[]).find(x=>x.id===sid);
     const ps=pos||deptPositions(pp).find(x=>x&&deptOfPos(sid,x)===dId)||deptPositions(pp)[0]||null;
@@ -1633,6 +1635,7 @@ const FIN_SUM_SHOW=10;let finSumOpen={};   // «Общая сводка»: ск�
 let finPartnerUsed=null;
 // партнёры, чей баланс в справочнике не показываем (05.12.2026): «Вывод», «кур служба» — у них баланс не имеет смысла
 const FIN_PARTNER_NOBAL=['fe4958a7-4919-443c-a04d-840465276c67','7f383908-589f-4b72-97c8-affcb8273355'];
+const FIN_PARTNER_COURIER='7f383908-589f-4b72-97c8-affcb8273355'; // «кур служба»
 const finPartnerNoBal=p=>!!p&&(p.is_technical||FIN_PARTNER_NOBAL.includes(p.id));
 async function finPartnerUsedLoad(){
   const {data,error}=await sb.rpc('fin_partner_used',{p_since:FIN_CAT_SINCE});
