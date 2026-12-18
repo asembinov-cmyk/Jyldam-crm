@@ -16,6 +16,8 @@ const perfPostCache={};     // ключ периода -> {at, data:{jy,bar,ff,r
 let perfPostBusy=null;
 const perfFinCache={};      // ключ периода -> {at, data:{income,expense,inc,exp}, err}
 let perfFinBusy=null;
+const perfDdsCache={};      // ключ периода -> {at, data:{rows:[{staff_id,position,department_id,n,s,last}]}, err} — выплаты ЗП через ДДС
+let perfDdsBusy=null;
 const perfPartOpen={};       // какие таблицы партнёров раскрыты (память вкладки)
 
 function perfCan(){return typeof isAdmin==='function'&&isAdmin();}
@@ -112,6 +114,13 @@ async function renderPerf(){
       .catch(e=>{perfPostCache[k]={at:Date.now(),err:(e&&e.message)||String(e)};})
       .finally(()=>{perfPostBusy=null;if(S.tab==='perf'&&perfKey()===k)renderPerf();});
   }
+  const pdc=perfDdsCache[k];
+  if(!(pdc&&!pdc.err&&(Date.now()-pdc.at<120000))&&perfDdsBusy!==k){
+    perfDdsBusy=k;
+    sb.rpc('perf_fin_salary',perfArgs(k)).then(({data,error})=>{if(error)throw error;perfDdsCache[k]={at:Date.now(),data:data||{}};})
+      .catch(e=>{perfDdsCache[k]={at:Date.now(),err:(e&&e.message)||String(e)};})
+      .finally(()=>{perfDdsBusy=null;if(S.tab==='perf'&&perfKey()===k)renderPerf();});
+  }
   const cp=perfCpayCache[k];
   if(!(cp&&!cp.err&&(Date.now()-cp.at<120000))&&perfCpayBusy!==k){
     perfCpayBusy=k;
@@ -156,7 +165,7 @@ async function renderPerf(){
   on('perfNext',()=>{perfMonth=perfShift(m,1);renderPerf();});
   document.querySelectorAll('[data-pstaff]').forEach(el=>el.onclick=e=>{e.preventDefault();e.stopPropagation();perfOpenStaff(el.dataset.pstaff);});
   document.querySelectorAll('details.perf-pd').forEach(el=>el.addEventListener('toggle',()=>{perfPartOpen[el.dataset.pp]=el.open;}));
-  on('perfReload',()=>{delete perfCache[k];delete perfPartCache[k];delete perfCpayCache[k];delete perfPostCache[k];delete perfFinCache[k];renderPerf();});
+  on('perfReload',()=>{delete perfCache[k];delete perfPartCache[k];delete perfCpayCache[k];delete perfPostCache[k];delete perfFinCache[k];delete perfDdsCache[k];renderPerf();});
   perfFilterBind(m,cur);
 }
 
@@ -242,30 +251,69 @@ function perfPostHtml(k){
     <tbody><tr class="perf-total"><td data-label="Раздел"><b>Итого</b></td><td data-label="Заказов" class="num"><b>${perfNum(n)}</b></td><td></td><td data-label="Сумма" class="num"><b>${perfMoney(n*rate)}</b></td></tr>
     ${tr('Jyldam',jy)}${tr('Барахолка',bar)}${tr('Fullfilment',ff)}</tbody></table></div></details>`;
 }
-function perfCpayHtml(k){
+function perfCpayHtml(k,ddsCour){
+  ddsCour=ddsCour||new Set();
   const key='cpay',c=k?perfCpayCache[k]:null;
   const ttl='<span class="perf-pt">Зарплата курьеров за оплаченные заказы</span>';
   if(!c)return `<div class="panel"><div class="perf-ph">${ttl}</div><div class="empty">Загружаем…</div></div>`;
   if(c.err)return `<div class="panel"><div class="perf-ph">${ttl}</div><div class="empty">Не загрузилось: ${esc(c.err)}</div></div>`;
   const rows=(c.data&&c.data.rows)||[];
-  let s=0,n=0,nc=0,no=0,nr=0;rows.forEach(r=>{s+=+r.sum||0;n+=+r.n||0;nc+=+r.n_cpa||0;no+=+r.n_ord||0;nr+=+r.norate||0;});
+  let s=0,n=0,nc=0,no=0,nr=0,nd=0;rows.forEach(r=>{if(ddsCour.has(String(r.no))){nd++;return;}s+=+r.sum||0;n+=+r.n||0;nc+=+r.n_cpa||0;no+=+r.n_ord||0;nr+=+r.norate||0;});
   const tr=(r,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Курьер">${esc(r.name||'—')}${r.no!=null?` <span class="muted">· № ${esc(String(r.no))}</span>`:''}</td>
     <td data-label="Город">${esc(r.city||'—')}</td>
     <td data-label="Заказов" class="num">${perfNum(+r.n||0)} <span class="muted">(F ${perfNum(+r.n_cpa||0)} · J ${perfNum(+r.n_ord||0)})</span>${+r.norate?` <span class="muted" style="color:#c0392b">· нет ставки: ${perfNum(+r.norate)}</span>`:''}</td>
-    <td data-label="Сумма" class="num">${perfMoney(+r.sum||0)}</td></tr>`;
+    <td data-label="Сумма" class="num">${ddsCour.has(String(r.no))?`<s class="muted">${perfMoney(+r.sum||0)}</s> <span class="perf-dds" title="ЗП курьеру выплачена через «Движение денежных средств» — сумма в его отделе">ДДС</span>`:perfMoney(+r.sum||0)}</td></tr>`;
   return `<details class="panel perf-pd" data-pp="${key}"${perfPartOpen[key]?' open':''}><summary class="perf-ph">${ttl}
     <span class="perf-pm">${perfMoney(s)}</span><span class="muted">· ${perfLbl(k)} · заказов ${perfNum(n)} · курьеров ${perfNum(rows.length)}</span></summary>
-    <div class="muted" style="margin:6px 0">Заказы со статусом курьера «ОПЛ Общие» и датой оплаты в периоде — как фильтр «Оплата» во «Всех заказах» (Fullfilment и Jyldam без Барахолки); ставки — «Зарплата курьера».${nr?` Заказов без ставки: ${perfNum(nr)} — в сумму не вошли.`:''}</div>
+    <div class="muted" style="margin:6px 0">Заказы со статусом курьера «ОПЛ Общие» и датой оплаты в периоде — как фильтр «Оплата» во «Всех заказах» (Fullfilment и Jyldam без Барахолки); ставки — «Зарплата курьера».${nr?` Заказов без ставки: ${perfNum(nr)} — в сумму не вошли.`:''}${nd?` Курьерам, которым ЗП за период выплачена через «Движение денежных средств» (${perfNum(nd)}), сумма берётся оттуда — в их отделе; здесь зачёркнуто.`:''}</div>
     <div class="table-scroll"><table class="resp-table perf-table">
     <thead><tr><th>№</th><th>Курьер</th><th>Город</th><th>Заказов</th><th>Сумма</th></tr></thead>
     <tbody><tr class="perf-total"><td></td><td data-label="Курьер"><b>Итого</b></td><td></td><td data-label="Заказов" class="num"><b>${perfNum(n)}</b> <span class="muted">(F ${perfNum(nc)} · J ${perfNum(no)})</span></td><td data-label="Сумма" class="num"><b>${perfMoney(s)}</b></td></tr>
     ${rows.length?rows.map(tr).join(''):'<tr><td colspan="5" class="empty">Оплаченных заказов за период нет</td></tr>'}</tbody></table></div></details>`;
 }
+/* ВЫПЛАТЫ ЗП ЧЕРЕЗ ДДС (просьба владельца 18.12.2026): проводки расхода статьи с «сотрудником» (need_staff)
+   за период «Результативности» по дате проводки (perf_fin_salary). Если они есть — сумма строки сотрудника
+   берётся из них, начисление из «Прибыли» показывается рядом. Проводка ложится на строку той же должности,
+   иначе — на самую крупную строку сотрудника; у кого строк нет — новая строка в отделе проводки. */
+function perfDdsMerge(parts,rows){
+  if(!rows.length)return parts;
+  const norm=v=>String(v||'').trim().toLowerCase();
+  const by={};parts.forEach(x=>{(by[x.r.profile_id]=by[x.r.profile_id]||[]).push(x);});
+  const out=parts.slice();
+  rows.forEach(d=>{const pid=d.staff_id,s=+d.s||0;if(!pid||!s)return;
+    let list=by[pid];
+    if(!list){const on=typeof profitDeptOn==='function'&&profitDeptOn();
+      const pos=d.position||(typeof profitStaffPos==='function'?profitStaffPos(pid):'');
+      const dept=on?(d.department_id||(typeof deptOfPos==='function'&&pos?deptOfPos(pid,pos):deptOf(pid))||''):'';
+      const np={r:{profile_id:pid},dept,pos:[pos],sum:0,key:pos,kind:'',_ddsOnly:true};
+      out.push(np);list=by[pid]=[np];}
+    let t=d.position?list.find(x=>norm(x.key)===norm(d.position)||(x.pos||[]).some(p=>norm(p)===norm(d.position))):null;
+    if(!t)t=list.slice().sort((a,b)=>(+b.sum||0)-(+a.sum||0))[0];
+    if(t.dds==null){t.dds=0;t.ddsN=0;t.accr=+t.sum||0;}
+    t.dds+=s;t.ddsN+=+d.n||0;if(!t.ddsLast||d.last>t.ddsLast)t.ddsLast=d.last;
+    // у строки «только оклад» есть пара «только проценты» той же должности — ДДС заменяет обе
+    list.forEach(y=>{if(y!==t&&y.dds==null&&y.key!=null&&norm(y.key)===norm(t.key)){y.dds=0;y.ddsN=0;y.accr=+y.sum||0;y._ddsPair=true;t.accr+=y.accr;}});
+  });
+  out.forEach(x=>{if(x.dds!=null)x.sum=x.dds;});
+  return out;
+}
+function perfDdsSrc(x){
+  if(x._ddsPair)return 'выплачено через ДДС — в строке этой же должности'+(x.accr?' · начислено '+perfMoney(x.accr):'');
+  const dd=x.ddsLast?perfDdmm(x.ddsLast).slice(0,5):'';
+  return 'выплачено через ДДС: проводок '+perfNum(x.ddsN)+(dd?', последняя '+dd:'')+' · начислено '+(x.accr?perfMoney(x.accr):'нет');
+}
+// курьеры (по номеру курьера), чья ЗП за период пришла из ДДС — в блоке «за оплаченные заказы» не считаем второй раз
+function perfDdsCouriers(parts){const set=new Set();
+  parts.forEach(x=>{if(x.dds==null)return;const p=(S.profiles||[]).find(y=>y.id===x.r.profile_id);
+    if(p&&p.courier_no!=null&&p.courier_no!=='')set.add(String(+p.courier_no||p.courier_no));});
+  return set;}
 function perfSalHtml(k){
   const mon=perfSalMonth(),lbl=perfMonLabel(mon);
   if(!perfSalEnsure())return `<div class="panel"><div class="empty">Загружаем зарплаты за ${esc(lbl)}…</div></div>`;
   if(profitSalErr)return `<div class="panel"><div class="empty">Зарплаты не загрузились: ${esc(profitSalErr)}</div></div>`;
-  const parts=profitPartsAll().filter(x=>+x.sum);
+  const dc=k?perfDdsCache[k]:null,dok=!!(dc&&dc.data&&!dc.err);
+  const parts=perfDdsMerge(profitPartsAll(),dok?(dc.data.rows||[]):[]).filter(x=>+x.sum);
+  const ddsCour=perfDdsCouriers(parts);
   const by={};parts.forEach(x=>{const d=x.dept||'';(by[d]=by[d]||[]).push(x);});
   const keys=profitDeptKeysOf(Object.keys(by));
   let tot=0;const ppl=new Set();parts.forEach(x=>{tot+=+x.sum||0;ppl.add(x.r.profile_id);});
@@ -276,7 +324,7 @@ function perfSalHtml(k){
     const key='sal:'+(d||'-');
     const row=(x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Сотрудник"><a href="#" class="perf-staff" data-pstaff="${esc(x.r.profile_id||'')}" title="Открыть карточку сотрудника">${esc(profitStaffName(x.r.profile_id))}</a></td>
       <td data-label="Должность">${esc((x.pos||[]).filter(Boolean).join(', ')||'—')}${tag(x.kind)}</td>
-      <td data-label="Откуда" class="muted">${esc(profitPartSrc(x)||'')}</td><td data-label="Сумма" class="num">${perfMoney(+x.sum||0)}</td></tr>`;
+      <td data-label="Откуда" class="muted">${x.dds!=null?perfDdsSrc(x):esc(profitPartSrc(x)||'')}</td><td data-label="Сумма" class="num">${perfMoney(+x.sum||0)}${x.dds!=null?' <span class="perf-dds" title="Сумма из «Движения денежных средств»">ДДС</span>':''}</td></tr>`;
     let rows;
     // склад — по городам из карточки сотрудника (просьба владельца 13.12.2026)
     if(/склад/i.test(profitDeptLabel(d))){
@@ -297,11 +345,12 @@ function perfSalHtml(k){
   };
   // курьеры за оплаченные заказы входят в общую сумму (просьба владельца 13.12.2026)
   const cc=k?perfCpayCache[k]:null;let csum=0;const cok=!!(cc&&cc.data&&!cc.err);
-  if(cok)((cc.data.rows)||[]).forEach(r=>{csum+=+r.sum||0;});
+  if(cok)((cc.data.rows)||[]).forEach(r=>{if(!ddsCour.has(String(r.no)))csum+=+r.sum||0;});
   const head=`<div class="panel"><div class="perf-ph"><span class="perf-pt">Зарплаты по отделам</span><span class="perf-pm">${perfMoney(tot+csum)}</span>
-    <span class="muted">· ${esc(lbl)} · сотрудников ${perfNum(ppl.size)} · отделов ${perfNum(keys.length)}${cok?` · отделы ${perfMoney(tot)} + курьеры за заказы ${perfMoney(csum)}`:(cc&&cc.err?' · курьеры за заказы не загрузились':' · курьеры за заказы загружаются…')}${perfRange?' · по месяцу даты «с»':''}</span></div>
+    <span class="muted">· ${esc(lbl)} · сотрудников ${perfNum(ppl.size)} · отделов ${perfNum(keys.length)}${cok?` · отделы ${perfMoney(tot)} + курьеры за заказы ${perfMoney(csum)}`:(cc&&cc.err?' · курьеры за заказы не загрузились':' · курьеры за заказы загружаются…')}${perfRange?' · начисления — по месяцу даты «с»':''}${dok?'':(dc&&dc.err?' · выплаты ДДС не загрузились':' · выплаты ДДС загружаются…')}</span></div>
+    <div class="muted" style="margin:4px 0 0">Если сотруднику за период выплачена ЗП через «Движение денежных средств» (статья «Зарплата» с сотрудником), сумма берётся оттуда — пометка «ДДС», рядом начислено. Остальным — начисление из «Прибыли».</div>
     ${keys.length?'':'<div class="empty">Зарплата за этот месяц не записана</div>'}</div>`;
-  const cpay=perfCpayHtml(k);let put=false;
+  const cpay=perfCpayHtml(k,ddsCour);let put=false;
   const body=keys.map(d=>{const h=dept(d);if(!put&&/склад/i.test(profitDeptLabel(d))){put=true;return cpay+h;}return h;}).join('');
   return `<div class="perf-sal">${head}${put?'':cpay}${body}</div>`;
 }

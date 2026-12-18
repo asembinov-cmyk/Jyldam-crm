@@ -5242,3 +5242,6 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .fe-pr-cityh{display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:13px;cursor:pointer;background:#f3f5fb;border-radius:8px;position:sticky;top:0;z-index:1}
 .fe-pr-cityh span{color:var(--muted);font-size:12px}
 .fe-pr-cityh .fe-pr-csum{margin-left:auto;color:var(--ink,#14112b);font-weight:600}
+
+/* «Результативность»: сумма ЗП из «Движения денежных средств» (18.12.2026) */
+.perf-dds{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:999px;background:#E6F4EA;color:#1E7A3C;font-size:11px;font-weight:700;vertical-align:1px}
