@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Приход партнёра «Гринлайф» из старой CRM «Мани» → «Движение денежных средств» Jyldam CRM (10.12.2026).
+"""Приход и расход партнёра «Гринлайф» из старой CRM «Мани» → «Движение денежных средств» Jyldam CRM (10.12.2026).
 
-Живёт на сервере Мани (money.baribarda.com), запускается cron'ом. Берёт ПРИХОДЫ (type=1) партнёра 379
+Живёт на сервере Мани (money.baribarda.com), запускается cron'ом. Берёт ПРИХОДЫ и РАСХОДЫ (type 1 и 2) партнёра 379
 за последние 3 дня и шлёт их в CRM (rpc money_sync_apply). База CRM сама отсекает чужое и уже перенесённое.
-Расходы по Гринлайфу сотрудники вносят в CRM сами — сюда они не берутся.
+С 18.12.2026 расходы тоже переносятся: Гринлайф ведёт их в Мани, кабинет ДДС не использует.
 
   python3 money-sync.py          — проход
   python3 money-sync.py dry      — показать, что ушло бы, ничего не отправляя
@@ -75,7 +75,7 @@ def fetch():
          "o.category, cg.category, TRIM(CONCAT(IFNULL(s.FirstName,''),' ',IFNULL(s.LastName,''))), o.comments "
          "FROM Operations o LEFT JOIN cashboxes c ON c.id=o.cashbox LEFT JOIN categories cg ON cg.id=o.category "
          "LEFT JOIN Staff s ON s.id=o.owner "
-         "WHERE o.country=1 AND o.partner=%d AND o.type=1 AND o.date >= NOW() - INTERVAL %d DAY ORDER BY o.id"
+         "WHERE o.country=1 AND o.partner=%d AND o.type IN (1,2) AND o.date >= NOW() - INTERVAL %d DAY ORDER BY o.id"
          % (PARTNER, DAYS))
     cnf, db = db_cnf()
     try:
@@ -118,7 +118,7 @@ def main():
         key = json.load(f)["key"]
     rows = fetch()
     if dry:
-        log("проверка: приходов Гринлайфа за %d дн.: %d, сумма %d" % (DAYS, len(rows), sum(r["total"] for r in rows)))
+        log("проверка: проводок Гринлайфа за %d дн.: %d, сумма %d" % (DAYS, len(rows), sum(r["total"] for r in rows)))
         return
     if not rows:
         return
