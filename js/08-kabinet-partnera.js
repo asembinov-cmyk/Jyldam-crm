@@ -37,34 +37,148 @@ async function loadPartnerDirs(){
   return (S.delivery||[]).length>0;
 }
 
-function renderPartnerCabinet(partner){
-  S.__partner=partner;
-  if(!partner.__pf)partner.__pf={from:'',to:''};
-  if(!partner.__tab)partner.__tab='home';
-  document.body.innerHTML=`
-  <div class="pcab" id="pcabRoot">
-    <div class="pcab-view" id="pcabView"></div>
-  </div>
-  <nav class="pcab-nav" id="pcabNav">
-    <button class="pcab-nav-btn" data-ptab="home"><span class="pn-ic">🏠</span><span>Главная</span></button>
-    <button class="pcab-nav-btn" data-ptab="orders"><span class="pn-ic">📦</span><span>Заказы</span></button>
-    <button class="pcab-nav-btn" data-ptab="pickups"><span class="pn-ic">🚚</span><span>Заборы</span></button>
-    <button class="pcab-nav-btn" data-ptab="profile"><span class="pn-ic">👤</span><span>Профиль</span></button>
-  </nav>
-  <a class="wa-fab" href="https://wa.me/77072109898" target="_blank" rel="noopener" aria-label="Служба поддержки WhatsApp">
-    <svg viewBox="0 0 32 32" width="26" height="26" fill="#fff"><path d="M16 3C9.4 3 4 8.4 4 15c0 2.1.6 4.2 1.6 6L4 29l8.2-1.6c1.7.9 3.6 1.4 5.6 1.4h.2c6.6 0 12-5.4 12-12S22.6 3 16 3zm0 21.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-4.3.8.8-4.2-.3-.4C5.9 18.6 5.4 16.8 5.4 15 5.4 9.2 10.2 4.4 16 4.4S26.6 9.2 26.6 15 21.8 24.8 16 24.8zm5.9-7.4c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-.3-.2-1.4-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.3-.2-.3 0-.5.1-.7.1-.1.3-.3.4-.5.2-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.1-.7-1.7-1-2.3-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.3 5.2 4.6.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.9-.8 2.1-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.2-.6-.4z"/></svg>
-    <span>Служба поддержки</span>
-  </a>`;
-  // навигация по вкладкам
-  document.querySelectorAll('[data-ptab]').forEach(b=>{
-    b.classList.toggle('active',b.dataset.ptab===partner.__tab);
-    b.onclick=()=>{partner.__tab=b.dataset.ptab;renderPartnerTab(partner);
-      document.querySelectorAll('[data-ptab]').forEach(x=>x.classList.toggle('active',x.dataset.ptab===partner.__tab));};
-  });
-  renderPartnerTab(partner);
+// ═══ КАБИНЕТ ПАРТНЁРА JYLDAM — вид как у кабинета Fullfilment (partner.html), 18.12.2026 ═══
+// Данные заказов — действие orders2 функции partner-cabinet (функция базы jp_orders):
+// сводка, города, страница. Вызов курьера, заполнение и правка заказов, этикетки,
+// заборы и QR — прежние функции ниже по файлу.
+const PC2_ST={new:{t:'Оформлен',c:'#8a94a6'},way:{t:'В пути',c:'#2546c9'},wait:{t:'Ждёт получателя',c:'#c98a12'},done:{t:'Доставлен',c:'#1f9d55'},cancel:{t:'Отказ',c:'#d64545'}};
+const PC2_PER=50;
+function pc2Css(){
+  if(document.getElementById('pc2css'))return;
+  const st=document.createElement('style');st.id='pc2css';
+  st.textContent=`
+body.pc2-on{margin:0;background:#f4f6fb;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#14182a}
+.pc2{--blue:#2546c9;--line:#dde3ee;--soft:#6b7489;--ok:#1f9d55;--err:#d64545;--post:#7a4fd6;min-height:100vh}
+.pc2 *{box-sizing:border-box}
+.pc2-top{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line)}
+.pc2-in{max-width:1320px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.pc2-brand{display:flex;align-items:center;gap:12px;min-width:0}
+.pc2-brand img{height:30px;width:auto}
+.pc2-who{min-width:0}.pc2-who b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.pc2-who small{color:var(--soft);font-size:12px}
+.pc2-tabs{display:flex;gap:6px;margin-left:auto;overflow-x:auto}
+.pc2-tab{border:0;background:transparent;padding:9px 14px;border-radius:999px;font:600 14px Inter,system-ui,sans-serif;color:var(--soft);cursor:pointer;white-space:nowrap}
+.pc2-tab.on{background:#eaf0ff;color:var(--blue)}
+.pc2-callb{border:0;background:var(--blue);color:#fff;font:700 14px Inter,system-ui,sans-serif;padding:10px 16px;border-radius:12px;cursor:pointer;white-space:nowrap}
+.pc2-main{max-width:1320px;margin:0 auto;padding:18px 20px 90px}
+.pc2-h1{font-size:20px;font-weight:800;margin:4px 0 14px}
+.pc2-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}
+.pc2-period{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.pc2-chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font:600 13px Inter,system-ui,sans-serif;color:#333b52;cursor:pointer}
+.pc2-chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.pc2-dates{display:flex;gap:6px;align-items:center}
+.pc2-dates input,.pc2-flt input,.pc2-flt select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:14px Inter,system-ui,sans-serif;background:#fff;color:#14182a}
+.pc2-byx{display:flex;background:#eef1f7;border-radius:999px;padding:3px;margin-left:auto}
+.pc2-byx button{border:0;background:transparent;border-radius:999px;padding:6px 11px;font:600 12px Inter,system-ui,sans-serif;color:var(--soft);cursor:pointer;white-space:nowrap}
+.pc2-byx button.on{background:#fff;color:var(--blue);box-shadow:0 1px 3px rgba(20,30,60,.12)}
+.pc2-hero{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.pc2-hc{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0}
+.pc2-hc .l{font-size:12px;color:var(--soft);font-weight:600}
+.pc2-hc .v{font-size:24px;font-weight:800;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc2-hc .s{font-size:12px;color:var(--soft);margin-top:4px}
+.pc2-hc .bar{height:6px;background:#eef1f7;border-radius:99px;margin-top:10px;overflow:hidden}.pc2-hc .bar i{display:block;height:100%;background:var(--ok)}
+.pc2-hc.main{background:linear-gradient(135deg,#2a4fd6,#1a35a8);border:0;color:#fff}
+.pc2-hc.main .l,.pc2-hc.main .s{color:rgba(255,255,255,.8)}
+.pc2-hc.ok .v{color:var(--ok)}.pc2-hc.err .v{color:var(--err)}.pc2-hc.way .v{color:var(--blue)}.pc2-hc.wait .v{color:#c98a12}
+.pc2-sts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.pc2-st{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer;color:#333b52}
+.pc2-st i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.pc2-st b{font-weight:800}
+.pc2-st.on{border-color:var(--blue);background:#eaf0ff;color:var(--blue)}
+.pc2-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+.pc2-flt{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.pc2-flt input{flex:1;min-width:200px}
+.pc2-btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 12px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer;color:#14182a}
+.pc2-tw{overflow-x:auto}
+.pc2 table{width:100%;border-collapse:collapse;min-width:860px;font-size:13px}
+.pc2 th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--soft);font-weight:700;padding:9px 10px;border-bottom:1px solid var(--line);background:#f8f9fc;white-space:nowrap}
+.pc2 td{padding:10px;border-bottom:1px solid #eef1f6;vertical-align:top}
+.pc2 tr.rw{cursor:pointer}.pc2 tr.rw:hover td{background:#f7f9ff}
+.pc2-bd{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;border-radius:999px;padding:3px 9px;white-space:nowrap}
+.pc2-mut{color:var(--soft);font-size:12px}
+.pc2-kind{font-size:11px;font-weight:700;border-radius:6px;padding:2px 6px}
+.pc2-kind.c{background:#eaf0ff;color:var(--blue)}.pc2-kind.m{background:#f1ebff;color:var(--post)}
+.pc2-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap;font-size:13px;color:var(--soft)}
+.pc2-geo h3{font-size:14px;margin:0 0 10px}
+.pc2-gr{padding:8px 0;border-bottom:1px solid #eef1f6;cursor:pointer}
+.pc2-gr:last-child{border-bottom:0}
+.pc2-gr.on{background:#eaf0ff;border-radius:8px;padding:8px}
+.pc2-gr .t{display:flex;justify-content:space-between;font-size:13px;gap:8px}.pc2-gr .t b{font-weight:700}
+.pc2-gb{display:flex;height:6px;border-radius:99px;overflow:hidden;background:#eef1f7;margin-top:6px}
+.pc2-gb i{display:block;height:100%}
+.pc2-empty{padding:28px;text-align:center;color:var(--soft)}
+.pc2-home{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+.pc2-bigcall{width:100%;border:0;background:var(--blue);color:#fff;font:800 18px Inter,system-ui,sans-serif;padding:18px;border-radius:16px;cursor:pointer}
+.pc2-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #eef1f6;font-size:14px}.pc2-row:last-child{border-bottom:0}
+.pc2-row span{color:var(--soft)}
+.pc2-pk{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #eef1f6;font-size:14px}
+.pc2-ov{position:fixed;inset:0;background:rgba(15,20,40,.35);z-index:50;display:flex;justify-content:flex-end}
+.pc2-dr{width:min(460px,100%);height:100%;background:#fff;overflow-y:auto;padding:18px}
+.pc2-dr h2{font-size:18px;margin:0 0 4px}
+.pc2 .wa-fab{z-index:30}
+@media(max-width:1100px){.pc2-hero{grid-template-columns:repeat(3,minmax(0,1fr))}.pc2-grid,.pc2-home{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+ .pc2-in{padding:8px 12px;gap:8px}.pc2-brand img{height:24px}.pc2-who b{max-width:190px}
+ .pc2-tabs{order:3;width:100%;margin-left:0}.pc2-callb{margin-left:auto;padding:8px 12px;font-size:13px}
+ .pc2-main{padding:12px 12px 90px}
+ .pc2-hero{grid-template-columns:repeat(2,minmax(0,1fr))}.pc2-hc.main{grid-column:1/-1}
+ .pc2-byx{margin-left:0;overflow-x:auto;max-width:100%}
+ .pc2 table{min-width:0}.pc2 thead{display:none}
+ .pc2 tr.rw{display:block;border:1px solid var(--line);border-radius:12px;margin-bottom:10px;padding:8px 10px}
+ .pc2 tr.rw td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 0;text-align:right}
+ .pc2 tr.rw td::before{content:attr(data-l);color:var(--soft);font-size:12px;text-align:left;flex:none}
+ .pc2-flt input{min-width:0;width:100%}
+}`;
+  document.head.appendChild(st);
+}
+function pc2Today(){return new Date(Date.now()+5*3600e3).toISOString().slice(0,10);}
+function pc2Shift(d,n){const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);}
+function pc2Preset(k){
+  const t=pc2Today(),m=t.slice(0,8)+'01';
+  if(k==='today')return [t,t];if(k==='yday'){const y=pc2Shift(t,-1);return [y,y];}
+  if(k==='7')return [pc2Shift(t,-6),t];if(k==='month')return [m,t];
+  if(k==='prev'){const pe=pc2Shift(m,-1);return [pe.slice(0,8)+'01',pe];}
+  return ['',''];
+}
+function pc2Money(n){return (Math.round(Number(n)||0)).toLocaleString('ru-RU').replace(/,/g,' ')+' ₸';}
+function pc2Num(n){return (Number(n)||0).toLocaleString('ru-RU').replace(/,/g,' ');}
+function pc2Pct(a,b){return b?Math.round(a*100/b):0;}
+function pc2Fd(s){if(!s)return '';const d=String(s).slice(0,10).split('-');return d.length===3?d[2]+'.'+d[1]+'.'+d[0]:s;}
+function pc2Ft(s){if(!s)return '';try{return new Date(s).toLocaleString('ru-RU',{timeZone:'Asia/Almaty',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});}catch(e){return pc2Fd(s);}}
+function pc2Badge(stg){const s=PC2_ST[stg]||PC2_ST.new;return `<span class="pc2-bd" style="background:${s.c}1a;color:${s.c}"><i style="width:7px;height:7px;border-radius:50%;background:${s.c};display:inline-block"></i>${esc(s.t)}</span>`;}
+function pc2State(partner){
+  if(!partner.__f)partner.__f={per:'month',from:pc2Preset('month')[0],to:pc2Preset('month')[1],by:'created',st:[],delivery:'',geo:'',q:'',page:0};
+  return partner.__f;
+}
+function pc2Params(f,extra){
+  const p={by:f.by,from:f.from,to:f.to,q:f.q,st:f.st.join(','),delivery:f.delivery,geo:f.geo,limit:PC2_PER,offset:f.page*PC2_PER};
+  return Object.assign(p,extra||{});
 }
 
-// отрисовка активной вкладки кабинета партнёра
+function renderPartnerCabinet(partner){
+  S.__partner=partner;pc2Css();
+  document.body.className='pc2-on';
+  if(!partner.__tab)partner.__tab='home';
+  const tabs=[['home','Главная'],['orders','Заказы'],['pickups','Заборы'],['profile','Профиль']];
+  document.body.innerHTML=`
+  <div class="pc2" id="pcabRoot">
+    <header class="pc2-top"><div class="pc2-in">
+      <div class="pc2-brand"><img src="${PCAB_LOGO_SRC}" alt="Jyldam Logistics">
+        <div class="pc2-who"><b>${esc(partner.name)}</b><small>Кабинет партнёра · Jyldam Logistics</small></div></div>
+      <nav class="pc2-tabs">${tabs.map(t=>`<button class="pc2-tab" data-ptab="${t[0]}">${t[1]}</button>`).join('')}</nav>
+      <button class="pc2-callb" id="pc2Call">＋ Вызвать курьера</button>
+    </div></header>
+    <main class="pc2-main" id="pcabView"></main>
+    <a class="wa-fab" href="https://wa.me/77072109898" target="_blank" rel="noopener" aria-label="Служба поддержки WhatsApp">
+    <svg viewBox="0 0 32 32" width="26" height="26" fill="#fff"><path d="M16 3C9.4 3 4 8.4 4 15c0 2.1.6 4.2 1.6 6L4 29l8.2-1.6c1.7.9 3.6 1.4 5.6 1.4h.2c6.6 0 12-5.4 12-12S22.6 3 16 3zm0 21.8c-1.8 0-3.5-.5-5-1.4l-.4-.2-4.3.8.8-4.2-.3-.4C5.9 18.6 5.4 16.8 5.4 15 5.4 9.2 10.2 4.4 16 4.4S26.6 9.2 26.6 15 21.8 24.8 16 24.8zm5.9-7.4c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-.3-.2-1.4-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.3-.2-.3 0-.5.1-.7.1-.1.3-.3.4-.5.2-.2.2-.3.3-.5.1-.2 0-.4 0-.5 0-.1-.7-1.7-1-2.3-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.2.2 2.1 3.3 5.2 4.6.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.9-.8 2.1-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.2-.6-.4z"/></svg>
+    <span>Служба поддержки</span>
+  </a>
+  </div>`;
+  const mark=()=>document.querySelectorAll('[data-ptab]').forEach(x=>x.classList.toggle('on',x.dataset.ptab===partner.__tab));
+  document.querySelectorAll('[data-ptab]').forEach(b=>{b.onclick=()=>{partner.__tab=b.dataset.ptab;mark();renderPartnerTab(partner);window.scrollTo(0,0);};});
+  $('pc2Call').onclick=()=>partnerCallCourier(partner);
+  mark();renderPartnerTab(partner);
+}
 function renderPartnerTab(partner){
   const v=$('pcabView');if(!v)return;
   const tab=partner.__tab||'home';
@@ -74,59 +188,195 @@ function renderPartnerTab(partner){
   if(tab==='profile')return renderPTabProfile(partner);
 }
 
-// ── Вкладка ГЛАВНАЯ ──
+// ── ГЛАВНАЯ: сегодня и этот месяц, вызов курьера, последние заказы ──
 function renderPTabHome(partner){
   const v=$('pcabView');
-  const hour=new Date().getHours();
+  const hour=Number(new Date(Date.now()+5*3600e3).toISOString().slice(11,13));
   const greet=hour<6?'Доброй ночи':hour<12?'Доброе утро':hour<18?'Добрый день':'Добрый вечер';
-  const firstName=(partner.name||'').split(' ')[0]||partner.name||'';
   v.innerHTML=`
-    <div class="pcab-top">
-      <div class="pcab-brand">
-        <img class="pcab-logo-img" src="${PCAB_LOGO_SRC}" alt="Jyldam Logistics">
-        <div><div class="pcab-store">${esc(partner.name)}</div><div class="pcab-sub">Кабинет партнёра · Jyldam Logistics</div></div>
+    <div class="pc2-h1">${esc(greet)}!</div>
+    <div class="pc2-hero" id="pc2HomeHero"><div class="pc2-hc main"><div class="l">Загрузка…</div><div class="v">…</div></div></div>
+    <div class="pc2-home">
+      <div class="pc2-card"><h3 style="margin:0 0 10px;font-size:15px">Последние заказы</h3><div id="pc2HomeList"><div class="pc2-empty">Загрузка…</div></div>
+        <button class="pc2-btn" id="pc2AllOrders" style="margin-top:10px">Все заказы →</button></div>
+      <div>
+        <button class="pc2-bigcall" id="pcabCall">📦 Вызвать курьера</button>
+        <div class="pc2-mut" style="margin:8px 4px 14px">Заявка до 12:00 — забор сегодня, позже — завтра.</div>
+        <div class="pc2-card">
+          <div class="pc2-row"><span>Адрес</span><b>${esc(partner.address||'—')}</b></div>
+          <div class="pc2-row"><span>Телефон</span><b>${partner.phone?esc(phoneDisplay(partner.phone)):'—'}</b></div>
+        </div>
       </div>
-    </div>
-    <div class="pcab-hello"><div class="ph-greet">${esc(greet)}, ${esc(firstName)} 👋</div><div class="ph-sub" id="phStats">Загрузка…</div></div>
-    <button class="pcab-call" id="pcabCall">📦 Вызвать курьера</button>
-    <div class="pcab-info">
-      <div class="pcab-row"><span>📍 Адрес</span><b>${esc(partner.address||'—')}</b></div>
-      <div class="pcab-row"><span>📞 Телефон</span><b>${partner.phone?esc(phoneDisplay(partner.phone)):'—'}</b></div>
     </div>`;
   $('pcabCall').onclick=()=>partnerCallCourier(partner);
+  $('pc2AllOrders').onclick=()=>{partner.__tab='orders';document.querySelectorAll('[data-ptab]').forEach(x=>x.classList.toggle('on',x.dataset.ptab==='orders'));renderPartnerTab(partner);};
   loadPartnerHomeStats(partner);
 }
 async function loadPartnerHomeStats(partner){
-  const el=$('phStats');if(!el)return;
-  try{
-    const r=await callPartnerCabinet('home_stats');
-    const n=r&&!r.error?(r.today_count||0):0;
-    el.textContent=`Сегодня отправлений: ${n}`;
-  }catch(e){el.textContent='';}
+  const t=pc2Today(),[m0]=pc2Preset('month');
+  const [rt,rm]=await Promise.all([
+    callPartnerCabinet('orders2',{p:{from:t,to:t,limit:8}}),
+    callPartnerCabinet('orders2',{p:{from:m0,to:t,limit:1}}),
+  ]);
+  const hero=$('pc2HomeHero');if(!hero)return;
+  const a=(rt&&rt.summary)||{},b=(rm&&rm.summary)||{};
+  hero.innerHTML=`
+    <div class="pc2-hc main"><div class="l">Заказов сегодня</div><div class="v">${pc2Num(a.total)}</div><div class="s">курьер ${pc2Num(a.courier)} · почта ${pc2Num(a.post)}</div></div>
+    <div class="pc2-hc"><div class="l">Сумма сегодня</div><div class="v">${pc2Money(a.sum)}</div><div class="s">доставка по тарифу</div></div>
+    <div class="pc2-hc"><div class="l">Заказов за месяц</div><div class="v">${pc2Num(b.total)}</div><div class="s">на ${pc2Money(b.sum)}</div></div>
+    <div class="pc2-hc ok"><div class="l">Доставлено за месяц</div><div class="v">${pc2Num(b.done)}</div><div class="s">${pc2Pct(b.done,b.total)}% от заказов месяца</div><div class="bar"><i style="width:${pc2Pct(b.done,b.total)}%"></i></div></div>
+    <div class="pc2-hc err"><div class="l">Отказ за месяц</div><div class="v">${pc2Num(b.cancel)}</div><div class="s">в пути ${pc2Num((b.way||0)+(b.wait||0))}</div></div>`;
+  const box=$('pc2HomeList');if(!box)return;
+  // последние заказы — свежие за всё время, если сегодня пусто
+  let rows=(rt&&rt.rows)||[];
+  if(!rows.length){const ra=await callPartnerCabinet('orders2',{p:{limit:8}});rows=(ra&&ra.rows)||[];}
+  if(!$('pc2HomeList'))return;
+  partner.__rows=rows;
+  box.innerHTML=rows.length?pc2TableHtml(rows):'<div class="pc2-empty">Заказов пока нет. Нажмите «Вызвать курьера» — после забора заказы появятся здесь.</div>';
+  pc2BindRows(partner,box);
 }
 
-// ── Вкладка ЗАКАЗЫ ──
+// ── ЗАКАЗЫ ──
 function renderPTabOrders(partner){
-  const v=$('pcabView');
+  const v=$('pcabView'),f=pc2State(partner);
+  const per=[['today','Сегодня'],['yday','Вчера'],['7','7 дней'],['month','Этот месяц'],['prev','Прошлый месяц'],['all','Всё время']];
+  const bys=[['created','по дате заказа'],['pickup','по дате забора'],['delivery','по дате доставки'],['pay','по дате оплаты']];
   v.innerHTML=`
-    <div class="pcab-hist">
-      <div class="pcab-hist-h">Мои заказы</div>
-      <div class="pcab-filters">
-        <input class="pcab-search" id="pcabq" placeholder="Поиск: №, клиент, трек…">
-        <div class="pcab-dates">
-          <label>С даты<input type="date" id="pcabFrom" value="${esc(partner.__pf.from)}"></label>
-          <label>По дату<input type="date" id="pcabTo" value="${esc(partner.__pf.to)}"></label>
-          <button class="pcab-clear" id="pcabClear">Сброс</button>
+    <div class="pc2-period">
+      ${per.map(p=>`<button class="pc2-chip ${f.per===p[0]?'on':''}" data-per="${p[0]}">${p[1]}</button>`).join('')}
+      <span class="pc2-dates"><input type="date" id="pc2From" value="${esc(f.from)}"> — <input type="date" id="pc2To" value="${esc(f.to)}"></span>
+      <div class="pc2-byx">${bys.map(b=>`<button data-by="${b[0]}" class="${f.by===b[0]?'on':''}">${b[1]}</button>`).join('')}</div>
+    </div>
+    <div class="pc2-hero" id="pc2Hero"><div class="pc2-hc main"><div class="l">Загрузка…</div><div class="v">…</div></div></div>
+    <div class="pc2-sts" id="pc2Sts"></div>
+    <div class="pc2-grid">
+      <div class="pc2-card">
+        <div class="pc2-flt">
+          <input id="pcabq" placeholder="Поиск: № заказа, трек, клиент, телефон" value="${esc(f.q)}">
+          <select id="pc2Dk"><option value="">Курьер и почта</option><option value="courier" ${f.delivery==='courier'?'selected':''}>Курьерская</option><option value="mail" ${f.delivery==='mail'?'selected':''}>Почтовая</option></select>
+          <button class="pc2-btn" id="pc2Xls">⬇ Excel</button>
         </div>
+        <div class="pc2-tw" id="pcabList"><div class="pc2-empty">Загрузка…</div></div>
+        <div class="pc2-foot" id="pc2Foot"></div>
       </div>
-      <div id="pcabList" class="pcab-list"><div class="pcab-empty">Загрузка…</div></div>
+      <div class="pc2-card pc2-geo"><h3>Куда едут заказы</h3><div id="pc2Geo"><div class="pc2-mut">Загрузка…</div></div></div>
     </div>`;
-  const reload=()=>loadPartnerOrders(partner);
-  $('pcabq').oninput=reload;
-  $('pcabFrom').onchange=e=>{partner.__pf.from=e.target.value;reload();};
-  $('pcabTo').onchange=e=>{partner.__pf.to=e.target.value;reload();};
-  $('pcabClear').onclick=()=>{partner.__pf={from:'',to:''};renderPTabOrders(partner);};
+  const go=()=>{f.page=0;loadPartnerOrders(partner);};
+  v.querySelectorAll('[data-per]').forEach(b=>b.onclick=()=>{f.per=b.dataset.per;[f.from,f.to]=pc2Preset(f.per);renderPTabOrders(partner);});
+  v.querySelectorAll('[data-by]').forEach(b=>b.onclick=()=>{f.by=b.dataset.by;renderPTabOrders(partner);});
+  $('pc2From').onchange=e=>{f.from=e.target.value;f.per='';renderPTabOrders(partner);};
+  $('pc2To').onchange=e=>{f.to=e.target.value;f.per='';renderPTabOrders(partner);};
+  let qt=null;$('pcabq').oninput=e=>{clearTimeout(qt);qt=setTimeout(()=>{f.q=e.target.value.trim();go();},350);};
+  $('pc2Dk').onchange=e=>{f.delivery=e.target.value;go();};
+  $('pc2Xls').onclick=()=>pc2Excel(partner);
   loadPartnerOrders(partner);
+}
+let _pc2Seq=0;
+async function loadPartnerOrders(partner){
+  const f=pc2State(partner),seq=++_pc2Seq;
+  const r=await callPartnerCabinet('orders2',{p:pc2Params(f)});
+  if(seq!==_pc2Seq||!$('pcabList'))return;
+  if(r.error){$('pcabList').innerHTML=`<div class="pc2-empty">Не удалось загрузить: ${esc(r.error)}</div>`;return;}
+  const s=r.summary||{},n=r.n||0;
+  partner.__rows=r.rows||[];
+  $('pc2Hero').innerHTML=`
+    <div class="pc2-hc main"><div class="l">${f.per==='all'||(!f.from&&!f.to)?'Заказов за всё время':'Заказов за период'}</div><div class="v">${pc2Num(s.total)}</div><div class="s">курьер ${pc2Num(s.courier)} · почта ${pc2Num(s.post)} · ${pc2Money(s.sum)}</div></div>
+    <div class="pc2-hc ok"><div class="l">Доставлено</div><div class="v">${pc2Num(s.done)}</div><div class="s">${pc2Pct(s.done,s.total)}% · ${pc2Money(s.sum_done)}</div><div class="bar"><i style="width:${pc2Pct(s.done,s.total)}%"></i></div></div>
+    <div class="pc2-hc way"><div class="l">В пути</div><div class="v">${pc2Num(s.way)}</div><div class="s">оформлено, ещё не забрано: ${pc2Num(s.new)}</div></div>
+    <div class="pc2-hc wait"><div class="l">Ждут получателя</div><div class="v">${pc2Num(s.wait)}</div><div class="s">в отделении или у курьера</div></div>
+    <div class="pc2-hc err"><div class="l">Отказ</div><div class="v">${pc2Num(s.cancel)}</div><div class="s">${pc2Pct(s.cancel,s.total)}% · доставку оплачиваете вы: ${pc2Num(s.sender_pays)}</div></div>`;
+  $('pc2Sts').innerHTML=`<button class="pc2-st ${f.st.length?'':'on'}" data-st="">Все <b>${pc2Num(s.total)}</b></button>`+
+    Object.keys(PC2_ST).map(k=>`<button class="pc2-st ${f.st.includes(k)?'on':''}" data-st="${k}"><i style="background:${PC2_ST[k].c}"></i>${PC2_ST[k].t} <b>${pc2Num(s[k])}</b></button>`).join('');
+  $('pc2Sts').querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{const k=b.dataset.st;
+    if(!k)f.st=[];else f.st=f.st.includes(k)?f.st.filter(x=>x!==k):f.st.concat(k);f.page=0;loadPartnerOrders(partner);});
+  const geos=r.geos||[],gmax=Math.max(1,...geos.map(g=>g.n||0));
+  $('pc2Geo').innerHTML=geos.length?geos.map(g=>{const w=Math.round((g.n||0)*100/gmax),d=pc2Pct(g.done,g.n),c=pc2Pct(g.cancel,g.n);
+    return `<div class="pc2-gr ${f.geo===g.g?'on':''}" data-geo="${esc(g.g)}"><div class="t"><span>${esc(g.g||'не указан')}</span><b>${pc2Num(g.n)}</b></div>
+      <div class="pc2-gb" style="width:${Math.max(w,8)}%"><i style="width:${d}%;background:var(--ok)"></i><i style="width:${100-d-c}%;background:#9fb3ee"></i><i style="width:${c}%;background:var(--err)"></i></div>
+      <div class="pc2-mut" style="margin-top:3px">доставлено ${d}% · отказ ${c}% · ${pc2Money(g.sum)}</div></div>`;}).join('')
+    +(f.geo?`<button class="pc2-btn" id="pc2GeoX" style="margin-top:10px">✕ Все города</button>`:''):'<div class="pc2-mut">Нет заказов за период</div>';
+  $('pc2Geo').querySelectorAll('[data-geo]').forEach(el=>el.onclick=()=>{f.geo=f.geo===el.dataset.geo?'':el.dataset.geo;f.page=0;loadPartnerOrders(partner);});
+  if($('pc2GeoX'))$('pc2GeoX').onclick=()=>{f.geo='';f.page=0;loadPartnerOrders(partner);};
+  drawPartnerOrders(partner,n);
+}
+function pc2TableHtml(rows){
+  return `<table><thead><tr><th>№ заказа</th><th>Создан</th><th>Получатель</th><th>Куда</th><th>Трек</th><th>Статус</th><th style="text-align:right">Сумма</th></tr></thead><tbody>`+
+  rows.map(o=>{
+    const where=o.kind==='mail'?`<span class="pc2-kind m">Почта</span> ${esc(o.index||'')}`:`<span class="pc2-kind c">Курьер</span> ${esc(o.city||'')}`;
+    return `<tr class="rw" data-ord="${esc(o.id)}">
+      <td data-l="№ заказа"><b>${esc(o.code||'')}</b></td>
+      <td data-l="Создан">${esc(pc2Ft(o.created_at))}${o.pickup_date?`<div class="pc2-mut">забор ${esc(pc2Fd(o.pickup_date))}</div>`:''}</td>
+      <td data-l="Получатель">${esc(o.client||'—')}<div class="pc2-mut">${o.phone?esc(phoneDisplay(o.phone)):''}</div></td>
+      <td data-l="Куда">${where}<div class="pc2-mut">${esc(o.address||'')}</div></td>
+      <td data-l="Трек">${o.track?esc(o.track):'<span class="pc2-mut">—</span>'}</td>
+      <td data-l="Статус">${pc2Badge(o.stg)}${o.head?`<div class="pc2-mut" style="max-width:240px">${esc(o.head)}</div>`:''}</td>
+      <td data-l="Сумма" style="text-align:right;white-space:nowrap">${pc2Money(o.sum)}${o.paid_by_sender?'<div class="pc2-mut">платите вы</div>':''}</td>
+    </tr>`;}).join('')+'</tbody></table>';
+}
+function pc2BindRows(partner,box){
+  box.querySelectorAll('[data-ord]').forEach(tr=>tr.onclick=()=>pc2OpenOrder(partner,tr.dataset.ord));
+}
+function drawPartnerOrders(partner,n){
+  const box=$('pcabList');if(!box)return;
+  const f=pc2State(partner),rows=partner.__rows||[];
+  box.innerHTML=rows.length?pc2TableHtml(rows):'<div class="pc2-empty">Заказов нет — смените период или фильтр</div>';
+  pc2BindRows(partner,box);
+  const ft=$('pc2Foot');if(!ft)return;
+  const pages=Math.max(1,Math.ceil((n||0)/PC2_PER));
+  ft.innerHTML=n?`<span>Показаны ${f.page*PC2_PER+1}–${f.page*PC2_PER+rows.length} из ${pc2Num(n)}</span>
+    <span><button class="pc2-btn" id="pc2Prev" ${f.page?'':'disabled'}>‹ Назад</button> ${f.page+1} / ${pages} <button class="pc2-btn" id="pc2Next" ${f.page+1<pages?'':'disabled'}>Вперёд ›</button></span>`:'';
+  if($('pc2Prev'))$('pc2Prev').onclick=()=>{f.page--;loadPartnerOrders(partner);window.scrollTo(0,0);};
+  if($('pc2Next'))$('pc2Next').onclick=()=>{f.page++;loadPartnerOrders(partner);window.scrollTo(0,0);};
+}
+// заказ: можно править — прежняя карточка правки; нельзя — окно с данными
+async function pc2OpenOrder(partner,id){
+  const row=(partner.__rows||[]).find(x=>x.id===id)||{};
+  const r=await callPartnerCabinet('order_get',{order_id:id});
+  if(r.error||!r.order){toast('Не удалось открыть заказ: '+(r.error||'нет данных'));return;}
+  if(row.editable){partner.__orders=[r.order];return partnerEditOrder(partner,id);}
+  const o=r.order;
+  const ov=document.createElement('div');ov.className='pc2-ov';
+  const ln=(l,v)=>v?`<div class="pc2-row"><span>${l}</span><b style="text-align:right">${v}</b></div>`:'';
+  ov.innerHTML=`<div class="pc2-dr">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px"><div><h2>Заказ ${esc(o.code||'')}</h2><div class="pc2-mut">создан ${esc(pc2Ft(o.created_at))}</div></div><button class="pc2-btn" data-x>✕</button></div>
+    <div style="margin:14px 0">${pc2Badge(row.stg)}${row.head?`<div style="margin-top:8px;font-size:14px">${esc(row.head)}</div>`:''}${row.note?`<div class="pc2-mut">${esc(row.note)}</div>`:''}</div>
+    <div class="pc2-card">
+      ${ln('Получатель',esc(o.client||''))}${ln('Телефон',o.phone?esc(phoneDisplay(o.phone)):'')}
+      ${ln('Доставка',row.kind==='mail'?'Почтовая':'Курьерская')}${ln('Город',esc(row.city||''))}${ln('Индекс',esc(o.index||''))}
+      ${ln('Адрес',esc(o.address||''))}${ln('Трек',esc(o.track||''))}${ln('Дата забора',esc(pc2Fd(o.pickup_date)))}
+      ${ln('Дата доставки',esc(pc2Fd(o.deliver_date)))}${ln('Дата оплаты',esc(pc2Fd(o.pay_date)))}
+      ${ln('Сумма',pc2Money(row.sum)+(o.paid_by_sender?' · платите вы':''))}${ln('Размер',esc(o.size||''))}${ln('Вес',o.weight?esc(String(o.weight))+' кг':'')}
+      ${ln('Комментарий',esc(o.comment||''))}
+    </div>
+    <div class="pc2-mut" style="margin:10px 2px">Курьер уже забрал посылку — изменить заказ нельзя. Если что-то не так — напишите в службу поддержки.</div>
+    <button class="pc2-btn" data-lbl style="width:100%;padding:12px">🖨 Этикетка</button>
+  </div>`;
+  ov.onclick=e=>{if(e.target===ov||e.target.closest('[data-x]'))ov.remove();};
+  ov.querySelector('[data-lbl]').onclick=()=>printPartnerOrderLabel(o,partner);
+  $('pcabRoot').appendChild(ov);
+}
+// выгрузка всех заказов по фильтру — страницами по 1000
+async function pc2Excel(partner){
+  const f=pc2State(partner),btn=$('pc2Xls');if(btn){btn.disabled=true;btn.textContent='Готовим…';}
+  try{
+    const all=[];
+    for(let off=0;off<20000;off+=1000){
+      const r=await callPartnerCabinet('orders2',{p:pc2Params(f,{limit:1000,offset:off})});
+      if(r.error)throw new Error(r.error);
+      const rows=r.rows||[];all.push(...rows);if(rows.length<1000)break;
+    }
+    const head=['№ заказа','Создан','Дата забора','Получатель','Телефон','Доставка','Город','Индекс','Адрес','Трек','Статус','Что с посылкой','Дата доставки','Дата оплаты','Сумма','Платит'];
+    const data=all.map(o=>[o.code,pc2Ft(o.created_at),pc2Fd(o.pickup_date),o.client||'',o.phone?phoneDisplay(o.phone):'',o.kind==='mail'?'Почта':'Курьер',o.city||'',o.index||'',o.address||'',o.track||'',(PC2_ST[o.stg]||PC2_ST.new).t,o.head||'',pc2Fd(o.deliver_date),pc2Fd(o.pay_date),Number(o.sum)||0,o.paid_by_sender?'вы':'получатель']);
+    const name=`Заказы_${(partner.name||'').replace(/[^\wа-яё]+/gi,'_')}_${pc2Today()}.xlsx`;
+    if(typeof XLSX!=='undefined'){
+      const ws=XLSX.utils.aoa_to_sheet([head,...data]);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Заказы');XLSX.writeFile(wb,name);
+    }else{
+      const csv=[head,...data].map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+csv],{type:'text/csv'}));a.download=name.replace('.xlsx','.csv');a.click();
+    }
+    toast('Выгружено заказов: '+all.length);
+  }catch(e){toast('Не удалось выгрузить: '+(e&&e.message||e));}
+  if(btn){btn.disabled=false;btn.textContent='⬇ Excel';}
 }
 
 // ── Вкладка ЗАБОРЫ ──
@@ -165,12 +415,6 @@ function renderPTabProfile(partner){
   const v=$('pcabView');
   const link=location.origin+location.pathname+'?p='+encodeURIComponent(partner.qr_code||'');
   v.innerHTML=`
-    <div class="pcab-top">
-      <div class="pcab-brand">
-        <img class="pcab-logo-img" src="${PCAB_LOGO_SRC}" alt="Jyldam Logistics">
-        <div><div class="pcab-store">${esc(partner.name)}</div><div class="pcab-sub">Профиль партнёра</div></div>
-      </div>
-    </div>
     <div class="pcab-info">
       <div class="pcab-row"><span>📍 Адрес</span><b>${esc(partner.address||'—')}</b></div>
       <div class="pcab-row"><span>📞 Телефон</span><b>${partner.phone?esc(phoneDisplay(partner.phone)):'—'}</b></div>
@@ -189,61 +433,6 @@ function renderPTabProfile(partner){
   if(img)renderQrInto(img,link,220);
   const cp=$('pcabCopyLink');
   if(cp)cp.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(link).then(()=>toast('Ссылка скопирована')).catch(()=>toast('Не удалось скопировать'));};
-}
-
-// загрузка и отрисовка заказов партнёра с фильтром по дате создания и дате забора
-async function loadPartnerOrders(partner){
-  const box=$('pcabList');if(!box)return;
-  let rows=[];
-  try{
-    const r=await callPartnerCabinet('orders');
-    rows=(r&&!r.error)?(r.orders||[]):[];
-  }catch(e){console.error(e);}
-  partner.__orders=rows;
-  drawPartnerOrders(partner);
-}
-function drawPartnerOrders(partner){
-  const box=$('pcabList');if(!box)return;
-  const pf=partner.__pf||{from:'',to:''};
-  const q=(($('pcabq')&&$('pcabq').value)||'').toLowerCase().trim();
-  let rows=(partner.__orders||[]).filter(o=>{
-    const cd=(o.created_at||'').slice(0,10);
-    const pd=(o.pickup_date||'').slice(0,10);
-    // фильтр по дате: показываем, если ХОТЬ ОДНА из дат (создания или забора) попадает в диапазон
-    if(pf.from){ if(!((cd&&cd>=pf.from)||(pd&&pd>=pf.from)))return false; }
-    if(pf.to){ if(!((cd&&cd<=pf.to)||(pd&&pd<=pf.to)))return false; }
-    if(q){
-      const hay=[o.code,o.client,o.track,o.address,o.city_text,phoneDisplay(o.phone)].join(' ').toLowerCase();
-      if(!hay.includes(q))return false;
-    }
-    return true;
-  });
-  if(!rows.length){box.innerHTML='<div class="pcab-empty">Заказов нет</div>';return;}
-  box.innerHTML=rows.map(o=>{
-    const collected=partnerOrderCollected(o);
-    const dtype=o.delivery_id?deliveryName(o.delivery_id):'не выбран';
-    const st=o.status_id?(orderStatusObj(o.status_id)||{}).name:'';
-    return `<div class="pcab-ord ${collected?'locked':''}" data-ord="${o.id}">
-      <div class="pcab-ord-h">
-        <b>#${esc(o.code)}</b>
-        <span class="pcab-ord-date">${esc(fmtDate(o.created_at))}</span>
-      </div>
-      <div class="pcab-ord-sub">${esc(o.client||'без клиента')}${o.phone?(' · '+esc(phoneDisplay(o.phone))):''}</div>
-      <div class="pcab-ord-meta">
-        <span class="pcab-tag">${esc(dtype)}</span>
-        ${o.track?`<span class="pcab-tag">трек: ${esc(o.track)}</span>`:''}
-        ${st?`<span class="pcab-tag">${esc(st)}</span>`:''}
-        ${collected?'<span class="pcab-tag lock">🔒 забран</span>':''}
-      </div>
-    </div>`;
-  }).join('');
-  // двойной тап / одиночный тап — открыть заказ
-  box.querySelectorAll('[data-ord]').forEach(card=>{
-    const open=()=>partnerEditOrder(partner,card.dataset.ord);
-    card.ondblclick=open;
-    let lastTap=0;
-    card.onclick=()=>{const now=Date.now();if(now-lastTap<400){open();}lastTap=now;};
-  });
 }
 
 // считаем заказ «забранным» (нельзя редактировать), если его статус или статус заявки завершающий
