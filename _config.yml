@@ -1,0 +1,5 @@
+# GitHub Pages (Jekyll): внутренние инструкции и документация не публикуются на сайте.
+exclude:
+  - CLAUDE.md
+  - docs/
+  - .claude/
