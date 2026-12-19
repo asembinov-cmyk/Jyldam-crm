@@ -419,6 +419,7 @@ function oaActHtml(){
       ${edit&&typeof trackClearRun==='function'?'<button type="button" class="act-item" id="oaActTrackClear" title="Стирает трек у отмеченных заказов, чтобы присвоить новый">🧹 Обнулить ШПИ</button>':''}
       ${edit?'<button type="button" class="act-item" id="oaActBulk">🧰 Массовые изменения</button>':''}
       ${typeof finPostCan==='function'&&finPostCan()?'<button type="button" class="act-item" id="oaActFin">🏦 Провести в «Движение денежных средств»</button><span class="act-note">Jyldam и Fullfilment одним окном: отмеченные заказы, а без отметок — весь отбор.</span>':''}
+      ${edit&&typeof payregPick==='function'?'<button type="button" class="act-item" id="oaActPayreg" title="Реестр платежей Казпочты (код 5652): по треку ставит «Оплачен», дату оплаты и ИИН покупателя, сверяет суммы">📥 Загрузить реестр платежей</button>':''}
       ${typeof postBreakdownOpen==='function'?'<button type="button" class="act-item" id="oaActPostBr" title="Как в KET: сумма оплаченных почтовых заказов по каждому ИП и партнёру — Jyldam и Fullfilment вместе">🧾 Расшифровка почты</button>':''}
       <button type="button" class="act-item" id="oaActNone">☐ Снять все отметки</button>
     </span></span>`;
@@ -438,6 +439,7 @@ function oaActBind(){
     trackClearRun([{src:'cpa',ids:all.filter(r=>r.sec==='cpa').map(r=>r.id)},{src:'orders',ids:all.filter(r=>r.sec!=='cpa').map(r=>r.id)}],async()=>{oaData=null;renderOrdersAll();});};
   if($('oaActBulk'))$('oaActBulk').onclick=()=>oaBulkModal();
   if($('oaActFin'))$('oaActFin').onclick=()=>oaFinPost();
+  if($('oaActPayreg'))$('oaActPayreg').onclick=()=>payregPick('Все заказы');
   if($('oaActPostBr'))$('oaActPostBr').onclick=async()=>{
     let rows=[...oaSel.values()];
     if(!rows.length){toast('Собираем заказы по фильтру…',6000);

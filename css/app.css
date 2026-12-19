@@ -5257,3 +5257,5 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 
 /* «Результативность»: сумма ЗП из «Движения денежных средств» (18.12.2026) */
 .perf-dds{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:999px;background:#E6F4EA;color:#1E7A3C;font-size:11px;font-weight:700;vertical-align:1px}
+/* реестр платежей почты (js/59) */
+.pb-card{background:#F3F5FB;border:1px solid var(--line,#E3E7F0);border-radius:12px;padding:8px 14px;min-width:120px}

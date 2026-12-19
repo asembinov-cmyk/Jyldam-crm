@@ -125,6 +125,7 @@ function inbActHtml(){
         ${typeof sumLogCan==='function'&&sumLogCan()?'<button type="button" class="act-item" id="inbActSumLog" title="Только администратор: кто, когда и на сколько менял сумму заказов">📒 Журнал изменений сумм</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActIp">🏷 Присвоить ИП</button>':''}
         ${typeof kpRegOpen==='function'?'<button type="button" class="act-item" id="inbActKpReg">📄 Реестр Казпочты по ИП</button>':''}
+        ${(typeof payregPick==='function'&&inbCanEdit())?'<button type="button" class="act-item" id="inbActPayreg" title="Реестр платежей Казпочты (код 5652): по треку ставит «Оплачен», дату оплаты и ИИН покупателя, сверяет суммы">📥 Загрузить реестр платежей</button>':''}
         ${typeof postBreakdownOpen==='function'?'<button type="button" class="act-item" id="inbActPostBr" title="Как в KET: сумма оплаченных почтовых заказов по каждому ИП и партнёру. Отмеченные, а без отметок — все по фильтру">🧾 Расшифровка почты</button>':''}
         ${inbCanEdit()?'<button type="button" class="act-item" id="inbActAdmin">👤 Назначить админа логистики</button>':''}
         ${inbCanEdit()&&!inbIsOperLogist()?'<button type="button" class="act-item" id="inbActOper">🧑‍💼 Назначить оператора логистики</button>':''}
@@ -196,6 +197,7 @@ function inbBindActions(){
   if($('inbActRobot'))$('inbActRobot').onclick=()=>{inbActClose();robotQueueCpa();};
   if($('inbActIp'))$('inbActIp').onclick=()=>{inbActClose();inbAssignIpModal();};
   if($('inbActKpReg'))$('inbActKpReg').onclick=()=>{inbActClose();inbKpRegistry();};
+  if($('inbActPayreg'))$('inbActPayreg').onclick=()=>{inbActClose();payregPick('Fullfilment');};
   if($('inbActPostBr'))$('inbActPostBr').onclick=async()=>{inbActClose();let ids;try{ids=await inbIdsByFilter();}catch(e){toast('Не удалось собрать заказы: '+(typeof dbErrText==='function'?dbErrText(e):e),7000);return;}postBreakdownOpen(ids,[],'Fullfilment');};
   if($('inbActAdmin'))$('inbActAdmin').onclick=()=>{inbActClose();inbAssignAdminModal();};
   if($('inbActOper'))$('inbActOper').onclick=()=>{inbActClose();inbAssignAdminModal('operator');};

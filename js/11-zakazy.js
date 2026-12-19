@@ -1694,6 +1694,7 @@ function renderOrders(mode){
             ${(canOrder('edit')&&isStaff()&&!bar)?'<button type="button" class="act-item" id="ordersBulkStatus">🔁 Изменить статус</button>':''}
             ${(canOrder('edit')&&isStaff()&&!bar)?'<button type="button" class="act-item" id="ordersDelDate">📅 Изменить дату доставки</button>':''}
             ${(isStaff()&&!bar&&typeof kpRegOpen==='function')?'<button type="button" class="act-item" id="ordersKpReg">📄 Реестр Казпочты по ИП</button>':''}
+            ${(isStaff()&&typeof payregPick==='function'&&canOrder('edit'))?'<button type="button" class="act-item" id="ordersPayreg" title="Реестр платежей Казпочты (код 5652): по треку ставит «Оплачен», дату оплаты и ИИН покупателя, сверяет суммы">📥 Загрузить реестр платежей</button>':''}
             ${(isStaff()&&typeof postBreakdownOpen==='function')?'<button type="button" class="act-item" id="ordersPostBr" title="Как в KET: сумма оплаченных почтовых заказов по каждому ИП и партнёру. Отмеченные, а без отметок — весь список по фильтрам">🧾 Расшифровка почты</button>':''}
             ${(typeof robotCanQueue==='function'&&robotCanQueue())?'<button type="button" class="act-item" id="ordersRobot">🤖 Робот-обзвон</button>':''}
             ${(isStaff()&&(bar||!ordersMode))?'<button type="button" class="act-item" id="ordersTrackDup">🔁 Дубль — повторы трек-кода</button>':''}
@@ -1837,6 +1838,7 @@ function renderOrders(mode){
   if($('ordersFinPost'))$('ordersFinPost').onclick=()=>{if(actMenu)actMenu.style.display='none';finPostFromOrders();};
   if($('ordersTrackClear'))$('ordersTrackClear').onclick=()=>{if(actMenu)actMenu.style.display='none';const ids=ketSelIds();trackClearRun([{src:'orders',ids}],async()=>{(S.orders||[]).forEach(o=>{if(ids.includes(o.id)){o.track=null;o.track_src=null;o.label_printed_at=null;}});drawOrders();});};
   if($('ordersKpReg'))$('ordersKpReg').onclick=()=>{if(actMenu)actMenu.style.display='none';ordersKpRegistry();};
+  if($('ordersPayreg'))$('ordersPayreg').onclick=()=>{if(actMenu)actMenu.style.display='none';payregPick(ordersMode==='baraholka'?'Jyldam Almaty Baraholka':'Jyldam');};
   if($('ordersPostBr'))$('ordersPostBr').onclick=()=>{if(actMenu)actMenu.style.display='none';const sel=ketSelRows();postBreakdownOpen([],(sel.length?sel:filteredOrders()).map(o=>o.id),ordersMode==='baraholka'?'Jyldam Almaty Baraholka':'Jyldam');};
   if($('kazpostAssignSel'))$('kazpostAssignSel').onclick=async()=>{
     if(actMenu){actMenu.style.display='none';if(actBtn)actBtn.classList.remove('active');}   // кнопка теперь в меню «Действие»

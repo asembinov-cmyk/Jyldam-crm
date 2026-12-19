@@ -170,7 +170,9 @@ def sig(row):
 # Писать можно только после `ket-sync.py grant` (право UPDATE на нужные колонки).
 # =====================================================================
 PUSH_COLS = ["send_status", "status_kz", "status_cur", "status_check", "control_status", "kz_curier",
-             "date_delivery", "deliv_desc", "kz_code", "price", "total_price", "return_date", "index", "offer"]
+             "date_delivery", "deliv_desc", "kz_code", "price", "total_price", "return_date", "index", "offer", "iin"]
+# ИИН ПОКУПАТЕЛЯ (19.12.2026): из реестра платежей Казпочты, загруженного в CRM. Пишется, только когда есть
+# право UPDATE на колонку iin (ket-sync.py grant) — иначе строка ждёт, остальные поля заказа уходят как обычно.
 # СОСТАВ (17.12.2026): состав заказа, исправленный в карточке CRM, — строка «тех. название - кол-во, …», как KET хранит её в offer.
 # ИНДЕКС (14.12.2026): исправленный у нас индекс почтового заказа (только 6 цифр). `index` — слово MariaDB, отсюда кавычки в запросах.
 # статусы: записываем ТОЛЬКО значения, которые в KET уже есть (в их написании), новых не выдумываем
@@ -210,6 +212,12 @@ def can_write():
 # ОТПРАВИТЕЛЬ (ИП) — 14.12.2026. В KET отправитель заказа — строка в order_to_sender (одна на заказ: панель KET
 # при отправке почты делает DELETE и INSERT). CRM кладёт в очередь поле sender со значением «название|ИИН»;
 # KET-овского отправителя подбираем по названию, а нет — по ИИН; из нескольких — самого ходового.
+IIN_OK = [False]
+def can_write_iin():
+    rc, out, _ = mysql("SHOW GRANTS")
+    return rc == 0 and any("staff_order" in l and "UPDATE" in l and "`iin`" in l for l in out.split("\n"))
+
+
 def can_write_sender():
     rc, out, _ = mysql("SHOW GRANTS")
     return rc == 0 and any("order_to_sender" in l and "INSERT" in l and "DELETE" in l for l in out.split("\n"))
@@ -418,6 +426,15 @@ def push_plan(field, value, cur, dic):
         if is_num(now) and abs(float(now) - float(value)) < 0.005:
             return "same", [], "в KET уже %s" % now
         return "set", ["`%s` = %s" % (field, repr(float(value)))], "%s → %s" % (now or "пусто", value)
+    if field == "iin":
+        v = "".join(ch for ch in value if ch.isdigit())
+        if len(v) != 12:
+            return "skip", [], "ИИН не из 12 цифр"
+        if now.strip() == v:
+            return "same", [], "в KET уже этот ИИН"
+        if not IIN_OK[0]:
+            return "wait", [], "нет права записи в колонку iin — нужно выполнить ket-sync.py grant"
+        return "set", ["`iin` = '%s'" % v], "ИИН записан"
     if field == "offer":
         v = ", ".join(x.strip() for x in value.split(",") if x.strip())
         if not v or " - " not in v:
@@ -434,6 +451,7 @@ def push(cfg, force_test=False, echo=False):
     if mode == "off" or not rows:
         return
     writable = can_write()
+    IIN_OK[0] = can_write_iin()
     test = force_test or mode != "on"
     snd_rows = [r for r in rows if r["field"] == "sender"]
     rows = [r for r in rows if r["field"] != "sender"]
@@ -456,6 +474,10 @@ def push(cfg, force_test=False, echo=False):
         sets, todo = [], []
         for r in lst:
             kind, s, text = push_plan(r["field"], r.get("value"), cur[ext], dic)
+            if kind == "wait":
+                rep.append({"id": r["id"], "result": "ждёт: " + text, "final": False})
+                cnt["test"] += 1
+                continue
             if kind == "same":
                 rep.append({"id": r["id"], "result": "без изменений: " + text, "final": True})
                 cnt["same"] += 1

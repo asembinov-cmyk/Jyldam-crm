@@ -5,6 +5,8 @@
 Живёт на сервере Мани (money.baribarda.com), запускается cron'ом. Берёт ПРИХОДЫ и РАСХОДЫ (type 1 и 2) партнёра 379
 за последние 3 дня и шлёт их в CRM (rpc money_sync_apply). База CRM сама отсекает чужое и уже перенесённое.
 С 18.12.2026 расходы тоже переносятся: Гринлайф ведёт их в Мани, кабинет ДДС не использует.
+С 19.12.2026 переносятся и проводки партнёра «Вывод» (5), которые вносит в Мани Арай Шахарбаева (Staff 41389995) —
+список пар «партнёр, сотрудник» в EXTRA; база проверяет его ещё раз (money_sync_config.extra).
 
   python3 money-sync.py          — проход
   python3 money-sync.py dry      — показать, что ушло бы, ничего не отправляя
@@ -20,6 +22,7 @@ DIR = os.path.expanduser("~/.money-sync")
 CFG = os.path.join(DIR, "config.json")
 LOG = os.path.join(DIR, "log")
 PARTNER = 379
+EXTRA = [(5, 41389995)]   # (партнёр Мани, сотрудник Мани): переносить только его проводки
 DAYS = 3
 
 
@@ -72,11 +75,11 @@ def unesc(v):
 
 def fetch():
     q = ("SELECT o.id, DATE_FORMAT(o.date,'%%Y-%%m-%%d %%H:%%i:%%s'), o.cashbox, c.cashbox, o.partner, o.type, o.total, "
-         "o.category, cg.category, TRIM(CONCAT(IFNULL(s.FirstName,''),' ',IFNULL(s.LastName,''))), o.comments "
+         "o.category, cg.category, TRIM(CONCAT(IFNULL(s.FirstName,''),' ',IFNULL(s.LastName,''))), o.comments, o.owner "
          "FROM Operations o LEFT JOIN cashboxes c ON c.id=o.cashbox LEFT JOIN categories cg ON cg.id=o.category "
          "LEFT JOIN Staff s ON s.id=o.owner "
-         "WHERE o.country=1 AND o.partner=%d AND o.type IN (1,2) AND o.date >= NOW() - INTERVAL %d DAY ORDER BY o.id"
-         % (PARTNER, DAYS))
+         "WHERE o.country=1 AND (o.partner=%d%s) AND o.type IN (1,2) AND o.date >= NOW() - INTERVAL %d DAY ORDER BY o.id"
+         % (PARTNER, "".join(" OR (o.partner=%d AND o.owner=%d)" % (int(a), int(b)) for a, b in EXTRA), DAYS))
     cnf, db = db_cnf()
     try:
         res = subprocess.run(["mysql", "--defaults-extra-file=" + cnf, "-B", "-N", "-e", q, db],
@@ -90,12 +93,12 @@ def fetch():
         if not line:
             continue
         v = [unesc(x) for x in line.split("\t")]
-        if len(v) != 11:
+        if len(v) != 12:
             continue
         rows.append({"id": int(v[0]), "dt": v[1], "cashbox": int(v[2]) if v[2] else None, "cashbox_name": v[3],
                      "partner": int(v[4]), "type": int(v[5]), "total": int(v[6]),
                      "category": int(v[7]) if v[7] else None, "category_name": v[8],
-                     "owner_name": v[9], "comments": v[10]})
+                     "owner_name": v[9], "comments": v[10], "owner": int(v[11]) if v[11] else None})
     return rows
 
 
@@ -118,7 +121,7 @@ def main():
         key = json.load(f)["key"]
     rows = fetch()
     if dry:
-        log("проверка: проводок Гринлайфа за %d дн.: %d, сумма %d" % (DAYS, len(rows), sum(r["total"] for r in rows)))
+        log("проверка: проводок Гринлайфа и «Вывода» за %d дн.: %d, сумма %d" % (DAYS, len(rows), sum(r["total"] for r in rows)))
         return
     if not rows:
         return
