@@ -1,5 +1,17 @@
-# GitHub Pages (Jekyll): внутренние инструкции и документация не публикуются на сайте.
+# GitHub Pages (Jekyll): служебная документация и скрипты не публикуются на сайте.
+# Сайт CRM от этих файлов не зависит (в коде на них только ссылки в комментариях).
+# tools/push-test.html НЕ исключён: это страница создания ключей push, она остаётся доступной.
 exclude:
   - CLAUDE.md
+  - README.md
   - docs/
   - .claude/
+  - supabase/
+  - tools/check-context-size.sh
+  - tools/kazpost-lookup.py
+  - tools/kazpost-offices.py
+  - tools/ket-sync.py
+  - tools/make-app-icons.py
+  - tools/money-stock.py
+  - tools/money-sync.py
+  - tools/refresh-versions.py

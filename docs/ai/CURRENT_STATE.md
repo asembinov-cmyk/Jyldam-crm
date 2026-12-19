@@ -1,7 +1,8 @@
 # Текущее состояние проекта
 
 Обновляется в конце каждой задачи: что сделано, что осталось, где остановились.
-Держать коротким (до ~80 строк): завершённое переносить в историю модуля, не копить здесь.
+Лимит — 100 строк (проверяет tools/check-context-size.sh): завершённое
+переносить в docs/ai/modules/<модуль>.md, не копить здесь.
 
 Последнее обновление: 19.12.2026
 
@@ -10,10 +11,10 @@
 - Память Claude перестроена: компактный `CLAUDE.md`, архив `docs/PROJECT-HISTORY.md`,
   навигация `docs/ai/INDEX.md`, контроль размера `tools/check-context-size.sh`
   (запускается хуком SessionStart из `.claude/settings.json`).
-- `_config.yml` исключает `CLAUDE.md`, `docs/`, `.claude/` из сборки сайта.
+- `_config.yml` исключает из сайта CLAUDE.md, README.md, docs/, .claude/, supabase/ и скрипты tools/*.py, tools/*.sh (tools/push-test.html остаётся).
 
 ## Незавершённые задачи
-- [ ] Слияние ветки `claude/context-overflow-autocompact-uspzdj` в `main` — ждёт разрешения владельца.
+- [x] Слияние ветки `claude/context-overflow-autocompact-uspzdj` в `main` (19.12.2026).
 - [ ] Постепенное разделение `docs/PROJECT-HISTORY.md` по модулям (см. ниже).
 - [ ] Решить с владельцем: старые версии CLAUDE.md в истории git содержат телефоны
       клиентов и сотрудников (в текущей версии скрыты). Очистка истории — отдельное решение.

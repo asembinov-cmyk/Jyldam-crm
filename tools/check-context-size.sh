@@ -15,6 +15,11 @@ if [ -d .claude/rules ]; then
   n=$(cat .claude/rules/*.md 2>/dev/null | wc -l)
   [ "$n" -le "$LIMIT" ] || warn ".claude/rules/ содержит $n строк (лимит $LIMIT)."
 fi
+f=docs/ai/CURRENT_STATE.md
+if [ -f "$f" ]; then
+  n=$(wc -l < "$f")
+  [ "$n" -le "$LIMIT" ] || warn "$f содержит $n строк (лимит $LIMIT). Завершённое перенесите в docs/ai/modules/."
+fi
 extra=$(find . -mindepth 2 -maxdepth 4 -name 'CLAUDE.md' -not -path './.git/*' -not -path './.claude/*' 2>/dev/null)
 [ -z "$extra" ] || warn "найдены вложенные CLAUDE.md: $extra"
 exit $fail
