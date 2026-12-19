@@ -276,8 +276,8 @@ async function finTransferSync(src){
   }
   if(src.type!=='expense')return;
   const {data}=await sb.from('finance_entries').select('id,kassa_id,partner_id,amount,entry_date,created_at,seq').eq('transfer_of',src.id);
-  for(const p of data||[]){const pid=src.partner_id||null;const u=await dbUpdate('finance_entries',p.id,{amount:src.amount,comment:finTransferComment(src),partner_id:pid});
-    if(u){const d={date:(p.entry_date||'').slice(0,10)};await finRecalc(p.kassa_id,pid,d);if(p.partner_id&&p.partner_id!==pid)await finRecalc(null,p.partner_id,d);}}
+  for(const p of data||[]){const pid=src.partner_id||null;const sd=(src.entry_date||'').slice(0,10);const u=await dbUpdate('finance_entries',p.id,{amount:src.amount,comment:finTransferComment(src),partner_id:pid,...(sd?{entry_date:sd}:{})});
+    if(u){const d={date:[(p.entry_date||'').slice(0,10),sd].filter(Boolean).sort()[0]};await finRecalc(p.kassa_id,pid,d);if(p.partner_id&&p.partner_id!==pid)await finRecalc(null,p.partner_id,d);}}
 }
 function finCityName(id){return ((S.courier_cities||[]).find(c=>c.id===id)||{}).name||'';}
 /* ЗАРПЛАТА: ОТДЕЛ, ДОЛЖНОСТЬ, СОТРУДНИК (05.12.2026, просьба владельца). Категория с отметкой need_staff
@@ -403,6 +403,7 @@ function finPrListHtml(people,row){
 }
 function finPayrollUi(o){
   let sel=null;const month=localToday().slice(0,7);let hp=finHalfDefault();
+  let resp='',respAll=false,rowDept={}; // (19.12.2026) «Ответственный по ЗП»: отбор его сотрудников, при «из всех отделов» — по всем отделам
   const B=()=>$(o.box);
   const num=v=>parseFloat(String(v).replace(/\s/g,'').replace(',','.'));
   const sync=()=>{
@@ -416,6 +417,7 @@ function finPayrollUi(o){
     const one=$(o.one);if(one)one.style.display=on.length?'none':'';
     const amt=$(o.amount);if(amt){amt.readOnly=!!on.length;if(on.length)amt.value=String(Math.round(sum));}
     sel=on.length?new Map(on.map(c=>[c.dataset.prid,num(box.querySelector(`[data-pramt="${c.dataset.prid}"]`).value)])):null;
+    if(sel)sel._dept=rowDept;
     if(o.after)o.after();
   };
   const hide=()=>{const box=B();if(box){box.style.display='none';box.innerHTML='';}sel=null;const one=$(o.one);if(one)one.style.display='';if($(o.amount))$(o.amount).readOnly=false;if(o.toggle)o.toggle(false);};
@@ -423,12 +425,27 @@ function finPayrollUi(o){
     const box=B();if(!box)return;
     if(!dId||!finCatNeedStaff(($(o.cat).dataset||{}).selid)){hide();return;}
     box.style.display='';if(o.toggle)o.toggle(true);box.innerHTML='<div class="fe-pr-head">Загружаем сотрудников отдела…</div>';
-    const people=(S.profiles||[]).filter(p=>deptInDept(p.id,dId)&&(!pos||deptPositions(p).includes(pos))).sort((a,b)=>(a.full_name||'').localeCompare(b.full_name||'','ru'));
+    const byNm=(a,b)=>(a.full_name||'').localeCompare(b.full_name||'','ru');
+    const deptPeople=(S.profiles||[]).filter(p=>deptInDept(p.id,dId)&&(!pos||deptPositions(p).includes(pos))).sort(byNm);
+    const respIds=[...new Set((S.profiles||[]).map(p=>p.salary_resp_id).filter(Boolean))];
+    if(resp&&!respIds.includes(resp)){resp='';respAll=false;}
+    const people=!resp?deptPeople:(respAll?(S.profiles||[]).filter(p=>p.salary_resp_id===resp&&p.emp_status!=='fired').sort(byNm):deptPeople.filter(p=>p.salary_resp_id===resp));
+    rowDept={};people.forEach(p=>{rowDept[p.id]=deptInDept(p.id,dId)?dId:(typeof deptOf==='function'?deptOf(p.id):'')||null;});
+    const pnm=id=>((S.profiles||[]).find(x=>x.id===id)||{}).full_name||'—';
+    const respHtml=respIds.length?`<div class="fe-pr-half">Ответственный по ЗП: <select data-prresp><option value="">все сотрудники отдела</option>${respIds.map(r=>({r,n:pnm(r),d:deptPeople.filter(p=>p.salary_resp_id===r).length,a:(S.profiles||[]).filter(p=>p.salary_resp_id===r&&p.emp_status!=='fired').length})).sort((x,y)=>(y.d-x.d)||x.n.localeCompare(y.n,'ru')).map(x=>`<option value="${esc(x.r)}" ${x.r===resp?'selected':''}>${esc(x.n)} — в отделе ${x.d} · всего ${x.a}</option>`).join('')}</select>${resp?` <label style="white-space:nowrap"><input type="checkbox" data-prrall ${respAll?'checked':''}> из всех отделов</label>`:''}</div>`:'';
+    const respBind=()=>{const rs=box.querySelector('[data-prresp]');if(rs)rs.onchange=()=>{resp=rs.value;if(!resp)respAll=false;draw(dId,pos);};
+      const ra=box.querySelector('[data-prrall]');if(ra)ra.onchange=()=>{respAll=ra.checked;draw(dId,pos);};};
     const anyHalf=people.some(p=>p.pay_period==='half');
     const [salM,salH]=await Promise.all([finSalLoad(month),anyHalf?finSalLoad(hp.month,hp.half):Promise.resolve({})]);
     if((($(o.dept)||{}).dataset||{}).selid!==dId)return;
     const sal=salM._err?salM:(salH._err?salH:salM);
-    const salOf=p=>p.pay_period==='half'?salH[p.id]:salM[p.id];
+    // (19.12.2026) у сотрудника с должностями в разных отделах — только ЗП должностей ЭТОГО отдела (оклад / проценты — deptShareOf)
+    const salOf=p=>{const src=p.pay_period==='half'?salH:salM;const pm=src&&src._pos&&src._pos[p.id];
+      if(!pm||typeof deptShareOf!=='function'||respAll)return src[p.id];
+      let t=0;Object.keys(pm).forEach(ps=>{if(pos&&ps!==pos)return;const r=pm[ps]||{},sh=deptShareOf(p.id,ps,dId);
+        if(sh==='all')t+=+r.t||0;else if(sh==='base')t+=+r.b||0;else if(sh==='pct')t+=Math.max(0,(+r.t||0)-(+r.b||0));});
+      return Math.round(t);};
+    const posIn=p=>{const a=deptPositions(p).filter(x=>x&&(respAll||typeof deptShareOf!=='function'||deptShareOf(p.id,x,dId)));return a.length?a:deptPositions(p).filter(Boolean);};
     const cpR={};people.forEach(p=>{if(p.courier_no!=null){const r=finCourierRange(p.pay_period||'',hp);cpR[p.id]=r;}});
     const cpKeys=[...new Set(Object.values(cpR).map(r=>r.from+'|'+r.to))];
     const cpRes={};await Promise.all(cpKeys.map(k=>{const [from,to]=k.split('|');return finCpLoad({from,to}).then(d=>{cpRes[k]=d;});}));
@@ -437,14 +454,15 @@ function finPayrollUi(o){
     const hpOpts=(()=>{const a=[];const t=localToday();let [y,m]=t.slice(0,7).split('-').map(Number);
       for(let i=0;i<3;i++){const mm=y+'-'+String(m).padStart(2,'0');a.push([mm,2],[mm,1]);m--;if(!m){m=12;y--;}}
       return a.filter(([mm,h])=>!(mm===t.slice(0,7)&&h===2));})();
-    if(!people.length){box.innerHTML='<div class="fe-pr-head">В отделе нет сотрудников'+(pos?' с этой должностью':'')+'.</div>';sync();return;}
+    if(!people.length){box.innerHTML=respHtml+'<div class="fe-pr-head">'+(resp?'У ответственного нет сотрудников в этом отделе — отметьте «из всех отделов».':'В отделе нет сотрудников'+(pos?' с этой должностью':'')+'.')+'</div>';respBind();sync();return;}
     box.innerHTML=`<div class="fe-pr-head"><label><input type="checkbox" data-prall> Выбрать всех</label><span>Отдел «${esc(deptName(dId))}» · ЗП за расчётный период · ${esc(['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'][+month.slice(5)-1]+' '+month.slice(0,4))}</span></div>
-      ${anyHalf?`<div class="fe-pr-half">«По полмесяца» — за <select data-prhalf>${hpOpts.map(([mm,h])=>`<option value="${mm}|${h}" ${mm===hp.month&&h===hp.half?'selected':''}>${esc(finHalfLabel(mm,h)+' '+mm.slice(0,4))}</option>`).join('')}</select> · заказы за эти дни, оклад — половина</div>`:''}
+      ${respHtml}${anyHalf?`<div class="fe-pr-half">«По полмесяца» — за <select data-prhalf>${hpOpts.map(([mm,h])=>`<option value="${mm}|${h}" ${mm===hp.month&&h===hp.half?'selected':''}>${esc(finHalfLabel(mm,h)+' '+mm.slice(0,4))}</option>`).join('')}</select> · заказы за эти дни, оклад — половина</div>`:''}
       ${sal._err?`<div class="fe-pr-err">Суммы ЗП не загрузились: ${esc(sal._err)} — впишите руками</div>`:''}
       <div class="fe-pr-list">${finPrListHtml(people,p=>{const per=p.pay_period||'';const cp=cpOf(p);const amt=(sal._err?0:finSalForPeriod(salOf(p),per,month))+(cp&&!cp.err?cp.v:0);
-        return `<label class="fe-pr-row"><input type="checkbox" data-prid="${p.id}"><span class="fe-pr-nm">${esc(p.full_name||p.email||'—')}<small>${esc([deptPositions(p).filter(Boolean).join(', '),per?(per==='half'?'за '+finHalfLabel(hp.month,hp.half):FIN_PAY_PERIOD[per]):'период не задан — за месяц',cp?(cp.err?'ставки курьера не загрузились':'ставки курьера за '+cp.r.label+': '+Math.round(cp.v).toLocaleString('ru-RU')+' ₸'):''].filter(Boolean).join(' · '))}</small></span>
+        return `<label class="fe-pr-row"><input type="checkbox" data-prid="${p.id}"><span class="fe-pr-nm">${esc(p.full_name||p.email||'—')}<small>${esc([posIn(p).join(', '),per?(per==='half'?'за '+finHalfLabel(hp.month,hp.half):FIN_PAY_PERIOD[per]):'период не задан — за месяц',cp?(cp.err?'ставки курьера не загрузились':'ставки курьера за '+cp.r.label+': '+Math.round(cp.v).toLocaleString('ru-RU')+' ₸'):''].filter(Boolean).join(' · '))}</small></span>
           <input type="text" inputmode="decimal" data-pramt="${p.id}" value="${amt||''}" placeholder="0"><span class="fe-pr-cur">₸</span></label>`;})}</div>
       <div class="fe-pr-tot"></div>`;
+    respBind();
     const hs=box.querySelector('[data-prhalf]');if(hs)hs.onchange=()=>{const [mm,h]=hs.value.split('|');hp={month:mm,half:+h};draw(dId,pos);};
     box.querySelector('[data-prall]').onchange=ev=>{box.querySelectorAll('[data-prid]').forEach(c=>c.checked=ev.target.checked);sync();};
     box.querySelectorAll('[data-prid]').forEach(c=>c.onchange=sync);
@@ -460,8 +478,9 @@ async function finPayrollSave(pr,base,dId,pos){
   if(!base.partner_id)base={...base,partner_id:FIN_PARTNER_COURIER};
   const bad=[...pr].find(([,a])=>!isFinite(a)||a<0);if(bad){toast('Сумма у «'+finStaffName(bad[0])+'» — число, 0 или больше');return false;}
   const rows=[...pr].map(([sid,a])=>{const pp=(S.profiles||[]).find(x=>x.id===sid);
-    const ps=pos||deptPositions(pp).find(x=>x&&deptOfPos(sid,x)===dId)||deptPositions(pp)[0]||null;
-    return {...base,amount:Math.round(a*100)/100,department_id:dId,position:ps||null,staff_id:sid,city_id:null};});
+    const dd=(pr._dept&&Object.prototype.hasOwnProperty.call(pr._dept,sid))?pr._dept[sid]:dId;
+    const ps=(dd===dId&&pos)||deptPositions(pp).find(x=>x&&deptOfPos(sid,x)===dd)||deptPositions(pp)[0]||null;
+    return {...base,amount:Math.round(a*100)/100,department_id:dd||null,position:ps||null,staff_id:sid,city_id:null};});
   const {data,error}=await sb.from('finance_entries').insert(rows).select();
   if(error){toast('Не сохранено: '+dbErrText(error));return false;}
   const first=(data||[]).slice().sort((x,y)=>(x.seq||0)-(y.seq||0))[0];
@@ -597,7 +616,7 @@ const finBalHtml=n=>{const v=Math.round(+n||0);return v<0?`<span class="fin-neg"
 const FIN_COLUMNS=[
   {key:'date',label:'Дата',sortable:'date',width:150,
     cell:e=>`<td data-label="Дата">${esc(fmtDate(e.entry_date))}${e.created_at?`<small class="cell-time">${esc((fmtLogTime(e.created_at)||{}).time||'')}</small>`:''}</td>`,
-    newCell:()=>`<td data-label="Дата"><input type="date" id="fen_date" readonly tabindex="-1" style="pointer-events:none;background:#eef0f5" title="Дата ставится сама и не меняется" value="${localToday()}"></td>`},
+    newCell:()=>`<td data-label="Дата"><input type="date" id="fen_date" title="Дата проводки — по умолчанию сегодня" value="${localToday()}"></td>`},
   {key:'kassa',label:'Касса',width:170,
     cell:e=>`<td data-label="Касса">${esc(financeKassaName(e.kassa_id))}${isKassaTechnical(e.kassa_id)?' <span class="wh-cat">⚙</span>':''}</td>`,
     newCell:()=>`<td data-label="Касса"><input id="fen_kassa" autocomplete="off" placeholder="Начните печатать…"></td>`},
@@ -1342,7 +1361,7 @@ function financeEntryModal(id){
     </div>
     <div class="fe-sec">Проводка</div>
     <div class="fe-grid">
-      <div class="field"><label>Дата</label><input type="date" id="fe_date" readonly tabindex="-1" class="fe-locked" value="${esc(e?(e.entry_date||'').slice(0,10):localToday())}" title="Дата ставится сама и не меняется"></div>
+      <div class="field"><label>Дата</label><input type="date" id="fe_date" value="${esc(e?(e.entry_date||'').slice(0,10):localToday())}" title="Дата проводки — по умолчанию сегодня"></div>
       <div class="field"><label>Категория ${req} <span id="fe_cat_hint" class="fe-hint"></span></label><input id="fe_cat" autocomplete="off" placeholder="Начните печатать…" value="${e&&e.category_id?esc(financeCategoryName(e.category_id)):''}" data-selid="${e&&e.category_id?esc(e.category_id):''}" data-seltype="${e?esc(e.type):''}"></div>
       <div class="field fe-full" id="fe_sub_field" style="${e&&(e.subcategory_id||finSubPickList(e.category_id).length)?'':'display:none'}"><label>Подкатегория</label><input id="fe_sub" autocomplete="off" placeholder="— без подкатегории —" value="${e&&e.subcategory_id?esc(finSubName(e.subcategory_id)):''}" data-selid="${e&&e.subcategory_id?esc(e.subcategory_id):''}"></div>
       <div class="fe-full fe-grid" id="fe_staff_field" style="${e&&(e.staff_id||finCatNeedStaff(e.category_id))?'':'display:none'};grid-template-columns:repeat(3,minmax(0,1fr))">

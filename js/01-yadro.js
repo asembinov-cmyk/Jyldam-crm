@@ -904,6 +904,12 @@ async function extraStatusSet(sel,table,row,entityLabel){
   const old=row[field]||null,next=extraStatusNorm(kind,sel.value||null);
   if(old===next)return;
   sel.disabled=true;
+  // ВИД МЕНЯЕМ СРАЗУ (19.12.2026, видео: на слабом ноутбуке выбор «не вставал», и человек выбирал по 3–4 раза):
+  // значок показывает новый статус и «сохраняем…», пока база не ответила; отказ — возвращаем прежний
+  const badge0=sel.parentElement&&sel.parentElement.querySelector('.status-badge');
+  const badgeTxt0=badge0?badge0.textContent:'',badgeCss0=badge0?badge0.style.cssText:'';
+  if(badge0){const sh=next||extraStatusDefaultId(kind),so=extraStatusObj(sh)||{};
+    badge0.textContent=(sh?(so.name||'—'):'— нет —')+' · сохраняем…';badge0.style.cssText=extraStatusStyle(so);badge0.style.opacity='.6';}
   let ok=false,err='';
   let at=null,ctl,tot;
   // у заказа Fullfilment смена статуса курьера возвращает статус контроля в «В работе» (правило базы, 07.12.2026)
@@ -917,7 +923,9 @@ async function extraStatusSet(sel,table,row,entityLabel){
     if(ok&&withOrd){row.control_status_id=r.data[0].control_status_id||null;row.deliver_date=r.data[0].deliver_date||null;row.carry_days=r.data[0].carry_days;}}
   catch(e){err=dbErrText(e);}
   sel.disabled=false;
-  if(!ok){sel.value=old||'';toast(EXTRA_STATUS_KINDS[kind]+' не сохранён'+(err?': '+err:' — нет прав или запись удалена'));return;}
+  if(badge0)badge0.style.opacity='';
+  if(!ok){sel.value=old||'';if(badge0){badge0.textContent=badgeTxt0;badge0.style.cssText=badgeCss0;}
+    toast(EXTRA_STATUS_KINDS[kind]+' не сохранён'+(err?': '+err:' — нет прав или запись удалена'));return;}
   row[field]=next;
   if(kind==='courier'){row.courier_status_at=at;row.courier_time=null;      // время к прежнему статусу база стирает
     const td=sel.closest('td'),el=td&&td.querySelector('.xst-at');if(el)el.textContent=next&&at?extraStatusAtText(at):'';
