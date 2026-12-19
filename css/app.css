@@ -4736,18 +4736,28 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 
 /* ── 08.12.2026: «Сумма итого» отличается от «Суммы» — число подкрашено (Fullfilment и «Все заказы») ── */
 .sum-diff{display:inline-block;color:#B45309;background:#FFF1D6;border-radius:6px;padding:1px 7px;font-weight:700}
-/* ── 08.12.2026: розовая строка — «Статус отправки» переведён в «Оплачен». Розовый сильнее зелёного («ОПЛ…») ── */
-.inb2 #inboundTable tbody tr.inb-paid td{background:#FBE1EC}
-.inb2 #inboundTable tbody tr.inb-paid:hover td{background:#F8D3E2}
-.inb2 #inboundTable tbody tr.inb-paid.is-sel td{background:#F3C6D9}
-#orderTable tbody tr.order-row-paid td{background:#FBE1EC!important}
-#orderTable tbody tr.order-row-paid:hover td{background:#F8D3E2!important}
-.oa-table tbody tr.oa-paid td{background:#FBE1EC}
-.oa-table tbody tr.oa-paid:hover td{background:#F8D3E2}
+/* ── 19.12.2026: «Статус отправки» — «Оплачен» зелёным, «Отказ» розовым (были наоборот: оплачен розовым). Сильнее «ОПЛ…» ── */
+.inb2 #inboundTable tbody tr.inb-paid td{background:#CFEED6}
+.inb2 #inboundTable tbody tr.inb-paid:hover td{background:#C0E7C9}
+.inb2 #inboundTable tbody tr.inb-paid.is-sel td{background:#B2DFBD}
+.inb2 #inboundTable tbody tr.inb-ref td{background:#FBE1EC}
+.inb2 #inboundTable tbody tr.inb-ref:hover td{background:#F8D3E2}
+.inb2 #inboundTable tbody tr.inb-ref.is-sel td{background:#F3C6D9}
+#orderTable tbody tr.order-row-paid td{background:#CFEED6!important}
+#orderTable tbody tr.order-row-paid:hover td{background:#C0E7C9!important}
+#orderTable tbody tr.order-row-ref td{background:#FBE1EC!important}
+#orderTable tbody tr.order-row-ref:hover td{background:#F8D3E2!important}
+.oa-table tbody tr.oa-paid td{background:#CFEED6}
+.oa-table tbody tr.oa-paid:hover td{background:#C0E7C9}
+.oa-table tbody tr.oa-ref td{background:#FBE1EC}
+.oa-table tbody tr.oa-ref:hover td{background:#F8D3E2}
 @media (max-width:760px){
-  #inboundTable tbody tr.inb-paid{background:#FBE1EC}
-  #orderTable tbody tr.order-row-paid{background:#FBE1EC}#orderTable tbody tr.order-row-paid td{background:transparent!important}
-  .oa-table tbody tr.oa-paid{background:#FBE1EC}
+  #inboundTable tbody tr.inb-paid{background:#CFEED6}
+  #inboundTable tbody tr.inb-ref{background:#FBE1EC}
+  #orderTable tbody tr.order-row-paid{background:#CFEED6}#orderTable tbody tr.order-row-paid td{background:transparent!important}
+  #orderTable tbody tr.order-row-ref{background:#FBE1EC}#orderTable tbody tr.order-row-ref td{background:transparent!important}
+  .oa-table tbody tr.oa-paid{background:#CFEED6}
+  .oa-table tbody tr.oa-ref{background:#FBE1EC}
 }
 /* ── 08.12.2026: «Заказы» Jyldam — размер пакета и «История звонка» ── */
 .orders-tbl td.td-size .size-chip{display:inline-block;min-width:26px;text-align:center;font-weight:700;border:1px solid var(--line);border-radius:7px;padding:2px 7px;background:#fff}
@@ -5186,8 +5196,10 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
   .inb2 #oaTable td[data-label="№"]{color:#9AA1BA}
   .inb2 #oaTable tbody tr.oa-done td{background:#DFF3E3}
   .inb2 #oaTable tbody tr.oa-done:hover td{background:#D3EDD8}
-  .inb2 #oaTable tbody tr.oa-paid td{background:#FBE1EC}
-  .inb2 #oaTable tbody tr.oa-paid:hover td{background:#F8D3E2}
+  .inb2 #oaTable tbody tr.oa-paid td{background:#CFEED6}
+  .inb2 #oaTable tbody tr.oa-ref td{background:#FBE1EC}
+  .inb2 #oaTable tbody tr.oa-paid:hover td{background:#C0E7C9}
+  .inb2 #oaTable tbody tr.oa-ref:hover td{background:#F8D3E2}
   .inb2 #oaTable .oa-note{display:inline-block;max-width:260px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
   .inb2 .oa-pgbar .oa-selinfo{font-size:13px;color:#4A5270}
 }

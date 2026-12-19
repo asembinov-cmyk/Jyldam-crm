@@ -2414,7 +2414,7 @@ async function inbKetCellChange(sel,o,field){
   const changes=[{field,label,old:nm(old),new:nm(String(o[field]))}];
   const tr=sel.closest('tr');
   // розовая строка — «Статус отправки: Оплачен» (08.12.2026)
-  if(tr)tr.classList.toggle('inb-paid',String(o.send_status==null?'':o.send_status)==='5');
+  if(tr){tr.classList.toggle('inb-paid',String(o.send_status==null?'':o.send_status)==='5');tr.classList.toggle('inb-ref',String(o.send_status==null?'':o.send_status)==='4');}
   // «На доставку» ставит статус курьера «УТОЧНИТЬ» (правило базы delivery_utochnit_auto) — показываем сразу
   if('courier_status_id' in row&&(row.courier_status_id||null)!==(o.courier_status_id||null))inbCourierStApply(o,row,tr);
   // база могла сменить наш статус заказа — показываем его в соседней ячейке без перерисовки таблицы
@@ -2475,9 +2475,20 @@ function inbCourierSelectOptions(cur,emptyText){
   const list=[..._inbCourierDir].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ru'));
   let h=`<option value="">${esc(emptyText||'— не назначен —')}</option>`;
   if(ck&&!list.some(c=>String(c.no)===ck))h+=`<option value="${esc(String(cur).trim())}" selected>№ ${esc(String(cur).trim())}</option>`;
-  h+=list.map(c=>`<option value="${esc(String(c.no))}" ${String(c.no)===ck?'selected':''}>${esc(c.name||('№ '+c.no))}</option>`).join('');
+  h+=list.map(c=>`<option value="${esc(String(c.no))}" ${String(c.no)===ck?'selected':''}>${esc((c.name?c.name+' · ':'')+'№ '+c.no+(c.city?' · '+c.city:''))}</option>`).join('');
   return h;
 }
+// поиск в списке <select> (19.12.2026): поле над списком сужает пункты по тексту; выбранный и пустой пункт остаются
+function selFilter(id,q){
+  const sel=$(id);if(!sel)return;
+  if(!sel._all)sel._all=[...sel.options].map(o=>({v:o.value,t:o.textContent}));
+  const cur=sel.value,n=s=>String(s||'').toLowerCase().replace(/ё/g,'е');
+  const ws=n(q).split(/\s+/).filter(Boolean);
+  const keep=sel._all.filter(o=>!o.v||o.v===cur||ws.every(w=>n(o.t).includes(w)));
+  sel.innerHTML=keep.map(o=>`<option value="${esc(o.v)}"${o.v===cur?' selected':''}>${esc(o.t)}</option>`).join('');
+  const hit=keep.filter(o=>o.v);if(ws.length&&hit.length===1&&!cur){sel.value=hit[0].v;}
+}
+function selSearchHtml(id,ph){return `<input type="search" placeholder="${esc(ph||'Поиск курьера: имя, номер, город')}" oninput="selFilter('${id}',this.value)" style="width:100%;margin-bottom:6px">`;}
 function inbCourierName(no){const n=String(no||'').trim();if(!n)return '';const k=/^\d{1,7}$/.test(n)?String(parseInt(n,10)):n;const c=_inbCourierDir.find(x=>String(x.no)===k);return c?c.name:'';}
 // подсказки при вводе: номера курьеров и номера, уже стоящие у заказов в памяти
 function inbCourierNos(){
@@ -2702,7 +2713,7 @@ async function inbBulkEditModal(){
     <div class="grid2">
       <div class="field"><label>Статус отправки</label><select id="ibeSend">${kopts('send_status')}</select></div>
       <div class="field"><label>Статус посылки</label><select id="ibeKz">${kopts('status_kz')}</select></div>
-      <div class="field"><label>Назначить курьера</label><select id="ibeCno">${inbCourierSelectOptions('',keep)}</select></div>
+      <div class="field"><label>Назначить курьера</label>${selSearchHtml('ibeCno')}<select id="ibeCno">${inbCourierSelectOptions('',keep)}</select></div>
       <div class="field"><label>Назначить дату доставки</label><input type="date" id="ibeDate" value="">
         <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="btn sm ghost" data-ibedate="${esc(td)}">Сегодня</button><button type="button" class="btn sm ghost" data-ibedate="${esc(tm)}">Завтра</button><button type="button" class="btn sm ghost" data-ibedate="">Не менять</button></div></div>
     </div>

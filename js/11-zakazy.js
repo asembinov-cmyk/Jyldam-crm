@@ -288,7 +288,7 @@ async function orderKetStatusSet(sel,o,kind){
   if(!row){toast(label+': не сохранено — '+(err||(r&&r.error?dbErrText(r.error):'нет прав или заказ удалён')),6000);sel.value=old;return;}
   Object.assign(o,row);
   const b=sel.parentElement.querySelector('.status-badge');if(b)b.outerHTML=orderKetBadge(o,kind);
-  const _tr=sel.closest('tr');if(_tr)_tr.classList.toggle('order-row-paid',orderRowPaid(o));
+  const _tr=sel.closest('tr');if(_tr){_tr.classList.toggle('order-row-paid',orderRowPaid(o));_tr.classList.toggle('order-row-ref',orderRowRef(o));}
   logAction('update','orders',{entity_id:o.id,entity_label:orderLabel(o),changes:[{field,label,old:nm(old),new:nm(next)}]});
   toast(label+': '+nm(next)+(isBaraholkaOrder(o)?'':' · уйдёт и в KET'));
 }
@@ -368,7 +368,7 @@ async function ordersBulkEditModal(){
       <div class="field"><label>Статус посылки</label><select id="obeKz">${ketOpts('kz')}</select></div>`:''}
       <div class="field"><label>Назначить дату доставки</label><input type="date" id="obeDate" value="">
         <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="btn sm ghost" data-obedate="${esc(td)}">Сегодня</button><button type="button" class="btn sm ghost" data-obedate="${esc(tm)}">Завтра</button><button type="button" class="btn sm ghost" data-obedate="">Не менять</button></div></div>
-      ${(orderCourierNoReady()&&typeof inbCourierSelectOptions==='function')?`<div class="field"><label>Назначить курьера</label><select id="obeCno">${inbCourierSelectOptions('',keep)}</select></div>`:''}
+      ${(orderCourierNoReady()&&typeof inbCourierSelectOptions==='function')?`<div class="field"><label>Назначить курьера</label>${selSearchHtml('obeCno')}<select id="obeCno">${inbCourierSelectOptions('',keep)}</select></div>`:''}
       ${orderCourierStatusReady()?`<div class="field"><label>Статус курьера</label><select id="obeCst">${extraStatusOptions('courier','',keep)}</select></div>`:''}
     </div>
     <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0 10px"><input type="checkbox" id="obeCourOnly" ${(cour&&ordersMode!=='mail')?'checked':''}> только курьерским заказам</label>
@@ -3680,6 +3680,7 @@ let _ordersStateReady=false,_ordersStateLast='';
 function ordersStateKey(){return S.me&&S.me.id?'ordersFilters:'+S.me.id:'';}
 function ordersStateSave(force){
   if(!_ordersStateReady)return;
+  if(typeof isAdmin==='function'&&isAdmin())return;   // администратору фильтры не запоминаются
   const k=ordersStateKey();if(!k)return;
   try{
     const f={};
@@ -3712,12 +3713,12 @@ function ordersStateRestore(){
   return true;
 }
 window.addEventListener('pagehide',()=>{try{ordersStateSave(true);}catch(e){}});
-// Администратор: каждый вход в Jyldam — все фильтры сняты, «Оплата: сегодня»; сохранённые фильтры не возвращаются
+// Администратор: каждый вход в Jyldam — все фильтры сняты, «Добавлен: сегодня»; фильтры не запоминаются
 function ordersAdminDefaults(){
   if(typeof isAdmin!=='function'||!isAdmin())return;
   const t=localToday();
   Object.keys(of).forEach(k=>{of[k]='';});
-  of.payFrom=t;of.payTo=t;
+  of.createFrom=t;of.createTo=t;
   _ordersStateReady=true;ordersDateInit=true;ordersPage=1;
   if(typeof ketSelected!=='undefined'){ketSelected.clear();ketSelectAll=false;}
 }
@@ -3941,7 +3942,7 @@ function drawOrders(){
         : (orderChatTag(o)||'<span style="color:var(--line)">—</span>');
       // ЗЕЛЁНАЯ СТРОКА — статус курьера с зелёной отметкой (все «ОПЛ…»), как в «CPA трафике» (просьба владельца 05.12.2026)
       const _ocs=o.courier_status_id&&(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
-      return `<tr data-orow="${o.id}" style="cursor:pointer" class="${o.via_integration?'order-row-api':''}${_ocs&&_ocs.tone==='green'?' order-row-done':''}${orderRowPaid(o)?' order-row-paid':''}" title="${o.via_integration?'Пришёл от партнёра напрямую через API-интеграцию':''}">
+      return `<tr data-orow="${o.id}" style="cursor:pointer" class="${o.via_integration?'order-row-api':''}${_ocs&&_ocs.tone==='green'?' order-row-done':''}${orderRowPaid(o)?' order-row-paid':''}${orderRowRef(o)?' order-row-ref':''}" title="${o.via_integration?'Пришёл от партнёра напрямую через API-интеграцию':''}">
       <td data-label="№" class="ord-n">${startIdx+i+1}</td>
       ${staff?`<td data-label="" onclick="event.stopPropagation()"><input type="checkbox" class="ketChk" data-ketchk="${o.id}" ${ketSelected.has(o.id)?'checked':''} ${o.ket_id?'title="Уже отправлен в KET"':''}></td>`:''}
       ${noPhoto?'':`<td data-label="Фото">${photoCell}</td>`}
@@ -5838,6 +5839,7 @@ function orderGoodsLines(o){
 /* РОЗОВАЯ СТРОКА — «Статус отправки» переведён в «Оплачен» (просьба владельца 08.12.2026). Код KET «Оплачен» — 5.
    Розовый сильнее зелёного («ОПЛ…» у курьера): видно, какие доставленные заказы уже закрыты оплатой. */
 function orderRowPaid(o){return !!o&&ordersMode!=='baraholka'&&String(o.ket_send_status==null?'':o.ket_send_status)==='5';}
+function orderRowRef(o){return !!o&&ordersMode!=='baraholka'&&String(o.ket_send_status==null?'':o.ket_send_status)==='4';}
 function ordersCallBtn(o){
   if(!isStaff()||typeof callAvailable!=='function'||!callAvailable())return '';
   const d=typeof phoneStored==='function'?phoneStored(String(o.phone||'')):'';

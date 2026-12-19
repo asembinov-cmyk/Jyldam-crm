@@ -188,7 +188,7 @@ function oaRowHtml(r,i){
   c['Статус оплаты Pay']=typeof kpsCell==='function'?kpsCell(r.sec==='cpa'?'cpa':'orders',r):'<td data-label="Статус оплаты Pay">—</td>';
   c['Трек']=`<td data-label="Трек">${r.track?`<span class="id-copy">${esc(r.track)}${typeof copyBtn==='function'?copyBtn(r.track):''}</span>`:'—'}</td>`;
   c['Комментарий']=`<td data-label="Комментарий">${note?`<span class="oa-note" title="${esc(note)}">${esc(note)}</span>`:'—'}</td>`;
-  return `<tr class="oa-row oa-${r.sec}${oaSel.has(r.id)?' is-sel':''}${oaCstGreen(r)?' oa-done':''}${String(r.ks==null?'':r.ks)==='5'?' oa-paid':''}" data-oaid="${esc(r.id)}" data-oasec="${esc(r.sec)}">
+  return `<tr class="oa-row oa-${r.sec}${oaSel.has(r.id)?' is-sel':''}${oaCstGreen(r)?' oa-done':''}${String(r.ks==null?'':r.ks)==='5'?' oa-paid':''}${String(r.ks==null?'':r.ks)==='4'?' oa-ref':''}" data-oaid="${esc(r.id)}" data-oasec="${esc(r.sec)}">
     <td class="oa-ck" data-label="Отметить"><input type="checkbox" data-oack="${esc(r.id)}" ${oaSel.has(r.id)?'checked':''} aria-label="Отметить заказ"></td>
     <td data-label="№">${(oaPage-1)*oaPer+i+1}</td>
     ${oaCols().map(k=>c[k]||'<td>—</td>').join('')}
@@ -494,7 +494,7 @@ async function oaBulkModal(){
       <div class="field"><label>Статус отправки</label><select id="oabSend">${kopts('send_status')}</select></div>
       <div class="field"><label>Статус посылки</label><select id="oabKz">${kopts('status_kz')}</select></div>
       <div class="field"><label>Статус курьера</label><select id="oabCst">${extraStatusOptions('courier','',keep)}</select></div>
-      <div class="field"><label>Назначить курьера</label><select id="oabCno">${inbCourierSelectOptions('',keep)}</select></div>
+      <div class="field"><label>Назначить курьера</label>${selSearchHtml('oabCno')}<select id="oabCno">${inbCourierSelectOptions('',keep)}</select></div>
       <div class="field"><label>Назначить дату доставки</label><input type="date" id="oabDate" value="">
         <div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="btn sm ghost" data-oabdate="${esc(td)}">Сегодня</button><button type="button" class="btn sm ghost" data-oabdate="${esc(tm)}">Завтра</button><button type="button" class="btn sm ghost" data-oabdate="">Не менять</button></div></div>
     </div>

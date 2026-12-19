@@ -865,6 +865,7 @@ let _inbStateReady=false;
 function inbStateKey(){return S.me&&S.me.id?'inbFilters:'+S.me.id:'';}
 function inbStateSave(){
   if(!_inbStateReady)return;
+  if(typeof isAdmin==='function'&&isAdmin())return;   // администратору фильтры не запоминаются
   const k=inbStateKey();if(!k)return;
   try{
     const f={};
@@ -904,11 +905,13 @@ function inbStateRestore(){
   return true;
 }
 window.addEventListener('pagehide',()=>{try{inbStateSave();}catch(e){}});
-// Администратор: каждый вход в Fullfilment — все фильтры сняты, «Оплата: сегодня»; сохранённые фильтры не возвращаются
+// Администратор: каждый вход в Fullfilment — все фильтры сняты, «Добавлен: сегодня»; фильтры не запоминаются
 function inbAdminDefaults(){
   if(typeof isAdmin!=='function'||!isAdmin())return;
   const t=localToday();
-  inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:'',dateTo:'',delFrom:'',delTo:'',payFrom:t,payTo:t,courierStatus:'',courierNo:'',partnerExt:'',kps:'',cities:[],admins:[]};
+  inbFilter={q:'',partner:'',delivery:'',status:'',callStatus:'',statusKz:'',orderStatus:'',orderStatusPost:'',dateFrom:t,dateTo:t,delFrom:'',delTo:'',payFrom:'',payTo:'',courierStatus:'',courierNo:'',partnerExt:'',kps:''};
+  INB_STATE_ARR.forEach(x=>{inbFilter[x]=[];});
+  inbSort={key:'',dir:1};
   inbColFilters={};inbPage=1;inbSelectAll=false;
   if(typeof inbSelected!=='undefined')inbSelected.clear();
   if(typeof inbBulkLeave==='function')inbBulkLeave();
@@ -1776,7 +1779,7 @@ function inbRowHtml(o,ctx){
   // меню строки (открыть заказ, удалить) — inbRowMenu в js/37-cpa.js
   // статус курьера с зелёной отметкой (ОПЛ…, ВЫЕЗД ДВАЖДЫ…) — заказ доставлен: строка зелёная целиком
   const _cs=o.courier_status_id&&(S.extraStatuses||[]).find(x=>x.id===o.courier_status_id);
-  return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}${_inbOpenRows.has(o.id)?' inb-open':''}${_cs&&_cs.tone==='green'?' inb-done':''}${String(o.send_status==null?'':o.send_status)==='5'?' inb-paid':''}" style="cursor:pointer">
+  return `<tr data-inbrow="${o.id}" class="${inbSelected.has(o.id)?'is-sel':''}${_inbOpenRows.has(o.id)?' inb-open':''}${_cs&&_cs.tone==='green'?' inb-done':''}${String(o.send_status==null?'':o.send_status)==='5'?' inb-paid':''}${String(o.send_status==null?'':o.send_status)==='4'?' inb-ref':''}" style="cursor:pointer">
           ${ctx.selOn?`<td class="inb-chk" onclick="event.stopPropagation()"><input type="checkbox" class="inbChk" data-inbchk="${o.id}" ${inbSelected.has(o.id)?'checked':''}></td>`:''}
           ${ctx.cols.map(c=>c.cell(o)).join('').replace(/>—<\/td>/g,' data-e="1">—</td>')}
           <td data-label="" class="cell-actions inb-rowact"><button type="button" class="inb-more" data-inbmore="${o.id}" data-candel="${ctx.admin?1:''}" title="Действия с заказом">⋯</button></td>
