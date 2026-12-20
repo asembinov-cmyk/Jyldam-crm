@@ -5259,3 +5259,60 @@ html:has(.dc2),body:has(.dc2){overscroll-behavior-y:none}
 .perf-dds{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:999px;background:#E6F4EA;color:#1E7A3C;font-size:11px;font-weight:700;vertical-align:1px}
 /* реестр платежей почты (js/59) */
 .pb-card{background:#F3F5FB;border:1px solid var(--line,#E3E7F0);border-radius:12px;padding:8px 14px;min-width:120px}
+/* ВХОД В БРАУЗЕРЕ — в стиле кабинета партнёра (partner.html), 20.12.2026. Разметку дополняет js/19 (webLogin). */
+html.web-login .login-bg{display:none}
+html.web-login .login-wrap{grid-template-columns:minmax(0,49fr) minmax(0,51fr);place-items:stretch;padding:0;min-height:100vh;min-height:100dvh;
+  background:#fff;overflow:visible;font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;color:#0f1a3a}
+html.web-login .login-wrap::before,html.web-login .login-wrap::after{content:none}
+.wl-l{position:relative;overflow:hidden;color:#fff;background:linear-gradient(165deg,#2343b4 0%,#173596 45%,#0c2780 100%);padding:66px 80px 60px;display:flex;flex-direction:column}
+.wl-wm{position:absolute;right:-12%;bottom:-24%;width:88%;max-width:640px;fill:#fff;opacity:.055;pointer-events:none}
+.wl-logo{position:relative;height:48px;width:auto;align-self:flex-start}
+.wl-mid{position:relative;margin:auto 0}
+.wl-eye{color:#ffc21a;font-weight:800;font-size:15px;letter-spacing:.09em;text-transform:uppercase}
+.wl-l h2{font-family:'Inter',system-ui,sans-serif;font-size:60px;line-height:1.04;font-weight:800;letter-spacing:-.03em;margin:18px 0 38px;color:#fff}
+.wl-feats{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:24px}
+.wl-feats li{display:flex;align-items:center;gap:16px}
+.wl-ic{width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.12);color:#ffc21a;display:flex;align-items:center;justify-content:center;flex:none}
+.wl-ic svg{width:20px;height:20px}
+.wl-feats b{display:block;font-size:17px;font-weight:700}
+.wl-feats small{display:block;font-size:14.5px;color:rgba(214,224,255,.78);margin-top:2px}
+.wl-foot{position:relative;color:rgba(214,224,255,.62);font-size:14.5px;font-weight:600}
+html.web-login .login-card{align-self:center;justify-self:center;width:100%;max-width:426px;margin:48px 32px;padding:0;background:none;backdrop-filter:none;border:0;box-shadow:none;border-radius:0}
+html.web-login .login-card .brand{display:none}
+html.web-login .login-card h1{font-family:'Inter',system-ui,sans-serif;font-size:34px;font-weight:800;letter-spacing:-.02em;color:#0f1a3a;margin:0}
+html.web-login .login-card p.hint{margin:10px 0 26px;color:#5d6984;font-size:16px}
+html.web-login .login-card .field{margin:0 0 4px;gap:8px;position:relative}
+html.web-login .login-card .field label{font-size:14px;font-weight:700;color:#0f1a3a;margin-top:14px}
+html.web-login .login-card .field input{height:54px;border:1.5px solid #dfe4f0;border-radius:14px;background:#f5f7fc;font-size:16.5px;padding:0 16px;color:#0f1a3a;outline:none;transition:border-color .15s,box-shadow .15s,background .15s}
+html.web-login .login-card .field input:focus{border-color:#2c46c8;background:#fff;box-shadow:0 0 0 4px rgba(44,70,200,.12);outline:none}
+html.web-login .login-card .field input::placeholder{color:#97a1b8}
+html.web-login .login-card .wl-pw input{padding-right:56px}
+.wl-eye-btn{position:absolute;right:5px;bottom:4px;width:46px;height:46px;border:0;background:transparent;color:#7c87a3;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:10px}
+.wl-eye-btn svg{width:21px;height:21px}
+html.web-login #loginBtn{height:56px;margin-top:22px;border:0;border-radius:14px;background:#2c46c8;color:#fff;font-size:17px;font-weight:800;box-shadow:0 16px 30px -16px rgba(44,70,200,.8)}
+html.web-login #loginBtn:hover{background:#2238a8;transform:none}
+html.web-login .login-card .err{color:#c0392b;font-size:14px;font-weight:600;margin-top:10px;min-height:0}
+.wl-sep{height:1px;background:#e4e8f1;margin:22px 0 18px}
+.wl-reg{display:flex;align-items:center;gap:14px;padding:14px 16px;border:1.5px solid #dfe4f0;border-radius:14px;text-decoration:none;color:#0f1a3a;transition:border-color .15s,background .15s}
+.wl-reg:hover{border-color:#2c46c8;background:#f7f9ff}
+.wl-reg b{display:block;font-size:15.5px;font-weight:800}
+.wl-reg small{display:block;font-size:13.5px;color:#5d6984;margin-top:1px}
+.wl-ic2{width:40px;height:40px;border-radius:11px;background:#fff4d1;color:#9a6a00;display:flex;align-items:center;justify-content:center;flex:none}
+.wl-ic2 svg{width:20px;height:20px}
+.wl-wa{margin-top:16px;font-size:14.5px;color:#46526d;line-height:1.5}
+.wl-wa a{color:#16692f;font-weight:800;text-decoration:none}
+.wl-wa a:hover{text-decoration:underline}
+@media(max-width:1100px){.wl-l{padding:52px 48px 48px}.wl-l h2{font-size:50px}}
+@media(max-width:860px){
+  html.web-login .login-wrap{grid-template-columns:1fr;grid-template-rows:auto 1fr;align-content:start}
+  .wl-l{padding:28px 22px 30px}
+  .wl-logo{height:34px}
+  .wl-mid{margin:26px 0 0}
+  .wl-l h2{font-size:36px;margin:10px 0 22px}
+  .wl-feats{gap:14px}
+  .wl-foot{margin-top:22px}
+  .wl-wm{width:120%;right:-40%;bottom:-40%}
+  html.web-login .login-card{align-self:start;max-width:none;width:auto;margin:0;padding:28px 22px 40px}
+  html.web-login .login-card h1{font-size:28px}
+}
+@media(max-width:600px){.wl-feats,.wl-foot{display:none}.wl-l h2{margin-bottom:0}.wl-mid{margin-top:22px}}

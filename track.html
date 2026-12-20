@@ -1270,6 +1270,8 @@
   if (sp.get('k')) qrEnter(sp.get('k'));
   else if (sp.get('q')) { $('q').value = sp.get('q'); track(); }
   else if (location.hash === '#shop' || location.hash === '#courier') { document.querySelector('.tabs').classList.add('only'); tab('courier', true); }
+  // #shopreg — «Регистрация магазина» с экрана входа CRM в браузере: сразу кабинет магазина на вкладке «Регистрация»
+  else if (location.hash === '#shopreg') { document.querySelector('.tabs').classList.add('only'); tab('courier', true); if (!localStorage.getItem(PAT)) { paMode = 'reg'; $('heroH').textContent = 'Регистрация магазина'; $('heroP').textContent = 'Кабинет магазина: вызов курьера, заказы и выплаты.'; } ccPartnerShow(''); }
   else if (location.hash === '#my' || localStorage.getItem(LS)) tab('my', true);
 /* ═══ КАБИНЕТ МАГАЗИНА — новый вид по макету владельца (14.12.2026) ═══
    Главная: вызов курьера одной кнопкой → форма заказа (ИИ разбирает вставленный текст) → «Заказ сохранён».

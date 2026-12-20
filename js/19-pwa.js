@@ -262,3 +262,58 @@
   };
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
 })();
+
+/* ЭКРАН ВХОДА В БРАУЗЕРЕ — в стиле кабинета партнёра partner.html (просьба владельца 20.12.2026):
+   слева синяя панель (на телефоне — синяя шапка), справа форма «телефон и пароль».
+   Ссылок «Где моя посылка» и «Вызвать курьера» нет — это делает сайт; вместо них
+   регистрация магазина (track.html#shopreg) и «Нет доступа? Написать менеджеру».
+   Вид — правила html.web-login в CSS. В приложении (app-ios) не действует. */
+(function webLogin(){
+  const inApp = /JyldamApp/i.test(navigator.userAgent || '') || /[?&]app=ios/.test(location.search);
+  if(inApp) return;
+  document.documentElement.classList.add('web-login');
+  const WA_STAFF = '77475785855';
+  const ic = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+  const setup = () => {
+    const card = document.querySelector('.login-card');
+    if(!card || card.dataset.web) return;
+    card.dataset.web = '1';
+    const wrap = card.parentNode;
+    const side = document.createElement('aside');
+    side.className = 'wl-l';
+    side.innerHTML = '<svg class="wl-wm" viewBox="0 0 270 270" aria-hidden="true"><path fill-rule="evenodd" d="m 6,6 h 220.5 l 39,39 V 261 H 46.5 L 6,220.5 Z m 28.5,27 h 158.25 l 43.5,42.75 -156,156 L 36,187.5 130.5,93 h -96 z m 142.5,102 60,60 v 37.5 h -60 z"/></svg>'
+      + '<img class="wl-logo" src="assets/logo-white.svg" alt="Jyldam Logistics">'
+      + '<div class="wl-mid"><div class="wl-eye">Jyldam Logistics</div><h2>Кабинет<br>Jyldam</h2>'
+      + '<ul class="wl-feats">'
+      + '<li><span class="wl-ic">' + ic('<path d="M2.5 6.5h11v9h-11z"/><path d="M13.5 9.5h4l3 3.2v2.8h-7z"/><circle cx="6.5" cy="17.2" r="1.8"/><circle cx="17" cy="17.2" r="1.8"/>') + '</span><div><b>Сотрудникам и курьерам</b><small>Заказы, сортировка, доставка и расчёты</small></div></li>'
+      + '<li><span class="wl-ic">' + ic('<path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5h16v2a3 3 0 0 1-5.3 1.9 3 3 0 0 1-5.4 0A3 3 0 0 1 4 11.5z"/><path d="M5.5 13.5V20h13v-6.5"/>') + '</span><div><b>Магазинам-партнёрам</b><small>Вызов курьера, заказы и выплаты</small></div></li>'
+      + '<li><span class="wl-ic">' + ic('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>') + '</span><div><b>Приложение для iPhone</b><small>Тот же кабинет — в App Store</small></div></li>'
+      + '</ul></div><div class="wl-foot">Доставка по всему Казахстану</div>';
+    wrap.insertBefore(side, card);
+    const h = card.querySelector('h1'); if(h) h.textContent = 'Вход';
+    const hint = card.querySelector('p.hint'); if(hint) hint.textContent = 'Введите номер телефона и пароль.';
+    const login = document.getElementById('email'), pass = document.getElementById('password');
+    if(login) login.placeholder = '+7 (___) ___-__-__';
+    if(pass){
+      pass.placeholder = 'Пароль';
+      const eye = document.createElement('button');
+      eye.type = 'button'; eye.className = 'wl-eye-btn'; eye.setAttribute('aria-label', 'Показать пароль');
+      const icon = open => ic('<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>' + (open ? '' : '<path d="M4 4l16 16"/>'));
+      eye.innerHTML = icon(false);
+      eye.onclick = () => { const show = pass.type === 'password'; pass.type = show ? 'text' : 'password'; eye.innerHTML = icon(show); };
+      pass.parentNode.classList.add('wl-pw');
+      pass.parentNode.appendChild(eye);
+    }
+    card.querySelectorAll('a[href^="track.html"]').forEach(a => a.remove());
+    const btn = document.getElementById('loginBtn');
+    if(btn) btn.textContent = 'Войти в кабинет';
+    const more = document.createElement('div');
+    more.className = 'wl-more';
+    more.innerHTML = '<div class="wl-sep"></div>'
+      + '<a class="wl-reg" href="track.html#shopreg"><span class="wl-ic2">' + ic('<path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5h16v2a3 3 0 0 1-5.3 1.9 3 3 0 0 1-5.4 0A3 3 0 0 1 4 11.5z"/><path d="M5.5 13.5V20h13v-6.5"/>') + '</span>'
+      + '<span><b>Регистрация магазина</b><small>Нет кабинета? Подключите магазин за минуту</small></span></a>'
+      + '<div class="wl-wa">Нет доступа или забыли пароль? <a href="https://wa.me/' + WA_STAFF + '" target="_blank" rel="noopener">Написать менеджеру</a></div>';
+    card.appendChild(more);
+  };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
+})();
