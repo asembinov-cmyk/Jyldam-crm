@@ -4,7 +4,7 @@
 Лимит — 100 строк (проверяет tools/check-context-size.sh): завершённое
 переносить в docs/ai/modules/<модуль>.md, не копить здесь.
 
-Последнее обновление: 20.12.2026
+Последнее обновление: 21.12.2026
 
 ## Состояние
 - CRM работает в проде (GitHub Pages, ветка `main`, jyldam-crm.kz).
@@ -14,6 +14,9 @@
 - `_config.yml` исключает из сайта CLAUDE.md, README.md, docs/, .claude/, supabase/ и скрипты tools/*.py, tools/*.sh (tools/push-test.html остаётся).
 
 ## Незавершённые задачи
+- [ ] Почтовые индексы новых областей (17 Шымкент, 18 Абайская, 19 Туркестанская,
+      20 Улытауская) 21.12.2026: CRM (`KP_REAL_INDEX`), track.html и функции базы (db/198)
+      принимают 01–20. `green-assistant` 2026-12-21.1 подготовлен, ждёт выкладки.
 - [x] Слияние ветки `claude/context-overflow-autocompact-uspzdj` в `main` (19.12.2026).
 - [x] Ассистент WhatsApp: кеш правил и Sonnet для простых сообщений, `green-assistant`
       версии `2026-12-20.1` (20.12.2026), подробности — `docs/ai/modules/whatsapp-assistant.md`.
