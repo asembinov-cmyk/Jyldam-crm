@@ -19,6 +19,7 @@ let perfFinBusy=null;
 const perfDdsCache={};      // ключ периода -> {at, data:{rows:[{staff_id,position,department_id,n,s,last}]}, err} — выплаты ЗП через ДДС
 let perfDdsBusy=null;
 const perfPartOpen={};       // какие таблицы партнёров раскрыты (память вкладки)
+const perfSalLast={};        // ключ периода -> {sum, ppl, ready} — итог «Зарплат по отделам» для карточки сверху
 
 function perfCan(){return typeof isAdmin==='function'&&isAdmin();}
 function perfDay(ts){return ts?new Date(Date.parse(ts)+5*3600e3).toISOString().slice(0,10):'';}
@@ -149,24 +150,99 @@ async function renderPerf(){
       <td data-label="Барахолка · заказов" class="num">${perfNum(x.bn)}${avg(x.bn,x.bs,t)}</td><td data-label="Барахолка · сумма" class="num">${perfMoney(x.bs)}</td>
       <td data-label="Fullfilment · заказов" class="num">${perfNum(x.fn)}${avg(x.fn,x.fs,t)}</td><td data-label="Fullfilment · сумма" class="num">${perfMoney(x.fs)}</td></tr>`;};
     const dname=d=>{const[y,mo,dd]=d.split('-');const wd=['вс','пн','вт','ср','чт','пт','сб'][new Date(Date.UTC(+y,+mo-1,+dd)).getUTCDay()];return `${dd}.${mo} <span class="muted">${wd}</span>`;};
-    body=`<div class="table-scroll"><table class="resp-table perf-table">
-      <thead><tr><th rowspan="2">Дата</th><th colspan="2">Всего</th><th colspan="2">Jyldam + Барахолка</th><th colspan="2">Jyldam</th><th colspan="2">Барахолка</th><th colspan="2">Fullfilment</th></tr>
-      <tr><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th><th>Заказов</th><th>Сумма</th></tr></thead>
+    body=perfChartHtml(c.days,ds)+`<details class="perf-days" data-pp="days"${perfPartOpen.days===false?'':' open'}><summary>Таблица по дням <span class="muted">· ${perfNum(ds.length)} ${ds.length===1?'день':'дн.'}</span></summary>
+      <div class="table-scroll"><table class="resp-table perf-table perf-daytable">
+      <thead><tr><th rowspan="2">Дата</th><th colspan="2" class="g-all">Всего</th><th colspan="2" class="g-jb">Jyldam + Барахолка</th><th colspan="2" class="g-j">Jyldam</th><th colspan="2" class="g-b">Барахолка</th><th colspan="2" class="g-f">Fullfilment</th></tr>
+      <tr><th class="g-all">Заказов</th><th class="g-all">Сумма</th><th class="g-jb">Заказов</th><th class="g-jb">Сумма</th><th class="g-j">Заказов</th><th class="g-j">Сумма</th><th class="g-b">Заказов</th><th class="g-b">Сумма</th><th class="g-f">Заказов</th><th class="g-f">Сумма</th></tr></thead>
       <tbody>${row(rng?'<b>Итого за период</b>':'<b>Итого за месяц</b>',tot,'perf-total')}${ds.length?ds.map(d=>row(dname(d),c.days[d])).join(''):`<tr><td colspan="11" class="empty">Заказов за ${rng?'период':'месяц'} нет</td></tr>`}</tbody>
-    </table></div>`;
+    </table></div></details>`;
   }
-  main.innerHTML=moduleHead({title:'Результативность',sub:'Созданные заказы по дням · Jyldam без Барахолки · Барахолка отдельно · Fullfilment — по тарифу доставки партнёра',
+  // разделы считаем до шапки: карточкам сверху нужны их итоги (зарплаты, расход, почта)
+  const okT=c&&!c.err?tot:null;
+  const secFin=perfFinHtml(k,'income',okT)+perfFinHtml(k,'expense')+perfPostHtml(k);
+  const secSal=perfSalHtml(k);
+  const secParts=perfPartsHtml(k);
+  main.innerHTML=`<div class="perf-wrap">`+moduleHead({title:'Результативность',sub:'Созданные заказы по дням · Jyldam без Барахолки · Барахолка отдельно · Fullfilment — по тарифу доставки партнёра',
     actions:nav,
-    hero:c&&!c.err?{k:'Итого за '+perfLbl(k),v:perfMoney(tot.js+tot.bs+tot.fs)}:null,
-    stats:c&&!c.err?[{v:perfNum(tot.jn+tot.bn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
-    +`<div class="panel">${perfFilterHtml(m,cur)}${body}</div>`+perfFinHtml(k,'income',c&&!c.err?tot:null)+perfFinHtml(k,'expense')+perfPostHtml(k)+perfSalHtml(k)+perfPartsHtml(k);
+    hero:okT?{k:'Итого за '+perfLbl(k),v:perfMoney(tot.js+tot.bs+tot.fs)}:null,
+    stats:okT?[{v:perfNum(tot.jn+tot.bn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
+    +perfKpiHtml(k,okT,c&&!c.err?Object.keys(c.days).filter(Boolean).length:0)
+    +`<div class="panel perf-main"><div class="perf-mh"><span class="perf-pt">Заказы по дням</span>${perfFilterHtml(m,cur)}</div>${body}</div>`
+    +perfSec('Деньги за период','Приход по заказам, приходы и расходы «Движения денежных средств», оплата почты')+secFin
+    +perfSec('Зарплаты','Начисления по отделам и курьерам за оплаченные заказы')+secSal
+    +perfSec('Партнёры','Кто сколько отправил за период')+secParts+`</div>`;
+  perfDecorate();
   const on=(id,f)=>{const b=$(id);if(b)b.onclick=f;};
   on('perfPrev',()=>{perfMonth=perfShift(m,-1);renderPerf();});
   on('perfNext',()=>{perfMonth=perfShift(m,1);renderPerf();});
   document.querySelectorAll('[data-pstaff]').forEach(el=>el.onclick=e=>{e.preventDefault();e.stopPropagation();perfOpenStaff(el.dataset.pstaff);});
-  document.querySelectorAll('details.perf-pd').forEach(el=>el.addEventListener('toggle',()=>{perfPartOpen[el.dataset.pp]=el.open;}));
+  document.querySelectorAll('details.perf-pd,details.perf-days').forEach(el=>el.addEventListener('toggle',()=>{perfPartOpen[el.dataset.pp]=el.open;}));
+  // карточки сверху: нажатие раскрывает свой раздел и прокручивает к нему
+  document.querySelectorAll('[data-pgo]').forEach(el=>el.onclick=()=>{
+    const t=document.querySelector('[data-pp="'+el.dataset.pgo+'"]')||$(el.dataset.pgo);if(!t)return;
+    if(t.tagName==='DETAILS'){t.open=true;perfPartOpen[t.dataset.pp]=true;}
+    t.scrollIntoView({behavior:'smooth',block:'start'});});
   on('perfReload',()=>{delete perfCache[k];delete perfPartCache[k];delete perfCpayCache[k];delete perfPostCache[k];delete perfFinCache[k];delete perfDdsCache[k];renderPerf();});
   perfFilterBind(m,cur);
+}
+
+/* ВИД (20.12.2026, просьба владельца «красивее»): карточки итогов сверху, график по дням,
+   заголовки разделов, значки у панелей. Расчёты прежние — только подача. */
+const PERF_IC={
+  inc:'<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/>',
+  exp:'<path d="M12 5v14M5.5 12.5 12 19l6.5-6.5"/>',
+  sal:'<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3.2 2.9-5 5.5-5s4.7 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.3c2.4.1 4.1 1.7 4.8 4.7"/>',
+  post:'<rect x="3.5" y="6" width="17" height="12.5" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  day:'<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  cour:'<path d="M2.5 6.5h11v9h-11z"/><path d="M13.5 9.5h4l3 3.2v2.8h-7z"/><circle cx="6.5" cy="17.2" r="1.8"/><circle cx="17" cy="17.2" r="1.8"/>',
+  dept:'<path d="M4 20V8l8-4 8 4v12"/><path d="M9 20v-6h6v6"/>',
+  part:'<path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5h16v2a3 3 0 0 1-5.3 1.9 3 3 0 0 1-5.4 0A3 3 0 0 1 4 11.5z"/><path d="M5.5 13.5V20h13v-6.5"/>'
+};
+function perfIcon(n){return `<span class="perf-ic perf-ic-${n}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PERF_IC[n]||PERF_IC.part}</svg></span>`;}
+function perfSec(t,sub){return `<div class="perf-sec"><h2>${t}</h2>${sub?`<span>${sub}</span>`:''}</div>`;}
+// значок у каждой панели — по её ключу data-pp
+function perfDecorate(){
+  const pick=pp=>pp==='finin'?'inc':pp==='finout'?'exp':pp==='post'?'post':pp==='cpay'?'cour':/^sal:/.test(pp)?'dept':'part';
+  document.querySelectorAll('.perf-wrap details.perf-pd>summary').forEach(s=>{
+    if(s.querySelector('.perf-ic'))return;s.insertAdjacentHTML('afterbegin',perfIcon(pick(s.parentNode.dataset.pp||'')));});
+  const sh=document.querySelector('.perf-wrap .perf-salhead .perf-ph');if(sh&&!sh.querySelector('.perf-ic'))sh.insertAdjacentHTML('afterbegin',perfIcon('sal'));
+}
+function perfKpiHtml(k,t,nd){
+  const fc=perfFinCache[k],pc=perfPostCache[k],sl=perfSalLast[k];
+  const card=(ic,go,ttl,val,sub,cls)=>`<button type="button" class="perf-kpi ${cls||''}" data-pgo="${go}">${perfIcon(ic)}
+    <span class="perf-kpi-t">${ttl}</span><b>${val}</b><small>${sub||''}</small></button>`;
+  const wait='<span class="perf-kpi-wait">…</span>';
+  const inc=t?t.js+t.bs+t.fs:null,n=t?t.jn+t.bn+t.fn:0;
+  const exp=fc&&fc.data&&!fc.err?+fc.data.expense||0:null;
+  const pd=pc&&pc.data&&!pc.err?pc.data:null,pn=pd?(+pd.jy||0)+(+pd.bar||0)+(+pd.ff||0):0,prate=pd?+pd.rate||1000:0;
+  return `<div class="perf-kpis">
+    ${card('inc','finin','Приход по заказам',inc==null?wait:perfMoney(inc),t?perfNum(n)+' заказов · ср. '+(n?perfMoney(Math.round(inc/n)):'—'):'','k-inc')}
+    ${card('exp','finout','Расход за период',exp==null?wait:perfMoney(exp),exp==null?'':'проводок '+perfNum(+fc.data.expense_n||0)+' · ДДС','k-exp')}
+    ${card('sal','perfSalHead','Зарплаты',sl?perfMoney(sl.sum):wait,sl?'сотрудников '+perfNum(sl.ppl)+(sl.ready?'':' · курьеры считаются'):'','k-sal')}
+    ${card('post','post','Оплата почты',pd?perfMoney(pn*prate):wait,pd?perfNum(pn)+' × '+perfMoney(prate):'','k-post')}
+    ${card('day','days','В среднем за день',t&&nd?perfNum(Math.round(n/nd))+' зак.':wait,t&&nd?perfMoney(Math.round(inc/nd))+' · дней '+perfNum(nd):'','k-day')}
+  </div>`;
+}
+// график по дням: столбики заказов Jyldam / Барахолка / Fullfilment (свежий день справа)
+function perfChartHtml(days,dsDesc){
+  const ds=dsDesc.slice().reverse();if(!ds.length)return '';
+  const v=ds.map(d=>{const x=days[d]||{};return {d,j:+x.jn||0,b:+x.bn||0,f:+x.fn||0,s:(+x.js||0)+(+x.bs||0)+(+x.fs||0)};});
+  const max=Math.max(1,...v.map(x=>x.j+x.b+x.f));
+  const H=150,gap=ds.length>40?1:3,W=Math.max(560,ds.length*22),bw=(W-gap*(ds.length-1))/ds.length;
+  const wd=d=>{const[y,mo,dd]=d.split('-');return new Date(Date.UTC(+y,+mo-1,+dd)).getUTCDay();};
+  let bars='',lbl='';
+  v.forEach((x,i)=>{const X=i*(bw+gap);let y=H;
+    const seg=(n,c)=>{if(!n)return '';const h=n/max*(H-8);y-=h;return `<rect x="${X.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"/>`;};
+    const tip=`${x.d.slice(8)}.${x.d.slice(5,7)}: ${perfNum(x.j+x.b+x.f)} зак. · ${perfMoney(x.s)} (Jyldam ${perfNum(x.j)}, Барахолка ${perfNum(x.b)}, Fullfilment ${perfNum(x.f)})`;
+    bars+=`<g class="perf-cb${wd(x.d)%6===0?' we':''}"><title>${tip}</title><rect x="${X.toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H}" fill="transparent"/>${seg(x.j,'#2c46c8')}${seg(x.b,'#f0a92a')}${seg(x.f,'#1fa463')}</g>`;
+    if(ds.length<=16||i%Math.ceil(ds.length/16)===0||i===ds.length-1)lbl+=`<text x="${(X+bw/2).toFixed(1)}" y="${H+15}" text-anchor="middle">${x.d.slice(8)}</text>`;
+  });
+  const best=v.reduce((a,x)=>(x.j+x.b+x.f)>(a.j+a.b+a.f)?x:a,v[0]);
+  return `<div class="perf-chart"><div class="perf-legend"><span><i style="background:#2c46c8"></i>Jyldam</span><span><i style="background:#f0a92a"></i>Барахолка</span><span><i style="background:#1fa463"></i>Fullfilment</span>
+    <span class="muted">лучший день — ${best.d.slice(8)}.${best.d.slice(5,7)}: ${perfNum(best.j+best.b+best.f)} зак.</span></div>
+    <div class="perf-chart-sc"><svg viewBox="0 -4 ${W.toFixed(0)} ${H+22}" style="width:100%;height:auto;min-width:${Math.min(W,ds.length*14)}px">
+    <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#dfe5f2"/><line x1="0" y1="${(H-8)/2+8}" x2="${W}" y2="${(H-8)/2+8}" stroke="#eef1f8" stroke-dasharray="4 4"/>
+    ${bars}<g class="perf-cl">${lbl}</g></svg><div class="perf-cmax">${perfNum(max)}</div></div></div>`;
 }
 
 /* Три таблицы по партнёрам под основной (perf_partners, только администратору):
@@ -346,7 +422,8 @@ function perfSalHtml(k){
   // курьеры за оплаченные заказы входят в общую сумму (просьба владельца 13.12.2026)
   const cc=k?perfCpayCache[k]:null;let csum=0;const cok=!!(cc&&cc.data&&!cc.err);
   if(cok)((cc.data.rows)||[]).forEach(r=>{if(!ddsCour.has(String(r.no)))csum+=+r.sum||0;});
-  const head=`<div class="panel"><div class="perf-ph"><span class="perf-pt">Зарплаты по отделам</span><span class="perf-pm">${perfMoney(tot+csum)}</span>
+  perfSalLast[k]={sum:tot+csum,ppl:ppl.size,ready:cok};
+  const head=`<div class="panel perf-salhead" id="perfSalHead"><div class="perf-ph" data-pk="sal"><span class="perf-pt">Зарплаты по отделам</span><span class="perf-pm">${perfMoney(tot+csum)}</span>
     <span class="muted">· ${esc(lbl)} · сотрудников ${perfNum(ppl.size)} · отделов ${perfNum(keys.length)}${cok?` · отделы ${perfMoney(tot)} + курьеры за заказы ${perfMoney(csum)}`:(cc&&cc.err?' · курьеры за заказы не загрузились':' · курьеры за заказы загружаются…')}${perfRange?' · начисления — по месяцу даты «с»':''}${dok?'':(dc&&dc.err?' · выплаты ДДС не загрузились':' · выплаты ДДС загружаются…')}</span></div>
     <div class="muted" style="margin:4px 0 0">Если сотруднику за период выплачена ЗП через «Движение денежных средств» (статья «Зарплата» с сотрудником), сумма берётся оттуда — пометка «ДДС», рядом начислено. Остальным — начисление из «Прибыли».</div>
     ${keys.length?'':'<div class="empty">Зарплата за этот месяц не записана</div>'}</div>`;
@@ -366,13 +443,13 @@ function perfPartsHtml(m){
     const isOpen=!!perfPartOpen[key]; // все свёрнуты по умолчанию (13.12.2026)
     const tcell=x=>withType?`<td data-label="Тип"><span class="perf-type perf-type-${x.t}">${x.tl}</span></td>`:'';
     const cols=withType?6:5;
-    let n=0,s=0;list.forEach(x=>{n+=+x.n||0;s+=+x.s||0;});
+    let n=0,s=0,mx=0;list.forEach(x=>{n+=+x.n||0;s+=+x.s||0;mx=Math.max(mx,+x.s||0);});
     const avg=(n,s)=>n?perfMoney(Math.round(s/n)):'—';
     const rows=list.map((x,i)=>`<tr><td data-label="№" class="num muted">${i+1}</td><td data-label="Партнёр">${esc(x.p||'—')}</td>${tcell(x)}<td data-label="Заказов" class="num">${perfNum(+x.n||0)}</td>
-      <td data-label="Тариф" class="num">${avg(+x.n||0,+x.s||0)}</td><td data-label="Сумма" class="num">${perfMoney(+x.s||0)}</td></tr>`).join('');
+      <td data-label="Тариф" class="num">${avg(+x.n||0,+x.s||0)}</td><td data-label="Сумма" class="num perf-bar" style="--w:${mx?Math.max(1,Math.round((+x.s||0)/mx*100)):0}%">${perfMoney(+x.s||0)}</td></tr>`).join('');
     return `<details class="panel perf-pd" data-pp="${key}"${isOpen?' open':''}><summary class="perf-ph">
-      <span class="perf-pt">${title}</span><span class="perf-big">${perfNum(n)}</span><span class="muted">заказов</span>
-      <span class="perf-pm">${perfMoney(s)}</span><span class="muted">· тариф ${avg(n,s)} · партнёров ${perfNum(list.length)}${note?' · '+note:''}</span></summary>
+      <span class="perf-pt">${title}</span>
+      <span class="perf-pm">${perfMoney(s)}</span><span class="muted"><b>${perfNum(n)}</b> заказов · тариф ${avg(n,s)} · партнёров ${perfNum(list.length)}${note?' · '+note:''}</span></summary>
       <div class="table-scroll"><table class="resp-table perf-table">
       <thead><tr><th>№</th><th>Партнёр</th>${withType?'<th>Тип</th>':''}<th>Заказов</th><th>Тариф</th><th>Сумма</th></tr></thead>
       <tbody><tr class="perf-total"><td></td><td data-label="Партнёр"><b>Итого</b></td>${withType?'<td></td>':''}<td data-label="Заказов" class="num"><b>${perfNum(n)}</b></td>

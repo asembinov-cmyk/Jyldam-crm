@@ -306,7 +306,7 @@
     }
     card.querySelectorAll('a[href^="track.html"]').forEach(a => a.remove());
     const btn = document.getElementById('loginBtn');
-    if(btn) btn.textContent = 'Войти в кабинет';
+    if(btn){ btn.textContent = 'Войти в кабинет'; btn.dataset.lbl = 'Войти в кабинет'; }
     const more = document.createElement('div');
     more.className = 'wl-more';
     more.innerHTML = '<div class="wl-sep"></div>'

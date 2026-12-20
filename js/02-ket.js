@@ -707,7 +707,7 @@ async function doLogin(){
     // следом enterApp пишет «открыл CRM», и база не задвоит его, только если вход уже записан.
     if(typeof loginNote==='function'){try{await authWait(loginNote('login'),6000);}catch(e){}}
     await enterApp();
-  }finally{_loginBusy=false;btn.disabled=false;btn.textContent='Войти';}
+  }finally{_loginBusy=false;btn.disabled=false;btn.textContent=btn.dataset.lbl||'Войти';}
 }
 async function doLogout(){if(typeof impActive==='function'&&impActive()){await impReturn();return;}try{if(typeof sfShutdown==='function')sfShutdown();}catch(e){}await logAction('logout','auth',{entity_label:(S.me&&(S.me.full_name||S.me.email))||''});if(_autoRefreshTimer){clearInterval(_autoRefreshTimer);_autoRefreshTimer=null;}await sb.auth.signOut({scope:'local'});S.me=null;clearNav();$('email').value='';_emailPrevRaw='';$('password').value='';showLogin();
   /* ПОСЛЕ ВЫХОДА СТРАНИЦА ПЕРЕЗАГРУЖАЕТСЯ (25.11.2026). В памяти вкладки остаётся всё от

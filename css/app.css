@@ -5316,3 +5316,69 @@ html.web-login .login-card .err{color:#c0392b;font-size:14px;font-weight:600;mar
   html.web-login .login-card h1{font-size:28px}
 }
 @media(max-width:600px){.wl-feats,.wl-foot{display:none}.wl-l h2{margin-bottom:0}.wl-mid{margin-top:22px}}
+/* «Результативность» — новый вид (20.12.2026): карточки, график, разделы, значки. Разметка — js/54. */
+.perf-wrap .perf-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:0 0 16px}
+.perf-wrap .mhero-stats{flex-wrap:wrap;row-gap:10px}
+.perf-wrap .mhs b{white-space:nowrap;font-size:24px}
+.perf-kpi{position:relative;text-align:left;border:1px solid #e3e8f3;background:#fff;border-radius:16px;padding:14px 16px 14px;cursor:pointer;font:inherit;color:#0f1a3a;
+  display:flex;flex-direction:column;gap:2px;box-shadow:0 6px 18px -14px rgba(20,30,60,.35);transition:transform .12s,box-shadow .12s,border-color .12s;overflow:hidden}
+.perf-kpi::before{content:'';position:absolute;left:0;top:0;right:0;height:3px;background:var(--kc,#2c46c8)}
+.perf-kpi:hover{transform:translateY(-2px);box-shadow:0 12px 26px -16px rgba(20,30,60,.45);border-color:#cfd8ee}
+.perf-kpi .perf-ic{margin-bottom:6px}
+.perf-kpi-t{font-size:12.5px;font-weight:700;color:#5d6984;text-transform:uppercase;letter-spacing:.04em}
+.perf-kpi b{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.perf-kpi small{font-size:12.5px;color:#7a849c;min-height:16px}
+.perf-kpi-wait{color:#b6bfd3}
+.perf-kpi.k-inc{--kc:#1fa463}.perf-kpi.k-exp{--kc:#d64545}.perf-kpi.k-sal{--kc:#7a4fd6}.perf-kpi.k-post{--kc:#f0a92a}.perf-kpi.k-day{--kc:#2c46c8}
+.perf-kpi.k-exp b{color:#b3261e}
+.perf-ic{width:34px;height:34px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex:none;background:#eef2fd;color:#2c46c8}
+.perf-ic svg{width:19px;height:19px}
+.perf-ic-inc{background:#e5f6ec;color:#16884f}.perf-ic-exp{background:#fdeaea;color:#c43a3a}.perf-ic-sal,.perf-ic-dept{background:#f1ebfd;color:#6a3fc6}
+.perf-ic-post{background:#fff3dc;color:#a46a00}.perf-ic-cour{background:#e6f1ff;color:#1f63c6}.perf-ic-day{background:#eef2fd;color:#2c46c8}
+.perf-wrap .perf-main{padding-top:14px}
+.perf-mh{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-bottom:10px}
+.perf-mh .perf-flt{margin:0}
+.perf-chart{border:1px solid #e9edf6;border-radius:14px;padding:12px 14px 6px;background:linear-gradient(180deg,#fbfcff,#fff);margin-bottom:12px}
+.perf-legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;font-weight:600;color:#33405e;margin-bottom:8px}
+.perf-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.perf-legend .muted{margin-left:auto;font-weight:500;color:#7a849c}
+.perf-chart-sc{position:relative;overflow-x:auto}
+.perf-chart svg rect{transition:opacity .12s}
+.perf-cb:hover rect:not([fill=transparent]){opacity:.78}
+.perf-cl text{font-size:11px;fill:#8a93a8;font-family:inherit}
+.perf-cmax{position:absolute;top:0;left:2px;font-size:11px;color:#9aa3b8;background:rgba(255,255,255,.85);padding:0 4px;border-radius:4px}
+.perf-days>summary{cursor:pointer;list-style:none;font-weight:700;font-size:14px;color:#2c46c8;padding:6px 2px 10px}
+.perf-days>summary::-webkit-details-marker{display:none}
+.perf-days>summary::before{content:'▸';display:inline-block;margin-right:6px;transition:transform .15s}
+.perf-days[open]>summary::before{transform:rotate(90deg)}
+.perf-daytable th.g-all{background:#e4eafa}.perf-daytable th.g-jb{background:#eef2fb}.perf-daytable th.g-j{background:#e8edfd}
+.perf-daytable th.g-b{background:#fff4df}.perf-daytable th.g-f{background:#e5f5ec}
+.perf-wrap .perf-table{border-collapse:separate;border-spacing:0}
+.perf-wrap .perf-table thead th{font-size:12px;letter-spacing:.02em;color:#46526d;border-bottom:1px solid #dfe5f2;position:sticky;top:0;z-index:1}
+.perf-wrap .perf-table tbody tr:not(.perf-total):not(.perf-city):nth-child(even) td{background:#fafbfe}
+.perf-wrap .perf-table tbody tr:not(.perf-total):not(.perf-city):hover td{background:#f1f5ff}
+.perf-wrap .perf-table tr.perf-total td{background:#eaf0ff;border-bottom:2px solid #2c46c8}
+.perf-sec{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;margin:26px 2px 10px}
+.perf-sec h2{font-size:19px;font-weight:800;letter-spacing:-.01em;margin:0;color:#0f1a3a}
+.perf-sec span{font-size:13px;color:#7a849c}
+.perf-wrap .perf-pd,.perf-wrap .perf-salhead{padding:14px 16px;border-radius:16px;border:1px solid #e3e8f3;box-shadow:0 6px 18px -16px rgba(20,30,60,.35);margin-top:10px}
+.perf-wrap .perf-pd>summary,.perf-wrap .perf-salhead .perf-ph{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:4px 2px}
+.perf-wrap .perf-pd>summary::before{order:3;content:'';width:9px;height:9px;border-right:2.2px solid #8a93a8;border-bottom:2.2px solid #8a93a8;transform:rotate(-45deg);margin:0 4px 0 6px}
+.perf-wrap .perf-pd[open]>summary::before{transform:rotate(45deg)}
+.perf-wrap .perf-pd>summary .perf-ic,.perf-wrap .perf-salhead .perf-ic{order:0}
+.perf-wrap .perf-pd>summary .perf-pt,.perf-wrap .perf-salhead .perf-pt{order:1;font-size:16px}
+.perf-wrap .perf-pd>summary .perf-pm,.perf-wrap .perf-salhead .perf-pm{order:2;margin-left:auto;font-size:19px;font-weight:800;letter-spacing:-.01em;white-space:nowrap}
+.perf-wrap .perf-pd>summary .muted,.perf-wrap .perf-salhead .perf-ph .muted{order:4;flex-basis:100%;padding-left:46px;font-size:12.5px;line-height:1.4;margin-top:-4px}
+.perf-wrap .perf-salhead>.muted{font-size:12.5px;color:#7a849c;line-height:1.45;padding-left:48px;margin-top:6px!important}
+.perf-wrap .perf-pd[open]>summary{padding-bottom:12px;margin-bottom:4px;border-bottom:1px solid #eef1f8}
+.perf-wrap .perf-parts .panel{margin-top:10px}
+.perf-wrap td.perf-bar{background-image:linear-gradient(90deg,rgba(44,70,200,.13) var(--w),transparent var(--w)) !important;background-repeat:no-repeat;background-size:100% 60%;background-position:0 50%}
+@media(max-width:700px){
+  .perf-wrap .perf-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .perf-kpi{padding:12px}.perf-kpi b{font-size:18px}
+  .perf-kpi.k-day{grid-column:1/-1}
+  .perf-wrap .perf-pd>summary .muted,.perf-wrap .perf-salhead .perf-ph .muted{padding-left:0}
+  .perf-legend .muted{margin-left:0;flex-basis:100%}
+}
+.perf-wrap .perf-table td:not(.num){text-align:left}
+.perf-wrap .perf-table:not(.perf-daytable) th:nth-child(2){text-align:left}
