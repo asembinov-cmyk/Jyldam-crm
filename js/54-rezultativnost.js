@@ -150,7 +150,7 @@ async function renderPerf(){
       <td data-label="Барахолка · заказов" class="num">${perfNum(x.bn)}${avg(x.bn,x.bs,t)}</td><td data-label="Барахолка · сумма" class="num">${perfMoney(x.bs)}</td>
       <td data-label="Fullfilment · заказов" class="num">${perfNum(x.fn)}${avg(x.fn,x.fs,t)}</td><td data-label="Fullfilment · сумма" class="num">${perfMoney(x.fs)}</td></tr>`;};
     const dname=d=>{const[y,mo,dd]=d.split('-');const wd=['вс','пн','вт','ср','чт','пт','сб'][new Date(Date.UTC(+y,+mo-1,+dd)).getUTCDay()];return `${dd}.${mo} <span class="muted">${wd}</span>`;};
-    body=perfChartHtml(c.days,ds)+`<details class="perf-days" data-pp="days"${perfPartOpen.days===false?'':' open'}><summary>Таблица по дням <span class="muted">· ${perfNum(ds.length)} ${ds.length===1?'день':'дн.'}</span></summary>
+    body=`<details class="perf-days" data-pp="days"${perfPartOpen.days===false?'':' open'}><summary>Таблица по дням <span class="muted">· ${perfNum(ds.length)} ${ds.length===1?'день':'дн.'}</span></summary>
       <div class="table-scroll"><table class="resp-table perf-table perf-daytable">
       <thead><tr><th rowspan="2">Дата</th><th colspan="2" class="g-all">Всего</th><th colspan="2" class="g-jb">Jyldam + Барахолка</th><th colspan="2" class="g-j">Jyldam</th><th colspan="2" class="g-b">Барахолка</th><th colspan="2" class="g-f">Fullfilment</th></tr>
       <tr><th class="g-all">Заказов</th><th class="g-all">Сумма</th><th class="g-jb">Заказов</th><th class="g-jb">Сумма</th><th class="g-j">Заказов</th><th class="g-j">Сумма</th><th class="g-b">Заказов</th><th class="g-b">Сумма</th><th class="g-f">Заказов</th><th class="g-f">Сумма</th></tr></thead>
@@ -167,7 +167,7 @@ async function renderPerf(){
     hero:okT?{k:'Итого за '+perfLbl(k),v:perfMoney(tot.js+tot.bs+tot.fs)}:null,
     stats:okT?[{v:perfNum(tot.jn+tot.bn+tot.fn),k:'заказов'},{v:perfMoney(tot.js),k:'Jyldam · '+perfNum(tot.jn)+' зак.'},{v:perfMoney(tot.bs),k:'Барахолка · '+perfNum(tot.bn)+' зак.'},{v:perfMoney(tot.fs),k:'Fullfilment · '+perfNum(tot.fn)+' зак.'}]:[]})
     +perfKpiHtml(k,okT,c&&!c.err?Object.keys(c.days).filter(Boolean).length:0)
-    +`<div class="panel perf-main"><div class="perf-mh"><span class="perf-pt">Заказы по дням</span>${perfFilterHtml(m,cur)}</div>${body}</div>`
+    +`<div class="panel perf-main"><div class="perf-mh">${perfFilterHtml(m,cur)}</div>${body}</div>`
     +perfSec('Деньги за период','Приход по заказам, приходы и расходы «Движения денежных средств», оплата почты')+secFin
     +perfSec('Зарплаты','Начисления по отделам и курьерам за оплаченные заказы')+secSal
     +perfSec('Партнёры','Кто сколько отправил за период')+secParts+`</div>`;
@@ -222,27 +222,6 @@ function perfKpiHtml(k,t,nd){
     ${card('post','post','Оплата почты',pd?perfMoney(pn*prate):wait,pd?perfNum(pn)+' × '+perfMoney(prate):'','k-post')}
     ${card('day','days','В среднем за день',t&&nd?perfNum(Math.round(n/nd))+' зак.':wait,t&&nd?perfMoney(Math.round(inc/nd))+' · дней '+perfNum(nd):'','k-day')}
   </div>`;
-}
-// график по дням: столбики заказов Jyldam / Барахолка / Fullfilment (свежий день справа)
-function perfChartHtml(days,dsDesc){
-  const ds=dsDesc.slice().reverse();if(!ds.length)return '';
-  const v=ds.map(d=>{const x=days[d]||{};return {d,j:+x.jn||0,b:+x.bn||0,f:+x.fn||0,s:(+x.js||0)+(+x.bs||0)+(+x.fs||0)};});
-  const max=Math.max(1,...v.map(x=>x.j+x.b+x.f));
-  const H=150,gap=ds.length>40?1:3,W=Math.max(560,ds.length*22),bw=(W-gap*(ds.length-1))/ds.length;
-  const wd=d=>{const[y,mo,dd]=d.split('-');return new Date(Date.UTC(+y,+mo-1,+dd)).getUTCDay();};
-  let bars='',lbl='';
-  v.forEach((x,i)=>{const X=i*(bw+gap);let y=H;
-    const seg=(n,c)=>{if(!n)return '';const h=n/max*(H-8);y-=h;return `<rect x="${X.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"/>`;};
-    const tip=`${x.d.slice(8)}.${x.d.slice(5,7)}: ${perfNum(x.j+x.b+x.f)} зак. · ${perfMoney(x.s)} (Jyldam ${perfNum(x.j)}, Барахолка ${perfNum(x.b)}, Fullfilment ${perfNum(x.f)})`;
-    bars+=`<g class="perf-cb${wd(x.d)%6===0?' we':''}"><title>${tip}</title><rect x="${X.toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H}" fill="transparent"/>${seg(x.j,'#2c46c8')}${seg(x.b,'#f0a92a')}${seg(x.f,'#1fa463')}</g>`;
-    if(ds.length<=16||i%Math.ceil(ds.length/16)===0||i===ds.length-1)lbl+=`<text x="${(X+bw/2).toFixed(1)}" y="${H+15}" text-anchor="middle">${x.d.slice(8)}</text>`;
-  });
-  const best=v.reduce((a,x)=>(x.j+x.b+x.f)>(a.j+a.b+a.f)?x:a,v[0]);
-  return `<div class="perf-chart"><div class="perf-legend"><span><i style="background:#2c46c8"></i>Jyldam</span><span><i style="background:#f0a92a"></i>Барахолка</span><span><i style="background:#1fa463"></i>Fullfilment</span>
-    <span class="muted">лучший день — ${best.d.slice(8)}.${best.d.slice(5,7)}: ${perfNum(best.j+best.b+best.f)} зак.</span></div>
-    <div class="perf-chart-sc"><svg viewBox="0 -4 ${W.toFixed(0)} ${H+22}" style="width:100%;height:auto;min-width:${Math.min(W,ds.length*14)}px">
-    <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#dfe5f2"/><line x1="0" y1="${(H-8)/2+8}" x2="${W}" y2="${(H-8)/2+8}" stroke="#eef1f8" stroke-dasharray="4 4"/>
-    ${bars}<g class="perf-cl">${lbl}</g></svg><div class="perf-cmax">${perfNum(max)}</div></div></div>`;
 }
 
 /* Три таблицы по партнёрам под основной (perf_partners, только администратору):

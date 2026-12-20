@@ -642,18 +642,6 @@ function renderDashboard(){
     <div class="perf-kpi k-day dk-split">${dIc(IC.city)}<span class="perf-kpi-t">Заказы по городам</span>${bars([['Астана',ordAstana,'#2c46c8'],['Алматы',ordAlmaty,'#1fa463']],ordersMonth)}</div>
     <div class="perf-kpi k-post dk-split">${dIc(IC.pk)}<span class="perf-kpi-t">Собрано заявок по городам</span>${bars([['Астана',cityAstana,'#2c46c8'],['Алматы',cityAlmaty,'#1fa463']],pkCollectedMonth)}</div>`}
   </div>`;
-  // график: заказы по дням месяца (курьерская / почтовая), заборы — точками
-  const dkChart=(()=>{const ds=statRows.slice().reverse();if(!ds.length)return '';
-    const max=Math.max(1,...ds.map(r=>r.ordTotal));const H=140,gap=ds.length>40?1:3,W=Math.max(560,ds.length*22),bw=(W-gap*(ds.length-1))/ds.length;
-    let g='',l='';const pmax=Math.max(1,...ds.map(r=>r.pkCollected));
-    ds.forEach((r,i)=>{const X=i*(bw+gap);let y=H;const oth=Math.max(0,r.ordTotal-r.courierDel-r.mailDel);
-      const seg=(n,c)=>{if(!n)return '';const h=n/max*(H-8);y-=h;return `<rect x="${X.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"/>`;};
-      g+=`<g class="perf-cb"><title>${fmtDate(r.dt)}: заказов ${r.ordTotal} (курьерская ${r.courierDel}, почтовая ${r.mailDel}) · заборов собрано ${r.pkCollected} из ${r.pkTotal}</title><rect x="${X.toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H}" fill="transparent"/>${seg(r.courierDel,'#2c46c8')}${seg(r.mailDel,'#f0a92a')}${seg(oth,'#b9c3dc')}${r.pkCollected?`<circle cx="${(X+bw/2).toFixed(1)}" cy="${(H-r.pkCollected/pmax*(H-14)).toFixed(1)}" r="3.2" fill="#1fa463" stroke="#fff" stroke-width="1.2"/>`:''}</g>`;
-      if(ds.length<=16||i%Math.ceil(ds.length/16)===0||i===ds.length-1)l+=`<text x="${(X+bw/2).toFixed(1)}" y="${H+15}" text-anchor="middle">${r.dt.slice(8)}</text>`;});
-    return `<div class="panel dash-chartp"><div class="perf-mh"><span class="perf-pt">Заказы по дням</span><span class="muted">${esc(periodLabel)}</span></div>
-      <div class="perf-chart"><div class="perf-legend">${bar?'':'<span><i style="background:#2c46c8"></i>Курьерская</span>'}<span><i style="background:#f0a92a"></i>Почтовая</span><span><i style="background:#1fa463;border-radius:50%"></i>Заборов собрано</span></div>
-      <div class="perf-chart-sc"><svg viewBox="0 -4 ${W} ${H+22}" style="width:100%;height:auto;min-width:${Math.min(W,ds.length*14)}px">
-      <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#dfe5f2"/>${g}<g class="perf-cl">${l}</g></svg><div class="perf-cmax">${max}</div></div></div></div>`;})();
 
   $('main').innerHTML=`
     ${moduleHead({title:bar?'Статистика · Барахолка':'Добро пожаловать',
@@ -675,7 +663,6 @@ function renderDashboard(){
       <button data-dashsub="bar" class="${bar?'active':''}">Jyldam Almaty Baraholka</button>
     </div>`:''}
     ${dkCards}
-    ${dkChart}
     <div class="panel dash-fold${dashOpen.days?' open':''}">
       <button type="button" class="panel-head dash-fold-head" data-fold="days">
         <h2>Статистика по дням</h2><span class="count">${statRows.length}</span>
