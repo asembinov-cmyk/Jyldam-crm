@@ -409,7 +409,7 @@ const histMonthStart=()=>localToday().slice(0,8)+'01';
 
 // Месяц берётся тот, что на экране: у «Общей сводки» он свой (calcViewPeriod в js/07).
 histWrap('renderCalc',()=>canMod('calc')?histGatePage('month',calcViewPeriod(),'Калькуляция'):true);
-histWrap('renderDashboard',()=>histGatePage('month',dashPeriod.year+'-'+String(dashPeriod.month+1).padStart(2,'0'),'Статистика'));
+// «Статистика» месяц не догружает: итоги считает база (dash_month_stats, js/09, 20.12.2026); догрузка — только если база не ответила.
 histWrap('renderSorting',()=>{
   const d=sortingDate||localToday();
   const z=histGatePage('zabor',d,'Сортировка');if(z!==true)return z;

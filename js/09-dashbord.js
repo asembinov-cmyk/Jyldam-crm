@@ -457,109 +457,141 @@ const dashOpen={days:false,pickers:false};
 // Видна только тому, кому выдано право на модуль «Барахолка», — то же право закрывает
 // и сам модуль. Живёт в памяти вкладки: ушёл и вернулся — снова «Обычные».
 let dashSub='main';
-function renderDashboard(){
-  // заказы ещё догружаются в фоне — показываем аккуратный лоадер вместо нулей
-  if((!S.orders||!S.orders.length)&&S._heavyLoading&&!S._heavyLoaded){
-    $('main').innerHTML='<div class="page-head"><div><h1>Добро пожаловать 👋</h1></div></div><div class="loading" style="padding:60px">Загружаем заказы…</div>';
-    return;
+/* ИТОГИ МЕСЯЦА СЧИТАЕТ БАЗА (20.12.2026, «долго грузится»): dash_month_stats (db/196) — те же правила,
+   что расчёт ниже, но без скачивания всех заказов месяца. Ответ держим минуту; пока его нет, а месяц
+   уже в памяти — рисуем из памяти; база не ответила — прежний путь (догрузка месяца, js/29). */
+const _dashSrv={};
+function dashSrvGet(ym,bar){
+  const key=ym+(bar?'|bar':'|main'),c=_dashSrv[key];
+  const fresh=c&&(c.data||c.err)&&Date.now()-c.at<(c.err?20000:60000);
+  if(!fresh&&!(c&&c.busy)){
+    const rec=_dashSrv[key]=Object.assign(c||{},{busy:true});
+    sb.rpc('dash_month_stats',{p_month:ym,p_bar:!!bar}).then(({data,error})=>{
+      if(error)throw error;if(!data||!Array.isArray(data.days))throw new Error('пустой ответ');
+      rec.data=data;rec.err=null;})
+      .catch(e=>{rec.err=String(e&&e.message||e);console.warn('dash_month_stats',rec.err);})
+      .finally(()=>{rec.at=Date.now();rec.busy=false;if(S.tab==='dashboard')renderDashboard();});
   }
+  return _dashSrv[key];
+}
+function renderDashboard(){
   // Право могли отобрать, пока человек стоял на вкладке Барахолки — иначе он остался бы
   // смотреть закрытый раздел до перезагрузки страницы.
   if(dashSub==='bar'&&!canMod('baraholka'))dashSub='main';
   const bar=dashSub==='bar';
-  const orders=bar?barOnlyOrders():mainOrders();
+  const _ym=`${dashPeriod.year}-${String(dashPeriod.month+1).padStart(2,'0')}`;
+  const _sc=dashSrvGet(_ym,bar);
+  const srvD=_sc&&_sc.data?_sc.data:null;
+  if(!srvD){
+    const memOk=typeof histState!=='function'||histState('month',_ym)==='ok';
+    // ответа базы ещё нет: месяц в памяти — рисуем из памяти; база ответила ошибкой — прежняя догрузка месяца
+    if(!memOk||((!S.orders||!S.orders.length)&&S._heavyLoading&&!S._heavyLoaded)){
+      if(_sc&&_sc.err&&typeof histGatePage==='function'&&!histGatePage('month',_ym,'Статистика'))return;
+      if(!(_sc&&_sc.err)){
+        $('main').innerHTML='<div class="page-head"><div><h1>Статистика</h1></div></div><div class="loading" style="padding:60px">Считаем статистику…</div>';
+        return;
+      }
+    }
+  }
+  const orders=srvD?[]:(bar?barOnlyOrders():mainOrders());
   // ДЕНЬ ЗАКАЗА — КАК В ГРИДЕ «ЗАКАЗОВ» (14.12.2026, просьба владельца): по времени Астаны, а заказ из чата — в день
-  // забора (orderGridDay, js/11). Раньше брался день по Гринвичу: заказ, созданный после полуночи по Астане, уходил во вчера.
+  // забора (orderGridDay, js/11).
   const gday=o=>typeof orderGridDay==='function'?orderGridDay(o):(o.created_at||'').slice(0,10);
-  // У Барахолки заявок на забор не бывает вовсе: заказы приходят готовым реестром,
-  // курьер к партнёру не ездит. Поэтому на её вкладке цифры по заборам — нули, а таблица
-  // «Заборщики по дням» прячется целиком: пустая таблица выглядит поломкой.
-  // С 09.12.2026 у Барахолки есть свои заявки на забор, и в «Заявках» они на отдельной вкладке.
   // «Обычные заказы» считают заявки БЕЗ Барахолки — иначе числа не сходились с разделом «Заявки».
-  const _barNames=typeof pickupBarNameSet==='function'?pickupBarNameSet():null;
-  const _isBarPk=p=>typeof pickupIsBaraholka==='function'&&pickupIsBaraholka(p,_barNames);
-  const pickups=(S.pickups||[]).filter(p=>bar?_isBarPk(p):!_isBarPk(p));
-  // классификация по названию статуса
-  const isNew=o=>{const s=orderStatusObj(o.status_id);return !s||/получено от отправ|нов|создан/i.test(s.name||'');};
-  const inWay=o=>{const s=orderStatusObj(o.status_id);return s&&/прибыл|выехал|пути|курьер|отправл|передан/i.test(s.name||'');};
-  const delivered=o=>{const s=orderStatusObj(o.status_id);return s&&/доставлен|выдан|заверш/i.test(s.name||'');};
-  const problem=o=>{const s=orderStatusObj(o.status_id);return s&&/проблем|возврат|отмен|ошибк/i.test(s.name||'');};
+  // Партнёры Барахолки — один раз в Set (раньше поиск по всем партнёрам на каждую заявку).
+  const _barNames=typeof pickupBarNameSet==='function'?pickupBarNameSet():new Set();
+  const _barIds=new Set((S.partners||[]).filter(p=>p&&p.is_baraholka).map(p=>p.id));
+  const _isBarPk=p=>!!p&&((!!p.partner_id&&_barIds.has(p.partner_id))||(()=>{const k=typeof pickupDayKey==='function'?pickupDayKey(p.name):'';return !!k&&_barNames.has(k);})());
+  const pickups=srvD?[]:(S.pickups||[]).filter(p=>bar?_isBarPk(p):!_isBarPk(p));
+  // СКОРОСТЬ (20.12.2026, жалоба владельца «долго грузится»): раньше для КАЖДОГО дня месяца заново
+  // перебирались все заказы в памяти (день заказа — разбор даты), а для каждого заказа искался партнёр
+  // и город в общих списках; плюс четыре подсчёта по статусам, которые нигде не выводились. Теперь —
+  // один проход по заказам и один по заявкам, справочники — в Map. Цифры те же, что раньше.
   const today=localToday();
-  const cNew=orders.filter(isNew).length, cWay=orders.filter(inWay).length,
-        cDel=orders.filter(delivered).length, cProb=orders.filter(problem).length;
-  const todayCount=orders.filter(o=>gday(o)===today).length;
-  const couriersOn=new Set(orders.filter(o=>o.order_courier_id).map(o=>o.order_courier_id)).size;
   const d=new Date();const days=['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'];
   const months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
   const dateStr=`${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}, ${days[d.getDay()]}`;
-
-  // ── СВОДНАЯ СТАТИСТИКА ПО ДНЯМ ──
-  // помощники: город Алматы/Астана
-  const isAlmaty=cid=>/алмат/i.test(cityName(cid)||'');
-  const isAstana=cid=>/астан|нур-?султан/i.test(cityName(cid)||'');
+  // справочники — один раз за отрисовку
+  const _cityKind=new Map();
+  const cityKind=cid=>{if(!cid)return '';let v=_cityKind.get(cid);
+    if(v===undefined){const n=cityName(cid)||'';v=/алмат/i.test(n)?'alm':/астан|нур-?султан/i.test(n)?'ast':'';_cityKind.set(cid,v);}return v;};
+  const isAlmaty=cid=>cityKind(cid)==='alm';
+  const isAstana=cid=>cityKind(cid)==='ast';
+  const partnerCity=new Map((S.partners||[]).map(p=>[p.id,p.city_id]));
   // город забора заказа: pickup_city_id, а если пусто — город партнёра-отправителя
-  const orderPickupCity=o=>{
-    if(o.pickup_city_id)return o.pickup_city_id;
-    if(o.partner_id){const p=S.partners.find(x=>x.id===o.partner_id);if(p&&p.city_id)return p.city_id;}
-    return null;
-  };
-  // собираем все даты (по дате создания заказов и заявок)
-  const dateSet=new Set();
-  orders.forEach(o=>{const dt=gday(o);if(dt)dateSet.add(dt);});
-  pickups.forEach(p=>{const dt=(p.pickup_date||'').slice(0,10);if(dt)dateSet.add(dt);});
-  const allDatesAll=[...dateSet].sort((a,b)=>b.localeCompare(a)); // новые сверху
-  // фильтруем даты по выбранному месяцу/году (как и верхние карточки)
-  const selMonthStr=`${dashPeriod.year}-${String(dashPeriod.month+1).padStart(2,'0')}`;
-  const allDates=allDatesAll.filter(dt=>dt.slice(0,7)===selMonthStr);
-  // строим строки статистики
-  const statRows=allDates.map(dt=>{
-    const dayOrders=orders.filter(o=>gday(o)===dt);
-    // заявки этого дня — по ДАТЕ ЗАБОРА (pickup_date)
-    const dayPickups=pickups.filter(p=>(p.pickup_date||'').slice(0,10)===dt);
-    // собранные заявки (статус «забрал посылки / собрано»)
-    const collectedPickups=dayPickups.filter(p=>isCollectedStatus(p.status_id));
-    // заказы: всего + по городу забора (pickup_city_id)
-    const ordTotal=dayOrders.length;
-    const ordAlmaty=dayOrders.filter(o=>isAlmaty(orderPickupCity(o))).length;
-    const ordAstana=dayOrders.filter(o=>isAstana(orderPickupCity(o))).length;
-    // заборы: СОБРАНО из ВСЕГО + собранные по городу заявки
-    const pkTotal=dayPickups.length;            // всего заявок с забором в этот день
-    const pkCollected=collectedPickups.length;  // из них собрано (забрал посылки)
-    const pkAlmaty=collectedPickups.filter(p=>isAlmaty(p.city_id)).length;
-    const pkAstana=collectedPickups.filter(p=>isAstana(p.city_id)).length;
-    // курьерская / почтовая доставка (по типу доставки заказа)
-    const courierDel=dayOrders.filter(o=>isCourierDelivery(o.delivery_id)).length;
-    const mailDel=dayOrders.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id)).length;
-    return {dt,ordTotal,ordAlmaty,ordAstana,pkTotal,pkCollected,pkAlmaty,pkAstana,courierDel,mailDel};
-  });
-
-  // ── ДАННЫЕ ДЛЯ ВЕРХНИХ КАРТОЧЕК (за выбранный месяц) ──
+  const orderPickupCity=o=>o.pickup_city_id||(o.partner_id&&partnerCity.get(o.partner_id))||null;
+  const _cour=new Map();
+  const isCour=id=>{let v=_cour.get(id);if(v===undefined){v=!!isCourierDelivery(id);_cour.set(id,v);}return v;};
+  const _coll=new Map();
+  const isColl=id=>{let v=_coll.get(id);if(v===undefined){v=!!isCollectedStatus(id);_coll.set(id,v);}return v;};
   // границы выбранного месяца (dashPeriod)
   const mStart=new Date(dashPeriod.year,dashPeriod.month,1);
   const mEnd=new Date(dashPeriod.year,dashPeriod.month+1,0);
   const monthStr=`${mStart.getFullYear()}-${String(mStart.getMonth()+1).padStart(2,'0')}-01`;
   const monthEndStr=`${mEnd.getFullYear()}-${String(mEnd.getMonth()+1).padStart(2,'0')}-${String(mEnd.getDate()).padStart(2,'0')}`;
-  const inMonth=d=>{const x=(d||'').slice(0,10);return x&&x>=monthStr&&x<=monthEndStr;};
-  // подпись периода: 01.06.2026 – 30.06.2026
+  const selMonthStr=monthStr.slice(0,7);
+  const inMonth=x=>{x=(x||'').slice(0,10);return !!x&&x>=monthStr&&x<=monthEndStr;};
   const periodLabel=`${fmtDate(monthStr)} – ${fmtDate(monthEndStr)}`;
+  const prevM=(()=>{let y=dashPeriod.year,m=dashPeriod.month-1;if(m<0){m=11;y--;}return `${y}-${String(m+1).padStart(2,'0')}`;})();
+  // Прошлый месяц в память больше не грузится — два его числа приходят счётчиками с сервера
+  // (histDashPrev, js/29-istoriya.js). null — месяц и так в памяти, считаем сами.
+  const prevSrv=histDashPrev(prevM,bar);
 
-  // 1) ОБЩЕЕ КОЛ-ВО ЗАКАЗОВ за месяц по ДАТЕ СОЗДАНИЯ (created_at) — как и в списке «Заказы»,
-  // чтобы цифры на дашборде и в самом списке совпадали (раньше считали по дате забора, из-за
-  // правила про 12:00 заказ мог «переехать» в другой месяц по одной дате, но не по другой)
-  const ordersMonth=orders.filter(o=>inMonth(gday(o))).length;
-  // 2) Заявки на забор: собрано за месяц (по дате забора) + сегодня ожидается
-  const pkMonth=pickups.filter(p=>inMonth(p.pickup_date));
-  const pkCollectedMonth=pkMonth.filter(p=>isCollectedStatus(p.status_id)).length;
+  // ── ЗАКАЗЫ: один проход ──
+  // Заказы месяца — по дню заказа как в гриде «Заказов» (gday); выручка «Оплачено отправителем» —
+  // тариф партнёра (statOrderRevenue). Карточка «Заказы по городам» — по pickup_city_id заказа,
+  // таблица по дням — по городу забора с подстановкой города партнёра (как было).
+  const dayMap={};const dayRow=dt=>dayMap[dt]||(dayMap[dt]={dt,ordTotal:0,ordAlmaty:0,ordAstana:0,pkTotal:0,pkCollected:0,pkAlmaty:0,pkAstana:0,courierDel:0,mailDel:0});
+  let todayCount=0,revToday=0,revMonth=0,ordersMonth=0,delCourier=0,delMail=0,ordAstana=0,ordAlmaty=0,ordersPrevLocal=0;
+  let pkCollectedMonth=0,pkTodayWaiting=0,cityAstana=0,cityAlmaty=0,pkPrevLocal=0;
+  const ordersByPickup={};const pickerByDay={};
+  // прошлый месяц не пришёл счётчиком с сервера (он в памяти) — считаем по памяти
+  if(!prevSrv){
+    for(const o of (bar?barOnlyOrders():mainOrders()))if((o.pickup_date||'').slice(0,7)===prevM)ordersPrevLocal++;
+    for(const p of (S.pickups||[]))if((p.pickup_date||'').slice(0,7)===prevM&&isColl(p.status_id)&&(bar?_isBarPk(p):!_isBarPk(p)))pkPrevLocal++;
+  }
+  if(srvD){
+    // итоги посчитала база (dash_month_stats)
+    (srvD.days||[]).forEach(x=>{const r=dayRow(String(x.dt).slice(0,10));r.ordTotal=+x.ot||0;r.ordAlmaty=+x.oa||0;r.ordAstana=+x.os||0;
+      r.courierDel=+x.cour||0;r.mailDel=+x.mail||0;r.pkTotal=+x.pt||0;r.pkCollected=+x.pc||0;r.pkAlmaty=+x.pa||0;r.pkAstana=+x.ps||0;});
+    const m=srvD.m||{},t=srvD.t||{},pk=srvD.pk||{};
+    ordersMonth=+m.n||0;revMonth=+m.rev||0;delCourier=+m.cour||0;delMail=+m.mail||0;ordAlmaty=+m.oalm||0;ordAstana=+m.oast||0;
+    todayCount=+t.n||0;revToday=+t.rev||0;
+    pkCollectedMonth=+pk.coll||0;cityAlmaty=+pk.alm||0;cityAstana=+pk.ast||0;pkTodayWaiting=+srvD.wait||0;
+    (srvD.pick||[]).forEach(x=>{const dt=String(x.dt).slice(0,10);const per=pickerByDay[dt]||(pickerByDay[dt]={});
+      per[x.nm]={parcels:+x.parcels||0,pickups:+x.pickups||0};});
+  }
+  for(const o of orders){
+    if(o.pickup_id)ordersByPickup[o.pickup_id]=(ordersByPickup[o.pickup_id]||0)+1;
+    const g=gday(o);
+    if(g===today){todayCount++;revToday+=statOrderRevenue(o);}
+    if(!g||g.slice(0,7)!==selMonthStr)continue;
+    ordersMonth++;revMonth+=statOrderRevenue(o);
+    const r=dayRow(g);r.ordTotal++;
+    const pc=cityKind(orderPickupCity(o));if(pc==='alm')r.ordAlmaty++;else if(pc==='ast')r.ordAstana++;
+    const oc=cityKind(o.pickup_city_id);if(oc==='alm')ordAlmaty++;else if(oc==='ast')ordAstana++;
+    if(isCour(o.delivery_id)){r.courierDel++;delCourier++;}
+    else if(o.delivery_id){r.mailDel++;delMail++;}
+  }
+  // ── ЗАЯВКИ: один проход ── (день заявки — дата забора)
   const isWaiting=p=>{const s=statusObj(p.status_id);return !s||/нов|ожид|создан|принят/i.test(s.name||'');};
-  const pkTodayWaiting=pickups.filter(p=>(p.pickup_date||'').slice(0,10)===today&&isWaiting(p)).length;
-  // 3) По городам: СОБРАНО за месяц (по дате забора)
-  const pkCollMonth=pkMonth.filter(p=>isCollectedStatus(p.status_id));
-  const cityAstana=pkCollMonth.filter(p=>isAstana(p.city_id)).length;
-  const cityAlmaty=pkCollMonth.filter(p=>isAlmaty(p.city_id)).length;
-  // 4) Курьерская vs Почтовая за месяц (по дате создания заказа — тот же принцип, что и в п.1)
-  const ordMonth=orders.filter(o=>inMonth(gday(o)));
-  const delCourier=ordMonth.filter(o=>isCourierDelivery(o.delivery_id)).length;
-  const delMail=ordMonth.filter(o=>o.delivery_id&&!isCourierDelivery(o.delivery_id)).length;
+  for(const p of pickups){
+    const dt=(p.pickup_date||'').slice(0,10);if(!dt)continue;
+    const coll=isColl(p.status_id);
+    if(dt===today&&isWaiting(p))pkTodayWaiting++;
+    if(dt.slice(0,7)!==selMonthStr)continue;
+    const r=dayRow(dt);r.pkTotal++;
+    if(!coll)continue;
+    r.pkCollected++;pkCollectedMonth++;
+    const k=cityKind(p.city_id);if(k==='alm'){r.pkAlmaty++;cityAlmaty++;}else if(k==='ast'){r.pkAstana++;cityAstana++;}
+    // заборщики по дням: «посылок» — заказы, созданные по его собранным заявкам (orders.pickup_id)
+    const nm=p.courier_id?courierName(p.courier_id):'— не назначен —';
+    const per=pickerByDay[dt]||(pickerByDay[dt]={});
+    if(!per[nm])per[nm]={parcels:0,pickups:0};
+    per[nm].parcels+=ordersByPickup[p.id]||0;per[nm].pickups++;
+  }
+  const allDates=Object.keys(dayMap).sort((a,b)=>b.localeCompare(a)); // новые сверху
+  const statRows=allDates.map(dt=>dayMap[dt]);
   // Доля части от итога за выбранный период. Один знак после запятой: у заборов
   // города часто почти поровну, и целое «51 / 49» эту разницу съедает.
   const shareOf=(part,total)=>{
@@ -568,28 +600,11 @@ function renderDashboard(){
     return (Number.isInteger(p)?String(p):p.toFixed(1).replace('.',','))+'%';
   };
   const splitCell=(n,total)=>`${n}<small class="dash-pct">${shareOf(n,total)}</small>`;
-  // 5) Финансы — сегодня и за месяц по дате создания (тот же набор заказов, что и
-  // счётчик выше). Сумма как выручка калькуляции: «Оплачено отправителем» — тариф
-  // партнёра из order_sum_orig, а не ноль из order_sum.
-  const sumOf=arr=>arr.reduce((s,o)=>s+statOrderRevenue(o),0);
-  const revToday=sumOf(orders.filter(o=>gday(o)===today));
-  const revMonth=sumOf(ordMonth);
-  // Полная сумма в тенге, как карточка «Выручка» в калькуляции. Раньше миллионы
-  // сжимались до «46.7 млн», и с точной цифрой сводки их было не сверить.
+  // Полная сумма в тенге, как карточка «Выручка» в калькуляции.
   const fmtMoney=n=>Math.round(n).toLocaleString('ru-RU');
-  // SVG-донат курьерская/почтовая
-  const R=34,C=2*Math.PI*R;const courLen=ordersMonth?C*delCourier/ordersMonth:0;
-  const donut=`<svg viewBox="0 0 90 90" width="78" height="78"><circle cx="45" cy="45" r="${R}" fill="none" stroke="#3d6478" stroke-width="14"/>
-    <circle cx="45" cy="45" r="${R}" fill="none" stroke="#c97a3d" stroke-width="14" stroke-dasharray="${courLen} ${C}" transform="rotate(-90 45 45)" stroke-linecap="butt"/>
-    <text x="45" y="49" text-anchor="middle" font-size="13" font-weight="800" font-family="'Fraunces',serif" fill="var(--ink)">${shareOf(delCourier,ordersMonth)}</text></svg>`;
   // ТРЕНДЫ: сравнение с прошлым месяцем
-  const prevM=(()=>{let y=dashPeriod.year,m=dashPeriod.month-1;if(m<0){m=11;y--;}return `${y}-${String(m+1).padStart(2,'0')}`;})();
-  const inPrev=d=>(d||'').slice(0,7)===prevM;
-  // Прошлый месяц в память больше не грузится — два его числа приходят счётчиками с сервера
-  // (histDashPrev, js/29-istoriya.js). null — месяц и так в памяти, считаем сами.
-  const prevSrv=histDashPrev(prevM,bar);
-  const ordersPrev=prevSrv?prevSrv.orders:orders.filter(o=>inPrev(o.pickup_date)).length;
-  const pkPrev=prevSrv?prevSrv.pickups:pickups.filter(p=>inPrev(p.pickup_date)&&isCollectedStatus(p.status_id)).length;
+  const ordersPrev=prevSrv?prevSrv.orders:ordersPrevLocal;
+  const pkPrev=prevSrv?prevSrv.pickups:pkPrevLocal;
   const trendPct=(cur,prev)=>prev>0?Math.round((cur-prev)/prev*100):null;
   const trOrders=trendPct(ordersMonth,ordersPrev);
   const trPickups=trendPct(pkCollectedMonth,pkPrev);
@@ -598,40 +613,47 @@ function renderDashboard(){
     const up=v>0;
     return `<div class="dc-trend ${up?'tr-up':'tr-down'}">${up?'↑':'↓'} ${Math.abs(v)}% <span>к прошлому месяцу</span></div>`;
   };
-  // ── ВТОРОЙ РЯД КАРТОЧЕК ──
-  // заказы по городам за месяц (по городу забора)
-  const ordAstana=ordMonth.filter(o=>isAstana(o.pickup_city_id)).length;
-  const ordAlmaty=ordMonth.filter(o=>isAlmaty(o.pickup_city_id)).length;
-
-  // ── ЗАБОРЩИКИ ПО ДНЯМ ──
-  // Сколько посылок забрал каждый курьер-заборщик в каждый день месяца.
-  // «Посылок» — это заказы, реально созданные по его собранным заявкам (orders.pickup_id),
-  // а НЕ число, которое партнёр указал в заявке: заявленное регулярно расходится с фактом.
-  // Считаем только собранные заявки — назначенная, но не собранная ничего не забрала.
-  const ordersByPickup={};
-  orders.forEach(o=>{if(o.pickup_id)ordersByPickup[o.pickup_id]=(ordersByPickup[o.pickup_id]||0)+1;});
-  const pickerRows=allDates.map(dt=>{
-    const day=pickups.filter(p=>(p.pickup_date||'').slice(0,10)===dt&&isCollectedStatus(p.status_id));
-    const per={};
-    day.forEach(p=>{
-      const nm=p.courier_id?courierName(p.courier_id):'— не назначен —';
-      if(!per[nm])per[nm]={parcels:0,pickups:0};
-      per[nm].parcels+=ordersByPickup[p.id]||0;
-      per[nm].pickups++;
-    });
-    return {dt,per};
-  });
+  // ── ЗАБОРЩИКИ ПО ДНЯМ ── (столбцы — кто работал в этом месяце, самые загруженные слева)
+  const pickerRows=allDates.map(dt=>({dt,per:pickerByDay[dt]||{}}));
   const pickerTotals={};
   pickerRows.forEach(r=>Object.entries(r.per).forEach(([nm,v])=>{
     if(!pickerTotals[nm])pickerTotals[nm]={parcels:0,pickups:0};
     pickerTotals[nm].parcels+=v.parcels;pickerTotals[nm].pickups+=v.pickups;
   }));
-  // столбцы — только те, кто работал в этом месяце, самые загруженные слева
   const pickerNames=Object.keys(pickerTotals).sort((a,b)=>pickerTotals[b].parcels-pickerTotals[a].parcels);
   const colSum=k=>statRows.reduce((s,r)=>s+(r[k]||0),0);
   const totOrd=colSum('ordTotal'), totOrdAlm=colSum('ordAlmaty'), totOrdAst=colSum('ordAstana');
   const totPk=colSum('pkCollected'), totPkAll=colSum('pkTotal'), totPkAlm=colSum('pkAlmaty'), totPkAst=colSum('pkAstana');
   const totCour=colSum('courierDel'), totMail=colSum('mailDel');
+  // ── ВИД (20.12.2026): карточки как в «Результативности», график по дням ──
+  const dIc=p=>`<span class="perf-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg></span>`;
+  const IC={ord:'<path d="M12 2.8 20 7v10l-8 4.2L4 17V7z"/><path d="M4 7l8 4.2L20 7M12 11.2v10"/>',
+    pk:'<path d="M4 13h4l2 3h4l2-3h4"/><path d="M5.5 6h13L20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5z"/>',
+    money:'<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v5M17.5 9.5v5"/>',
+    del:'<path d="M2.5 6.5h11v9h-11z"/><path d="M13.5 9.5h4l3 3.2v2.8h-7z"/><circle cx="6.5" cy="17.2" r="1.8"/><circle cx="17" cy="17.2" r="1.8"/>',
+    city:'<path d="M3 21h18M5 21V9l5-3v15M10 21V4l9 5v12"/><path d="M13 12h3M13 15h3"/>'};
+  const bars=(rows,tot,unit)=>rows.map(([nm,v,c])=>`<div class="dk-row"><span>${nm}</span><b>${(+v||0).toLocaleString('ru-RU')}</b><i>${shareOf(v,tot)}</i>
+    <em><u style="width:${tot?Math.round(v/tot*100):0}%;background:${c}"></u></em></div>`).join('');
+  const dkCards=`<div class="dash-kpis">
+    <div class="perf-kpi k-day">${dIc(IC.ord)}<span class="perf-kpi-t">Заказов за месяц</span><b>${ordersMonth.toLocaleString('ru-RU')}</b>${trendHtml(trOrders)}<small>сегодня ${todayCount.toLocaleString('ru-RU')}</small></div>
+    <div class="perf-kpi k-post">${dIc(IC.pk)}<span class="perf-kpi-t">Заявки на забор</span><b>${pkCollectedMonth.toLocaleString('ru-RU')}</b>${trendHtml(trPickups)}<small>собрано за месяц · сегодня ожидается ${pkTodayWaiting}</small></div>
+    ${bar?'':`<div class="perf-kpi k-inc">${dIc(IC.money)}<span class="perf-kpi-t">Выручка</span><b>${fmtMoney(revMonth)} ₸</b><small>сегодня ${fmtMoney(revToday)} ₸</small></div>
+    <div class="perf-kpi k-sal dk-split">${dIc(IC.del)}<span class="perf-kpi-t">Доставка</span>${bars([['Курьерская',delCourier,'#2c46c8'],['Почтовая',delMail,'#f0a92a']],ordersMonth)}</div>
+    <div class="perf-kpi k-day dk-split">${dIc(IC.city)}<span class="perf-kpi-t">Заказы по городам</span>${bars([['Астана',ordAstana,'#2c46c8'],['Алматы',ordAlmaty,'#1fa463']],ordersMonth)}</div>
+    <div class="perf-kpi k-post dk-split">${dIc(IC.pk)}<span class="perf-kpi-t">Собрано заявок по городам</span>${bars([['Астана',cityAstana,'#2c46c8'],['Алматы',cityAlmaty,'#1fa463']],pkCollectedMonth)}</div>`}
+  </div>`;
+  // график: заказы по дням месяца (курьерская / почтовая), заборы — точками
+  const dkChart=(()=>{const ds=statRows.slice().reverse();if(!ds.length)return '';
+    const max=Math.max(1,...ds.map(r=>r.ordTotal));const H=140,gap=ds.length>40?1:3,W=Math.max(560,ds.length*22),bw=(W-gap*(ds.length-1))/ds.length;
+    let g='',l='';const pmax=Math.max(1,...ds.map(r=>r.pkCollected));
+    ds.forEach((r,i)=>{const X=i*(bw+gap);let y=H;const oth=Math.max(0,r.ordTotal-r.courierDel-r.mailDel);
+      const seg=(n,c)=>{if(!n)return '';const h=n/max*(H-8);y-=h;return `<rect x="${X.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${c}"/>`;};
+      g+=`<g class="perf-cb"><title>${fmtDate(r.dt)}: заказов ${r.ordTotal} (курьерская ${r.courierDel}, почтовая ${r.mailDel}) · заборов собрано ${r.pkCollected} из ${r.pkTotal}</title><rect x="${X.toFixed(1)}" y="0" width="${bw.toFixed(1)}" height="${H}" fill="transparent"/>${seg(r.courierDel,'#2c46c8')}${seg(r.mailDel,'#f0a92a')}${seg(oth,'#b9c3dc')}${r.pkCollected?`<circle cx="${(X+bw/2).toFixed(1)}" cy="${(H-r.pkCollected/pmax*(H-14)).toFixed(1)}" r="3.2" fill="#1fa463" stroke="#fff" stroke-width="1.2"/>`:''}</g>`;
+      if(ds.length<=16||i%Math.ceil(ds.length/16)===0||i===ds.length-1)l+=`<text x="${(X+bw/2).toFixed(1)}" y="${H+15}" text-anchor="middle">${r.dt.slice(8)}</text>`;});
+    return `<div class="panel dash-chartp"><div class="perf-mh"><span class="perf-pt">Заказы по дням</span><span class="muted">${esc(periodLabel)}</span></div>
+      <div class="perf-chart"><div class="perf-legend">${bar?'':'<span><i style="background:#2c46c8"></i>Курьерская</span>'}<span><i style="background:#f0a92a"></i>Почтовая</span><span><i style="background:#1fa463;border-radius:50%"></i>Заборов собрано</span></div>
+      <div class="perf-chart-sc"><svg viewBox="0 -4 ${W} ${H+22}" style="width:100%;height:auto;min-width:${Math.min(W,ds.length*14)}px">
+      <line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#dfe5f2"/>${g}<g class="perf-cl">${l}</g></svg><div class="perf-cmax">${max}</div></div></div></div>`;})();
 
   $('main').innerHTML=`
     ${moduleHead({title:bar?'Статистика · Барахолка':'Добро пожаловать',
@@ -645,23 +667,15 @@ function renderDashboard(){
       // Главное число — выручка за выбранный месяц: за ней в раздел и заходят. Остальные
       // цифры ниже, в карточках, повторять их в плашке незачем.
       hero:{k:`Выручка · ${esc(periodLabel)}`,v:fmtMoney(revMonth),unit:'₸'},
-      stats:[{v:ordersMonth,k:'заказов за месяц'},
-        {v:pkCollectedMonth,k:'заявок собрано'},
-        {v:todayCount,k:'сегодня'}]})}
+      stats:[{v:ordersMonth.toLocaleString('ru-RU'),k:'заказов за месяц'},
+        {v:pkCollectedMonth.toLocaleString('ru-RU'),k:'заявок собрано'},
+        {v:todayCount.toLocaleString('ru-RU'),k:'сегодня'}]})}
     ${canMod('baraholka')?`<div class="subtabs" style="margin-bottom:14px">
       <button data-dashsub="main" class="${bar?'':'active'}">Обычные заказы</button>
       <button data-dashsub="bar" class="${bar?'active':''}">Jyldam Almaty Baraholka</button>
     </div>`:''}
-    <div class="dash-cards">
-      <div class="dash-card c-new"><div class="dc-ic">📦</div><div><div class="dc-v">${ordersMonth}</div><div class="dc-k">Общее кол-во заказов</div>${trendHtml(trOrders)}<div class="dc-period">${esc(periodLabel)}</div></div></div>
-      <div class="dash-card c-pickup"><div class="dc-ic">📥</div><div><div class="dc-v">${pkCollectedMonth}</div><div class="dc-k">Заявки на забор</div>${trendHtml(trPickups)}<div class="dc-extra">собрано за месяц · сегодня ожидается ${pkTodayWaiting}</div><div class="dc-period">${esc(periodLabel)}</div></div></div>
-      ${bar?'':`<div class="dash-card c-cities"><div class="dc-cities"><div class="dc-cities-h">Собрано заявок по городам</div><div class="dcity"><span class="dcity-n">Астана</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(cityAstana/5)))||'○'}</span><span class="dcity-v">${cityAstana}<span class="dcity-pct" title="Доля от собранных заявок за период">${shareOf(cityAstana,pkCollectedMonth)}</span></span></div><div class="dcity"><span class="dcity-n">Алматы</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(cityAlmaty/5)))||'○'}</span><span class="dcity-v">${cityAlmaty}<span class="dcity-pct" title="Доля от собранных заявок за период">${shareOf(cityAlmaty,pkCollectedMonth)}</span></span></div><div class="dc-period">${esc(periodLabel)}</div></div></div>`}
-    </div>
-    ${bar?'':`<div class="dash-cards dash-cards-2">
-      <div class="dash-card c-donut"><div class="dc-donut-wrap">${donut}<div class="dc-donut-leg"><div><span class="lg-dot" style="background:#c97a3d"></span>Курьерская <b>${delCourier}</b><span class="dcity-pct" title="Доля от заказов за период">${shareOf(delCourier,ordersMonth)}</span></div><div><span class="lg-dot" style="background:#3d6478"></span>Почтовая <b>${delMail}</b><span class="dcity-pct" title="Доля от заказов за период">${shareOf(delMail,ordersMonth)}</span></div><div class="dc-period">${esc(periodLabel)}</div></div></div></div>
-      <div class="dash-card c-fin"><div class="dc-ic">₸</div><div><div class="dc-fin-row"><span>Сегодня</span><b>${fmtMoney(revToday)}</b></div><div class="dc-fin-row"><span>За месяц</span><b>${fmtMoney(revMonth)}</b></div><div class="dc-period">${esc(periodLabel)}</div></div></div>
-      <div class="dash-card c-cities"><div class="dc-cities"><div class="dc-cities-h">Заказы по городам</div><div class="dcity"><span class="dcity-n">Астана</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(ordAstana/30)))||'○'}</span><span class="dcity-v">${ordAstana}<span class="dcity-pct" title="Доля от заказов за период">${shareOf(ordAstana,ordersMonth)}</span></span></div><div class="dcity"><span class="dcity-n">Алматы</span><span class="dcity-dots">${'●'.repeat(Math.min(12,Math.ceil(ordAlmaty/30)))||'○'}</span><span class="dcity-v">${ordAlmaty}<span class="dcity-pct" title="Доля от заказов за период">${shareOf(ordAlmaty,ordersMonth)}</span></span></div><div class="dc-period">${esc(periodLabel)}</div></div></div>
-    </div>`}
+    ${dkCards}
+    ${dkChart}
     <div class="panel dash-fold${dashOpen.days?' open':''}">
       <button type="button" class="panel-head dash-fold-head" data-fold="days">
         <h2>Статистика по дням</h2><span class="count">${statRows.length}</span>
