@@ -26,7 +26,7 @@ const OA_SORT={'Раздел':'sec','ID':'code','Создан':'created','Дос
   'Статус курьера':'cst','Статус проверки':'chk','Статус контроля':'ctl','Курьер':'cno','Админ логистики':'adm','Сумма':'amount',
   'Дата оплаты':'pay','Трек':'track'};
 // столбцы можно переставлять мышкой (15.12.2026): порядок — у каждого сотрудника свой (userPref 'oaColOrder')
-const OA_COLS=["Раздел","ID","Создан","Доставка","Отправитель","Клиент","Телефон","Город","Тип доставки","Статус заказа","Статус заборщика",
+const OA_COLS=["Раздел","ID","Создан","Доставка","Отправитель","Клиент","Товар","Телефон","Город","Тип доставки","Статус заказа","Статус заборщика",
   "Статус отправки","Статус посылки","Статус почты","Статус курьера","Статус проверки","Статус контроля","Курьер","Админ логистики","Сумма",
   "Дата оплаты","Статус оплаты Pay","Трек","Комментарий"];
 let oaColOrder=null;
@@ -152,6 +152,34 @@ function oaXSt(r,kind){
   return id&&typeof extraStatusName==='function'?extraStatusName(id):'';
 }
 function oaCstGreen(r){if(!r.cst||typeof extraStatusObj!=='function')return false;const s=extraStatusObj(r.cst);return !!(s&&s.tone==='green');}
+/* «ТОВАР» — как в Fullfilment (просьба владельца 20.12.2026): состав заказов страницы дочитывается одним запросом
+   orders_goods (db/197): Fullfilment — позиции заказа, Jyldam и Барахолка — позиции склада по коду заказа;
+   у заказа Jyldam без позиций склада — состав из комментария Nutrilora (nutriloraPartsFromOrder, js/11). */
+const oaGoods=new Map();let oaGoodsBusy=false;
+function oaGoodsEnsure(rows){
+  if(oaGoodsBusy||!rows||!rows.length)return;
+  const need=rows.map(r=>r.id).filter(id=>id&&!oaGoods.has(id));
+  if(!need.length)return;
+  oaGoodsBusy=true;
+  const parts=[];for(let i=0;i<need.length;i+=1000)parts.push(need.slice(i,i+1000));
+  Promise.all(parts.map(ids=>sb.rpc('orders_goods',{p_ids:ids}).then(({data,error})=>{if(error)throw error;
+      ids.forEach(id=>oaGoods.set(id,(data&&data[id])||''));})))
+    .catch(e=>{console.warn('orders_goods',e&&e.message);need.forEach(id=>{if(!oaGoods.has(id))oaGoods.set(id,'');});})
+    .finally(()=>{oaGoodsBusy=false;if(S.tab==='orders_all')renderOrdersAll();});
+}
+function oaGoodsText(r){
+  let g=oaGoods.get(r.id);
+  if(g===undefined)return null;
+  if(!g&&r.sec!=='cpa'&&typeof nutriloraPartsFromOrder==='function'){
+    try{g=nutriloraPartsFromOrder({comment:r.note||''}).map(it=>it.name+' ×'+(parseInt(it.qty,10)||1)).join(', ');}catch(e){g='';}
+  }
+  return g||'';
+}
+function oaGoodsCell(r){
+  const g=oaGoodsText(r);
+  if(g===null)return '<td data-label="Товар" class="td-addr"><span class="oa-na">…</span></td>';
+  return `<td data-label="Товар" class="td-addr" title="${esc(g)}">${g?`<span class="inb-addr">${esc(g)}</span>`:'<span class="oa-na">—</span>'}</td>`;
+}
 function oaRowHtml(r,i){
   const st=oaStatus(r),cst=r.cst&&typeof extraStatusName==='function'?extraStatusName(r.cst):'';
   const ks=r.ks!=null&&r.ks!==''&&typeof ketSendLabel==='function'?ketSendLabel(r.ks):'';
@@ -170,6 +198,7 @@ function oaRowHtml(r,i){
   c['Доставка']=`<td data-label="Доставка">${oaDay(r.dday)}</td>`;
   c['Отправитель']=`<td data-label="Отправитель">${esc(r.who||'—')}</td>`;
   c['Клиент']=`<td data-label="Клиент">${esc(r.client||'—')}</td>`;
+  c['Товар']=oaGoodsCell(r);
   c['Телефон']=`<td data-label="Телефон">${oaPhone(r)}</td>`;
   c['Город']=`<td data-label="Город">${esc(oaCity(r)||'—')}</td>`;
   c['Тип доставки']=`<td data-label="Тип доставки">${r.dk==='mail'?'Почтовая':r.dk==='courier'?'Курьерская':'—'}</td>`;
@@ -583,11 +612,15 @@ async function oaExport(){
     if(sel.length)rows=rows.filter(x=>oaSel.has(x.id));
   }
   if(!rows.length){toast('Нет заказов для выгрузки');return;}
+  // состав заказов — тем же запросом, что колонка «Товар» (orders_goods)
+  {const need=rows.map(r=>r.id).filter(id=>id&&!oaGoods.has(id));
+    for(let i=0;i<need.length;i+=1000){const ids=need.slice(i,i+1000);
+      try{const {data,error}=await sb.rpc('orders_goods',{p_ids:ids});if(!error)ids.forEach(id=>oaGoods.set(id,(data&&data[id])||''));}catch(e){}}}
   const dt=v=>{if(!v)return '';const x=String(v).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(x)?x.slice(8,10)+'.'+x.slice(5,7)+'.'+x.slice(0,4):String(v);};
   const tm=v=>{const t=typeof fmtDateTime==='function'&&v?fmtDateTime(v):'';return t||dt(v);};
   const ph=r=>!r.phone?'':(r.sec==='cpa'&&typeof inbPhoneOut==='function'?inbPhoneOut(r.phone):String(r.phone));
-  const head=['Раздел','ID','Трек','Внешний ID','Внешний ID партнёра','Создан','Дата доставки','Отправитель','Клиент','Телефон','Город','Тип доставки','Статус заказа','Статус заборщика','Статус отправки','Статус посылки','Статус почты','Статус курьера','Статус курьера поставлен','Время к статусу','Статус проверки','Статус контроля','Курьер','Админ логистики','Оператор логистики','Сумма','Оплачено отправителем','Дата оплаты','Комментарий','Комментарий курьера'];
-  const aoa=[head].concat(rows.map(r=>[OA_SEC[r.sec]||r.sec,r.code||'',r.track||'',r.ext||'',r.pext||'',tm(r.created_at),dt(r.dday),r.who||'',r.client||'',ph(r),oaCity(r),
+  const head=['Раздел','ID','Трек','Внешний ID','Внешний ID партнёра','Создан','Дата доставки','Отправитель','Клиент','Товар','Телефон','Город','Тип доставки','Статус заказа','Статус заборщика','Статус отправки','Статус посылки','Статус почты','Статус курьера','Статус курьера поставлен','Время к статусу','Статус проверки','Статус контроля','Курьер','Админ логистики','Оператор логистики','Сумма','Оплачено отправителем','Дата оплаты','Комментарий','Комментарий курьера'];
+  const aoa=[head].concat(rows.map(r=>[OA_SEC[r.sec]||r.sec,r.code||'',r.track||'',r.ext||'',r.pext||'',tm(r.created_at),dt(r.dday),r.who||'',r.client||'',oaGoodsText(r)||'',ph(r),oaCity(r),
     r.dk==='mail'?'Почтовая':r.dk==='courier'?'Курьерская':'',oaStatus(r),oaPickupSt(r),
     r.ks!=null&&r.ks!==''?ketSendLabel(r.ks):'',r.kz!=null&&r.kz!==''?ketKzLabel(r.kz):'',r.post||'',
     r.cst?extraStatusName(r.cst):'',r.cst&&r.cst_at?tm(r.cst_at):'',r.ctime||'',oaXSt(r,'check'),oaXSt(r,'control'),
@@ -607,6 +640,7 @@ function renderOrdersAll(){
   const d=oaData&&oaData.key===oaKey()?oaData:null;
   // отмеченные строки страницы держим свежими (после правки статус в них мог смениться)
   if(d&&d.rows)d.rows.forEach(r=>{if(oaSel.has(r.id))oaSel.set(r.id,r);});
+  if(d&&d.rows)oaGoodsEnsure(d.rows);
   const cnt=(d&&d.counts)||{};
   const total=['jy','bar','cpa'].reduce((a,k)=>a+(+cnt[k]||0),0);
   const shown=oaF.section?(+cnt[oaF.section]||0):total;
