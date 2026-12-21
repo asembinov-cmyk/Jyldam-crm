@@ -4665,7 +4665,8 @@ function ohistRow(ico,k,v,note){
     <span class="ohist-k">${k}</span>
     <span class="ohist-v">${v}${note?`<small>${note}</small>`:''}</span></div>`;
 }
-function ohistWhen(t){return t?esc(fmtDate(t)):'';}
+// дата и время (21.12.2026, просьба владельца: «сюда время выведи во сколько что было»)
+function ohistWhen(t){return t?esc(typeof fmtDateTime==='function'?fmtDateTime(t):fmtDate(t)):'';}
 function orderHistoryInner(o){
   const rows=[];
   /* В КАРТОЧКЕ БАРАХОЛКИ ИСТОРИЯ — ТОЛЬКО СТРОКА «СОЗДАН» (просьба владельца 21.10.2026).
@@ -4712,7 +4713,9 @@ function orderHistoryInner(o){
   // 4. Курьеры. Заборщик назначается на ЗАЯВКУ, а не на заказ (раздел 6), поэтому идём через неё.
   const pk=o.pickup_id?(S.pickups||[]).find(x=>x.id===o.pickup_id):null;
   const pc=pk&&pk.courier_id?(S.couriers||[]).find(x=>x.id===pk.courier_id):null;
-  if(pc)rows.push(ohistRow('🚚','Забрал курьер',`<b>${esc(pc.fio||pc.name||'—')}</b>${pk.pickup_date?' · '+esc(fmtDate(pk.pickup_date)):''}`));
+  // время — когда заявке поставили «Забрал посылки» (status_at); иначе только дата забора
+  const pkTaken=pk&&pk.status_at&&/забрал/i.test(String(((S.statuses||[]).find(x=>x.id===pk.status_id)||{}).name||''));
+  if(pc)rows.push(ohistRow('🚚','Забрал курьер',`<b>${esc(pc.fio||pc.name||'—')}</b>${pkTaken?' · '+ohistWhen(pk.status_at):(pk.pickup_date?' · '+esc(fmtDate(pk.pickup_date)):'')}`));
   else if(o.pickup_id)rows.push(ohistRow('🚚','Забрал курьер','—',pk?'курьер в заявке не назначен':'заявка не загружена'));
   const dc=o.order_courier_id?(S.order_couriers||[]).find(x=>x.id===o.order_courier_id):null;
   if(dc)rows.push(ohistRow('🛵','Курьер доставки',`<b>${esc(dc.fio||dc.name||'—')}</b>${o.deliver_date?' · '+esc(fmtDate(o.deliver_date)):''}`));
