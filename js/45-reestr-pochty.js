@@ -281,10 +281,46 @@ async function kpLabelsPdf(src,rows){
   catch(e){console.warn('бланки не собрались',e);return null;}
 }
 /* src: 'orders' | 'cpa'. rows — отмеченные заказы раздела. */
-async function kpRegOpen(src,rows){
+/* УЖЕ УШЛИ НА ПОЧТУ (21.12.2026, просьба владельца). Посылки отправили раньше, а склад нажал «Принять»
+   позже — и заказы, уже сданные почте по прошлому реестру, попали во второй. Теперь при скачивании
+   архива заказам ставится отметка kp_reg_at (db/203), а в следующий реестр по умолчанию НЕ берутся:
+   · заказы с этой отметкой — «были в реестре <дата>»;
+   · заказы, которые почта по отслеживанию уже видит (статус почты есть и он не «Зарегистрирован»):
+     так ловятся и те, что ушли до появления отметки.
+   Включить их всё же можно кнопкой в окне. Читаем из базы, а не из памяти вкладки. */
+async function kpRegAlready(src,ids){
+  const out=new Map(),cpa=src==='cpa';
+  for(let i=0;i<ids.length;i+=200){
+    const {data,error}=await sb.from(cpa?'inbound_orders':'orders').select(cpa?'id,kp_reg_at,post_status':'id,kp_reg_at,kz_status').in('id',ids.slice(i,i+200));
+    if(error)throw error;
+    (data||[]).forEach(x=>{
+      const st=String((cpa?x.post_status:x.kz_status)||'').trim();
+      if(x.kp_reg_at)out.set(x.id,{reg:x.kp_reg_at});
+      else if(st&&!/^(зарегистрирован|500)$/i.test(st))out.set(x.id,{post:st});
+    });
+  }
+  return out;
+}
+async function kpRegMark(src,ids){
+  const stamp={kp_reg_at:new Date().toISOString(),kp_reg_by:(S.me&&(S.me.full_name||S.me.email))||null};
+  let bad=0;
+  for(let i=0;i<ids.length;i+=200){
+    const part=ids.slice(i,i+200);
+    const {error}=await sb.from(src==='cpa'?'inbound_orders':'orders').update(stamp).in('id',part);
+    if(error){bad+=part.length;console.warn('реестр: отметка не поставлена',error);}
+  }
+  return bad;
+}
+async function kpRegOpen(src,rows,opts){
   if(typeof XLSX==='undefined'){toast('Библиотека Excel ещё загружается — нажмите ещё раз через пару секунд');return;}
   if(!rows||!rows.length){toast('Сначала отметьте заказы галочками');return;}
   const pack=src==='cpa'?kpRegFromInbound(rows):kpRegFromOrders(rows);
+  const withDone=!!(opts&&opts.withDone);
+  let already=new Map();
+  try{already=await kpRegAlready(src,pack.ok.map(r=>r.id));}
+  catch(e){toast('Не удалось проверить, какие заказы уже были в реестре: '+dbErrText(e),7000);}
+  const skipped=[];
+  if(!withDone&&already.size){const keep=[];pack.ok.forEach(r=>(already.has(r.id)?skipped:keep).push(r));pack.ok=keep;}
   const ips=S.post_ips||[];
   const groups=new Map();           // id ИП → строки
   let noIp=0;
@@ -304,6 +340,13 @@ async function kpRegOpen(src,rows){
   if(pack.courier)warn.push(`курьерских и без типа доставки — <b>${pack.courier}</b>: в реестр почты не идут`);
   if(pack.noTrack)warn.push(`без трек-номера — <b>${pack.noTrack}</b>: сначала присвойте трек`);
   if(noIp)warn.push(`без ИП — <b>${noIp}</b>: сначала «Действие» → «Присвоить ИП»`);
+  if(skipped.length){
+    const reg=skipped.filter(r=>already.get(r.id).reg),post=skipped.length-reg.length;
+    const last=reg.map(r=>String(already.get(r.id).reg)).sort().pop();
+    warn.push(`уже ушли на почту — <b>${skipped.length}</b>`+[reg.length?`были в реестре${last?' (последний '+esc(fmtDateTime(last))+')':''} — ${reg.length}`:'',
+      post?`почта их уже видит по отслеживанию — ${post}`:''].filter(Boolean).map(x=>'; '+x).join('')
+      +` <button type="button" class="link-btn" id="kprWithDone">всё равно включить</button>`);
+  }
   // реквизиты ИП идут блоком в конце реестра; чего в карточке ИП нет — в реестр не попадёт
   const body=list.length?`
     <div class="table-scroll"><table class="resp-table"><thead><tr><th>ИП (отправитель)</th><th>Категория 4 · с наложенным платежом</th><th>Категория 3 · по нулю</th><th>Сумма, ₸</th><th>Без веса</th><th>Без индекса</th></tr></thead><tbody>
@@ -318,9 +361,10 @@ async function kpRegOpen(src,rows){
     <div class="hint" style="margin-top:6px">Заказы с суммой идут в реестр категории 4 (наложенный платёж), заказы «по нулю» — отдельным реестром категории 3. Реестров: <b>${filesN}</b>.</div>
     <div class="hint" style="margin-top:6px"><b>Скачается один архив</b> — внутри папка: реестры по ИП, почтовые бланки (PDF на каждый ИП) и упаковочный лист — общий реестр товара с количеством и партнёром. Листы Excel оформлены для печати: шрифт 10, высота строки 13, альбомная ориентация, 1 страница в ширину и до 6 в высоту.</div>`
     :`<div class="empty" style="padding:18px"><div class="big">В реестр нечего выгружать</div>Среди отмеченных нет почтовых заказов с трек-номером и выбранным ИП.</div>`;
-  showModal('Реестр Казпочты по ИП',`
+  const ovReg=showModal('Реестр Казпочты по ИП',`
     <p style="color:var(--muted);font-size:13px;margin:0 0 10px">Отмечено заказов: <b>${rows.length}</b>, в реестр идёт: <b>${list.reduce((a,g)=>a+g.rows.length,0)}</b>.</p>
     ${warn.length?`<div class="hint" style="border-left:3px solid var(--rust);padding:8px 10px;margin:0 0 12px;background:#fdf3f1">Не попадут в реестр:<br>${warn.map(w=>'• '+w).join('<br>')}</div>`:''}
+    ${withDone&&already.size?`<div class="hint" style="margin:0 0 12px">Включены и заказы, которые уже ушли на почту: <b>${pack.ok.filter(r=>already.has(r.id)).length}</b>.</div>`:''}
     ${body}`,
     list.length?async()=>{
       const ops=String($('kpr_ops').value||'').replace(/\D/g,'');
@@ -354,11 +398,15 @@ async function kpRegOpen(src,rows){
         zip.push({name:`${dir}Упаковочный_лист_${stamp}.xls`,data:xlsPrintBytes(pack.wb)});
       }catch(e){console.warn('упаковочный лист не собрался',e);warns.push('упаковочный лист не собрался');}
       kpDownloadBytes(kpZipStore(zip),`Почта_${stamp}.zip`,'application/zip');
+      const markBad=await kpRegMark(src,list.reduce((a,g)=>a.concat(g.rows.map(r=>r.id)),[]));
+      if(markBad)warns.push(`отметка «был в реестре» не поставлена у ${markBad} заказов`);
       logAction('export',src==='cpa'?'inbound_orders':'orders',{entity_label:`Реестр Казпочты по ИП: реестров ${files}, заказов ${total}`,
         meta:{files,total,ops,ips:out,zip:zip.length,pack:pack?{partners:pack.partners,qty:pack.total}:null}});
       toast(`Архив скачан: реестров ${files}, заказов ${total}, файлов в папке ${zip.length}`+(warns.length?' · '+warns.join('; '):''),warns.length?9000:5000);
       return true;
     }:null,list.length?{mid:true,saveLabel:'Скачать архив'}:{mid:true,readonly:true});
+  const wd=ovReg&&ovReg.querySelector('#kprWithDone');
+  if(wd)wd.onclick=()=>{const x=ovReg.querySelector('.x');if(x)x.click();kpRegOpen(src,rows,{withDone:true});};
 }
 // «Заказы»: отмеченные галочками заказы текущего списка
 function ordersKpRegistry(){kpRegOpen('orders',ketSelRows());}
