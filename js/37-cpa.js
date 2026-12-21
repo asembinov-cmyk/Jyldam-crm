@@ -444,7 +444,7 @@ function inbCardModal(id){
       <div class="field"><label>Город</label>
         <select id="ic_city_sel" ${dis} style="display:none"></select>
         <input id="ic_city" value="${esc(o.city||'')}" ${dis}></div>
-      <div class="field"><label>Индекс</label><input id="ic_index" inputmode="numeric" maxlength="6" value="${esc(o.index||'')}" ${dis}></div>
+      <div class="field"><label>Индекс</label><input id="ic_index" inputmode="numeric" maxlength="7" title="6 цифр; новый индекс вида Z05P5C8 переведётся в индекс отделения сам" value="${esc(o.index||'')}" ${dis}></div>
       <div class="field"><label>Район города</label><select id="ic_district" ${dis}>${inbDistrictOptions(o.district_id,o.city)}</select></div>
       <div class="field"><label>Курьер</label><select id="ic_cno" ${dis}>${inbCourierSelectOptions(o.courier_no)}</select></div>
       <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
@@ -512,6 +512,8 @@ function inbCardModal(id){
   // тип доставки: пока его не выбрали руками, он следует за индексом (есть индекс — почтовая)
   const idx=ov.querySelector('#ic_index'),dk=ov.querySelector('#ic_dkind');
   let dkTouched=!!o.delivery_kind;
+  // новый индекс Казпочты (Z05P5C8) — переводим в 6 цифр отделения (kpIndexTyped в js/01)
+  if(idx&&typeof kpIndexTyped==='function')idx.addEventListener('input',()=>kpIndexTyped(idx,null));
   /* ГОРОД ПРИ КУРЬЕРСКОЙ ДОСТАВКЕ — ИЗ СПИСКА (просьба владельца 02.12.2026). Курьерам заказ
      раздают по городу, а отправитель пишет его как попало («Алматы», «ALMATA», пусто). При типе
      «Курьерская» вместо текстового поля — список «Курьерских городов» из «Настроек»; значение

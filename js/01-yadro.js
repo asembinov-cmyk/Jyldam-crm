@@ -1482,6 +1482,56 @@ async function kpIndexHint(code){
    Набрать такой человек не может, а подставить его мы были обязаны не уметь — отсюда
    `KP_REAL_INDEX`. */
 const KP_REAL_INDEX=/^(0[1-9]|1[0-9]|20)\d{4}$/;
+/* НОВЫЙ ИНДЕКС КАЗПОЧТЫ (21.12.2026, просьба владельца): у дома теперь 7 знаков, например
+   Z05P5C8. Регистрация у почты, трек и бланк работают с 6-значным индексом ОТДЕЛЕНИЯ, поэтому
+   новый код переводится открытым справочником почты (api.post.kz/api/byPostcode — без ключа,
+   отвечает браузеру напрямую; уходит только сам код): отделение, обслуживающее дом
+   (receive_index), иначе старый индекс (oldPostcode). Так же делает ассистент WhatsApp. */
+const KP_NEW_PC=/^[A-Z]\d{2}[A-Z]\d[A-Z]\d$/;
+const KP_CYR2LAT={'А':'A','В':'B','Е':'E','К':'K','М':'M','Н':'H','О':'O','Р':'P','С':'C','Т':'T','Х':'X','У':'Y','З':'Z'};
+const kpNewPcNorm=v=>String(v==null?'':v).toUpperCase().replace(/[\s-]/g,'').replace(/[А-ЯЁ]/g,ch=>KP_CYR2LAT[ch]||ch);
+const _kpNewPcCache=new Map();
+async function kpNewPostcode(code){
+  if(_kpNewPcCache.has(code))return _kpNewPcCache.get(code);
+  try{
+    const r=await fetch('https://api.post.kz/api/byPostcode/'+encodeURIComponent(code),{signal:AbortSignal.timeout(8000)});
+    if(!r.ok)return null;                  // сбой почты не запоминаем
+    const d=await r.json();
+    const x=(Array.isArray(d&&d.data)?d.data:[]).find(y=>String(y&&y.postcode||'').toUpperCase()===code)||null;
+    const idx=[x&&x.receive_index,x&&x.oldPostcode].map(v=>String(v==null?'':v).replace(/\D/g,'')).find(v=>KP_REAL_INDEX.test(v))||'';
+    const res=idx?{index:idx,addr:String(x.address||'').slice(0,120)}:null;
+    _kpNewPcCache.set(code,res);
+    return res;
+  }catch(e){return null;}
+}
+/* Поле «Индекс»: начали набирать или вставили новый индекс (первая — буква) — буквы не
+   стираем, а на седьмом знаке спрашиваем почту и ставим 6 цифр отделения (событие input
+   уходит дальше — подсказка отделения и проверки работают как с обычным индексом).
+   Вернёт true, если значение — новый индекс (обычную очистку до цифр тогда не делать). */
+function kpIndexTyped(el,infoEl){
+  if(!el)return false;
+  const pc=kpNewPcNorm(el.value);
+  if(!/^[A-Z]/.test(pc))return false;
+  const part=pc.replace(/[^0-9A-Z]/g,'').slice(0,7);
+  if(part!==el.value)el.value=part;
+  el.style.borderColor='';
+  const say=h=>{if(infoEl)infoEl.innerHTML=h;};
+  if(!KP_NEW_PC.test(part)){say('<span class="idx-type">новый индекс — 7 знаков, например Z05P5C8</span>');return true;}
+  say('<span class="idx-wait">ищем отделение по новому индексу в справочнике Казпочты…</span>');
+  kpNewPostcode(part).then(res=>{
+    if(kpNewPcNorm(el.value)!==part)return;              // пока ждали, набрали другое
+    if(!res){
+      say(`<span class="idx-type">новый индекс ${esc(part)} не нашёлся в справочнике Казпочты — впишите 6-значный индекс отделения</span>`);
+      if(!infoEl)toast(`Новый индекс ${part} не нашёлся у Казпочты — впишите 6-значный индекс отделения`,7000);
+      el.style.borderColor='var(--rust)';
+      return;
+    }
+    el.value=res.index;
+    toast(`Новый индекс ${part} → отделение ${res.index}`+(res.addr?` · по справочнику почты это ${res.addr}`:''),8000);
+    el.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  return true;
+}
 const KP_AUTO_MAX=8;              // сколько отделений в городе ещё позволяют подставить главное
 // Слова-указатели перед названием: «г. Балхаш», «с. Шортанды», «аул Акжар». Нужны, чтобы
 // отличить населённый пункт от улицы с тем же именем — «Абая 50» в Алматы это улица, а

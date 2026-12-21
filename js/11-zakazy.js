@@ -4981,7 +4981,7 @@ function orderModal(id,readonly){
       <div class="field full" id="fizlicoPickupAddrField" style="${(_initPartner&&isFizlicoPartner(_initPartner))?'':'display:none'}"><label>Адрес откуда забрали (физ. лицо)</label><input id="o_fizlico_pickup_addr" value="${esc(d.fizlico_pickup_address||'')}" placeholder="реальный адрес, где забрали посылку у этого клиента" ${dis}></div>
       <div class="field"><label>ФИО клиента${cardBar?' *':''}</label><input id="o_client" value="${esc(d.client)}" ${dis}></div>
       <div class="field"><label class="lbl-call">Телефон клиента <span style="color:var(--rust)">*</span>${typeof callBtn==='function'?callBtn(d.phone,o&&o.id||'','o_phone'):''}</label><input id="o_phone" inputmode="numeric" ${dis}></div>
-      <div class="field mail-only" style="${isCourierDelivery(d.delivery_id)?'display:none':''}"><label>Индекс${cardBar?' *':''}</label><input id="o_index" inputmode="numeric" maxlength="6" placeholder="010010" value="${esc(d.index)}" ${dis}><span class="hint">Ровно 6 цифр. По нему Казпочта выдаёт трек и маршрутизирует посылку, он же печатается на бланке.</span><div id="o_index_info" class="idx-info"></div></div>
+      <div class="field mail-only" style="${isCourierDelivery(d.delivery_id)?'display:none':''}"><label>Индекс${cardBar?' *':''}</label><input id="o_index" inputmode="numeric" maxlength="7" placeholder="010010" value="${esc(d.index)}" ${dis}><span class="hint">Ровно 6 цифр. По нему Казпочта выдаёт трек и маршрутизирует посылку, он же печатается на бланке. Новый индекс вида Z05P5C8 переведётся в индекс отделения сам.</span><div id="o_index_info" class="idx-info"></div></div>
       <div class="field"><label>Сумма заказа (₸)</label><input type="number" min="0" id="o_sum" value="${esc(orderFaceSumInput(d))}" ${dis} ${d.paid_by_sender?'disabled':''}><div id="o_sum_note" class="sum-note" style="${d.paid_by_sender?'':'display:none'}">${d.paid_by_sender?esc(orderPaidNoteText(orderRememberedPrice(d))):''}</div><span class="hint">Подставляется из размера пакета или тарифа партнёра по типу доставки. Можно изменить вручную. Если стоит «Оплачено отправителем», здесь 0: получатель не платит, а цена доставки (она подписана под полем) уходит во взаиморасчёты.</span>${isStaff()?`<label class="o-paidorder"><input type="checkbox" id="o_paidorder" ${d.paid_by_sender?'checked':''} ${dis}> Оплачено отправителем <span style="font-weight:400;color:var(--muted);font-size:12px">(получатель не платит, во взаиморасчётах — тариф партнёра)</span></label>
         <div id="o_payvia" style="margin-top:8px;${d.paid_by_sender?'':'display:none'}">
           <label class="o-paidorder"><input type="radio" name="o_payvia" value="partner_self" ${d.sender_pay_via==='partner_self'?'checked':''} ${dis}> Платит партнёр по своим условиям</label>
@@ -5368,6 +5368,7 @@ function orderModal(id,readonly){
   // кодом страницы («Z00E7C2»), и буквы попадали в заказ незаметно.
   const oIndexEl=$('o_index');
   if(oIndexEl)oIndexEl.oninput=()=>{
+    if(typeof kpIndexTyped==='function'&&kpIndexTyped(oIndexEl,$('o_index_info')))return;   // новый индекс вида Z05P5C8
     const cleaned=oIndexEl.value.replace(/\D/g,'').slice(0,6);
     if(cleaned!==oIndexEl.value)oIndexEl.value=cleaned;
     oIndexEl.style.borderColor='';
