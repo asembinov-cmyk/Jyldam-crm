@@ -622,9 +622,9 @@ async function oaExport(){
   const dt=v=>{if(!v)return '';const x=String(v).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(x)?x.slice(8,10)+'.'+x.slice(5,7)+'.'+x.slice(0,4):String(v);};
   const tm=v=>{const t=typeof fmtDateTime==='function'&&v?fmtDateTime(v):'';return t||dt(v);};
   const ph=r=>!r.phone?'':(r.sec==='cpa'&&typeof inbPhoneOut==='function'?inbPhoneOut(r.phone):String(r.phone));
-  const head=['Раздел','ID','Трек','Внешний ID','Внешний ID партнёра','Создан','Дата доставки','Отправитель','Клиент','Товар','Телефон','Город','Тип доставки','Статус заказа','Статус заборщика','Статус отправки','Статус посылки','Статус почты','Статус курьера','Статус курьера поставлен','Время к статусу','Статус проверки','Статус контроля','Курьер','Админ логистики','Оператор логистики','Сумма','Оплачено отправителем','Дата оплаты','Комментарий','Комментарий курьера'];
+  const head=['Раздел','ID','Трек','Внешний ID','Внешний ID партнёра','Создан','Дата доставки','Отправитель','Клиент','Товар','Телефон','Город','Тип доставки','ИП','Статус заказа','Статус заборщика','Статус отправки','Статус посылки','Статус почты','Статус курьера','Статус курьера поставлен','Время к статусу','Статус проверки','Статус контроля','Курьер','Админ логистики','Оператор логистики','Сумма','Оплачено отправителем','Дата оплаты','Комментарий','Комментарий курьера'];
   const aoa=[head].concat(rows.map(r=>[OA_SEC[r.sec]||r.sec,r.code||'',r.track||'',r.ext||'',r.pext||'',tm(r.created_at),dt(r.dday),r.who||'',r.client||'',oaGoodsText(r)||'',ph(r),oaCity(r),
-    r.dk==='mail'?'Почтовая':r.dk==='courier'?'Курьерская':'',oaStatus(r),oaPickupSt(r),
+    r.dk==='mail'?'Почтовая':r.dk==='courier'?'Курьерская':'',r.pip?oaPipName(r.pip):'',oaStatus(r),oaPickupSt(r),
     r.ks!=null&&r.ks!==''?ketSendLabel(r.ks):'',r.kz!=null&&r.kz!==''?ketKzLabel(r.kz):'',r.post||'',
     r.cst?extraStatusName(r.cst):'',r.cst&&r.cst_at?tm(r.cst_at):'',r.ctime||'',oaXSt(r,'check'),oaXSt(r,'control'),
     r.courier_no?oaCnoName(r.courier_no):'',r.adm||'',r.oper||'',r.paid?0:(r.amount!=null?Math.round(+r.amount):''),r.paid?'да':'',dt(r.pay),r.note||'',r.cnote||'']));
