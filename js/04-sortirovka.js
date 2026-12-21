@@ -237,8 +237,11 @@ function renderSorting(){
   const notProcessed=dayOrders.length-total;
   const sorted=processed.filter(o=>o.sorted_at).length;
   const left=total-sorted;
-  const courierCnt=processed.filter(o=>isCourierDelivery(o.delivery_id)).length;
-  const mailCnt=total-courierCnt;
+  // (21.12.2026, просьба Мираса) «Курьерских»/«Почтовых» — только ПРИНЯТЫЕ складом; что ещё не приняли,
+  // висит отдельно в «Не принято складом». Незаполненные менеджером (ждут забивки) — мелкой строкой под ним.
+  const courierCnt=processed.filter(o=>o.sorted_at&&isCourierDelivery(o.delivery_id)).length;
+  const mailCnt=sorted-courierCnt;
+  const leftCour=processed.filter(o=>!o.sorted_at&&isCourierDelivery(o.delivery_id)).length;
   const isToday=sortingDate===localToday();
   const labelQueue=processed.filter(labelNeedsPrint);
   const labelNoIp=processed.filter(o=>labelWaitsIp(o)===true).length;
@@ -290,7 +293,7 @@ function renderSorting(){
     <div class="sort-chips">
       <div class="sort-chip"><span>🚚 Курьерских</span><b>${courierCnt}</b></div>
       <div class="sort-chip"><span>📮 Почтовых</span><b>${mailCnt}</b></div>
-      <div class="sort-chip"><span>Не обработано</span><b class="dim">${notProcessed}</b></div>
+      <div class="sort-chip" title="Курьерских ${leftCour}, почтовых ${left-leftCour}${notProcessed?` · ещё ${notProcessed} без данных (ждут забивки)`:''}"><span>Не принято складом${notProcessed?`<small style="display:block;font-size:12px">+${notProcessed} без данных</small>`:''}</span><b class="${left?'':'dim'}">${left}</b></div>
       <div class="sort-chip sort-chip-date">
         <span>Дата</span>
         <input type="date" id="sortDateFilter" value="${sortingDate}" max="${localToday()}">
