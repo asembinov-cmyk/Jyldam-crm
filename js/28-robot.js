@@ -313,7 +313,7 @@ function robotScriptModal(id){
       <div class="field"><label>Повторить фразу, если молчит</label><input id="rs_rep" inputmode="numeric" value="${esc(String(s.repeat_times))}"><span class="hint" style="font-size:12px">раз, от 1 до 4</span></div>
       <div class="field"><label>Попыток дозвона</label><input id="rs_att" inputmode="numeric" value="${esc(String(s.max_attempts))}"></div>
       <div class="field"><label>Пауза между попытками</label><input id="rs_retry" inputmode="numeric" value="${esc(String(s.retry_minutes))}"><span class="hint" style="font-size:12px">минут</span></div>
-      <div class="field"><label>Звонить с</label><input id="rs_h1" inputmode="numeric" value="${esc(String(s.hour_from))}"><span class="hint" style="font-size:12px">час, по Астане</span></div>
+      <div class="field"><label>Звонить с</label><input id="rs_h1" inputmode="numeric" value="${esc(String(s.hour_from))}"><span class="hint" style="font-size:12px">час, по Астане; в воскресенье робот не звонит</span></div>
       <div class="field"><label>…до</label><input id="rs_h2" value="${esc(String(s.hour_to)+(s.minute_to?':'+String(s.minute_to).padStart(2,'0'):''))}"><span class="hint" style="font-size:12px">час или ЧЧ:ММ, например 19:45</span></div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
