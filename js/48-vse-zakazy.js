@@ -450,6 +450,7 @@ function oaActHtml(){
       ${typeof finPostCan==='function'&&finPostCan()?'<button type="button" class="act-item" id="oaActFin">🏦 Провести в «Движение денежных средств»</button><span class="act-note">Jyldam и Fullfilment одним окном: отмеченные заказы, а без отметок — весь отбор.</span>':''}
       ${edit&&typeof payregPick==='function'?'<button type="button" class="act-item" id="oaActPayreg" title="Реестр платежей Казпочты (код 5652): по треку ставит «Оплачен», дату оплаты и ИИН покупателя, сверяет суммы">📥 Загрузить реестр платежей</button>':''}
       ${typeof postBreakdownOpen==='function'?'<button type="button" class="act-item" id="oaActPostBr" title="Как в KET: сумма оплаченных почтовых заказов по каждому ИП и партнёру — Jyldam и Fullfilment вместе">🧾 Расшифровка почты</button>':''}
+      ${typeof robotQueueAll==='function'&&typeof robotCanQueue==='function'&&robotCanQueue()?'<button type="button" class="act-item" id="oaActRobot" title="Поставить отмеченные заказы в очередь робота-обзвона — Jyldam и Fullfilment">🤖 Робот-обзвон</button>':''}
       <button type="button" class="act-item" id="oaActNone">☐ Снять все отметки</button>
     </span></span>`;
 }
@@ -477,6 +478,8 @@ function oaActBind(){
       rows=r.data.ids;}
     postBreakdownOpen(rows.filter(x=>x&&x.sec==='cpa').map(x=>x.id),rows.filter(x=>x&&x.sec!=='cpa').map(x=>x.id),'Все заказы');
   };
+  if($('oaActRobot'))$('oaActRobot').onclick=()=>{const all=[...oaSel.values()];
+    robotQueueAll(all.filter(r=>r&&r.sec==='cpa').map(r=>r.id),all.filter(r=>r&&r.sec!=='cpa').map(r=>r.id));};
   $('oaActNone').onclick=()=>{oaSel.clear();renderOrdersAll();};
 }
 /* «ПРОВЕСТИ В ДДС» ИЗ «ВСЕХ ЗАКАЗОВ» (10.12.2026, просьба владельца): почта Jyldam и Fullfilment одним окном.

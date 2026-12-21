@@ -488,3 +488,59 @@ async function robotQueueCpa(){
     toast(`В очередь робота: ${data.queued}`+(data.busy?` · уже стояли: ${data.busy}`:'')+(data.nophone?` · без номера: ${data.nophone}`:'')+(data.robot_on?'':' · робот сейчас выключен'),6000);
   },{mid:true,saveLabel:'Поставить в очередь'});
 }
+
+/* ---------- постановка в очередь из «Все заказы» (21.12.2026, просьба владельца) ----------
+   Отмеченные заказы делятся по разделам: Fullfilment ставит база (tel_robot_queue_cpa, как выше),
+   Jyldam и Барахолка — строки в tel_robot_jobs, как из грида «Заказов». Номер Jyldam-заказа
+   берётся из базы: во «Всех заказах» строк нет в S.orders. Сценарий — свой у каждого раздела. */
+async function robotQueueAll(cpaIds,ordIds){
+  cpaIds=(cpaIds||[]).filter(Boolean);ordIds=(ordIds||[]).filter(Boolean);
+  if(!cpaIds.length&&!ordIds.length){showInfo('Робот-обзвон','<p>Не отмечено ни одного заказа. Поставьте галочки у заказов, которым робот должен позвонить.</p>');return;}
+  const sc=await sb.from('tel_robot_scripts').select('id,name,active,src').order('created_at',{ascending:true});
+  if(sc.error){showInfo('Робот-обзвон',`<p>Не удалось прочитать сценарии: ${esc(sc.error.message||'')}</p><p class="hint">Нужно право «Звонки» в «Ролях и правах».</p>`);return;}
+  const cpaSc=(sc.data||[]).filter(s=>s.src==='cpa'),ordSc=(sc.data||[]).filter(s=>s.active&&(s.src||'orders')==='orders');
+  const noCpa=cpaIds.length&&!cpaSc.length,noOrd=ordIds.length&&!ordSc.length;
+  if((noCpa||!cpaIds.length)&&(noOrd||!ordIds.length)){
+    showInfo('Робот-обзвон',`<p>Нет сценария для ${noCpa&&noOrd?'Fullfilment и Jyldam':noCpa?'Fullfilment':'Jyldam'}.</p><p class="hint">«Настройки → Робот-обзвон»: сценарий с нужным «По каким заказам звонит», для Jyldam — включённый.</p>`);return;}
+  const opts=list=>list.map(s=>`<option value="${s.id}">${esc(s.name)}${s.active?'':' — выключен'}</option>`).join('');
+  const part=(key,label,n,list)=>!n?'':list.length
+    ?`<div class="field"><label>${label} — отмечено <b>${n}</b>, сценарий</label><select id="${key}">${opts(list)}</select></div>`
+    :`<p class="hint" style="margin:8px 0">${label} — отмечено ${n}: нет сценария, эти заказы не встанут.</p>`;
+  showModal('Робот-обзвон',`
+    ${part('rqa_cpa','Fullfilment',cpaIds.length,cpaSc)}
+    ${part('rqa_ord','Jyldam',ordIds.length,ordSc)}
+    <p class="hint" style="margin:8px 0 0">Заказы без годного номера и уже стоящие в очереди своего сценария не встанут. Звонит робот в часы сценария, только когда он включён.</p>`,
+  async()=>{
+    const msg=[];
+    if(cpaIds.length&&cpaSc.length){
+      const {data,error}=await sb.rpc('tel_robot_queue_cpa',{p_script:val('rqa_cpa'),p_ids:cpaIds});
+      if(error){toast('Fullfilment не встали в очередь: '+((typeof dbErrText==='function')?dbErrText(error):error.message),7000);return false;}
+      if(!data||!data.ok){toast((data&&data.error)||'Fullfilment не встали в очередь',6000);return false;}
+      msg.push(`Fullfilment: ${data.queued}`+(data.busy?`, уже стояли ${data.busy}`:'')+(data.nophone?`, без номера ${data.nophone}`:'')+(data.robot_on?'':' (робот выключен)'));
+    }
+    if(ordIds.length&&ordSc.length){
+      const sid=val('rqa_ord'),orders=[];
+      for(let i=0;i<ordIds.length;i+=150){
+        const r=await sb.from('orders').select('id,code,phone').in('id',ordIds.slice(i,i+150));
+        if(r.error){toast('Не удалось прочитать заказы Jyldam: '+r.error.message,6000);return false;}
+        orders.push(...(r.data||[]));
+      }
+      const withPhone=orders.filter(o=>robotPhone10(o.phone)),busy=new Set();
+      for(let i=0;i<withPhone.length;i+=150){
+        const r=await sb.from('tel_robot_jobs').select('order_id').eq('script_id',sid).in('status',['pending','calling']).in('order_id',withPhone.slice(i,i+150).map(o=>o.id));
+        if(r.error){toast('Не удалось проверить очередь: '+r.error.message,6000);return false;}
+        (r.data||[]).forEach(x=>busy.add(x.order_id));
+      }
+      const rows=withPhone.filter(o=>!busy.has(o.id)).map(o=>({script_id:sid,order_id:o.id,order_code:o.code,phone10:robotPhone10(o.phone),
+        created_by:S.me&&S.me.id||null,created_by_name:S.me&&(S.me.full_name||S.me.email)||null}));
+      for(let i=0;i<rows.length;i+=200){
+        const {error}=await sb.from('tel_robot_jobs').insert(rows.slice(i,i+200));
+        if(error){toast('Jyldam не встали в очередь: '+((typeof dbErrText==='function')?dbErrText(error):error.message),7000);return false;}
+      }
+      if(rows.length)logAction('create','tel_robot_jobs',{entity_label:`в очередь робота: ${rows.length} заказ(ов) (вкладка «Все заказы»)`,meta:{count:rows.length,script:sid}});
+      const nop=ordIds.length-withPhone.length;
+      msg.push(`Jyldam: ${rows.length}`+(busy.size?`, уже стояли ${busy.size}`:'')+(nop?`, без номера ${nop}`:''));
+    }
+    toast('В очередь робота — '+msg.join(' · '),7000);
+  },{mid:true,saveLabel:'Поставить в очередь'});
+}
