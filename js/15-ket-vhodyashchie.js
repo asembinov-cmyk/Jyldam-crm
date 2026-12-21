@@ -215,7 +215,22 @@ const INB_ID_COLS={
 const INB_NUM_COLS={amount:1,total:1};
 const INB_DAY_COLS={created_at:'created_at',packed_at:'packed_at',sent_city:'sent_to_city_at',pay_date:'pay_date'};
 // колонки, по которым поиска в заголовке нет: значение считается в браузере, база по нему не отберёт
-const INB_NOFILTER_COLS={goods:1,kaspi:1,weight:1,calls_total:1,calls_today:1,calls_admin:1,call:1,call_hist:1};
+const INB_NOFILTER_COLS={goods:1,kaspi:1,weight:1,calls_total:1,call:1,call_hist:1};
+/* «ЗВОНКОВ СЕГОДНЯ» И «ЗВОНКОВ АДМИН» — ФИЛЬТР В ЗАГОЛОВКЕ СЧИТАЕТ БАЗА (21.12.2026, просьба владельца). У inbound_orders
+   «вычисляемые поля» calls_today_n / calls_admin_n (db/206: счётчик по номеру tel_phone_stats, основной + доп. номер).
+   В поле фильтра — число: «0» — не звонили, «2» — ровно два, «2+» — два и больше, «1-3» — от одного до трёх, «<3» — меньше трёх. */
+const INB_CALLS_COLS={calls_today:'calls_today_n',calls_admin:'calls_admin_n'};
+function inbCallsCond(v){
+  const t=String(v==null?'':v).replace(/\s/g,'');if(!t)return null;let m;
+  if((m=/^(\d+)$/.exec(t)))return {min:+m[1],max:+m[1]};
+  if((m=/^(\d+)\+$/.exec(t))||(m=/^>=(\d+)$/.exec(t))||(m=/^от(\d+)$/i.exec(t)))return {min:+m[1],max:null};
+  if((m=/^>(\d+)$/.exec(t)))return {min:+m[1]+1,max:null};
+  if((m=/^<=(\d+)$/.exec(t))||(m=/^до(\d+)$/i.exec(t)))return {min:null,max:+m[1]};
+  if((m=/^<(\d+)$/.exec(t)))return +m[1]>0?{min:null,max:+m[1]-1}:null;
+  if((m=/^(\d+)[-–](\d+)$/.exec(t)))return {min:Math.min(+m[1],+m[2]),max:Math.max(+m[1],+m[2])};
+  return null;
+}
+function inbCallsHit(cond,n){return (cond.min==null||n>=cond.min)&&(cond.max==null||n<=cond.max);}
 function inbNumLike(v){const t=String(v==null?'':v).replace(/[\s\u00a0₸]/g,'').replace(',','.');if(!t||!/^\d+(\.\d+)?$/.test(t))return null;return +t;}
 // «08.12.2026», «08.12» (год — текущий) или «2026-12-08» → «2026-12-08»; иначе пусто
 function inbDayLike(v){
@@ -364,7 +379,7 @@ function inbCstCmp(a,b){
 let _inbLoadGen=0;
 function inboundNeedsFullLoad(){
   for(const key in inbColFilters){
-    if(key==='jy_status'||key==='jy_status_post'||key==='date_delivery'||INB_ID_COLS[key]||INB_NUM_COLS[key]||INB_DAY_COLS[key])continue;   // статус — запросом по id, дата доставки — своим условием (ниже)
+    if(key==='jy_status'||key==='jy_status_post'||key==='date_delivery'||INB_ID_COLS[key]||INB_NUM_COLS[key]||INB_DAY_COLS[key]||INB_CALLS_COLS[key])continue;   // статус — запросом по id, дата доставки — своим условием (ниже)
     // поиск в колонке «Партнёр»: название нашлось среди партнёров склада — отбирает база.
     // Не нашлось («ещё не привязан» и прочее) — по-старому, полной загрузкой.
     if(key==='shop'){const sv=(inbColFilters.shop||'').trim();
@@ -450,6 +465,13 @@ function inboundApplyServerFilters(q){
       else q=q.in('district_id',ids);}}
   // сумма и сумма итого — точное число; у заказа без итога «Сумма итого» равна «Сумме»
   {const n=inbNumLike(inbColFilters.amount);if(n!=null)q=q.eq('price',n);}
+  // «Звонков сегодня» / «Звонков админ» — по вычисляемым полям базы (db/206)
+  Object.keys(INB_CALLS_COLS).forEach(key=>{
+    const c=inbCallsCond(inbColFilters[key]);if(!c)return;
+    const f=INB_CALLS_COLS[key];
+    if(c.min!=null&&c.max!=null&&c.min===c.max)q=q.eq(f,c.min);
+    else{if(c.min!=null)q=q.gte(f,c.min);if(c.max!=null)q=q.lte(f,c.max);}
+  });
   {const n=inbNumLike(inbColFilters.total);if(n!=null)q=q.or(`total_price.eq.${n},and(total_price.is.null,price.eq.${n})`);}
   // даты в заголовке колонки — день целиком (по местному времени)
   Object.keys(INB_DAY_COLS).forEach(key=>{
@@ -1066,6 +1088,11 @@ function filteredInbound(){
       const val=(inbColFilters[key]||'').toLowerCase().trim();
       if(!val)continue;
       const col=INB_COLUMNS.find(c=>c.key===key);if(!col)continue;
+      if(INB_CALLS_COLS[key]){
+        const cond=inbCallsCond(val),cs=typeof inbCallsOf==='function'?inbCallsOf(o):null;
+        if(cond&&cs&&!inbCallsHit(cond,key==='calls_today'?cs.today:cs.admin))return false;
+        continue;
+      }
       if(!col.text(o).toLowerCase().includes(val))return false;
     }
     // при поиске по списку в памяти лежит уже найденное базой — второй раз не отбираем
@@ -1736,7 +1763,7 @@ function openInboundColFilter(th,key){
     return;
   }
   pop.innerHTML=`<div class="inb-col-filter-box">
-    <input type="text" id="inbColFilterInput" placeholder="${INB_NUM_COLS[key]?'Точная сумма, например 12900':INB_DAY_COLS[key]?'День, например 08.12.2026':'Поиск по «'+esc(col?col.label:'')+'»…'}" value="${esc(inbColFilters[key]||'')}">
+    <input type="text" id="inbColFilterInput" placeholder="${INB_CALLS_COLS[key]?'Число: 0, 2, 2+ (и больше), 1-3':INB_NUM_COLS[key]?'Точная сумма, например 12900':INB_DAY_COLS[key]?'День, например 08.12.2026':'Поиск по «'+esc(col?col.label:'')+'»…'}" value="${esc(inbColFilters[key]||'')}">
     ${inbColFilters[key]?'<button type="button" class="btn sm ghost" id="inbColFilterClear">✕</button>':''}
   </div>`;
   th.appendChild(pop);
@@ -1745,6 +1772,7 @@ function openInboundColFilter(th,key){
   const apply=async(val)=>{
     // число и день проверяем сразу: непонятный текст база не отберёт
     if(val&&INB_NUM_COLS[key]){const n=inbNumLike(val);if(n==null){toast('Впишите сумму числом, например 12900');return;}val=String(n);}
+    if(val&&INB_CALLS_COLS[key]&&!inbCallsCond(val)){toast('Впишите число звонков: 0 — не звонили, 2 — ровно два, 2+ — два и больше, 1-3 — от одного до трёх',6000);return;}
     if(val&&INB_DAY_COLS[key]){const d=inbDayLike(val);if(!d){toast('Впишите день, например 08.12.2026');return;}val=d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4);}
     inbColFilters[key]=val;
     if(!val)delete inbColFilters[key];
