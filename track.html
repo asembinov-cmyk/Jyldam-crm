@@ -976,7 +976,7 @@
     if (localStorage.getItem(PAT)) return paLoad();
     if (window.saClose) saClose();
     $('paAuth').classList.remove('hide'); $('paCab').classList.add('hide');
-    if (name) $('ccPartnerNote').textContent = 'Ваш номер записан у магазина «' + name + '». Войдите или зарегистрируйтесь с этим номером — менеджер подтвердит вход.';
+    if (name) $('ccPartnerNote').textContent = 'Ваш номер записан у магазина «' + name + '». Войдите или зарегистрируйтесь с этим номером — вход подтвердите кодом в WhatsApp.';
     paModePaint(); phInit();
   }
   function paModePaint(){
@@ -1115,7 +1115,7 @@
     try {
       const pk = await api({action:'pa_pickups', token: localStorage.getItem(PAT)});
       if (pk._status === 401) { localStorage.removeItem(PAT); el.innerHTML = '<div class="note">Войдите в кабинет заново.</div>'; return; }
-      if (pk.error) { el.innerHTML = '<div class="note">' + (pk.error === 'pending' ? 'Вход ещё не подтверждён менеджером.' : esc(pk.error)) + '</div>'; return; }
+      if (pk.error) { el.innerHTML = '<div class="note">' + (pk.error === 'pending' ? 'Вход ещё не подтверждён — подтвердите номер кодом в WhatsApp.' : esc(pk.error)) + '</div>'; return; }
       const items = pk.items || [];
       if (!items.length) { el.innerHTML = '<div class="note">Заявок за 30 дней нет. Вызовите курьера во вкладке «Курьер и заказы».</div>'; return; }
       const today = paMeV && paMeV.today, tomorrow = paMeV && paMeV.tomorrow;
@@ -1360,8 +1360,17 @@
     const m = sa.me || {};
     let body;
     if (m.status !== 'active') {
-      body = `<div class="sa-card"><h2 class="sa-ttl">Вход на проверке</h2><p style="color:#5d6984;margin:8px 0 0;line-height:1.45">Номер ${esc(phTxt(m.phone))} записан у магазина, с которым мы работаем. Кабинет откроется после проверки менеджером — обычно в течение рабочего дня.</p>`
-        + `<button class="sa-save" type="button" data-sa="recheck">Проверить ещё раз</button><button class="sa-x" type="button" data-sa="logout">Выйти</button>`
+      // (23.12.2026) номер уже записан у магазина — подтверждается кодом из WhatsApp с этого номера, без менеджера
+      const v = sa.ver;
+      body = `<div class="sa-card"><h2 class="sa-ttl">Подтвердите номер</h2><p style="color:#5d6984;margin:8px 0 0;line-height:1.45">Номер ${esc(phTxt(m.phone))} уже записан у магазина, с которым мы работаем. Чтобы открыть кабинет, отправьте нам код в WhatsApp <b>с этого номера</b> — кабинет откроется сразу.</p>`
+        + (v && v.code
+          ? `<div style="margin:14px 0 0;padding:14px;border-radius:14px;background:#eef2fc;text-align:center"><div style="color:#5d6984;font-size:14px">Отправьте сообщение</div><div style="font-size:24px;font-weight:800;color:#1d3a9e;margin-top:4px">Вход в Jyldam: ${esc(v.code)}</div>`
+            + `<a class="sa-save" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:12px" href="whatsapp://send?phone=${esc(v.wa)}&text=${encodeURIComponent(v.text)}">Открыть WhatsApp</a>`
+            + `<a href="${esc(v.link)}" target="_blank" rel="noopener" style="display:block;margin-top:8px;color:#1d3a9e;font-size:14px">Не открывается? Через сайт WhatsApp</a>`
+            + `<div style="color:#5d6984;font-size:14px;margin-top:10px">${v.err ? esc(v.err) : 'Ждём сообщение… страница обновится сама'}</div></div>`
+          : `<button class="sa-save" type="button" data-sa="verify">Подтвердить через WhatsApp</button>`)
+        + (sa.verErr ? `<p style="color:#b42318;margin:10px 0 0">${esc(sa.verErr)}</p>` : '')
+        + `<button class="sa-x" type="button" data-sa="logout">Выйти</button>`
         + `<p style="color:#5d6984;font-size:14.5px;margin:14px 0 0">Срочно нужен курьер? <a href="tel:+77072109898" style="color:#1d3a9e;font-weight:800">+7 707 210 98 98</a></p></div>`;
       app.innerHTML = head() + `<div class="sa-body">${body}</div>`;
     } else {
@@ -1377,6 +1386,32 @@
     const xs = (sa.pks || []).filter(k => (k.date === m.today || k.date === m.tomorrow) && !DONE.test(k.status || ''));
     return xs.find(k => k.date === m.today) || xs[0] || null;
   }
+  // подтверждение номера кодом WhatsApp (pa_verify_start / pa_verify_check, db/222)
+  async function saVerify(){
+    sa.verErr = '';
+    try {
+      const j = await call({action:'pa_verify_start'});
+      if (lost(j)) return;
+      if (j.state === 'ok' && j.me) { sa.me = j.me; sa.ver = null; saPaint(); saLoadHome(); return; }
+      if (j.error) { sa.verErr = j.error; saPaint(); return; }
+      sa.ver = { id: j.id, code: j.code, wa: String(j.wa || '').replace(/\D/g, ''), text: j.text, link: j.link, until: Date.now() + 15 * 60e3 };
+      saPaint();
+      clearTimeout(sa.verT); sa.verT = setTimeout(saVerPoll, 4000);
+    } catch(e) { sa.verErr = 'Нет связи с сервером. Попробуйте ещё раз.'; saPaint(); }
+  }
+  async function saVerPoll(){
+    const v = sa.ver; if (!v) return;
+    if (Date.now() > v.until) { sa.ver = null; sa.verErr = 'Время вышло — нажмите «Подтвердить» ещё раз.'; saPaint(); return; }
+    try {
+      const j = await call({action:'pa_verify_check', id: v.id});
+      if (lost(j)) return;
+      if (j.state === 'ok' && j.me) { sa.me = j.me; sa.ver = null; sa.verErr = ''; saPaint(); saLoadHome(); return; }
+      if (j.state === 'bad') { sa.ver = null; sa.verErr = j.error || 'Не получилось — попробуйте ещё раз.'; saPaint(); return; }
+      if (j.state === 'expired' || j.state === 'gone' || j.state === 'used') { sa.ver = null; sa.verErr = 'Код больше не действует — нажмите «Подтвердить» ещё раз.'; saPaint(); return; }
+    } catch(e) {}
+    sa.verT = setTimeout(saVerPoll, document.hidden ? 8000 : 3000);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && sa.ver) { clearTimeout(sa.verT); saVerPoll(); } });
   async function saLoadHome(){
     if ((sa.me || {}).status !== 'active') return;
     try {
@@ -1940,6 +1975,7 @@
       if (a === 'prof') { sa.view = 'prof'; saPaint(); return; }
       if (a === 'appbarx') { localStorage.setItem('jyAppBarHid', String(Date.now())); const x = document.querySelector('.sa-appbar'); if (x) x.remove(); return; }
       if (a === 'recheck') return paLoad();
+      if (a === 'verify') return saVerify();
       if (a === 'unlock') return doUnlock();
       if (a === 'logout') { if (confirm('Выйти из кабинета магазина?')) paLogout(); return; }
     };

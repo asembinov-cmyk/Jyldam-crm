@@ -216,9 +216,15 @@
       const help = document.createElement('div'); help.className = 'al-help al-help2';
       help.innerHTML = 'Нет доступа? <a href="https://wa.me/' + WA_STAFF + '" target="_blank" rel="noopener">Написать менеджеру</a>';
       btn.parentNode.insertBefore(help, face.nextSibling);
+      // (23.12.2026, просьба владельца) регистрация магазина-партнёра прямо с экрана входа приложения
+      const reg = document.createElement('a');
+      reg.className = 'al-reg'; reg.href = 'track.html#shopreg';
+      reg.innerHTML = '<span class="al-reg-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5h16v2a3 3 0 0 1-5.3 1.9 3 3 0 0 1-5.4 0A3 3 0 0 1 4 11.5z"/><path d="M5.5 13.5V20h13v-6.5"/></svg></span>'
+        + '<span class="al-reg-t"><b>Регистрация магазина</b><small>Нет кабинета? Подключите магазин за минуту</small></span>' + chev;
+      btn.parentNode.insertBefore(reg, help);
     }
     // ссылки «Где моя посылка» и «Вызвать курьера» из общей разметки — на стартовом экране
-    card.querySelectorAll('a[href^="track.html"]').forEach(a => { a.hidden = true; a.style.display = 'none'; });
+    card.querySelectorAll('a[href^="track.html"]:not(.al-reg)').forEach(a => { a.hidden = true; a.style.display = 'none'; });
     // дуга тёмного круга шире экрана: без этого фокус в поле прокручивал закреплённый экран вбок и вверх
     wrap.addEventListener('scroll', () => { if(wrap.scrollTop || wrap.scrollLeft){ wrap.scrollTop = 0; wrap.scrollLeft = 0; } });
     document.getElementById('alToLogin').onclick = () => {

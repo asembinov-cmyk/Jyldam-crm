@@ -2579,6 +2579,14 @@ html.app-ios:has(#loginScreen:not([style*="none"])) body{position:fixed;inset:0;
 .app-ios .al-help a svg{width:17px;height:17px}
 .app-ios .al-help2{margin-top:14px;font-size:13.5px}
 .app-ios .al-help2 a{margin-left:4px}
+.app-ios .al-reg{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border:1.5px solid #dfe4f0;border-radius:16px;text-decoration:none;color:#0f1a3a;background:#fff}
+.app-ios .al-reg:active{background:#f3f6ff;border-color:#2c46c8}
+.app-ios .al-reg-ic{flex:0 0 auto;width:40px;height:40px;border-radius:12px;background:#eef2fc;color:#2546c9;display:flex;align-items:center;justify-content:center}
+.app-ios .al-reg-ic svg{width:22px;height:22px}
+.app-ios .al-reg-t{flex:1 1 auto;min-width:0}
+.app-ios .al-reg-t b{display:block;font-size:15.5px;font-weight:800}
+.app-ios .al-reg-t small{display:block;font-size:13px;color:#5d6984;margin-top:1px}
+.app-ios .al-reg > svg{flex:0 0 auto;width:18px;height:18px;color:#9aa3bd}
 /* шаг 2: шапка с «Назад» и логотипом */
 .app-ios .al-hero{display:block;min-height:0;overflow:hidden;padding:calc(env(safe-area-inset-top,0px) + clamp(8px,1.6vh,14px)) 5.1vw 0}
 .app-ios .al-back{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 16px 0 10px;border:0;border-radius:19px;
