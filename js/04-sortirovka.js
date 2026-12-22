@@ -928,6 +928,16 @@ function openSortOrderModal(o,opts){
   const confident=opts.confident!==false;
   const matches=opts.matches||[];
   const others=fromScan?matches.slice(1,6):[];     // на кого ещё похоже распознанное фото
+  /* ПОВТОРНОЕ СКАНИРОВАНИЕ (22.12.2026, жалоба Жаннат, заказы 3260196 и 8402277): партнёр пишет ID на пакете
+     от руки и бывает пишет один номер на двух пакетах. Раньше второй пакет молча «принимался» ещё раз и уезжал в
+     город первого заказа, а настоящий заказ висел «не поступил». Теперь — красное предупреждение и список
+     заказов этого партнёра, которые ещё НЕ поступили на склад: кладовщик выбирает, чей это пакет. */
+  const dupScan=fromScan&&!!o.sorted_at;
+  const dupCands=dupScan?(S.orders||[]).filter(x=>x.id!==o.id&&!x.sorted_at
+      &&(o.partner_id?x.partner_id===o.partner_id:(x.sender&&x.sender===o.sender))
+      &&!/отмен/i.test(((S.orderStatuses||[]).find(s=>s.id===x.status_id)||{}).name||'')
+      &&(Date.now()-new Date(x.created_at||0).getTime())<45*86400000)
+    .sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))).slice(0,15):[];
   const courier=isCourierDelivery(o.delivery_id);
   const ctyId=courier?o.courier_city_id:o.city_id;
   // cityName для неизвестного города возвращает прочерк — здесь он не нужен:
@@ -971,7 +981,20 @@ function openSortOrderModal(o,opts){
         </div>`;
       }).join('')}
     </div>`:'';
-  const body=`
+  const dupHtml=dupScan?`
+    <div style="border:2px solid var(--rust,#b3261e);background:rgba(179,38,30,.07);border-radius:12px;padding:12px 14px;margin-bottom:12px;text-align:left">
+      <div style="font-size:17px;font-weight:800;color:var(--rust,#b3261e)">⚠️ Посылка с ID ${esc(o.code||'')} уже принята</div>
+      <div style="font-size:13px;margin-top:4px">${esc(fmtDateTime(o.sorted_at))} · ${esc(o.sorted_by_name||'кто — не записано')}. Возможно, это <b>второй пакет с тем же номером</b> — партнёр мог написать один ID на двух пакетах. Сверьте получателя и содержимое.</div>
+      ${dupCands.length?`<div style="font-size:13px;font-weight:700;margin:10px 0 6px">Заказы этого партнёра, которые ещё не поступили на склад — нажмите, если пакет для него:</div>
+      ${dupCands.map(x=>{
+        const c2=isCourierDelivery(x.delivery_id);
+        const cty2=c2?cityName(x.courier_city_id):cityName(x.city_id);
+        return `<div data-sortother="${x.id}" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer;background:#fff">
+          <div style="font-weight:600;font-size:14px">№ ${esc(x.code||'')} · ${esc(x.client||'—')} <span style="float:right;font-weight:400;color:var(--muted)">${esc(cty2&&cty2!=='—'?cty2:(c2?'':'почта'))}</span></div>
+          <div style="font-size:12px;color:var(--muted)">оформлен ${esc(fmtDate?fmtDate(x.created_at):String(x.created_at||'').slice(0,10))}${x.address?' · '+esc(x.address):''}</div>
+        </div>`;}).join('')}`:`<div style="font-size:12px;color:var(--muted);margin-top:8px">У этого партнёра нет других заказов, которые ещё не поступили на склад.</div>`}
+    </div>`:'';
+  const body=`${dupHtml}
     <div style="text-align:center">
       ${cty?`<div style="font-size:38px;font-weight:800;line-height:1.1;margin:0 0 6px">${esc(cty)}</div>`:''}
       <div style="font-size:14px;color:var(--muted);margin-bottom:8px">${deliveryType}</div>
@@ -985,8 +1008,10 @@ function openSortOrderModal(o,opts){
   const unmark=!fromScan&&!!o.sorted_at;           // из списка открыли уже принятый заказ
   const ov=showModal('Посылка',body,async()=>{
     const meName=(S.me&&(S.me.full_name||S.me.email))||'';
+    // повторный скан: прежнее время и кто принял не затираются (вес и штрих-код сохранятся как обычно)
     const payload=unmark
       ? {sorted_at:null,sorted_by_name:null}
+      : dupScan ? {sorted_at:o.sorted_at,sorted_by_name:o.sorted_by_name||null}
       : {sorted_at:new Date().toISOString(),sorted_by_name:meName};
     // Поле текстовое, а не числовое: у type="number" запятая считается ошибкой ввода,
     // значение молча становится пустым, и вес терялся бы при каждом «2,4».
@@ -1021,10 +1046,10 @@ function openSortOrderModal(o,opts){
   if(fromScan){
     const h3=ov.querySelector('.modal-head h3');
     if(h3)h3.insertAdjacentHTML('afterend',
-      `<span style="margin-left:10px;font-size:12px;white-space:nowrap;color:${confident?'var(--muted)':'var(--rust)'}">${confident?'✅ Заказ найден':'⚠️ Сверьте данные'}</span>`);
+      `<span style="margin-left:10px;font-size:12px;white-space:nowrap;color:${dupScan||!confident?'var(--rust)':'var(--muted)'}">${dupScan?'⚠️ Уже принят — проверьте':confident?'✅ Заказ найден':'⚠️ Сверьте данные'}</span>`);
   }
   const saveBtn=ov.querySelector('[data-save]');
-  if(saveBtn)saveBtn.textContent=unmark?'↩ Снять отметку':'✅ Принял';
+  if(saveBtn)saveBtn.textContent=unmark?'↩ Снять отметку':dupScan?'✅ Это тот же заказ':'✅ Принял';
   const cancelBtn=ov.querySelector('[data-cancel]');
   if(cancelBtn){
     if(fromScan){
