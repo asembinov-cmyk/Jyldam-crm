@@ -2473,6 +2473,16 @@ function ordersPickOpen(k,btn){
     hint:d.hint||'Отметьте одно или несколько значений',
     apply:ids=>ordersPickApply(d.f,btn,ids,()=>ordersPickLabel(k),d.full)});
 }
+let _ordUnsortedHidden=0;   // сколько непринятых складом скрыто последним filteredOrders (22.12.2026)
+function ordersUnsortedNote(){
+  const el=$('orderTable');if(!el||!(of.delFrom||of.delTo))return;
+  if(!_ordUnsortedHidden&&!of.showUnsorted)return;
+  el.insertAdjacentHTML('afterbegin',`<div class="hint hist-note">${of.showUnsorted
+    ?'Показаны и курьерские заказы, которые склад ещё <b>не принял</b>.'
+    :`Скрыто курьерских заказов, которые склад ещё <b>не принял</b>: <b>${_ordUnsortedHidden}</b> — посылки у нас нет, на доставку они не идут.`}
+    <button type="button" class="btn sm ghost" id="ordUnsortedTgl">${of.showUnsorted?'Скрыть их':'Показать'}</button></div>`);
+  const b=$('ordUnsortedTgl');if(b)b.onclick=()=>{of.showUnsorted=!of.showUnsorted;drawOrders();};
+}
 function filteredOrders(){
   /* РЕЖИМ «ДУБЛЬ» ОТМЕНЯЕТ ОСТАЛЬНЫЕ ФИЛЬТРЫ, и это не небрежность. Дубли найдены за ВСЕ
      даты, а фильтр дат в гриде по умолчанию стоит на сегодня — он скрыл бы почти все
@@ -2486,6 +2496,7 @@ function filteredOrders(){
         ||String(a.code||'').localeCompare(String(b.code||''))));
   }
   const lTerms=ordersListTerms(),lSet=lTerms?new Set(lTerms):null;
+  _ordUnsortedHidden=0;
   // пробелы сводим к одному и в запросе, и в данных (22.12.2026: ФИО, записанное с двумя пробелами подряд, не находилось запросом с одним)
   const q=lTerms?'':of.q.toLowerCase().replace(/\s+/g,' ').trim();
   // название партнёра — из таблицы, а не перебором справочника на каждый заказ (09.12.2026: поиск по 14 тыс. заказов тормозил)
@@ -2538,6 +2549,10 @@ function filteredOrders(){
     if(!carryDayHit(o,of.delFrom,of.delTo)){
       if(of.delFrom&&(!dd||dd<of.delFrom))return false;
       if(of.delTo&&(!dd||dd>of.delTo))return false;}
+    // 22.12.2026 (слово владельца, жалоба Жаннат): курьерский заказ, который склад ещё НЕ принял, при отборе по дате
+    // доставки не показывается — посылки у нас нет, хотя дата и статус курьера на нём стоят. Над таблицей — сколько
+    // скрыто и кнопка «Показать» (ordersUnsortedNote). Принял склад — заказ сразу появляется.
+    if((of.delFrom||of.delTo)&&!of.showUnsorted&&!o.sorted_at&&!o.picked_at&&isCourierDelivery(o.delivery_id)){_ordUnsortedHidden++;return false;}
     // диапазон даты оплаты (в Барахолке кнопки нет — и отбора нет)
     if(of.payFrom||of.payTo){const py=String(o.pay_date||'').slice(0,10);
       if(of.payFrom&&(!py||py<of.payFrom))return false;

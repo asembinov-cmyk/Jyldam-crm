@@ -432,7 +432,7 @@ histWrap('intercityAssignModal',function(){
 // Гриды: после отрисовки дописываем строку про охват и догружаем недостающее
 ['drawOrders','drawPickups'].forEach(name=>{
   const base=window[name];if(typeof base!=='function')return;
-  window[name]=function(){const r=base.apply(this,arguments);histGridNote(name==='drawOrders'?'orders':'pickups');if(name==='drawOrders'&&typeof ordersListNote==='function'){try{ordersListNote();}catch(e){console.warn('ordersListNote',e);}}return r;};
+  window[name]=function(){const r=base.apply(this,arguments);histGridNote(name==='drawOrders'?'orders':'pickups');if(name==='drawOrders'&&typeof ordersListNote==='function'){try{ordersListNote();}catch(e){console.warn('ordersListNote',e);}}if(name==='drawOrders'&&typeof ordersUnsortedNote==='function'){try{ordersUnsortedNote();}catch(e){console.warn('ordersUnsortedNote',e);}}return r;};
 });
 /* Центр контроля: списки месяцев собирались ИЗ ЗАГРУЖЕННЫХ заказов, и после сужения окна
    прошлые месяцы из них пропали бы. Добавляем последние полгода всегда. */
