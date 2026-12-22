@@ -5683,3 +5683,130 @@ html.web-login .login-card .err{color:#c0392b;font-size:14px;font-weight:600;mar
   .cpa-card .modal-foot .btn.primary{flex:1.4 1 0;order:0}
   .cpa-goods .inbc-item{flex-wrap:wrap}
 }
+
+/* ===== КАРТОЧКА ЗАКАЗА JYLDAM — новый вид, макет владельца 23.12.2026. Рамка, шапка, блоки и поля — общие с .cpa-card;
+   здесь только своё: три колонки, фото, переписка, переключатели, расчёт. Всё под .jy-card — Барахолка и другие окна не задеты ===== */
+.modal.jy-card{width:min(1500px,calc(100vw - 40px))}
+.modal.jy-card.jy-narrow{width:min(1100px,calc(100vw - 40px))}
+.jy-card .modal-head h3{display:flex;align-items:center;gap:10px}
+.jy-card .modal-head h3 .copy-btn{margin:0;flex:none}
+.jy-card .cpa-ids b.nil{color:#b6bccb;font-weight:600}
+.jy-card .cpa-ids .jy-pay{color:#2546c9}
+.jy-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.22fr) minmax(0,1fr);gap:20px;align-items:start}
+.jy-cols.jy-nophoto{grid-template-columns:minmax(0,1.22fr) minmax(0,1fr)}
+.jy-col{display:grid;gap:20px;min-width:0}
+.jy-c1{position:sticky;top:0}
+.jy-card .cpa-g2>.field.full{grid-column:auto}
+.jy-hbtn{margin-left:auto;flex:none;height:32px;padding:0 12px;border:0;border-radius:9px;background:#f1f3f8;color:#4d5670;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.jy-hbtn:hover{background:#e6eaf3;color:#101a38}
+.jy-hbtn:disabled{opacity:.6;cursor:default}
+.jy-chip{margin-left:6px;padding:2px 8px;border-radius:999px;background:#eef1f6;color:#7a839c;font-style:normal;font-size:11.5px;font-weight:600}
+/* фото */
+.jy-photo #o_photos{display:flex;flex-direction:column}
+.jy-photo #o_photos>label{display:none}
+.jy-photo .obig-wrap{order:1;border:0;border-radius:14px;background:#0f1424}
+.jy-photo .obig-photo{max-height:540px}
+.jy-photo .obig-empty{order:1;border-radius:14px;border-color:#cdd5e6;color:#7a839c}
+.jy-photo .obig-rotate{order:2;position:relative;z-index:2;justify-content:flex-start;gap:8px;margin:-50px 12px 12px;pointer-events:none}
+.jy-photo .obig-rotate .btn{flex:none;pointer-events:auto;height:38px;min-height:0;padding:0 14px;border:0;border-radius:10px;background:rgba(15,20,36,.78);color:#fff;font-size:13.5px;font-weight:600}
+.jy-photo .obig-rotate .btn:hover{background:rgba(15,20,36,.92)}
+.jy-photo .obig-thumbs{order:3;margin-top:0}
+.jy-photo .obig-by{order:4;margin-top:10px;padding:0;border:0;background:none;font-size:13.5px;color:#6a7390}
+.jy-photo .obig-by b{color:#101a38;font-weight:700}
+.jy-photo .obig-chatnote{order:5;border-radius:12px}
+.jy-photo .ai-btn{order:6;height:50px;margin-top:12px!important;border-radius:14px;font-size:15px;font-weight:700;justify-content:center;box-shadow:0 12px 24px -12px rgba(37,70,201,.7)}
+.jy-photo .ai-recog-note{order:7}
+.jy-photo #oPhotoSwap{order:8;height:44px;margin-top:10px!important;justify-content:center;border:1px dashed #cdd5e6;border-radius:12px;background:#fff;color:#4d5670;font-size:14px;font-weight:600}
+.jy-photo #oPhotoSwap:hover{border-color:#2546c9;color:#2546c9}
+/* переписка */
+.jy-wa .field>label{display:none}
+.jy-wa #o_chat_box{margin-top:0!important;min-height:150px;max-height:300px!important;padding:14px!important;border:0!important;border-radius:14px!important;background:#efe9e1!important}
+.jy-wa .cpa-note{display:block;margin-top:10px}
+/* телефон: +7, номер и кнопка звонка в одной рамке */
+.jy-card .lbl-call{justify-content:flex-start;gap:4px}
+.jy-card .cpa-blk .phone-wrap{align-items:center;height:46px;padding-right:7px;border:1px solid #dbe2ee;border-radius:12px;background:#fff;overflow:visible}
+.jy-card .cpa-blk .phone-wrap:focus-within{outline:0;border-color:#2546c9;box-shadow:0 0 0 4px rgba(37,70,201,.12)}
+.jy-card .cpa-blk .phone-pre{flex:none;height:30px;margin-left:8px;padding:0 8px;border:0;border-radius:8px;background:#f1f3f8;color:#4d5670;font-size:13px}
+.jy-card .cpa-blk .phone-wrap input{flex:1 1 0;height:44px;padding:0 10px}
+.jy-card .cpa-blk .phone-wrap input:focus{box-shadow:none}
+.jy-card .phone-wrap .call-btn{flex:none;width:32px;height:32px;min-height:0;padding:0;justify-content:center;border:0;border-radius:9px;background:#e3f5ea;color:#1c7d45}
+.jy-card .phone-wrap .call-btn span{display:none}
+.jy-card .phone-wrap .call-btn svg{width:16px;height:16px}
+.jy-card .phone-wrap .call-btn:hover{background:#1c7d45;color:#fff}
+/* что Казпочта нашла по индексу и по адресу */
+.jy-card .cpa-blk .idx-info{margin-top:10px;padding:12px 14px;border:1px solid #f6d3cd;border-radius:12px;background:#fff6f4;font-size:13.5px;line-height:1.4;color:#101a38}
+.jy-card .cpa-blk .idx-info:empty{display:none}
+.jy-card .cpa-blk .idx-info .link-btn{margin-left:auto;min-height:32px;padding:0 12px;border:1px solid #f6d3cd;border-radius:9px;background:#fff;color:#b4271f;font-size:13px;font-weight:600;text-decoration:none}
+/* переключатели «Тип доставки» и «Размер пакета» (сами списки спрятаны и хранят значение) */
+.jy-card .jy-hid{display:none!important}
+.jy-seg{display:flex;gap:4px;padding:4px;border-radius:13px;background:#eef1f6}
+.jy-seg.bad{box-shadow:0 0 0 2px #c8322b}
+.jy-seg:empty{display:none}
+.jy-seg button{flex:1 1 0;min-width:0;min-height:38px;padding:6px 8px;border:0;border-radius:10px;background:none;color:#4d5670;font:inherit;font-size:14px;font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.jy-seg button b{font-weight:600}
+.jy-seg button small{font-size:12.5px;font-weight:500;color:#9aa2b8}
+.jy-seg button.on{background:#fff;color:#2546c9;box-shadow:0 1px 3px rgba(16,26,56,.16)}
+.jy-seg button.on b{font-weight:700}
+.jy-seg button.on small{color:#2546c9}
+.jy-seg button:disabled{cursor:default}
+.jy-seg button:disabled:not(.on){opacity:.55}
+/* расчёт суммы и «Оплачено отправителем» */
+.jy-calc{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid #eef1f6;border-radius:12px;background:#f7f9fd;font-size:14px;color:#4d5670}
+.jy-calc[hidden]{display:none}
+.jy-calc b{color:#101a38;font-weight:700}
+.jy-calc strong{color:#2546c9;font-size:16px;font-weight:800;white-space:nowrap}
+.jy-card .cpa-blk .sum-note{font-size:12.5px;color:#6a7390}
+.jy-paid{padding:14px;border:1px solid #e3e8f2;border-radius:12px}
+.jy-paid>.o-paidorder{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:12px;row-gap:2px;align-items:center;margin:0;color:#101a38;font-size:14.5px;font-weight:700}
+.jy-paid>.o-paidorder span{grid-column:2;font-size:13px!important;font-weight:400!important;color:#6a7390!important;line-height:1.4}
+.jy-paid #o_paidorder{-webkit-appearance:none;appearance:none;grid-row:1/span 2;align-self:start;position:relative;width:44px;height:26px;margin:0;border-radius:999px;background:#d5dbe8;cursor:pointer;transition:background .15s}
+.jy-paid #o_paidorder::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(16,26,56,.3);transition:transform .15s}
+.jy-paid #o_paidorder:checked{background:#2546c9}
+.jy-paid #o_paidorder:checked::after{transform:translateX(18px)}
+.jy-paid #o_paidorder:disabled{opacity:.6;cursor:default}
+.jy-paid #o_payvia{margin-top:12px!important;padding-top:10px;border-top:1px solid #eef1f6}
+.jy-paid #o_payvia .o-paidorder{margin-top:6px;color:#101a38;font-size:14px;font-weight:500}
+/* состав */
+.jy-goods #o_goods_field>label{display:none}
+.jy-goods #o_goods{padding:14px;border:1px dashed #cdd5e6;border-radius:14px;font-size:14px;color:#6a7390}
+.jy-goods .order-goods{text-align:left;color:#101a38}
+.jy-goods #o_goods_edit{width:auto;align-self:flex-start;height:42px;min-height:0;margin-top:12px!important;padding:0 16px;border:0;border-radius:12px;background:#eef2ff;color:#2546c9;font-size:14px;font-weight:600}
+.jy-goods #o_goods_edit:hover{background:#e0e7ff}
+/* почта */
+.jy-post .inbc-postlink{display:inline-block;margin-top:10px;font-size:13.5px;font-weight:600;color:#2546c9}
+/* статусы */
+.jy-st .jy-stmain label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#7a839c}
+.jy-st .jy-stmain select{height:52px;border-color:#b9c8f5;background-color:#f5f8ff;color:#2546c9;font-size:16px;font-weight:700}
+.jy-st .jy-stmain select option{color:#101a38;font-weight:500}
+.jy-st #o_statuses_field>label{display:none}
+.jy-st .ocst{border:0;border-radius:0;background:none;overflow:visible}
+.jy-st .ocst-row{min-height:48px;padding:0;border-bottom:1px solid #eef1f6;font-size:14px}
+.jy-st .ocst-row:first-child{display:none}
+.jy-st .ocst-row:last-child{border-bottom:0}
+.jy-st .ocst-k{color:#4d5670}
+.jy-st .ocst-v{font-weight:600;color:#101a38}
+.jy-st .ocst-na{color:#a2a9bd;font-weight:500}
+.jy-st .status-badge{display:inline-block;width:auto;padding:5px 11px;border-radius:9px;font-size:13px}
+/* история и счёт Kaspi */
+.jy-histblk{padding:8px 20px}
+.jy-histblk .ohist-toggle{justify-content:flex-start;gap:10px;min-height:46px;padding:6px 0;border:0;background:none;color:#101a38;font-size:16px;font-weight:700}
+.jy-histblk .ohist-toggle .ohist-chev{margin-left:auto;font-size:15px}
+.jy-histblk .ohist{margin:4px 0 12px}
+.jy-card .jy-col>.kaspi-box{padding:20px;border:1px solid #e3e8f2;border-radius:18px;background:#fff}
+/* узкий экран: сначала две колонки (фото слева, всё остальное справа), потом одна — форма выше фото */
+@media (max-width:1280px){
+  .jy-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+  .jy-cols:not(.jy-nophoto)>.jy-c1{grid-row:1/span 2}
+  .jy-cols:not(.jy-nophoto)>.jy-c2,.jy-cols:not(.jy-nophoto)>.jy-c3{grid-column:2}
+}
+@media (max-width:1100px){
+  .modal.jy-card,.modal.jy-card.jy-narrow{width:calc(100vw - 24px)}
+}
+@media (max-width:900px){
+  .jy-cols,.jy-cols.jy-nophoto{grid-template-columns:minmax(0,1fr)}
+  .jy-cols>.jy-col{grid-column:1!important;grid-row:auto!important}
+  .jy-c1{position:static;order:3}
+  .jy-c2{order:1}
+  .jy-c3{order:2}
+  .jy-photo .obig-photo{max-height:60vh}
+}

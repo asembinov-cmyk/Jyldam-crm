@@ -4991,6 +4991,202 @@ async function orderHistoryLoad(o){
    карточку закрыли не сохранив, и следующий созданный заказ — хоть из «Заказов заборов» —
    молча напечатал бы чужой бланк. Внутри заготовки она живёт ровно одну карточку. */
 let orderPrefill=null;
+/* ---------- НОВЫЙ ВИД КАРТОЧКИ ЗАКАЗА JYLDAM (23.12.2026, макет владельца) ----------
+   Только раскладка: карточка рисуется прежней разметкой (orderModal), а здесь её поля ПЕРЕНОСЯТСЯ в блоки трёх
+   колонок. Сами поля, их id и обработчики не пересоздаются — сохранение, тариф, трек, фото и история работают как были.
+   Барахолки это не касается: её карточка остаётся прежней. Блока KET в карточке Jyldam нет (в KET больше не шлём). */
+function jyStTone(t){
+  t=String(t||'').trim().toLowerCase().replace(/ё/g,'е');
+  if(!t||/^[—\-]/.test(t))return '';
+  if(/отказ|отмен|возврат|невыкуп|не забрал|брак/.test(t))return 'red';
+  if(/забрал|доставлен|оплач|опл |выдан|вручен|принят/.test(t))return 'green';
+  if(/на отправку|в пути|в работе|ожида|перенос/.test(t))return 'amber';
+  if(/нов|свеж|отправлен|сортир|на складе/.test(t))return 'blue';
+  return 'grey';
+}
+function jyCardDress(c){
+  const o=c.o,d=c.d,ro=c.ro,code=c.code;
+  const first=document.getElementById('o_client');if(!first||typeof CPA_ICO==='undefined')return;
+  const md=first.closest('.modal');if(!md)return;
+  const body=md.querySelector('.modal-body'),split=body&&body.querySelector('.order-split');if(!split)return;
+  const q=id=>md.querySelector('#'+id);
+  const F=id=>{const el=q(id);return el?el.closest('.field'):null;};
+  const mk=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;};
+  const put=(box,...els)=>{els.forEach(e=>{if(e)box.appendChild(e);});return box;};
+  const blk=(ico,ttl,cls)=>mk('section','cpa-blk'+(cls?' '+cls:''),`<header><span class="cpa-ico">${CPA_ICO[ico]||''}</span><h4>${ttl}</h4></header>`);
+  const pair=(a,b)=>(a&&b)?put(mk('div','cpa-g2'),a,b):(a||b);
+  md.classList.add('cpa-card','jy-card');
+
+  /* --- левая колонка: фото и переписка --- */
+  const c1=mk('div','jy-col jy-c1'),c2=mk('div','jy-col jy-c2'),c3=mk('div','jy-col jy-c3');
+  const ph=q('o_photos');
+  if(ph){
+    const b=blk('photo','Фото заказа','jy-photo');
+    const open=mk('button','jy-hbtn','🔍 Открыть');open.type='button';open.title='Открыть фото на весь экран';
+    open.onclick=()=>{const m=md.querySelector('#obigMain');
+      if(m&&m.dataset.oviewphoto&&typeof viewPhoto==='function')viewPhoto(m.dataset.oviewphoto);else toast('Фото заказа нет');};
+    b.querySelector('header').appendChild(open);
+    put(c1,put(b,ph));
+  }
+  const chatBox=q('o_chat_box'),chatF=chatBox&&chatBox.closest('.field');
+  if(chatF){
+    const b=blk('chat','WhatsApp','jy-wa');
+    const sync=q('o_chat_sync');if(sync){sync.className='jy-hbtn';sync.style.marginLeft='';b.querySelector('header').appendChild(sync);}
+    const sm=chatF.querySelector('small');if(sm){sm.className='cpa-note';sm.removeAttribute('style');chatF.appendChild(sm);}
+    chatF.removeAttribute('style');
+    put(c1,put(b,chatF));
+  }
+
+  /* --- средняя колонка: получатель, доставка и оплата, состав --- */
+  const bRec=blk('user','Получатель');
+  const fPhone=F('o_phone');
+  if(fPhone){const cb=fPhone.querySelector('.call-btn'),w=fPhone.querySelector('.phone-wrap');if(cb&&w)w.appendChild(cb);}
+  const fIdx=F('o_index');let idxHint=null;
+  if(fIdx){
+    idxHint=fIdx.querySelector('.hint');
+    const lb=fIdx.querySelector('label');if(lb)lb.insertAdjacentHTML('beforeend',' <i class="jy-chip">6 цифр</i>');
+  }
+  put(bRec,F('o_client'),fPhone,fIdx,F('o_address'));
+  if(idxHint){idxHint.className='cpa-note mail-only';if(fIdx.style.display==='none')idxHint.style.display='none';bRec.appendChild(idxHint);}
+
+  const bDel=blk('send','Доставка и оплата','jy-del');
+  const fDel=F('o_delivery'),fSize=F('o_size'),fSum=F('o_sum'),fW=F('o_weight');
+  const segFor=(f,id)=>{const s=q(id);if(!f||!s)return;s.classList.add('jy-hid');s.insertAdjacentElement('afterend',mk('div','jy-seg'+(id==='o_size'?' jy-seg-size':'')));f.querySelector('.jy-seg').dataset.segfor=id;};
+  segFor(fDel,'o_delivery');segFor(fSize,'o_size');
+  const calc=mk('div','jy-calc');calc.hidden=true;
+  const wHint=q('o_weight_hint');
+  // «Оплачено отправителем» и подсказка к сумме жили внутри поля суммы — в новой карточке стоят отдельно, под расчётом
+  let paidBox=null,sumHint=null;
+  if(fSum){
+    sumHint=fSum.querySelector('.hint');
+    const lab=fSum.querySelector('label.o-paidorder'),via=q('o_payvia');
+    if(lab){paidBox=mk('div','jy-paid');put(paidBox,lab,via);}
+  }
+  put(bDel,fDel,q('cityField'),F('o_deliver'),fSize,pair(fW,fSum),calc);
+  if(wHint){wHint.className='cpa-note';bDel.appendChild(wHint);}
+  put(bDel,paidBox);
+  if(sumHint){sumHint.className='cpa-note';bDel.appendChild(sumHint);}
+
+  const fGoods=q('o_goods_field');
+  const bGoods=fGoods?put(blk('box','Состав','jy-goods'),fGoods):null;
+  put(c2,bRec,bDel,bGoods);
+
+  /* --- правая колонка: забор, почта, статусы, история --- */
+  const bPick=blk('inbox','Забор');
+  const fPc=F('o_pickupcity');
+  if(fPc){const sp=fPc.querySelector('label span');if(sp){fPc.querySelector('label').title=sp.textContent.replace(/[()]/g,'').trim();sp.remove();}}
+  put(bPick,F('o_sender'),q('fizlicoPickupAddrField'),pair(fPc,F('o_pickup')));
+
+  const bPost=blk('plane','Почта','jy-post');
+  const fTr=F('o_track');
+  if(fTr){const w=q('o_track').parentElement;if(w&&w!==fTr){w.removeAttribute('style');w.className='cpa-track';}q('o_track').removeAttribute('style');q('o_track').placeholder='не присвоен';}
+  put(bPost,fTr,pair(F('o_ip'),F('o_pay')));
+
+  const bSt=blk('tag','Статусы','jy-st');
+  const fSt=F('o_status');if(fSt)fSt.classList.add('jy-stmain');
+  put(bSt,fSt,q('o_statuses_field'));
+
+  const hist=q('o_hist'),fHist=hist&&hist.closest('.field');
+  let bHist=null;
+  if(fHist){
+    bHist=mk('section','cpa-blk jy-histblk');put(bHist,fHist);
+    const t=q('o_hist_toggle');if(t)t.insertAdjacentHTML('afterbegin',`<span class="cpa-ico">${CPA_ICO.clock}</span>`);
+  }
+  put(c3,bPick,bPost,bSt,bHist,q('kaspiBox'));
+
+  /* --- всё, что в блоки не попало, не теряем: уходит в «Прочее» (поле без id — это «ID заказа», он теперь в шапке) --- */
+  const rest=[...split.querySelectorAll('.oform-col .field')].filter(f=>f.querySelector('[id]')||f.id);
+  if(rest.some(f=>f.style.display!=='none')){const b=blk('note','Прочее');rest.forEach(f=>b.appendChild(f));c2.appendChild(b);}
+  const cols=mk('div','jy-cols'+(c1.children.length?'':' jy-nophoto'));
+  put(cols,c1.children.length?c1:null,c2,c3);
+  body.insertBefore(cols,split);
+  split.hidden=true;split.style.display='none';
+  if(!c1.children.length)md.classList.add('jy-narrow');
+
+  /* --- шапка и подвал --- */
+  const head=md.querySelector('.modal-head'),h3=head&&head.querySelector('h3');
+  if(h3){
+    h3.innerHTML=`${o&&o.id?'Заказ':'Новый заказ'} <span class="cpa-mono">${esc(code)}</span> ${copyBtn(code)}`;
+    h3.insertAdjacentHTML('beforebegin','<div class="cpa-eyebrow">Jyldam · заказ</div>');
+    h3.insertAdjacentHTML('afterend','<div class="cpa-pills" id="o_pills"></div>');
+    head.insertAdjacentHTML('beforeend','<div class="cpa-ids" id="o_strip"></div>');
+  }
+  const foot=md.querySelector('.modal-foot');
+  if(foot){
+    const p0=(o&&typeof pickupPhotos==='function'?pickupPhotos(o):[])[0];
+    const info=p0&&p0.by?`Загрузил: ${esc(p0.by)}${p0.at?' · '+esc(fmtDate(p0.at)):''}`
+      :(o&&o.created_at?`Создан: ${esc(typeof fmtDateTime==='function'?fmtDateTime(o.created_at):fmtDate(o.created_at))}`:'');
+    if(info)foot.insertAdjacentHTML('afterbegin',`<div class="cpa-footinfo">${CPA_ICO.clock}<span>${info}</span></div>`);
+  }
+
+  /* --- то, что зависит от значений полей: метки шапки, полоса, переключатели, расчёт. Пересчитывается при правке
+         и раз в полсекунды (сумму, трек и статус карточка меняет и сама — без событий), лишний раз не перерисовывает --- */
+  const money=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n.toLocaleString('ru-RU')+' ₸':'—';};
+  const optText=id=>{const s=q(id);return s&&s.value&&s.selectedOptions[0]?s.selectedOptions[0].text.trim():'';};
+  let last=null;
+  const sync=()=>{
+    const g=id=>{const e=q(id);return e?String(e.value||''):'';};
+    const dl=g('o_delivery'),size=g('o_size'),courier=!!dl&&isCourierDelivery(dl);
+    const paid=q('o_paidorder'),isPaid=!!(paid&&paid.checked);
+    const pkRow=[...md.querySelectorAll('#o_statuses .ocst-row')].find(r=>(r.querySelector('.ocst-k')||{}).textContent===ORDER_STATUS_COL_LABEL.pickup);
+    const pkV=pkRow&&pkRow.querySelector('.ocst-v');
+    let pkText=pkV&&!pkV.querySelector('.ocst-na')?pkV.textContent.trim():'';if(/^[—\-]/.test(pkText))pkText='';
+    const sizeSel=q('o_size'),delSel=q('o_delivery');
+    const bad=(delSel&&delSel.style.borderColor?'d':'')+(sizeSel&&sizeSel.style.borderColor?'s':'');
+    const sig=[g('o_status'),optText('o_status'),dl,size,g('o_sender'),g('o_pickupcity'),g('o_pickup'),g('o_track'),g('o_sum'),g('o_weight'),g('o_city'),isPaid,pkText,
+      sizeSel?sizeSel.options.length:0,delSel?delSel.options.length:0,bad].join('|');
+    if(sig===last)return;last=sig;
+    // метки в шапке
+    const pill=(t,ttl,tone)=>t?`<span class="cpa-pill" data-tone="${tone||jyStTone(t)||'grey'}" title="${esc(ttl)}"><i></i>${esc(t)}</span>`:'';
+    const pills=q('o_pills');
+    if(pills)pills.innerHTML=pill(optText('o_status'),'Статус заказа JYLDAM',jyStTone(optText('o_status'))||'blue')+pill(pkText,'Статус заборщика')
+      +(dl?`<span class="cpa-pill" data-tone="plain" title="Тип доставки и размер пакета">${CPA_ICO.pin}${courier?'Курьерская':'Почтовая'}${size?' · '+esc(size):''}</span>`:'');
+    // полоса под заголовком
+    const strip=q('o_strip');
+    if(strip){
+      const sender=g('o_sender').trim(),track=g('o_track').trim(),pd=g('o_pickup');
+      const nil='<b class="nil">—</b>';
+      strip.innerHTML=`<div><span>Отправитель</span><p>${sender?`<em class="cpa-ava">${esc(sender[0].toUpperCase())}</em><b title="${esc(sender)}">${esc(sender)}</b>`:nil}</p></div>
+        <div><span>Забор</span><p>${optText('o_pickupcity')?`<b>${esc(optText('o_pickupcity'))}</b>`:nil}${pd?`<i>· ${esc(fmtDate(pd))}</i>`:''}</p></div>
+        ${courier?`<div><span>Город доставки</span><p>${optText('o_city')?`<b>${esc(optText('o_city'))}</b>`:nil}</p></div>`
+          :`<div><span>Трек Казпочты</span><p>${track?`<b class="cpa-mono">${esc(track)}</b>${copyBtn(track)}`:'<b class="nil">не присвоен</b>'}</p></div>`}
+        <div><span>К оплате получателем</span><p><b class="jy-pay">${isPaid?'0 ₸':money(g('o_sum'))}</b>${isPaid?'<i>· оплатил отправитель</i>':''}</p></div>`;
+    }
+    // переключатели вместо списков «Тип доставки» и «Размер пакета» — нажатие ставит значение в тот же список
+    const sizes=packageSizesFor(typeof c.partner==='function'?c.partner():null);
+    md.querySelectorAll('.jy-seg').forEach(seg=>{
+      const s=q(seg.dataset.segfor);if(!s)return;
+      const isSize=seg.dataset.segfor==='o_size';
+      const wasBad=seg.classList.contains('bad'),isBad=!!s.style.borderColor;
+      seg.classList.toggle('bad',isBad);
+      if(isBad&&!wasBad){try{seg.scrollIntoView({block:'center',behavior:'smooth'});}catch(e){}}   // сам список спрятан — к месту ошибки подводим переключатель
+      seg.innerHTML=[...s.options].filter(x=>x.value).map(x=>{
+        const cfg=isSize?sizes[x.value]:null;
+        const price=cfg?(courier?cfg.courier:cfg.mail):null;
+        return `<button type="button" data-segv="${esc(x.value)}" class="${x.value===s.value?'on':''}" ${s.disabled?'disabled':''}><b>${esc(isSize?x.text.replace(' — ',' · '):x.text)}</b>${price!=null?`<small>${esc(money(price))}</small>`:''}</button>`;
+      }).join('');
+    });
+    // расчёт суммы: тариф по размеру + надбавка за вес — теми же функциями, что считает сама карточка
+    const cfg=size&&sizes[size],base=cfg?(courier?cfg.courier:cfg.mail):null;
+    if(dl&&base!=null){
+      const extra=weightSurcharge(parseWeight(g('o_weight')),courier,false)||0;
+      calc.hidden=false;
+      calc.innerHTML=`<span>Тариф ${esc(size)} <b>${esc(money(base))}</b>${extra?` + перевес <b>${esc(money(extra))}</b>`:''}</span><strong>= ${esc(money(base+extra))}</strong>`;
+    }else{calc.hidden=true;calc.innerHTML='';}
+    const pt=bPost.querySelector('h4');if(pt)pt.textContent=courier?'Оплата':'Почта';
+  };
+  md.addEventListener('click',e=>{
+    const b=e.target.closest('[data-segv]');if(!b||b.disabled)return;
+    const s=q(b.closest('.jy-seg').dataset.segfor);if(!s||s.disabled)return;
+    s.style.borderColor='';s.value=b.dataset.segv;
+    s.dispatchEvent(new Event('change',{bubbles:true}));
+    sync();
+  });
+  md.addEventListener('input',()=>sync());
+  md.addEventListener('change',()=>sync());
+  sync();
+  const tick=setInterval(()=>{if(!document.body.contains(md)){clearInterval(tick);return;}sync();},500);
+}
 function orderModal(id,readonly){
   const o=id?S.orders.find(x=>x.id===id):null;
   const today=localToday();
@@ -5074,7 +5270,7 @@ function orderModal(id,readonly){
     <div class="order-split${cardNoPhoto?' nophoto':''}">
       <div class="ophoto-col">
         ${cardNoPhoto?'':orderBigPhotoHtml(o,!ro)}
-        ${(o&&o.id&&!ro&&(KET_SEND_BTN||o.ket_id))?`<div class="field full" style="margin-top:14px"><label>KET</label>
+        ${(o&&o.id&&!ro&&cardBar&&(KET_SEND_BTN||o.ket_id))?`<div class="field full" style="margin-top:14px"><label>KET</label>
           <div style="border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card)">
             ${o.ket_id?`<div style="margin-bottom:8px"><span class="ket-badge" style="font-size:12px;padding:3px 10px">✓ Отправлен в KET</span><div style="font-size:12px;color:var(--muted);margin-top:6px">ID <strong>${esc(o.ket_id)}</strong>${o.ket_track?(' · трек '+esc(o.ket_track)):''}${o.ket_synced_at?(' · '+esc(fmtDate(o.ket_synced_at))):''}</div></div>`:'<div style="font-size:13px;color:var(--muted);margin-bottom:8px">Ещё не отправлен в KET</div>'}
             ${KET_SEND_BTN?`<button type="button" class="btn sm ${o.ket_id?'ghost':''}" data-ketsend="${o.id}">${o.ket_id?'Отправить повторно':'Отправить в KET'}</button>`:''}
@@ -5124,7 +5320,7 @@ function orderModal(id,readonly){
            оставлен input: там колонка вдвое шире, а перенос строки в адресе не нужен. -->
       <div class="field full"><label>Адрес получателя</label>${cardBar
         ? `<textarea id="o_address" rows="2" style="resize:vertical;min-height:62px" ${dis}>${esc(d.address)}</textarea>`
-        : `<input id="o_address" value="${esc(d.address)}" ${dis}>`}<div id="o_addr_info" class="idx-info"></div></div>
+        : `<textarea id="o_address" rows="2" ${dis}>${esc(d.address)}</textarea>`}<div id="o_addr_info" class="idx-info"></div></div>
       <div class="field"><label>${cardBar?'Статус заказа':'Статус заказа JYLDAM'}</label><select id="o_status" ${dis}>${orderStatusOptions(d.status_id,{bar:cardBar,kind:orderStatusKindOf(d),empty:'—'})}</select></div>
       <div class="field"><label>Вес (кг)${cardBar?' *':''}</label><input type="text" inputmode="decimal" id="o_weight" value="${esc(fmtWeight(d.weight))}" placeholder="0,000" ${dis}><span class="hint" id="o_weight_hint">Три знака после запятой — как на весах. Недостающие нули система допишет сама: 1,3 → 1,300.</span></div>
       <div class="field mail-only" style="${isCourierDelivery(d.delivery_id)?'display:none':''}"><label>Трек-код</label>
@@ -5894,6 +6090,8 @@ function orderModal(id,readonly){
   // Счётчик «сколько осталось на этот заказ» — в шапке карточки. Вся механика в
   // модуле «Заполнение» (js/16), здесь только вызов: человек заполняет заказ именно
   // отсюда, а список в это время не видит. Для чужого и уже заполненного не рисуется.
+  // новый вид карточки Jyldam: поля переносятся в блоки (см. jyCardDress); у Барахолки карточка прежняя
+  if(!cardBar)jyCardDress({o,d,ro,code,partner:cardPartner});
   if(typeof fillAttachCardTimer==='function')fillAttachCardTimer(d);
 }
 

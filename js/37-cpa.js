@@ -420,6 +420,11 @@ const CPA_ICO={
   send:CPA_SVG('<path d="M3 8.500h11v8H3zM14 11h3.500l3 3v2.500H14z"/><circle cx="7" cy="18" r="1.7"/><circle cx="17.5" cy="18" r="1.7"/>'),
   flag:CPA_SVG('<path d="M5 21V4M5 5h11l-2 3.5 2 3.500H5"/>'),
   clock:CPA_SVG('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.500V12l3 2"/>'),
+  photo:CPA_SVG('<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 4.5-4 3.5 3 3-2.5 5 4"/>'),
+  chat:CPA_SVG('<path d="M12 3.5a8.5 8.5 0 0 0-7.3 12.8L3.5 20.500l4.400-1.100A8.500 8.500 0 1 0 12 3.500z"/><path d="M9 9.500c0 3 2.500 5.500 5.500 5.500"/>'),
+  inbox:CPA_SVG('<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M4 9.500h16M10 13h4"/>'),
+  plane:CPA_SVG('<path d="M20.500 3.500 3.500 10.500l6.500 2.500 2.500 6.500z"/><path d="m10 13 4.500-4.500"/>'),
+  tag:CPA_SVG('<path d="M3.500 12.500V4.500h8l8.500 8.500-8 8z"/><circle cx="8" cy="9" r="1.400"/>'),
   trash:CPA_SVG('<path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l.800 12.500h9.400L17.5 7M10 11v5M14 11v5"/>')
 };
 // цвет точки статуса — по его названию (макет владельца): «На отправку» жёлтая, «Свежий»/«Отправлен» синяя,
