@@ -2486,7 +2486,8 @@ function filteredOrders(){
         ||String(a.code||'').localeCompare(String(b.code||''))));
   }
   const lTerms=ordersListTerms(),lSet=lTerms?new Set(lTerms):null;
-  const q=lTerms?'':of.q.toLowerCase().trim();
+  // пробелы сводим к одному и в запросе, и в данных (22.12.2026: ФИО, записанное с двумя пробелами подряд, не находилось запросом с одним)
+  const q=lTerms?'':of.q.toLowerCase().replace(/\s+/g,' ').trim();
   // название партнёра — из таблицы, а не перебором справочника на каждый заказ (09.12.2026: поиск по 14 тыс. заказов тормозил)
   const pnMap=q?new Map((S.partners||[]).map(p=>[p.id,p.name||''])):null;
   const stAct=ordersStatusFilterIds();
@@ -2556,7 +2557,7 @@ function filteredOrders(){
     if(fPip.length&&!fPip.includes(o.post_ip_id||'-'))return false;
     if(lSet&&!orderListKeys(o).some(k=>lSet.has(k)))return false;
     if(q){
-      const hay=[o.code,o.track,o.client,phoneDisplay(o.phone),o.phone,o.sender,o.address,o.index,(o.partner_id&&pnMap.get(o.partner_id))||''].join(' ').toLowerCase();
+      const hay=[o.code,o.track,o.client,phoneDisplay(o.phone),o.phone,o.sender,o.address,o.index,(o.partner_id&&pnMap.get(o.partner_id))||''].join(' ').toLowerCase().replace(/\s+/g,' ');
       // поиск по телефону — устойчивый к формату ввода (с +7/8 впереди, с пробелами/скобками или просто цифрами)
       const qDigits=q.replace(/\D/g,'');
       const phoneDigits=(o.phone||'').replace(/\D/g,'');

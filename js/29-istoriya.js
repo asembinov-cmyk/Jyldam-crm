@@ -368,7 +368,7 @@ function histGridSearch(kind){
   const raw=String((kind==='orders'?of.q:pf.q)||'').trim();
   if(raw.length<4)return;
   if(kind==='orders'&&typeof ordersListTerms==='function'&&ordersListTerms())return;   // список ищет ordersListFetch
-  const key=kind+':'+raw.toLowerCase();
+  const key=kind+':'+raw.toLowerCase().replace(/\s+/g,' ');
   if(_hist.searched.has(key))return;
   clearTimeout(_histSearchT);
   _histSearchT=setTimeout(async()=>{
@@ -379,7 +379,8 @@ function histGridSearch(kind){
       const safe=raw.replace(/[,()"\\%*]/g,' ').replace(/\s+/g,' ').trim();
       const digits=raw.replace(/\D/g,'');
       if(!safe)return;
-      const like=col=>`${col}.ilike."*${safe}*"`;
+      // пробел — «*»: в базе ФИО бывает с двумя пробелами подряд, ищем слова в любом числе пробелов
+      const like=col=>`${col}.ilike."*${safe.replace(/ /g,'*')}*"`;
       const parts=kind==='orders'?[like('code'),like('track'),like('client')]:[like('name'),like('address')];
       if(digits.length>=6)parts.push(`phone.ilike."*${digits.slice(-10)}*"`);
       let q=sb.from(kind).select('*').or(parts.join(','));
