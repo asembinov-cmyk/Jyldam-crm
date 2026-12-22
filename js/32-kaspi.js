@@ -414,18 +414,112 @@ function kaspiBindCard(c){
   };
 }
 
-/* ---------- Настройки → Kaspi Pay ---------- */
+/* ---------- Настройки → Kaspi Pay ----------
+   (23.12.2026, жалоба владельца: «всё идёт вниз, некрасиво и непонятно».) Касс стало 45 — две для удалённых счетов,
+   кассы курьеров по городам и свой терминал почти у каждого курьера, — а страница показывала каждую развёрнутой
+   карточкой с формой. Теперь это список: сводка, отбор, три группы, у кассы — строка с состоянием; форма (та же
+   kaspiCard) раскрывается по нажатию. Раскрытые кассы помним, чтобы после «Сохранить» и «Тест» они не схлопывались. */
+const kaspiSetOpen=new Set();
+let kaspiSetFlt='all',kaspiSetQ='';
+const kaspiSetKind=c=>c.courier_profile_id?'own':c.for_couriers?'cour':'remote';
+function kaspiSetState(c){   // [код, подпись, цвет]
+  const st=c.bind_state||'not_bound';
+  if(String(c.bind_warning||'').trim())return ['warn','Сессия неактивна','bad'];
+  if(st==='bound')return ['ok','Кассир привязан','ok'];
+  if(st==='otp_pending')return ['otp','Ждёт код из SMS','wait'];
+  if(st==='error')return ['err','Ошибка привязки','bad'];
+  return ['none','Не привязан','off'];
+}
+// требует внимания: сессия слетела, привязка не закончена или приём включён, а кассира нет
+function kaspiSetAttention(c){const k=kaspiSetState(c)[0];return k==='warn'||k==='err'||k==='otp'||(!!c.enabled&&k!=='ok'&&!c.test_mode);}
+function kaspiSetName(c){
+  if(c.courier_profile_id){const u=(S.profiles||[]).find(p=>p.id===c.courier_profile_id);return (u&&u.full_name)||'Курьер';}
+  return kaspiTitle(c);
+}
+function kaspiSetSub(c){
+  const a=['касса № '+c.id];
+  if(c.courier_profile_id&&String(c.title||'').trim())a.push(String(c.title).trim());
+  if(c.cashier_phone)a.push('кассир '+String(c.cashier_phone).trim());
+  if(c.for_couriers&&!c.courier_profile_id){
+    const names=(c.courier_city_ids||[]).map(id=>((S.cities||[]).find(x=>x.id===id)||{}).name).filter(Boolean);
+    if(c.courier_rest)names.push('остальные города');
+    a.push(names.length?names.join(', '):'города не отмечены');
+  }
+  return a.join(' · ');
+}
+function kaspiSetRow(c){
+  const id=Number(c.id),stt=kaspiSetState(c),open=kaspiSetOpen.has(id);
+  const pay=c.test_mode?['Тестовый режим','wait']:c.enabled?['Принимает платежи','ok']:['Приём выключен','off'];
+  return `<div class="kset-item${open?' open':''}" data-kset="${id}" data-kind="${kaspiSetKind(c)}" data-att="${kaspiSetAttention(c)?1:0}" data-q="${esc((kaspiSetName(c)+' '+kaspiSetSub(c)).toLowerCase())}">
+    <button type="button" class="kset-row" data-kset-toggle="${id}">
+      <span class="kset-dot ${stt[2]}"></span>
+      <span class="kset-main"><b>${esc(kaspiSetName(c))}</b><small>${esc(kaspiSetSub(c))}</small></span>
+      <span class="kset-badges"><span class="kset-b ${stt[2]}">${stt[1]}</span><span class="kset-b ${pay[1]}">${pay[0]}</span></span>
+      <span class="kset-chev">›</span>
+    </button>
+    ${open?`<div class="kset-body">${kaspiCard(c)}</div>`:''}
+  </div>`;
+}
+function kaspiSetApplyFilter(){
+  const box=$('dirContent');if(!box)return;
+  const q=kaspiSetQ.trim().toLowerCase();
+  box.querySelectorAll('.kset-item').forEach(el=>{
+    const ok=(kaspiSetFlt==='all'||(kaspiSetFlt==='att'?el.dataset.att==='1':el.dataset.kind===kaspiSetFlt))&&(!q||el.dataset.q.includes(q));
+    el.style.display=ok?'':'none';
+  });
+  box.querySelectorAll('.kset-group').forEach(g=>{
+    const n=[...g.querySelectorAll('.kset-item')].filter(el=>el.style.display!=='none').length;
+    g.style.display=n?'':'none';
+    const cnt=g.querySelector('.kset-gn');if(cnt)cnt.textContent=n;
+  });
+  box.querySelectorAll('[data-kset-flt]').forEach(b=>b.classList.toggle('on',b.dataset.ksetFlt===kaspiSetFlt));
+  const em=$('ksetEmpty');if(em)em.style.display=box.querySelector('.kset-group:not([style*="none"])')?'none':'';
+}
 async function renderKaspiSettings(){
   const box=$('dirContent');if(!box)return;
   if(!kaspiRows&&kaspiCfg===undefined)box.innerHTML='<div class="panel"><div class="empty">Загружаем…</div></div>';
+  const sc=document.scrollingElement,y=sc?sc.scrollTop:0;
   await kaspiCfgLoad(true);
   if(S.dir!=='kaspi'||!$('dirContent'))return;
   if(!kaspiRows){box.innerHTML='<div class="panel"><div class="empty">Раздел ещё не включён: в базе нет таблицы kaspi_settings (db/72).</div></div>';return;}
-  const nCour=kaspiRows.filter(c=>c.for_couriers&&!c.courier_profile_id).length, nOwn=kaspiRows.filter(c=>c.courier_profile_id).length;
-  box.innerHTML=`<div style="display:flex;flex-direction:column;gap:14px">
-    <div class="hint" style="max-width:640px">Касс Kaspi Pay: <b>${kaspiRows.length}</b>${nCour?` · для курьеров-доставщиков: <b>${nCour}</b>`:''}${nOwn?` · свои терминалы курьеров: <b>${nOwn}</b> (создаются в карточке сотрудника)`:''}. У каждой своя привязка кассира: номер, код из SMS, «Тест подключения».</div>
-    ${kaspiRows.map(kaspiCard).join('')}</div>`;
-  kaspiRows.forEach(kaspiBindCard);
+  const rows=[...kaspiRows].sort((a,b)=>(kaspiSetAttention(b)-kaspiSetAttention(a))||kaspiSetName(a).localeCompare(kaspiSetName(b),'ru'));
+  const by=k=>rows.filter(c=>kaspiSetKind(c)===k);
+  const nWork=rows.filter(c=>c.enabled&&kaspiSetState(c)[0]==='ok').length,nAtt=rows.filter(kaspiSetAttention).length,nOff=rows.filter(c=>!c.enabled).length;
+  const GROUPS=[['remote','Удалённый счёт','Счета из карточки заказа — их выставляют менеджеры.'],
+    ['cour','Кассы курьеров по городам','Через них идут счета курьеров-доставщиков, у которых нет своего терминала.'],
+    ['own','Свои терминалы курьеров','Создаются в карточке сотрудника. Счёт курьера идёт через его терминал, когда кассир привязан и приём включён.']];
+  const chip=(k,t,n)=>`<button type="button" class="kset-chip${kaspiSetFlt===k?' on':''}" data-kset-flt="${k}">${t}${n!=null?` <i>${n}</i>`:''}</button>`;
+  box.innerHTML=`<div class="kset" data-kaspi-card="list">
+    <div class="kset-tiles">
+      <div class="kset-tile"><b>${rows.length}</b><span>касс всего</span></div>
+      <div class="kset-tile ok"><b>${nWork}</b><span>работают</span></div>
+      <div class="kset-tile ${nAtt?'bad':''}"><b>${nAtt}</b><span>требуют внимания</span></div>
+      <div class="kset-tile"><b>${nOff}</b><span>приём выключен</span></div>
+    </div>
+    <div class="kset-bar">
+      <div class="kset-chips">${chip('all','Все',rows.length)}${chip('att','Требуют внимания',nAtt)}${chip('remote','Удалённый счёт',by('remote').length)}${chip('cour','По городам',by('cour').length)}${chip('own','Терминалы курьеров',by('own').length)}</div>
+      <input type="search" id="ksetQ" placeholder="Поиск: курьер, ИП, номер кассира, город" value="${esc(kaspiSetQ)}">
+    </div>
+    <div class="hint kset-help">Нажмите на кассу, чтобы открыть настройки: ИП, номер кассира, привязка кодом из SMS, «Тест подключения». «Сессия неактивна» — кассира нужно привязать заново.</div>
+    ${GROUPS.map(([k,t,d])=>{const xs=by(k);return xs.length?`<div class="kset-group" data-kset-group="${k}">
+      <div class="kset-gh"><b>${t}</b> <span class="kset-gn">${xs.length}</span><small>${d}</small></div>
+      ${xs.map(kaspiSetRow).join('')}</div>`:'';}).join('')}
+    <div class="panel" id="ksetEmpty" style="display:none"><div class="empty">По этому отбору касс нет.</div></div>
+  </div>`;
+  kaspiRows.filter(c=>kaspiSetOpen.has(Number(c.id))).forEach(kaspiBindCard);
+  box.querySelectorAll('[data-kset-flt]').forEach(b=>b.onclick=()=>{kaspiSetFlt=b.dataset.ksetFlt;kaspiSetApplyFilter();});
+  const qi=$('ksetQ');if(qi)qi.oninput=()=>{kaspiSetQ=qi.value;kaspiSetApplyFilter();};
+  // раскрытие — на месте, без перерисовки списка: в соседних раскрытых кассах могут быть несохранённые правки
+  box.querySelectorAll('[data-kset-toggle]').forEach(b=>b.onclick=()=>{
+    const id=Number(b.dataset.ksetToggle),item=b.closest('.kset-item'),c=(kaspiRows||[]).find(x=>Number(x.id)===id);
+    if(!item||!c)return;
+    const body=item.querySelector('.kset-body');
+    if(body){body.remove();item.classList.remove('open');kaspiSetOpen.delete(id);return;}
+    item.insertAdjacentHTML('beforeend',`<div class="kset-body">${kaspiCard(c)}</div>`);
+    item.classList.add('open');kaspiSetOpen.add(id);kaspiBindCard(c);
+  });
+  kaspiSetApplyFilter();
+  if(sc)sc.scrollTop=y;
 }
 
 /* СТАТУС СЧЁТА KASPI PAY В ГРИДАХ (просьба владельца 08.12.2026: «в заказах в гриде выведи информацию по статусу

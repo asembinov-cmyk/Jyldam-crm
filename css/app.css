@@ -2512,6 +2512,42 @@ input[type=datetime-local]::-webkit-date-and-time-value,input[type=month]::-webk
 .kaspi-ready{font-size:13px;margin-bottom:2px}
 .kaspi-wait{font-weight:600;color:#b45309}
 .kaspi-paid{font-weight:600;color:#15803d}
+/* Настройки → Kaspi Pay: список касс (23.12.2026) */
+.kset{display:flex;flex-direction:column;gap:14px;max-width:920px}
+.kset-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.kset-tile{background:#fff;border:1px solid var(--line,#dde3ee);border-radius:12px;padding:12px 14px}
+.kset-tile b{display:block;font-size:24px;line-height:1.1;color:var(--ink,#16213a)}
+.kset-tile span{font-size:12.5px;color:var(--muted,#6b7488)}
+.kset-tile.ok b{color:#15803d}.kset-tile.bad b{color:#b91c1c}
+.kset-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.kset-chips{display:flex;gap:6px;flex-wrap:wrap}
+.kset-chip{border:1px solid var(--line,#dde3ee);background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;color:#3b4660;cursor:pointer}
+.kset-chip i{font-style:normal;font-weight:700;color:var(--muted,#6b7488);margin-left:3px}
+.kset-chip.on{background:var(--rust,#2546c9);border-color:var(--rust,#2546c9);color:#fff}.kset-chip.on i{color:#dbe4ff}
+.kset-bar input[type=search]{flex:1 1 240px;max-width:340px;padding:8px 12px;border:1px solid var(--line,#dde3ee);border-radius:10px;font:inherit;font-size:13.5px}
+.kset-help{margin:-4px 0 0}
+.kset-group{background:#fff;border:1px solid var(--line,#dde3ee);border-radius:14px;overflow:hidden}
+.kset-gh{padding:12px 16px;background:#f6f8fc;border-bottom:1px solid var(--line,#dde3ee)}
+.kset-gh b{font-size:14.5px}.kset-gn{display:inline-block;min-width:22px;text-align:center;font-size:12px;font-weight:700;color:#3b4660;background:#e6ebf5;border-radius:999px;padding:1px 7px;margin-left:4px}
+.kset-gh small{display:block;font-size:12.5px;color:var(--muted,#6b7488);margin-top:2px}
+.kset-item+.kset-item{border-top:1px solid #edf0f6}
+.kset-row{display:flex;align-items:center;gap:12px;width:100%;padding:11px 16px;background:none;border:0;font:inherit;text-align:left;cursor:pointer;color:inherit}
+.kset-row:hover{background:#f8faff}
+.kset-dot{flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:#c3cad9}
+.kset-dot.ok{background:#22a55b}.kset-dot.bad{background:#dc2626}.kset-dot.wait{background:#d97706}
+.kset-main{flex:1 1 auto;min-width:0}
+.kset-main b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kset-main small{display:block;font-size:12.5px;color:var(--muted,#6b7488);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kset-badges{flex:0 0 auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.kset-b{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#eef1f6;color:#475569;white-space:nowrap}
+.kset-b.ok{background:#dcfce7;color:#166534}.kset-b.bad{background:#fee2e2;color:#991b1b}.kset-b.wait{background:#fef3c7;color:#92400e}
+.kset-chev{flex:0 0 auto;font-size:20px;line-height:1;color:#9aa3b8;transition:transform .15s}
+.kset-item.open .kset-chev{transform:rotate(90deg)}
+.kset-item.open>.kset-row{background:#f3f6ff}
+.kset-body{padding:4px 16px 16px;background:#fbfcff;border-top:1px solid #edf0f6}
+.kset-body>.panel{box-shadow:none;border:0;background:none;padding:10px 0 0!important;max-width:680px!important}
+.kset-body>.panel>h3{display:none}
+@media(max-width:720px){.kset-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.kset-row{flex-wrap:wrap}.kset-badges{flex:1 1 100%;justify-content:flex-start;padding-left:21px}.kset-chev{display:none}}
 /* размеры пакетов в карточке заявки — несколько галочек в строку */
 .pack-sizes{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-top:6px;font-size:13px;color:var(--muted,#6b7280)}
 .pack-sizes>span{flex:0 0 100%}
