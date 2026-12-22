@@ -996,7 +996,12 @@ function openSortOrderModal(o,opts){
           <div style="font-size:12px;color:var(--muted)">оформлен ${esc(fmtDate?fmtDate(x.created_at):String(x.created_at||'').slice(0,10))}${x.address?' · '+esc(x.address):''}</div>
         </div>`;}).join('')}`:`<div style="font-size:12px;color:var(--muted);margin-top:8px">У этого партнёра нет других заказов, которые ещё не поступили на склад.</div>`}
     </div>`:'';
-  const body=`${dupHtml}
+  // 22.12.2026: заказ из чата, который заборщик не принимал по ID с пакета (или отметил «Не отдали»), — жёлтая пометка
+  const notPickedHtml=(fromScan&&!dupScan&&o.ai_created&&!o.picked_at&&Object.prototype.hasOwnProperty.call(o,'picked_at'))?`
+    <div style="border:2px solid #e0a100;background:rgba(224,161,0,.10);border-radius:12px;padding:10px 12px;margin-bottom:12px;text-align:left;font-size:13px">
+      <b>⚠️ Заборщик не принимал этот пакет по ID</b>${o.pick_missed_at?` — он отметил, что партнёр <b>не отдал</b> его (${esc(o.pick_missed_by||'—')})`:''}.
+      Сверьте ID на пакете и получателя: возможно, пакет с ошибочным номером.</div>`:'';
+  const body=`${dupHtml}${notPickedHtml}
     <div style="text-align:center">
       ${cty?`<div style="font-size:38px;font-weight:800;line-height:1.1;margin:0 0 6px">${esc(cty)}</div>`:''}
       <div style="font-size:14px;color:var(--muted);margin-bottom:8px">${deliveryType}</div>

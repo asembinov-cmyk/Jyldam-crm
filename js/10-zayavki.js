@@ -858,6 +858,24 @@ function suggestPostponeDate(current){
 }
 async function setPickupStatus(id,statusId,sel){
   const p=S.pickups.find(x=>x.id===id);if(!p||p.status_id===statusId)return;
+  /* 22.12.2026 (слово владельца): «Забрал посылки» — только когда по КАЖДОМУ заказу из чата есть отметка: принят по ID
+     с пакета или «Не отдали» (js/11, окно заказов заявки). Иначе в CRM висят анкеты, которых никто не отдавал, и
+     пакеты без заказа. Администратор может закрыть всё равно — с подтверждением. */
+  const stName=((S.statuses||[]).find(s=>s.id===statusId)||{}).name||'';
+  if(/забрал/i.test(stName)){
+    const left=(S.orders||[]).filter(o=>o.pickup_id===p.id&&o.ai_created&&Object.prototype.hasOwnProperty.call(o,'picked_at')
+      &&!o.picked_at&&!o.pick_missed_at&&!/отмен/i.test(((S.orderStatuses||[]).find(s=>s.id===o.status_id)||{}).name||''));
+    if(left.length){
+      const msg=`Нельзя поставить «${stName}»: без отметки заказы из чата — ${left.map(o=>'#'+o.code).join(', ')}.\n\nОткройте заказы заявки: по каждому введите ID с пакета или нажмите «Не отдали».`;
+      if(typeof isAdmin==='function'&&isAdmin()){
+        if(!confirm(msg+'\n\nВы администратор — поставить статус всё равно?')){if(sel)sel.value=p.status_id||'';return;}
+      }else{
+        alert(msg);if(sel)sel.value=p.status_id||'';
+        if(typeof pickupOrdersModal==='function')pickupOrdersModal(p.id);
+        return;
+      }
+    }
+  }
   if(isPostponeStatus(statusId)){
     const suggested=suggestPostponeDate(p.pickup_date);
     const oldId=p.status_id||'';

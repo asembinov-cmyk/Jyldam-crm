@@ -55,12 +55,47 @@ function orderPickReady(o){return !!o&&Object.prototype.hasOwnProperty.call(o,'p
 function pomChatBlock(o,canEdit){
   // фото, которые успели добавить раньше, остаются видны — но только на просмотр
   const old=pickupPhotos(o).length?`<div class="pom-photos" data-pomphotos="${o.id}" data-pomro="1">${photoBlockHtml(o,false)}</div>`:'';
-  const how=`<div class="pom-chatnote">Заказ из чата — фото не нужно. Найдите посылку этого получателя: на пакете должен стоять ID <b>${esc(o.code)}</b>. Нет ID — напишите его на пакете сами.</div>`;
+  /* 22.12.2026 (слово владельца): заказ из чата заборщик принимает ТОЛЬКО по ID с пакета — поле «ID с пакета» вверху
+     окна (pomPickById). Кнопки «Принял» в списке больше нет: её нажимали, не глядя на пакет. Не отдал партнёр
+     пакет — «🚫 Не отдали»: без одной из двух отметок заявку не закрыть «Забрал посылки» (js/10). */
+  const how=`<div class="pom-chatnote">Заказ из чата — фото не нужно. Возьмите пакет, найдите на нём ID <b>${esc(o.code)}</b> и введите его в поле «ID с пакета» вверху. Нет такого пакета — нажмите «Не отдали».</div>`;
   if(!orderPickReady(o))return old+how;
-  if(o.picked_at)return old+`<div class="pom-picked"><span>✓ Посылка принята · <b>${esc(o.picked_by_name||'—')}</b> · ${esc(fmtDateTime(o.picked_at))}</span>${canEdit?`<button type="button" class="btn sm ghost" data-pomunpick="${o.id}">Отменить</button>`:''}</div>`;
+  if(o.picked_at)return old+`<div class="pom-picked"><span>✓ Посылка принята по ID · <b>${esc(o.picked_by_name||'—')}</b> · ${esc(fmtDateTime(o.picked_at))}</span>${canEdit?`<button type="button" class="btn sm ghost" data-pomunpick="${o.id}">Отменить</button>`:''}</div>`;
+  if(o.pick_missed_at)return old+`<div class="pom-picked wait"><span>🚫 Партнёр не отдал пакет · <b>${esc(o.pick_missed_by||'—')}</b> · ${esc(fmtDateTime(o.pick_missed_at))}</span>${canEdit?`<button type="button" class="btn sm ghost" data-pomunmiss="${o.id}">Отменить</button>`:''}</div>`;
   return old+how+(canEdit
-    ?`<button type="button" class="btn primary pom-pick" data-pompick="${o.id}">✓ Принял посылку · ID ${esc(o.code)}</button>`
-    :'<div class="pom-picked wait"><span>Курьер ещё не отметил, что принял посылку</span></div>');
+    ?`<button type="button" class="btn sm ghost" data-pommiss="${o.id}">🚫 Не отдали</button>`
+    :'<div class="pom-picked wait"><span>Курьер ещё не отметил посылку</span></div>');
+}
+/* ПРИЁМ ПО ID С ПАКЕТА (22.12.2026). Возвращает {kind:'ok'|'warn'|'bad', text} и при успехе пишет отметку в заказ.
+   ID этой заявки — принят; уже принят — «второй пакет с тем же номером?»; другая заявка ЭТОГО ЖЕ магазина —
+   спрашиваем и переносим заказ сюда; чужой магазин или нет такого ID — пакет не брать. */
+async function pomPickById(p,raw){
+  const code=String(raw||'').replace(/\D/g,'');
+  if(code.length<5)return {kind:'bad',text:'Введите ID с пакета полностью — 7 цифр'};
+  let o=(S.orders||[]).find(x=>String(x.code||'')===code);
+  if(!o){
+    try{const {data}=await sb.from('orders').select('*').eq('code',code).limit(1);
+      if(data&&data[0]){o=data[0];if(typeof histMerge==='function')histMerge('orders',[o]);o=(S.orders||[]).find(x=>x.id===data[0].id)||o;}}catch(e){}
+  }
+  if(!o)return {kind:'bad',text:`Заказа с ID ${code} нет. Пакет не брать — пусть партнёр оформит заказ в чате и напишет на пакете полученный ID.`};
+  const meName=(S.me&&(S.me.full_name||S.me.email))||'';
+  const now=new Date(nowMs()).toISOString();
+  const who=[o.client,o.phone?phoneDisplay(o.phone):''].filter(Boolean).join(' · ');
+  if(o.pickup_id===p.id){
+    if(o.picked_at)return {kind:'warn',text:`ID ${code} уже принят (${o.picked_by_name||'—'}, ${fmtDateTime(o.picked_at)}). Второй пакет с тем же номером? Не берите его без проверки — спросите партнёра.`};
+    const u=await dbUpdate('orders',o.id,{picked_at:now,picked_by_name:meName,pick_missed_at:null,pick_missed_by:null});
+    if(!u)return {kind:'bad',text:'Отметка не сохранилась — проверьте связь и введите ID ещё раз'};
+    Object.assign(o,u);
+    return {kind:'ok',text:`✓ ${code} принят · ${who||'получатель не указан'}`};
+  }
+  const samePartner=(o.partner_id&&p.partner_id)?o.partner_id===p.partner_id:normName(o.sender||'')===normName(p.name||'');
+  if(!samePartner)return {kind:'bad',text:`ID ${code} — заказ другого магазина («${o.sender||'—'}»). Этот пакет не брать.`};
+  if(o.sorted_at||o.picked_at)return {kind:'warn',text:`ID ${code} уже ${o.sorted_at?'принят складом':'принят курьером'}. Второй пакет с тем же номером? Не брать без проверки.`};
+  if(!confirm(`ID ${code} (${who||'—'}) — заказ этого магазина из другой заявки (забор ${fmtDate(o.pickup_date)}).\n\nПринять его в эту заявку?`))return {kind:'warn',text:`ID ${code} не принят`};
+  const u=await dbUpdate('orders',o.id,{pickup_id:p.id,pickup_date:p.pickup_date,picked_at:now,picked_by_name:meName,pick_missed_at:null,pick_missed_by:null});
+  if(!u)return {kind:'bad',text:'Отметка не сохранилась — проверьте связь и введите ID ещё раз'};
+  Object.assign(o,u);
+  return {kind:'ok',text:`✓ ${code} принят и перенесён в эту заявку · ${who||'—'}`};
 }
 /* СТАТУСЫ В ГРИДЕ — ОТДЕЛЬНОЙ КОЛОНКОЙ НА КАЖДЫЙ НАБОР (просьба владельца 01.12.2026:
    «статусы, которые мы создали, в гриде каждый отдельно сделай»). В общем гриде вместо одной
@@ -1120,6 +1155,10 @@ async function pickupOrdersModal(pickupId){
       </div>
     </div>
     ${fullList.some(orderFromChat)?`<div class="pom-chatnote" style="margin:10px 0 0">В заявке есть заказы <b>из чата</b> (${fullList.filter(orderFromChat).length}). На их пакетах написан ID — такие посылки <b>фотографировать не нужно</b>: найдите заказ с этим ID ниже и нажмите <b>«Принял посылку»</b>. Фото делайте только посылкам с бумажной накладной.</div>`:''}
+    ${canEditPhoto&&fullList.some(orderFromChat)?`<div class="pom-scan pom-pickid" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+      <input id="pom_pick_id" inputmode="numeric" autocomplete="off" placeholder="ID с пакета (заказ из чата)" style="flex:1 1 200px;font-size:20px;padding:12px;font-weight:700;letter-spacing:1px">
+      <button type="button" class="btn primary" id="pom_pick_go">✓ Принять</button>
+      <div id="pom_pick_msg" style="flex-basis:100%;font-size:14px;font-weight:600"></div></div>`:''}
     ${list.some(o=>o.track)?`<div class="pom-scan"><input id="pom_scan_input" placeholder="📷 Отсканируйте штрих-код посылки, чтобы найти её заказ…" autocomplete="off"></div>`:''}`;
     if(!list.length)return head+(isBarP?`<div class="empty"><div class="big">Заказов пока нет</div>Нажмите «📷 Сканировать посылки» и отсканируйте штрих-код трек-номера на каждой посылке — заказ создастся сам.</div>`:`<div class="empty"><div class="big">Заказов пока нет</div>Нажмите «Добавить заказы» или «Заказы из фото».</div>`);
     const cards=list.slice(0,shown).map((o,i)=>`<div class="pom-order" data-pomcard="${o.id}" data-pomtrack="${esc((o.track||'').toLowerCase())}" data-pomcode="${esc((o.code||'').toLowerCase())}">
@@ -1161,8 +1200,8 @@ async function pickupOrdersModal(pickupId){
     if(noPhoto.length){toast(`Добавьте фото к заказам (${noPhoto.length} без фото)`);return false;}
     // Заказы из чата курьер отмечает кнопкой «Принял». Не блокируем: посылку по такому
     // заказу партнёр мог и не отдать — но молча оставить без отметки тоже нельзя.
-    const notPicked=list.filter(o=>orderFromChat(o)&&orderPickReady(o)&&!o.picked_at);
-    if(notPicked.length&&isCourier()&&!confirm(`Не отмечены как принятые заказы из чата: ${notPicked.map(o=>'#'+o.code).join(', ')}.\n\nЕсли посылки по ним вам не отдали — сохраняйте так. Если отдали — нажмите «Отмена» и отметьте «Принял посылку».\n\nСохранить без отметки?`))return false;
+    const notPicked=list.filter(o=>orderFromChat(o)&&orderPickReady(o)&&!o.picked_at&&!o.pick_missed_at);
+    if(notPicked.length&&isCourier()&&!confirm(`Без отметки заказы из чата: ${notPicked.map(o=>'#'+o.code).join(', ')}.\n\nПо каждому: введите ID с пакета или нажмите «Не отдали». Без этого заявку не закрыть «Забрал посылки».\n\nВсё равно закрыть окно?`))return false;
     // размер пакета тоже обязателен — курьер должен указать его на месте, глядя на посылку
     const noSize=list.filter(o=>!o.size);
     if(noSize.length){toast(`Выберите размер пакета у каждого заказа (не указан у ${noSize.length})`);return false;}
@@ -1263,6 +1302,36 @@ async function pickupOrdersModal(pickupId){
         const ce=box.dataset.pomro?false:canEditPhoto;
         const redraw=()=>{box.innerHTML=photoBlockHtml(o,ce);bindPhotoBlock(box,o,redraw,'orders');};
         bindPhotoBlock(box,o,redraw,'orders');
+      });
+      // ПРИЁМ ПО ID С ПАКЕТА (22.12.2026)
+      const pickInp=wrap.querySelector('#pom_pick_id'),pickGo=wrap.querySelector('#pom_pick_go');
+      if(pickInp&&pickGo){
+        const run=async()=>{
+          if(pickGo.disabled)return;pickGo.disabled=true;
+          const r=await pomPickById(p,pickInp.value);
+          const body=wrap.querySelector('.modal-body');
+          if(r.kind==='ok'&&body){const y=body.scrollTop;body.innerHTML=renderBody();bind();body.scrollTop=y;}
+          const m=wrap.querySelector('#pom_pick_msg'),inp2=wrap.querySelector('#pom_pick_id');
+          if(m){m.textContent=r.text;m.style.color=r.kind==='ok'?'var(--green,#16995d)':r.kind==='warn'?'#b26a00':'var(--rust,#b3261e)';}
+          if(inp2){inp2.value='';inp2.focus();}
+          const g2=wrap.querySelector('#pom_pick_go');if(g2)g2.disabled=false;
+          if(r.kind!=='ok'&&navigator.vibrate)try{navigator.vibrate(300);}catch(e){}
+        };
+        pickGo.onclick=run;
+        pickInp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run();}};
+      }
+      // «Не отдали» / отмена отметки
+      wrap.querySelectorAll('[data-pommiss],[data-pomunmiss]').forEach(btn=>btn.onclick=async()=>{
+        const miss=!!btn.dataset.pommiss;
+        const o=S.orders.find(x=>x.id===(btn.dataset.pommiss||btn.dataset.pomunmiss));if(!o)return;
+        if(miss&&!confirm(`Партнёр не отдал пакет по заказу #${o.code}?\n\nЗаказ останется у партнёра — ассистент спросит его, передаст ли он посылку со следующим забором.`))return;
+        btn.disabled=true;
+        const meName=(S.me&&(S.me.full_name||S.me.email))||'';
+        const u=await dbUpdate('orders',o.id,miss?{pick_missed_at:new Date(nowMs()).toISOString(),pick_missed_by:meName}:{pick_missed_at:null,pick_missed_by:null});
+        if(!u){btn.disabled=false;toast('Отметка не сохранилась — проверьте связь');return;}
+        Object.assign(o,u);
+        const body=wrap.querySelector('.modal-body');
+        if(body){const y=body.scrollTop;body.innerHTML=renderBody();bind();body.scrollTop=y;}
       });
       // «Принял посылку» у заказа из чата — вместо фото
       wrap.querySelectorAll('[data-pompick],[data-pomunpick]').forEach(btn=>btn.onclick=async()=>{
