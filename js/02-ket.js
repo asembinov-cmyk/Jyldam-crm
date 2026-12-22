@@ -2178,9 +2178,48 @@ let hf={q:'',action:'',entity:'',user:'',from:_todayStr,to:_todayStr};
 let histPage=1;const HIST_PER_PAGE=50;
 const ACTION_LABEL={create:'Создание',update:'Изменение',delete:'Удаление',status:'Смена статуса',ket:'Отправка в KET',login:'Вход',logout:'Выход'};
 
+/* ЖУРНАЛ ЧИТАЕТСЯ ИЗ БАЗЫ ПО ФИЛЬТРАМ (22.12.2026: заказ от 04.12 «ничего не видно в истории»). Раньше
+   грузились последние 1000 записей без условий — при ~8 600 записях в день это последние полтора часа, и всё
+   более раннее было не найти. Теперь период, действие, объект, сотрудник и поиск уходят в запрос. Поиск
+   (от 3 знаков) при периоде «сегодня» по умолчанию ищет за все дни — как поиск в «Заказах». */
+function histLogSearchAll(){
+  return String(hf.q||'').trim().length>=3&&hf.from===_todayStr&&hf.to===_todayStr;
+}
+// заказы, чей номер, номер KET или трек набран в поиске: записи робота и других без номера в подписи
+// находятся по самому заказу (entity_id)
+let _histLogIdsDb={q:'',ids:[]};   // то же из базы: старого заказа может не быть в памяти
+function histLogIds(){
+  const q=String(hf.q||'').trim().toUpperCase();if(q.length<5)return [];
+  const ids=(S.orders||[]).filter(o=>String(o.code||'')===q||String(o.ket_id||'')===q||String(o.track||'').trim().toUpperCase()===q).map(o=>String(o.id));
+  if(_histLogIdsDb.q===q)_histLogIdsDb.ids.forEach(x=>{if(!ids.includes(x))ids.push(x);});
+  return ids;
+}
+async function histLogIdsFetch(){
+  const q=String(hf.q||'').trim().toUpperCase();
+  if(_histLogIdsDb.q===q)return;
+  _histLogIdsDb={q,ids:[]};
+  if(!/^(\d{5,9}|[A-Z]{2}\d{9}[A-Z]{2})$/.test(q))return;
+  try{
+    const f=/^\d+$/.test(q)?`code.eq.${q},ket_id.eq.${q}`:`track.eq.${q}`;
+    const {data}=await sb.from('orders').select('id').or(f).limit(20);
+    if(_histLogIdsDb.q===q)_histLogIdsDb.ids=(data||[]).map(r=>String(r.id));
+  }catch(e){console.warn('histLogIdsFetch',e);}
+}
 async function loadActivityLog(){
   try{
-    const {data,error}=await sb.from('activity_log').select('*').order('created_at',{ascending:false}).limit(1000);
+    let qb=sb.from('activity_log').select('*');
+    const q=String(hf.q||'').trim().replace(/[,()"\\%*]/g,' ').replace(/\s+/g,' ').trim();
+    if(q.length>=3)await histLogIdsFetch();
+    if(q.length>=3){const w=q.replace(/ /g,'*'),ids=histLogIds();if(/^[0-9a-f-]{36}$/i.test(q))ids.push(q);
+      qb=qb.or(`entity_label.ilike."*${w}*",user_name.ilike."*${w}*"`+(ids.length?`,entity_id.in.(${ids.join(',')})`:''));}
+    if(!histLogSearchAll()){
+      if(hf.from)qb=qb.gte('created_at',hf.from+'T00:00:00+05:00');
+      if(hf.to){const d=new Date(hf.to+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+1);qb=qb.lt('created_at',d.toISOString().slice(0,10)+'T00:00:00+05:00');}
+    }
+    if(hf.action)qb=qb.eq('action',hf.action);
+    if(hf.entity)qb=qb.eq('entity',hf.entity);
+    if(hf.user)qb=qb.eq('user_name',hf.user);
+    const {data,error}=await qb.order('created_at',{ascending:false}).limit(1000);
     if(error){console.error('activity_log',error);S.activityLog=[];return;}
     S.activityLog=data||[];
   }catch(e){console.error(e);S.activityLog=[];}

@@ -890,30 +890,38 @@ function renderHistory(){
       <div id="histTable"></div>
     </div>`;
   $('histReload').onclick=async()=>{$('histTable').innerHTML='<div class="loading">Обновляем…</div>';await loadActivityLog();renderHistory();};
-  const hDraw=()=>{histPage=1;drawHistory();}; // при смене фильтра — на первую страницу
-  $('hfq').oninput=e=>{hf.q=e.target.value;hDraw();};
+  // фильтры читают журнал из базы (loadActivityLog), а не режут уже загруженные 1000 записей
+  let _hfSeq=0;
+  const hDraw=async()=>{histPage=1;const my=++_hfSeq;const t=$('histTable');if(t)t.innerHTML='<div class="loading">Ищем в журнале…</div>';
+    await loadActivityLog();if(my!==_hfSeq)return;drawHistory();};
+  let _hfT=null;
+  $('hfq').oninput=e=>{hf.q=e.target.value;clearTimeout(_hfT);_hfT=setTimeout(hDraw,450);};
   $('hfaction').onchange=e=>{hf.action=e.target.value;hDraw();};
   $('hfentity').onchange=e=>{hf.entity=e.target.value;hDraw();};
   $('hfuser').onchange=e=>{hf.user=e.target.value;hDraw();};
   $('hffrom').onchange=e=>{hf.from=e.target.value;hDraw();};
   $('hfto').onchange=e=>{hf.to=e.target.value;hDraw();};
-  $('hfclear').onclick=()=>{hf={q:'',action:'',entity:'',user:'',from:_todayStr,to:_todayStr};histPage=1;renderHistory();};
-  if($('hfAll'))$('hfAll').onclick=()=>{hf.from='';hf.to='';histPage=1;renderHistory();};
+  $('hfclear').onclick=async()=>{hf={q:'',action:'',entity:'',user:'',from:_todayStr,to:_todayStr};histPage=1;await loadActivityLog();renderHistory();};
+  if($('hfAll'))$('hfAll').onclick=async()=>{hf.from='';hf.to='';histPage=1;await loadActivityLog();renderHistory();};
   drawHistory();
 }
 function filteredHistory(){
   const q=hf.q.toLowerCase().trim();
+  const qIds=typeof histLogIds==='function'?new Set(histLogIds()):new Set();
   return (S.activityLog||[]).filter(r=>{
     if(hf.action&&r.action!==hf.action)return false;
     if(hf.entity&&r.entity!==hf.entity)return false;
     if(hf.user&&r.user_name!==hf.user)return false;
-    const d=(r.created_at||'').slice(0,10);
-    if(hf.from&&(!d||d<hf.from))return false;
-    if(hf.to&&(!d||d>hf.to))return false;
+    // день по Астане, как в запросе к базе; поиск при периоде по умолчанию — за все дни
+    const d=r.created_at?localDay(r.created_at):'';
+    if(!histLogSearchAll()){
+      if(hf.from&&(!d||d<hf.from))return false;
+      if(hf.to&&(!d||d>hf.to))return false;
+    }
     if(q){
       const chg=(r.changes||[]).map(c=>`${c.label} ${c.old} ${c.new}`).join(' ');
       const hay=[r.user_name,ENTITY_LABEL[r.entity]||r.entity,r.entity_label,ACTION_LABEL[r.action]||r.action,chg].join(' ').toLowerCase();
-      if(!hay.includes(q))return false;
+      if(!hay.includes(q)&&!qIds.has(String(r.entity_id||'')))return false;
     }
     return true;
   });
