@@ -210,3 +210,51 @@ async function withCourierBlanks(bytes,orders,thermal){
     return bytes;
   }
 }
+
+/* ТОЛЬКО БЛАНК JYLDAM И ТОЛЬКО ЗАКАЗАМ ИЗ ЧАТА (22.12.2026, слово владельца): курьерским заказам склада, где есть
+   бланк (Алматы), накладная QP Express больше не печатается — только бланк Jyldam. И только заказам из чата
+   (оформил ассистент WhatsApp, orders.ai_created): партнёр пишет на пакете лишь ID. На обычном заказе у партнёра
+   свой бланк — ему не печатается ничего (отметка о печати всё равно ставится, заказ уходит из очереди).
+   Склады без бланка Jyldam — накладная QP Express, как раньше. */
+function cbChatOrder(o){return !!(o&&o.ai_created);}
+async function courierBlanksOnly(orders,thermal){
+  if(!orders||!orders.length)return null;
+  try{
+    await ensurePdfLib();
+    const {PDFDocument}=PDFLib;
+    const out=await PDFDocument.create();
+    const f=await cbEmbed(out);
+    if(thermal)orders.forEach(o=>drawCourierBlank(out.addPage([LABEL_W,LABEL_H]),f,o,0,0));
+    else{
+      const A4W=595.28,A4H=841.89,gap=(A4W-2*LABEL_W)/3;
+      for(let i=0;i<orders.length;i+=2){
+        const pg=out.addPage([A4W,A4H]);
+        drawCourierBlank(pg,f,orders[i],gap,A4H-gap-LABEL_H);
+        if(orders[i+1])drawCourierBlank(pg,f,orders[i+1],gap*2+LABEL_W,A4H-gap-LABEL_H);
+      }
+    }
+    return await out.save();
+  }catch(e){console.error('курьерский бланк',e);return null;}
+}
+async function cbPdfConcat(a,b){
+  if(!a)return b;if(!b)return a;
+  await ensurePdfLib();
+  const {PDFDocument}=PDFLib;
+  const out=await PDFDocument.create();
+  for(const bytes of [a,b]){const src=await PDFDocument.load(bytes);(await out.copyPages(src,src.getPageIndices())).forEach(p=>out.addPage(p));}
+  return await out.save();
+}
+/* Что печатать курьерским заказам: {bytes, fail}. qpBuild(orders) собирает накладные QP Express (только для
+   складов без бланка Jyldam). bytes=null и fail=false — печатать нечего (обычные заказы Алматы). */
+async function courierPrintBytes(claimed,thermal,qpBuild){
+  const qp=(claimed||[]).filter(o=>!courierBlankNeeded(o));
+  const bl=(claimed||[]).filter(o=>courierBlankNeeded(o)&&cbChatOrder(o));
+  let bytes=null;
+  if(qp.length){bytes=await qpBuild(qp);if(!bytes)return {bytes:null,fail:true};}
+  if(bl.length){
+    const b=await courierBlanksOnly(bl,thermal);
+    if(!b){if(!bytes)return {bytes:null,fail:true};toast('Курьерский бланк не собрался — печатаю только накладные');}
+    else bytes=await cbPdfConcat(bytes,b);
+  }
+  return {bytes,fail:false};
+}

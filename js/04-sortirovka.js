@@ -875,8 +875,10 @@ async function printWaybillsFor(orders){
     if(error){toast('Не удалось отметить накладные: '+error.message);return;}
     if(!claimed.length)return;
     const ph=phonePrintOn();
-    let bytes=ph?await phoneWaybillsBytes(claimed):await generateQpWaybillsPdf(orderWaybillItems(claimed));
-    if(bytes)bytes=await withCourierBlanks(bytes,claimed,ph);   // Алматы: курьерский бланк вместе с накладной (js/60)
+    // 22.12.2026: склад Алматы — только бланк Jyldam и только заказам из чата; остальные склады — QP Express (js/60)
+    const cp=await courierPrintBytes(claimed,ph,qp=>ph?phoneWaybillsBytes(qp):generateQpWaybillsPdf(orderWaybillItems(qp)));
+    let bytes=cp.bytes;
+    if(!bytes&&!cp.fail){printed=true;toast('Курьерским заказам не из чата бланк не нужен — у партнёра свой');return;}
     if(!bytes){
       for(const o of claimed){
         const {data}=await sb.from('orders').update({waybill_printed_at:null,waybill_printed_by:null}).eq('id',o.id).select();
@@ -1407,10 +1409,14 @@ async function dlAfterAccept(o){
       const {claimed,error}=await claimWaybills([o]);
       if(error){toast('Не удалось отметить накладную: '+error.message);return;}
       if(!claimed.length){toast('Накладную этого заказа уже печатали');return;}
-      const it=orderWaybillItems(claimed);
-      let bytes=await generateQpWaybillsPdf(it);
-      if(bytes&&thermal){const n=Math.max(1,(it[0].lines||[]).length);bytes=await qpWaybillToThermal(bytes,n*9>(QPW.H/2-357));}
-      if(bytes)bytes=await withCourierBlanks(bytes,claimed,thermal);
+      const cp=await courierPrintBytes(claimed,thermal,async qp=>{
+        const it=orderWaybillItems(qp);
+        let b=await generateQpWaybillsPdf(it);
+        if(b&&thermal){const n=Math.max(1,(it[0].lines||[]).length);b=await qpWaybillToThermal(b,n*9>(QPW.H/2-357));}
+        return b;
+      });
+      const bytes=cp.bytes;
+      if(!bytes&&!cp.fail){toast('Заказ не из чата — бланк не нужен, у партнёра свой');return;}
       if(!bytes){await sb.from('orders').update({waybill_printed_at:null,waybill_printed_by:null}).eq('id',o.id);toast('Не удалось собрать накладную');return;}
       _lastWaybillSheet=bytes;
       phoneDownload(bytes,`Накладная_${o.code||''}.pdf`);
@@ -1453,12 +1459,16 @@ async function phonePrintAfterAccept(o){
       const {claimed,error}=await claimWaybills([o]);
       if(error){toast('Не удалось отметить накладную: '+error.message);phoneWinDrop();return;}
       if(!claimed.length){toast('Накладную этого заказа уже печатали');phoneWinDrop();return;}
-      const it=orderWaybillItems(claimed);
-      const n=Math.max(1,(it[0].lines||[]).length);
-      const full=n*9>(QPW.H/2-357);   // то же правило, что в generateQpWaybillsPdf: много товаров — накладная на весь лист
-      const a4=await generateQpWaybillsPdf(it);
-      if(!a4){await sb.from('orders').update({waybill_printed_at:null,waybill_printed_by:null}).eq('id',o.id);toast('Не удалось собрать накладную');phoneWinDrop();return;}
-      const bytes=await withCourierBlanks(await qpWaybillToThermal(a4,full),claimed,true);
+      const cp=await courierPrintBytes(claimed,true,async qp=>{
+        const it=orderWaybillItems(qp);
+        const n=Math.max(1,(it[0].lines||[]).length);
+        const full=n*9>(QPW.H/2-357);   // то же правило, что в generateQpWaybillsPdf: много товаров — накладная на весь лист
+        const a4=await generateQpWaybillsPdf(it);
+        return a4?await qpWaybillToThermal(a4,full):null;
+      });
+      if(!cp.bytes&&!cp.fail){toast('Заказ не из чата — бланк не нужен, у партнёра свой');phoneWinDrop();return;}
+      if(!cp.bytes){await sb.from('orders').update({waybill_printed_at:null,waybill_printed_by:null}).eq('id',o.id);toast('Не удалось собрать накладную');phoneWinDrop();return;}
+      const bytes=cp.bytes;
       phoneDeliver(bytes,`Накладная_${o.code||''}.pdf`,o,'courier');
       return;
     }
