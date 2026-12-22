@@ -3,6 +3,34 @@ let of={q:'',status:'',statusPost:'',pickStatus:'',cstatus:'',cno:'',ksend:'',kk
 let ordersDateInit=false; // по умолчанию ставим фильтр даты создания = сегодня (один раз)
 let ordersPage=1; // текущая страница пагинации
 let ordersSort={col:'',dir:1}; // сортировка грида «Заказы заборов»: sender | courier
+/* КНОПКИ «ОТПРАВИТЬ В KET» В JYLDAM И БАРАХОЛКЕ УБРАНЫ (слово владельца 23.12.2026: «убирай кнопку отправить в KET в
+   Жылдаме и Барахолке, пока только принимаем заказы — партнёры переходят к нам»). Нет ни в карточке заказа, ни в
+   «Действии», ни в шапке Барахолки. У уже отправленного заказа в карточке остаётся отметка и «Что ушло». Код отправки
+   (sendOrderToKet, окно плана) не тронут — вернуть кнопки можно этим флагом. */
+const KET_SEND_BTN=false;
+/* ФИЛЬТР — НАЖАТИЕМ НА НАЗВАНИЕ СТОЛБЦА (просьба владельца 23.12.2026: «слишком много фильтров»): «Размер пакета»,
+   «Статус оплаты Pay», «Статус проверки» и «Статус контроля» ушли из панели фильтров в заголовки своих столбцов.
+   Нажатие открывает то же окно галочек (ordersPickDefs); включённый фильтр подсвечивает заголовок. Сортировки по этим
+   столбцам больше нет. На телефоне заголовков таблицы не видно — там кнопки остались в панели. Текст заголовка не
+   меняем: по нему помнится порядок столбцов (ordersApplyColOrder), значок рисует CSS. */
+const ORDERS_TH_FLT=['size','kps','xcheck','xcontrol'];
+function ordersThFltOn(k){
+  if(!ORDERS_TH_FLT.includes(k)||isMobileView())return false;
+  try{if(viewPrefs('orders').hide.includes(k))return false;}catch(e){}   // фильтр скрыт сотруднику — в заголовке его тоже нет
+  return true;
+}
+function ordersThFltHtml(k,label){
+  const d=ordersPickDefs()[k],n=d?ofPicked(d.f).length:0;
+  return `<th class="fin-th th-flt${n?' on':''}" data-oflt="${k}" title="Нажмите — фильтр по столбцу${n?'. Сейчас выбрано: '+n:''}">${label}</th>`;
+}
+function ordersThFltOpen(k,th){
+  const d=ordersPickDefs()[k];if(!d||typeof inbPickPop!=='function')return;
+  const list=d.list(),pk=ofPicked(d.f);
+  pk.forEach(id=>{if(!list.some(x=>x.id===id))list.push({id,name:'(нет в списке)'});});
+  inbPickPop(th,{list,picked:pk,width:d.width,placeholder:'Поиск: '+String(d.t).toLowerCase()+'…',
+    hint:d.hint||'Отметьте одно или несколько значений',
+    apply:ids=>ordersPickApply(d.f,null,ids,()=>'',false)});
+}
 let ordersPerPage=50; // заказов на страницу (можно менять снизу)
 const ORDERS_PAGE_SIZES=[50,100,200,500,1000,1500,2000,2500];
 const ketSelected=new Set(); // id выбранных заказов (живёт между страницами)
@@ -1719,7 +1747,7 @@ function renderOrders(mode){
   const actMove=!bar&&isStaff();
   $('main').innerHTML=`
     ${moduleHead({title:head,sub:subText,lead:ordersViewLead,
-      actions:`${(canMod('orders')||bar)&&!actMove?'<button class="btn btn-excel" id="exportXlsx">⬇ Выгрузить Excel</button>':''}${(bar&&canMod('baraholka'))?'<button class="btn primary" id="importXlsx" title="Создать заказы из реестра Казпочты">⬆ Загрузить из Excel</button>':''}${(canOrder('create')&&isStaff()&&!actMove)?'<button class="btn ghost" id="ketSendSel">↑ Отправить в KET</button>':''}${(isStaff()&&ordersMode==='mail')?'<button class="btn ghost" id="printMailLabels">🖨 Печать бланков</button>':''}${(canOrder('create',bar)&&bar)?'<button class="btn primary" id="barNewOrder" title="Отсканировать ШПИ и завести заказ">＋ Создать заказ</button>':''}${(can('orders','create')&&!bar)?'<button class="btn primary" id="newOrder">＋ Создать заказ</button>':''}`,
+      actions:`${(canMod('orders')||bar)&&!actMove?'<button class="btn btn-excel" id="exportXlsx">⬇ Выгрузить Excel</button>':''}${(bar&&canMod('baraholka'))?'<button class="btn primary" id="importXlsx" title="Создать заказы из реестра Казпочты">⬆ Загрузить из Excel</button>':''}${(KET_SEND_BTN&&canOrder('create')&&isStaff()&&!actMove)?'<button class="btn ghost" id="ketSendSel">↑ Отправить в KET</button>':''}${(isStaff()&&ordersMode==='mail')?'<button class="btn ghost" id="printMailLabels">🖨 Печать бланков</button>':''}${(canOrder('create',bar)&&bar)?'<button class="btn primary" id="barNewOrder" title="Отсканировать ШПИ и завести заказ">＋ Создать заказ</button>':''}${(can('orders','create')&&!bar)?'<button class="btn primary" id="newOrder">＋ Создать заказ</button>':''}`,
       /* «СУММА ДОСТАВКИ» В JYLDAM — ТОЛЬКО АДМИНИСТРАТОРУ (решение владельца 07.12.2026: «убери для всех, кто сидит в
          модуле Jyldam, кроме роли администратор»). Остальным в плашке главное число — сколько заказов. В Барахолке
          плашка прежняя — про неё не просили. */
@@ -1745,7 +1773,7 @@ function renderOrders(mode){
           <span class="act-menu" id="ordersActMenu" style="display:none">
             ${(actMove&&canMod('orders'))?'<button type="button" class="act-item" id="exportXlsx" title="Отмеченные заказы, а без отметок — весь список по фильтрам">⬇ Выгрузить Excel</button>':''}
             ${(actMove&&!ordersMode&&canOrder('create'))?'<button type="button" class="act-item" id="importXlsxPick" title="Создать заказы из файла: ФИО, адрес, телефон, индекс, тип доставки, оплачено отправителем">⬆ Загрузить из Excel</button>':''}
-            ${(actMove&&canOrder('create'))?'<button type="button" class="act-item" id="ketSendSel" title="Отмеченные заказы, а без отметок — по фильтру «Город забора»">↑ Отправить в KET</button>':''}
+            ${(KET_SEND_BTN&&actMove&&canOrder('create'))?'<button type="button" class="act-item" id="ketSendSel" title="Отмеченные заказы, а без отметок — по фильтру «Город забора»">↑ Отправить в KET</button>':''}
             ${isStaff()&&typeof WA_BUTTONS!=='undefined'?WA_BUTTONS
               .filter(b=>ordersWaBtnOk(b[0]))
               .map(b=>`<button type="button" class="act-item" data-wabtn="${esc(b[0])}">${esc(b[1])}</button>`).join(''):''}
@@ -1780,7 +1808,7 @@ function renderOrders(mode){
           ?`<button type="button" id="ofkkz" class="of-pick${ofPicked('kkz').length?' on':''}" title="Статус посылки в KET: можно отметить несколько">${esc(ordersKetPickLabel('kz'))}</button>`
           :c==='kpost'
           ?ordersPickBtn('kpost')
-          :c==='xcheck'?ordersPickBtn('xcheck'):c==='xcontrol'?ordersPickBtn('xcontrol'):c==='kps'?ordersPickBtn('kps'):c==='chist'?''
+          :(c==='xcheck'||c==='xcontrol'||c==='kps')?(ordersThFltOn(c)?'':ordersPickBtn(c)):c==='chist'?''
           :c==='cno'
           ?`<button type="button" id="ofcno" class="of-pick${ofPicked('cno').length?' on':''}" title="Курьер-доставщик: можно отметить нескольких">${esc(ordersCnoPickLabel())}</button>`
           :c==='cstatus'
@@ -1790,7 +1818,7 @@ function renderOrders(mode){
         ${isStaff()?ordersPickBtn('partner'):''}
         ${bar?'':ordersPickBtn('pickupCity')}
         ${bar?'':ordersPickBtn('destCity')}
-        ${bar?'':ordersPickBtn('size')}
+        ${(bar||ordersThFltOn('size'))?'':ordersPickBtn('size')}
         ${bar?ordersPickBtn('creator'):ordersPickBtn('sales')}
         ${ordersPickBtn('missing')}
         ${ordersPickBtn('paid')}
@@ -2316,7 +2344,7 @@ function ordersBindColDrag(table){
   ths.slice(from,to+1).forEach(th=>{
     th.draggable=true;
     th.classList.add('col-move');
-    th.title=th.dataset.osort?'Сортировать. Потяните, чтобы переставить колонку':'Потяните, чтобы переставить колонку';
+    th.title=th.dataset.oflt?'Нажмите — фильтр по столбцу. Потяните, чтобы переставить колонку':th.dataset.osort?'Сортировать. Потяните, чтобы переставить колонку':'Потяните, чтобы переставить колонку';
     th.ondragstart=e=>{dragKey=th.textContent.trim();e.dataTransfer.effectAllowed='move';
       try{e.dataTransfer.setData('text/plain',dragKey);}catch(_e){}};
     th.ondragover=e=>{e.preventDefault();th.classList.add('col-over');};
@@ -4019,9 +4047,9 @@ function drawOrders(){
   const pkMap=new Map((S.pickups||[]).map(p=>[p.id,p]));
   const sortCls=col=>'fin-th fin-sortable'+(ordersSort.col===col?(ordersSort.dir===1?' fin-sort-asc':' fin-sort-desc'):'');
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
-    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th>`}<th class="${sortCls('paydate')}" data-osort="paydate">Дата оплаты</th><th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>${barGrid?'':`<th class="${sortCls('size')}" data-osort="size">Размер пакета</th>`}
+    <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th>`}<th class="${sortCls('paydate')}" data-osort="paydate">Дата оплаты</th><th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>${barGrid?'':(ordersThFltOn('size')?ordersThFltHtml('size','Размер пакета'):`<th class="${sortCls('size')}" data-osort="size">Размер пакета</th>`)}
     <th class="${sortCls('delivery')}" data-osort="delivery">Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?`<th class="${sortCls('city')}" data-osort="city">Город</th>`:''}<th class="${sortCls('address')}" data-osort="address">Адрес</th>${staff?`<th class="${sortCls('sum')}" data-osort="sum">Стоимость</th><th class="${sortCls('payer')}" data-osort="payer">Кто платит</th>`:''}<th class="${sortCls('track')}" data-osort="track">Трек-код</th>${(barGrid||(staff&&ordersMode!=='courier'))?`<th class="${sortCls('postip')}" data-osort="postip">ИП для Почты</th>`:''}
-    ${ordersStatusColsAll().map(c=>(c==='chist'||c==='kps')?`<th>${ordersStatusColLabel(c)}</th>`:`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
+    ${ordersStatusColsAll().map(c=>ordersThFltOn(c)?ordersThFltHtml(c,ordersStatusColLabel(c)):(c==='chist'||c==='kps')?`<th>${ordersStatusColLabel(c)}</th>`:`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
       const ph=pickupPhotos(o);
       const photoCell=ph.length
@@ -4072,6 +4100,7 @@ function drawOrders(){
     ordersPage=1;ordersMobileLimit=MOBILE_STEP;
     drawOrders();
   });
+  el.querySelectorAll('[data-oflt]').forEach(th=>th.onclick=e=>{e.stopPropagation();ordersThFltOpen(th.dataset.oflt,th);});
   el.querySelectorAll('[data-oviewphoto]').forEach(im=>im.onclick=e=>{e.stopPropagation();viewPhoto(im.dataset.oviewphoto);});
   el.querySelectorAll('[data-oedit]').forEach(b=>b.onclick=()=>orderModal(b.dataset.oedit));
   el.querySelectorAll('[data-oview]').forEach(b=>b.onclick=()=>orderModal(b.dataset.oview,true));
@@ -5045,11 +5074,11 @@ function orderModal(id,readonly){
     <div class="order-split${cardNoPhoto?' nophoto':''}">
       <div class="ophoto-col">
         ${cardNoPhoto?'':orderBigPhotoHtml(o,!ro)}
-        ${(o&&o.id&&!ro)?`<div class="field full" style="margin-top:14px"><label>KET</label>
+        ${(o&&o.id&&!ro&&(KET_SEND_BTN||o.ket_id))?`<div class="field full" style="margin-top:14px"><label>KET</label>
           <div style="border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card)">
             ${o.ket_id?`<div style="margin-bottom:8px"><span class="ket-badge" style="font-size:12px;padding:3px 10px">✓ Отправлен в KET</span><div style="font-size:12px;color:var(--muted);margin-top:6px">ID <strong>${esc(o.ket_id)}</strong>${o.ket_track?(' · трек '+esc(o.ket_track)):''}${o.ket_synced_at?(' · '+esc(fmtDate(o.ket_synced_at))):''}</div></div>`:'<div style="font-size:13px;color:var(--muted);margin-bottom:8px">Ещё не отправлен в KET</div>'}
-            <button type="button" class="btn sm ${o.ket_id?'ghost':''}" data-ketsend="${o.id}">${o.ket_id?'Отправить повторно':'Отправить в KET'}</button>
-            <button type="button" class="btn ghost sm" data-ketinfo="${o.id}" style="margin-left:6px" title="Что именно ушло в KET и что он ответил">🔍 Что ушло</button>
+            ${KET_SEND_BTN?`<button type="button" class="btn sm ${o.ket_id?'ghost':''}" data-ketsend="${o.id}">${o.ket_id?'Отправить повторно':'Отправить в KET'}</button>`:''}
+            <button type="button" class="btn ghost sm" data-ketinfo="${o.id}" style="${KET_SEND_BTN?'margin-left:6px':''}" title="Что именно ушло в KET и что он ответил">🔍 Что ушло</button>
           </div></div>`:''}
         ${(o&&o.id&&o.phone)?`<div class="field full" style="margin-top:14px"><label>💬 Переписка с получателем (WhatsApp) <button type="button" class="btn ghost sm" id="o_chat_sync" style="margin-left:8px">🔄 Загрузить историю</button></label>
           <small style="color:var(--muted);font-size:12px">Новые сообщения приходят сами; старую переписку (до подключения) нужно подтянуть кнопкой выше — один раз</small>
