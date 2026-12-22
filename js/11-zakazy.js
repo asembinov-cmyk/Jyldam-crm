@@ -5096,7 +5096,6 @@ function orderModal(id,readonly){
       <div class="field full"><label>Адрес получателя</label>${cardBar
         ? `<textarea id="o_address" rows="2" style="resize:vertical;min-height:62px" ${dis}>${esc(d.address)}</textarea>`
         : `<input id="o_address" value="${esc(d.address)}" ${dis}>`}<div id="o_addr_info" class="idx-info"></div></div>
-      <div class="field courier-only" style="${isCourierDelivery(d.delivery_id)?'':'display:none'}"><label>Курьер по заказам</label><select id="o_ocourier" ${dis}><option value="">—</option>${S.order_couriers.filter(c=>!d.courier_city_id||c.courier_city_id===d.courier_city_id).map(c=>`<option value="${c.id}" ${d.order_courier_id===c.id?'selected':''}>${esc(c.fio)}</option>`).join('')}</select></div>
       <div class="field"><label>${cardBar?'Статус заказа':'Статус заказа JYLDAM'}</label><select id="o_status" ${dis}>${orderStatusOptions(d.status_id,{bar:cardBar,kind:orderStatusKindOf(d),empty:'—'})}</select></div>
       <div class="field"><label>Вес (кг)${cardBar?' *':''}</label><input type="text" inputmode="decimal" id="o_weight" value="${esc(fmtWeight(d.weight))}" placeholder="0,000" ${dis}><span class="hint" id="o_weight_hint">Три знака после запятой — как на весах. Недостающие нули система допишет сама: 1,3 → 1,300.</span></div>
       <div class="field mail-only" style="${isCourierDelivery(d.delivery_id)?'display:none':''}"><label>Трек-код</label>
@@ -5228,7 +5227,9 @@ function orderModal(id,readonly){
         index:val('o_index').trim(),track:val('o_track').trim(),sales_id:d.sales_id||null,processor_id:d.processor_id||null,
         cost:(val('o_sum')!==''?parseFloat(val('o_sum')):0),pay_date:val('o_pay')||null,deliver_date:val('o_deliver')||null,post_ip_id:val('o_ip')||null,
         size:val('o_size')||null,
-        order_courier_id:val('o_ocourier')||null};
+        // поле «Курьер по заказам» убрано из карточки 23.12.2026 (слово владельца: справочник устарел, курьера
+        // назначают по номеру сотрудника). У старых заказов прежнее значение сохраняем, новым оно не ставится.
+        order_courier_id:(o&&o.order_courier_id)||null};
       // Название не совпало ни с одним партнёром — привязку не трогаем: у заказа из заявки она
       // могла быть проставлена раньше.
       {const pid=senderPartnerId(row.sender);if(pid&&pid!==((o&&o.partner_id)||null))row.partner_id=pid;}
