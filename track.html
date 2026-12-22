@@ -1477,6 +1477,7 @@
   function price(kind, size){ const p = (sa.me.prices || {})[kind] || {}; return p[size]; }
 
   function vForm(k){
+    if (sa.bulk && !sa.editId) return vBulk(k);
     const d = sa.draft, m = sa.me, post = d.delivery === 'post';
     const zero = (m.zero || {})[d.delivery];
     const pr = price(d.delivery, d.size);
@@ -1502,6 +1503,7 @@
     return `<div class="sa-card" id="saForm"><div class="sa-fh"><span class="ic">${I.box}</span><div class="tx"><h2 class="sa-ttl">${sa.editId ? 'Изменить заказ' : 'Новый заказ'}</h2>`
       + `<small>${sa.editId ? '№ ' + esc(sa.saved0code || '') + ' · ' : ''}в заявке на ${k.date === m.today ? 'сегодня' : 'завтра'}</small></div><span class="sa-bdg grey">черновик</span></div>`
       + `<div class="sa-sec"><div class="sa-sh"><i>1</i><b>Получатель</b><span class="sa-bdg ok">ИИ заполнит</span></div>`
+      + (sa.editId ? '' : bkModeSeg(false))
       + `<div class="sa-paste"><textarea id="saPaste" rows="2" placeholder="Вставьте сообщение с данными получателя: имя, телефон, город, адрес">${esc(d.paste)}</textarea>`
       + `<div class="bar"><span>${sa.parsing ? 'Разбираем…' : 'Поля ниже заполнятся сами'}</span><button class="sa-pbtn" type="button" data-sa="paste" ${sa.parsing ? 'disabled' : ''}>${I.clip}Вставить</button></div></div>`
       + `<div style="margin-top:8px">${f('client', 'Имя', 'Имя и фамилия')}${f('phone', 'Телефон', '+7 700 000 00 00', 'inputmode="tel"')}${cityF}${post ? f('index', 'Индекс', '6 цифр', 'inputmode="numeric" maxlength="6"') : ''}${f('address', 'Адрес', 'Улица, дом, квартира')}</div>`
@@ -1514,6 +1516,160 @@
       + (sa.err ? `<div class="sa-err">${esc(sa.err)}</div>` : '')
       + `<button class="sa-save" type="button" data-sa="save" ${sa.busy ? 'disabled' : ''}>${sa.busy ? 'Сохраняем…' : sa.editId ? 'Сохранить изменения' : 'Сохранить заказ'}</button>`
       + (sa.editId ? `<button class="sa-x" type="button" data-sa="canceledit">Отменить изменение</button>` : '') + `</div>`;
+  }
+  // ── МАССОВАЯ ВСТАВКА (23.12.2026): весь список получателей одним текстом → ИИ раскладывает на заказы →
+  //    проверка списком → «Создать N готовых заказов» (pa_parse_many, pa_order_save с orders[] по 20) ──
+  function bkModeSeg(list){
+    return `<div class="sa-seg" style="margin:0 0 10px"><button type="button" data-bmode="one" class="${list ? '' : 'on'}">Один заказ</button><button type="button" data-bmode="list" class="${list ? 'on' : ''}">Списком</button></div>`;
+  }
+  function bkState(){
+    if (!sa.bk) sa.bk = {text:'', rows:null, open:-1, done:[], busy:false, err:'', def:{delivery:'post', size:'S', payer:'sender', pay:'kaspi'}};
+    return sa.bk;
+  }
+  function bkMissing(r){
+    const miss = [];
+    if (!String(r.client || '').trim()) miss.push('имя');
+    if (ph10(r.phone).length !== 10) miss.push('телефон');
+    if (!String(r.city || '').trim()) miss.push('город');
+    if (r.delivery === 'post' && String(r.index || '').replace(/\D/g, '').length !== 6) miss.push('индекс');
+    if (!String(r.address || '').trim()) miss.push('адрес');
+    return miss;
+  }
+  function vBulk(k){
+    const B = bkState(), m = sa.me, D = B.def;
+    const zero = (m.zero || {})[D.delivery];
+    let h = `<div class="sa-card" id="saForm"><div class="sa-fh"><span class="ic">${I.box}</span><div class="tx"><h2 class="sa-ttl">Заказы списком</h2>`
+      + `<small>в заявке на ${k.date === m.today ? 'сегодня' : 'завтра'}</small></div></div>`
+      + `<div class="sa-sec"><div class="sa-sh"><i>1</i><b>Получатели</b><span class="sa-bdg ok">ИИ разберёт</span></div>` + bkModeSeg(true);
+    if (B.done.length) {
+      h += `<div class="sa-ok" style="margin-bottom:10px"><i>${I.check}</i><div><b>Создано заказов: ${B.done.length}</b><small>Напишите номер на каждом пакете или распечатайте накладные</small></div></div>`
+        + B.done.map(o => `<div class="sa-li"><span class="ic">${I.box}</span><div class="tx"><b>№ ${esc(o.code)}</b><small>${esc([String(o.client || '').split(' ')[0], o.city].filter(Boolean).join(' · '))}${o.track ? ' · трек ' + esc(o.track) : ''}</small></div>`
+          + (o.id ? `<button type="button" class="sa-lnk" data-wb="${esc(o.id)}">Накладная</button>` : '') + `</div>`).join('');
+    }
+    if (!B.rows) {
+      h += `<div class="sa-paste"><textarea id="saBulkT" rows="8" placeholder="Вставьте сразу всех получателей — из WhatsApp, Excel или заметок. Каждого с новой строки или через пустую строку: имя, телефон, город, адрес, индекс">${esc(B.text)}</textarea>`
+        + `<div class="bar"><span>${B.busy ? 'Разбираем список…' : 'До 50 получателей за раз'}</span><button class="sa-pbtn" type="button" data-sa="bparse" ${B.busy ? 'disabled' : ''}>${I.clip}${B.busy ? 'Разбираем…' : 'Разобрать'}</button></div></div></div>`;
+    } else {
+      const ready = B.rows.filter(r => !bkMissing(r).length).length;
+      h += `<div style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 6px"><b style="font-size:16px">Найдено: ${B.rows.length} · готовы: ${ready}</b><button type="button" class="sa-lnk" data-sa="bedit">Изменить текст</button></div>`;
+      B.rows.forEach((r, i) => {
+        const miss = bkMissing(r), ok = !miss.length, post = r.delivery === 'post';
+        const sub = r._err ? `<small style="color:#b42318">${esc(r._err)}</small>`
+          : ok ? `<small>${esc(phTxt(r.phone))} · ${post ? 'индекс ' + esc(r.index) : 'курьер'}</small>`
+          : `<small style="color:#a15c00">Не хватает: ${miss.join(', ')} — нажмите, чтобы дописать</small>`;
+        h += `<div class="sa-li" data-bko="${i}" style="cursor:pointer"><span class="ic" style="${ok && !r._err ? 'color:#12805c' : 'color:#c27a00'}">${ok && !r._err ? I.check : '!'}</span>`
+          + `<div class="tx"><b>${esc(String(r.client || 'Без имени').split(' ')[0])}${r.city ? ' · ' + esc(r.city) : ''}</b>${sub}</div>`
+          + `<span class="sa-bdg ${post ? 'blue' : 'grey'}">${post ? 'Почта' : 'Курьер'} · ${esc(r.size)}</span></div>`;
+        if (B.open === i) {
+          const fi = (key, lbl, ph, extra) => `<div class="sa-fr"><label for="saBk_${key}">${lbl}</label><input id="saBk_${key}" data-bkf="${key}" value="${esc(r[key] || '')}" placeholder="${ph}" ${extra || ''}></div>`;
+          h += `<div class="sa-det" style="padding:6px 4px 12px">${fi('client', 'Имя', 'Имя и фамилия')}${fi('phone', 'Телефон', '+7 700 000 00 00', 'inputmode="tel"')}${fi('city', 'Город', 'Город получателя')}`
+            + (post ? fi('index', 'Индекс', '6 цифр', 'inputmode="numeric" maxlength="6"') : '') + fi('address', 'Адрес', 'Улица, дом, квартира')
+            + `<div class="sa-seg" style="margin-top:8px"><button type="button" data-bkdv="post" class="${post ? 'on' : ''}">Почта</button><button type="button" data-bkdv="courier" class="${post ? '' : 'on'}">Курьер</button></div>`
+            + `<div class="sa-sz"><span>Размер</span>${['S','M','L'].map(z => `<button type="button" data-bksz="${z}" class="${r.size === z ? 'on' : ''}">${z}</button>`).join('')}</div>`
+            + `<div class="btns"><button type="button" data-sa="bkclose">Готово</button><button type="button" data-bkdel="${i}">Убрать из списка</button></div></div>`;
+        }
+      });
+      h += `</div>`;
+    }
+    // общие настройки для всего списка
+    h += `<div class="sa-sec"><div class="sa-sh"><i>2</i><b>Для всех заказов</b></div>`
+      + `<div class="sa-seg"><button type="button" data-bdef="delivery:post" class="${D.delivery === 'post' ? 'on' : ''}">Почта</button><button type="button" data-bdef="delivery:courier" class="${D.delivery === 'courier' ? 'on' : ''}">Курьер</button></div>`
+      + `<div class="sa-sz"><span>Размер</span>${['S','M','L'].map(z => `<button type="button" data-bdef="size:${z}" class="${D.size === z ? 'on' : ''}">${z}</button>`).join('')}</div>`
+      + (zero ? `<div class="sa-ok"><i>${I.check}</i><div><b>Доставку оплачиваете по счёту</b><small>По вашему договору доставка считается раз в месяц.</small></div></div>`
+        : `<div style="color:#5d6984;font-size:14px;margin:10px 0 6px">Кто платит за доставку</div><div class="sa-seg"><button type="button" data-bdef="payer:sender" class="${D.payer === 'sender' ? 'on' : ''}">Отправитель</button><button type="button" data-bdef="payer:recipient" class="${D.payer === 'recipient' ? 'on' : ''}">Получатель</button></div>`
+          + (D.payer === 'sender' ? `<div class="sa-seg" style="margin-top:8px"><button type="button" data-bdef="pay:kaspi" class="${D.pay === 'kaspi' ? 'on' : ''}">Счёт Kaspi</button><button type="button" data-bdef="pay:cash" class="${D.pay === 'cash' ? 'on' : ''}">Наличными курьеру</button></div>` : ''))
+      + `<div style="color:#5d6984;font-size:13px;margin-top:8px">Почта или курьер и размер меняются у каждого заказа отдельно — нажмите на строку.</div></div>`;
+    if (B.err) h += `<div class="sa-err">${esc(B.err)}</div>`;
+    if (B.rows) {
+      const ready = B.rows.filter(r => !bkMissing(r).length).length;
+      h += `<button class="sa-save" type="button" data-sa="bcreate" ${B.busy || !ready ? 'disabled' : ''}>${B.busy ? 'Создаём…' : ready ? 'Создать ' + ready + ' ' + plural(ready, 'готовый заказ', 'готовых заказа', 'готовых заказов') : 'Допишите данные в строках'}</button>`;
+    }
+    return h + `</div>`;
+  }
+  function readBulk(){
+    const B = bkState();
+    const t = document.getElementById('saBulkT'); if (t) B.text = t.value;
+    if (B.rows && B.open >= 0 && B.rows[B.open]) {
+      const r = B.rows[B.open];
+      document.querySelectorAll('[data-bkf]').forEach(el => { r[el.dataset.bkf] = el.value; });
+      if (r.phone && ph10(r.phone).length === 10) r.phone = phTxt(r.phone);
+      r._err = '';
+    }
+  }
+  // индекс почтового заказа — по справочнику Казпочты, как в одиночной форме (kpFill работает с sa.draft)
+  async function bkIndex(r){
+    if (r.delivery !== 'post' || String(r.index || '').replace(/\D/g, '').length === 6 || !String(r.city || '').trim()) return;
+    const keep = [sa.draft, sa.kpNote, sa.kpAuto, sa.kpSeq];
+    try {
+      sa.draft = Object.assign(blankDraft(), {city: r.city || '', index: r.index || '', address: r.address || '', delivery: 'post'});
+      sa.kpAuto = ''; sa.kpNote = '';
+      await kpFill('paste');
+      if (String(sa.draft.index || '').replace(/\D/g, '').length === 6) r.index = sa.draft.index;
+    } catch(e) {}
+    ;[sa.draft, sa.kpNote, sa.kpAuto, sa.kpSeq] = keep;
+  }
+  async function bkParse(){
+    readBulk();
+    const B = bkState();
+    const t = document.getElementById('saBulkT');
+    if (t && !t.value.trim() && navigator.clipboard && navigator.clipboard.readText) { try { t.value = await navigator.clipboard.readText(); B.text = t.value; } catch(e) {} }
+    if (B.text.trim().length < 10) { toast('Вставьте в поле список получателей'); if (t) t.focus(); return; }
+    B.busy = true; B.err = ''; saPaint();
+    try {
+      const j = await call({action:'pa_parse_many', text: B.text});
+      if (lost(j)) return;
+      if (j.error) B.err = j.error;
+      else {
+        B.rows = (j.items || []).map(f => {
+          const r = {client: f.client || '', phone: f.phone ? phTxt(f.phone) : '', city: f.city || '', index: f.index || '', address: f.address || '',
+                     delivery: f.delivery === 'post' || f.delivery === 'courier' ? f.delivery : (f.index ? 'post' : B.def.delivery),
+                     size: /^[SML]$/.test(f.size || '') ? f.size : B.def.size};
+          r._autoDv = !(f.delivery === 'post' || f.delivery === 'courier' || f.index); r._autoSz = !/^[SML]$/.test(f.size || '');
+          return r;
+        });
+        B.open = -1;
+        for (const r of B.rows) await bkIndex(r);
+        toast('Найдено получателей: ' + B.rows.length + ' — проверьте список');
+      }
+    } catch(e) { B.err = 'Нет связи с сервером. Попробуйте ещё раз.'; }
+    B.busy = false; saPaint();
+  }
+  async function bkCreate(allowDup){
+    readBulk();
+    const B = bkState(), D = B.def;
+    const ready = B.rows.filter(r => !bkMissing(r).length);
+    if (!ready.length) return;
+    B.busy = true; B.err = ''; saPaint();
+    const made = [], dups = [];
+    try {
+      for (let i = 0; i < ready.length; i += 20) {
+        const part = ready.slice(i, i + 20);
+        const orders = part.map(r => {
+          let addr = String(r.address || '').trim();
+          if (r.delivery === 'post' && r.city.trim() && addr.toLowerCase().indexOf(r.city.trim().toLowerCase()) < 0) addr = r.city.trim() + ', ' + addr;
+          return {client: r.client.trim(), phone: ph10(r.phone), city: r.city.trim(), address: addr, index: String(r.index || '').replace(/\D/g, ''),
+                  delivery: r.delivery, size: r.size, payer: D.payer, pay: D.pay, allow_duplicate: !!(allowDup || r._dupOk)};
+        });
+        const j = await call({action:'pa_order_save', orders});
+        if (lost(j)) return;
+        if (j.error && !j.results) { B.err = j.error; break; }
+        (j.results || []).forEach(res => {
+          const r = part[(res.n || 0) - 1]; if (!r) return;
+          if (res.ok || res.id) { made.push(r); B.done.push({id: res.id, code: res.code, client: res.client || r.client, city: r.city, track: res.track || ''}); }
+          else if (res.existing) { r._err = 'У получателя уже есть заказ № ' + res.existing.code + ' — создать ещё один?'; r._dup = true; dups.push(r); }
+          else if (res.incomplete) r._err = 'Не хватает: ' + (res.missing || []).join(', ') + ((res.notes || []).length ? '. ' + res.notes.join('. ') : '');
+          else if (res.error) r._err = res.error;
+        });
+      }
+    } catch(e) { B.err = 'Нет связи с сервером. Часть заказов могла не сохраниться — обновите список заказов.'; }
+    B.rows = B.rows.filter(r => made.indexOf(r) < 0);
+    if (!B.rows.length) { B.rows = null; B.text = ''; }
+    B.busy = false; B.open = -1; saPaint();
+    if (made.length) { toast('Создано заказов: ' + made.length); saLoadHome(); }
+    if (dups.length && confirm('У ' + dups.length + ' ' + plural(dups.length, 'получателя', 'получателей', 'получателей') + ' уже есть заказы. Это новые посылки? «ОК» — создать и их.')) {
+      dups.forEach(r => { r._dupOk = true; r._err = ''; }); return bkCreate(false);
+    }
+    window.scrollTo({top: 0, behavior: 'smooth'});
   }
   function vSaved(){
     const s = sa.saved;
@@ -1948,7 +2104,7 @@
   // ── обработчики ──
   function bind(app){
     app.onclick = async e => {
-      const t = e.target.closest('button,[data-oid],a'); if (!t || !app.contains(t)) return;
+      const t = e.target.closest('button,[data-oid],[data-bko],a'); if (!t || !app.contains(t)) return;
       const d = t.dataset;
       if (d.nav) { if (sa.view === 'home') readForm(); sa.view = d.nav; sa.err = ''; if (d.nav === 'fin' && !sa.fin && !QR()) finLoad(); saPaint(); window.scrollTo(0, 0); if (d.nav !== 'home' && sa.ords === null) saLoadHome(); return; }
       if (d.copy) { try { await navigator.clipboard.writeText(d.copy); toast('Скопировано: ' + d.copy); } catch(er) { toast(d.copy); } return; }
@@ -1962,7 +2118,19 @@
       if (d.psub) { sa.psub = d.psub; saPaint(); return; }
       if (d.of != null && 'of' in d) { sa.ofilt = d.of; saPaint(); return; }
       if (d.mon) { sa.finMonth = shiftMonth(sa.finMonth || curMonth(), +d.mon); if (sa.finMonth > curMonth()) sa.finMonth = curMonth(); finLoad(); return; }
+      if (d.bmode) { if (sa.view === 'home') { if (sa.bulk) readBulk(); else readForm(); } sa.bulk = d.bmode === 'list'; sa.err = ''; saPaint(); return; }
+      if (d.bdef) { readBulk(); const B = bkState(), [kk, vv] = d.bdef.split(':'); B.def[kk] = vv;
+        if (B.rows) for (const r of B.rows) { if (kk === 'delivery' && r._autoDv) r.delivery = vv; if (kk === 'size' && r._autoSz) r.size = vv; }
+        saPaint(); if (kk === 'delivery' && vv === 'post' && B.rows) { for (const r of B.rows) await bkIndex(r); saPaint(); } return; }
+      if (d.bko != null && 'bko' in d) { readBulk(); const B = bkState(); B.open = B.open === +d.bko ? -1 : +d.bko; saPaint(); return; }
+      if (d.bkdv) { readBulk(); const B = bkState(), r = B.rows[B.open]; if (r) { r.delivery = d.bkdv; r._autoDv = false; await bkIndex(r); } saPaint(); return; }
+      if (d.bksz) { readBulk(); const B = bkState(), r = B.rows[B.open]; if (r) { r.size = d.bksz; r._autoSz = false; } saPaint(); return; }
+      if (d.bkdel != null && 'bkdel' in d) { const B = bkState(); B.rows.splice(+d.bkdel, 1); B.open = -1; if (!B.rows.length) B.rows = null; saPaint(); return; }
       const a = d.sa;
+      if (a === 'bparse') return bkParse();
+      if (a === 'bcreate') return bkCreate(false);
+      if (a === 'bkclose') { readBulk(); const B = bkState(), r = B.rows[B.open]; if (r) await bkIndex(r); B.open = -1; saPaint(); return; }
+      if (a === 'bedit') { readBulk(); const B = bkState(); if (B.rows && B.rows.length && !confirm('Вернуться к тексту? Правки в строках пропадут.')) return; B.rows = null; B.open = -1; saPaint(); return; }
       if (a === 'call') return callCourier();
       if (a === 'paste') return doParse();
       if (a === 'save') return doSave(false);
