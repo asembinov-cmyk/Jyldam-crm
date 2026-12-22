@@ -5484,3 +5484,202 @@ html.web-login .login-card .err{color:#c0392b;font-size:14px;font-weight:600;mar
   .inbtop.ord-main .inbtop-h{font-size:13px;gap:7px}
   .inbtop.ord-main .inbtop-ic{width:24px;height:24px;font-size:12.5px}
 }
+
+/* ===== КАРТОЧКА ЗАКАЗА CPA (Fullfilment) — новый вид, макет владельца 23.12.2026. Всё под .cpa-card: другие окна не задеты ===== */
+.modal.cpa-card{width:min(1320px,calc(100vw - 40px));max-width:none;border-radius:22px;border-color:#e3e8f2;background:#f4f6fb;box-shadow:0 30px 80px -20px rgba(8,14,40,.55);color:#101a38}
+.cpa-card .cpa-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+/* шапка */
+.cpa-card .modal-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"eye eye x" "ttl pills x" "ids ids ids";align-items:center;gap:4px 14px;padding:20px 28px 18px;background:#fff;border-bottom:1px solid #e3e8f2}
+.cpa-card .cpa-eyebrow{grid-area:eye;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#6a7390}
+.cpa-card .modal-head h3{grid-area:ttl;margin:0;font-family:inherit;font-size:26px;font-weight:800;line-height:1.15;white-space:nowrap}
+.cpa-card .cpa-pills{grid-area:pills;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cpa-card .modal-head .x{grid-area:x;align-self:start;margin:0;min-width:0;min-height:0;width:40px;height:40px;border:1px solid #e3e8f2;border-radius:12px;background:#fff;color:#4d5670;font-size:22px;line-height:1;display:grid;place-items:center;padding:0}
+.cpa-card .modal-head .x:hover{border-color:#b9c8f5;color:#2546c9}
+.cpa-pill{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap;background:#eef1f6;color:#4d5670}
+.cpa-pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.cpa-pill svg{width:14px;height:14px;flex:none}
+.cpa-pill[data-tone=amber]{background:#fff3dc;color:#a46200}
+.cpa-pill[data-tone=blue]{background:#e8eeff;color:#2546c9}
+.cpa-pill[data-tone=green]{background:#e3f5ea;color:#1c7d45}
+.cpa-pill[data-tone=red]{background:#fdeceb;color:#b4271f}
+.cpa-ids{grid-area:ids;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:14px;border:1px solid #e3e8f2;border-radius:14px;background:#fafbfe;overflow:hidden}
+.cpa-ids>div{padding:11px 16px;min-width:0;border-left:1px solid #e3e8f2}
+.cpa-ids>div:first-child{border-left:0}
+.cpa-ids span{display:block;margin-bottom:3px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#7a839c}
+.cpa-ids p{margin:0;display:flex;align-items:center;gap:8px;min-width:0;min-height:26px}
+.cpa-ids b{font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cpa-ids i{font-style:normal;font-size:14px;color:#7a839c}
+.cpa-ids .copy-btn{margin:0;flex:none}
+.cpa-ava{flex:none;width:24px;height:24px;border-radius:7px;background:#2546c9;color:#fff;font-style:normal;font-size:13px;font-weight:700;display:grid;place-items:center}
+/* тело */
+.cpa-card .modal-body{padding:22px 28px;background:#f4f6fb}
+.cpa-card .inbc-kept{margin:0 0 20px;border-radius:14px}
+.cpa-cols{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:20px;align-items:start}
+.cpa-col{display:grid;gap:20px;min-width:0}
+.cpa-blk{min-width:0;padding:20px;background:#fff;border:1px solid #e3e8f2;border-radius:18px}
+.cpa-blk>*+*{margin-top:14px}
+.cpa-blk>header{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.cpa-blk>header+*{margin-top:0}
+.cpa-blk>header h4{margin:0;font-family:inherit;font-size:16px;font-weight:700}
+.cpa-ico{flex:none;width:30px;height:30px;border-radius:9px;background:#eef2ff;color:#2546c9;display:grid;place-items:center}
+.cpa-ico svg{width:17px;height:17px}
+.cpa-blk>header .inbc-match{margin-left:auto;display:flex;align-items:center;gap:8px}
+.cpa-tag{display:inline-flex;align-items:center;height:26px;padding:0 11px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.cpa-tag.ok{background:#e3f5ea;color:#1c7d45}
+.cpa-tag.warn{background:#fff3dc;color:#a46200}
+.cpa-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.cpa-g3{display:grid;grid-template-columns:1.2fr .8fr 1fr;gap:14px}
+.cpa-g2>*,.cpa-g3>*{min-width:0}
+/* поля */
+.cpa-blk .field{margin-bottom:0;gap:7px;min-width:0}
+.cpa-g2>.field,.cpa-g3>.field{margin-top:0}
+.cpa-blk .field label{font-size:13px;font-weight:600;color:#4d5670}
+.cpa-blk .field input,.cpa-blk .field select,.cpa-blk .field textarea{width:100%;min-width:0;box-sizing:border-box;height:46px;padding:0 14px;border:1px solid #dbe2ee;border-radius:12px;background-color:#fff;color:#101a38;font:inherit;font-size:15px;font-weight:500}
+.cpa-blk .field select{padding:0 10px}
+.cpa-blk .field textarea{height:auto;min-height:62px;padding:12px 14px;line-height:1.4;resize:vertical}
+.cpa-blk .inbc-comment{margin:0}
+.cpa-blk .inbc-comment textarea{min-height:84px}
+.cpa-blk .field input:focus,.cpa-blk .field select:focus,.cpa-blk .field textarea:focus,.cpa-sel select:focus,.cpa-goods .inbc-additem input:focus{outline:0;border-color:#2546c9;box-shadow:0 0 0 4px rgba(37,70,201,.12)}
+.cpa-blk ::placeholder{color:#a2a9bd;opacity:1}
+.cpa-blk .field select.cpa-empty{color:#a2a9bd}
+.cpa-blk .field select.cpa-empty option{color:#101a38}
+.cpa-blk .field input:disabled,.cpa-blk .field select:disabled,.cpa-blk .field textarea:disabled{background-color:#f7f9fd;color:#6a7390}
+.cpa-blk .hint,.cpa-note{font-size:13px;color:#6a7390;line-height:1.4}
+.cpa-blk .cpa-total+.hint,.cpa-blk .cpa-g2+.cpa-note{font-size:12.5px}
+.cpa-blk span.cpa-note{display:block}
+/* телефон: скрытый номер, «Показать» и кнопка звонка — внутри поля */
+.cpa-ph{display:flex;align-items:center;gap:6px;height:46px;min-width:0;padding-right:7px;border:1px solid #dbe2ee;border-radius:12px;background:#fff;box-sizing:border-box}
+.cpa-ph:focus-within{border-color:#2546c9;box-shadow:0 0 0 4px rgba(37,70,201,.12)}
+.cpa-blk .cpa-ph input{flex:1 1 0;height:44px;border:0;background:transparent;border-radius:12px}
+.cpa-blk .cpa-ph input:focus{box-shadow:none}
+.cpa-ph .inb-phmask{flex:1 1 0;min-width:0;min-height:0;padding:0 0 0 14px;border:0;background:none;font-size:15px;color:#4d5670}
+.cpa-ph .inb-phmask span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cpa-ph .inb-phmask i{background:#eef1f6;color:#6a7390}
+.cpa-ph .inb-phmask .btn{flex:none;height:32px;min-height:0;padding:0 10px;border:0;border-radius:9px;background:#f1f3f8;color:#4d5670;font-size:13px;font-weight:600}
+.cpa-ph .call-btn{flex:none;width:32px;height:32px;min-height:0;padding:0;justify-content:center;border:0;border-radius:9px;background:#e3f5ea;color:#1c7d45}
+.cpa-ph .call-btn span{display:none}
+.cpa-ph .call-btn svg{width:16px;height:16px}
+.cpa-ph .call-btn:hover{background:#1c7d45;color:#fff}
+/* сумма и трек */
+.cpa-total{position:relative}
+.cpa-blk .cpa-total input{padding-right:86px;border-color:#b9c8f5;background-color:#f5f8ff;font-weight:700}
+.cpa-total i{position:absolute;right:10px;top:50%;transform:translateY(-50%);padding:3px 9px;border-radius:999px;background:#e8eeff;color:#2546c9;font-style:normal;font-size:11.5px;font-weight:600;pointer-events:none}
+.cpa-track{display:flex;gap:8px;min-width:0}
+.cpa-blk .cpa-track input{flex:1 1 0}
+.cpa-blk .cpa-track input:not(:placeholder-shown){font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.cpa-track .btn{flex:none;height:46px;min-height:0;padding:0 14px;border:1px solid #f6d3cd;border-radius:12px;background:#fff2f0;color:#b4271f;font-size:14px;font-weight:600;white-space:nowrap}
+.cpa-track .btn:hover{background:#fde5e1}
+.cpa-blk #ic_take{height:36px;border-radius:10px;font-size:13px}
+/* статусы */
+.cpa-sub{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#7a839c}
+.cpa-blk .cpa-sub+*{margin-top:6px}
+.cpa-blk .cpa-stlist+.cpa-sub{margin-top:18px}
+.cpa-blk .cpa-sub+.cpa-tiles{margin-top:10px}
+.cpa-stline{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;border-bottom:1px solid #eef1f6;font-size:14px}
+.cpa-stline:last-child{border-bottom:0}
+.cpa-stline>span:first-child{color:#4d5670}
+.cpa-sel{position:relative;display:inline-flex;align-items:center;min-width:0;max-width:62%}
+.cpa-sel .cpa-dot{position:absolute;left:11px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#7b8296;pointer-events:none}
+.cpa-sel.is-nil .cpa-dot{display:none}
+.cpa-sel[data-tone=amber] .cpa-dot{background:#e0a030}
+.cpa-sel[data-tone=blue] .cpa-dot{background:#2546c9}
+.cpa-sel[data-tone=green] .cpa-dot{background:#1f8a4c}
+.cpa-sel[data-tone=red] .cpa-dot{background:#c8322b}
+.cpa-sel select{min-width:150px;max-width:100%;height:32px;padding:0 8px 0 26px;border:1px solid #dbe2ee;border-radius:9px;background-color:#fff;color:#101a38;font:inherit;font-size:13.5px;font-weight:600}
+.cpa-sel.is-nil select{padding-left:10px;color:#a2a9bd;font-weight:500}
+.cpa-sel.is-nil select option{color:#101a38}
+.cpa-sel.ro b{padding-left:26px;font-size:13.5px;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.cpa-sel.ro.is-nil b{padding-left:0;color:#a2a9bd;font-weight:500}
+.cpa-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cpa-tile{min-width:0;padding:10px 12px;border:1px solid #eef1f6;border-radius:11px;background:#f7f9fd}
+.cpa-tile span{display:block;margin-bottom:3px;font-size:12.5px;color:#6a7390}
+.cpa-tile b{font-size:14px;font-weight:700;overflow-wrap:anywhere}
+.cpa-tile b.nil{color:#b6bccb}
+.cpa-tile.warn b{color:#a46200}
+.cpa-tile.wide{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cpa-tile.wide span{margin:0}
+/* товары */
+.cpa-goods .inbc-items{gap:8px}
+.cpa-goods .inbc-item{padding:10px 12px;gap:12px;border:1px solid #e3e8f2;border-radius:14px;font-size:14px}
+.cpa-goods .inbc-item>div{position:relative;min-width:0;min-height:46px;padding-left:58px;display:flex;flex-direction:column;justify-content:center}
+.cpa-goods .inbc-item>div::before{content:"";position:absolute;left:0;top:50%;width:46px;height:46px;margin-top:-23px;border-radius:12px;background:#f1f4fb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232546c9' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z'/%3E%3Cpath d='M3.5 7.5 12 12l8.5-4.5M12 12v9'/%3E%3C/svg%3E") center/22px no-repeat}
+.cpa-goods .inbc-item b{font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.cpa-goods .inbc-item i{display:block;margin:2px 0 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;color:#7a839c}
+.cpa-goods .inbc-item em{display:block;margin:2px 0 0}
+.cpa-goods .inbc-total{padding:2px 4px;border:0;background:none;color:#4d5670;font-weight:500}
+.cpa-goods .inbc-total>div{min-height:0;padding-left:0}
+.cpa-goods .inbc-total>div::before{display:none}
+.cpa-goods .inbc-total span{color:#101a38}
+.cpa-goods .inbc-qty{gap:0;flex:none}
+.cpa-goods .inbc-qty button[data-itq]{width:38px;height:38px;border:1px solid #dbe2ee;border-radius:0;background:#fff;font-size:18px}
+.cpa-goods .inbc-qty button[data-itq="-1"]{border-right:0;border-radius:11px 0 0 11px}
+.cpa-goods .inbc-qty button[data-itq="1"]{border-left:0;border-radius:0 11px 11px 0}
+.cpa-goods .inbc-qty input{width:46px;height:38px;border:1px solid #dbe2ee;border-left:0;border-right:0;border-radius:0;font-size:15px}
+.cpa-goods .inbc-qty .inbc-itdel{width:38px;height:38px;margin-left:10px;padding:0;border:1px solid #f6d3cd;border-radius:11px;background:#fff;color:#c8322b;display:grid;place-items:center}
+.cpa-goods .inbc-qty .inbc-itdel:hover{background:#fff2f0;border-color:#c8322b;color:#c8322b}
+.cpa-goods .inbc-itdel svg{width:17px;height:17px}
+.cpa-goods .inbc-additem{gap:8px;margin-top:12px}
+.cpa-goods .inbc-additem input{height:46px;padding:0 14px 0 40px;border:1px solid #dbe2ee;border-radius:12px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237a839c' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='m16 16 4.5 4.5'/%3E%3C/svg%3E") 13px center/18px no-repeat;font-size:15px;font-weight:500}
+.cpa-goods .inbc-additem .btn{height:46px;min-height:0;padding:0 16px;border:0;border-radius:12px;background:#eef2ff;color:#2546c9;font-size:14px;font-weight:600}
+.cpa-goods .inbc-additem .btn:hover{background:#e0e7ff}
+.cpa-goods .cpa-note{margin-top:10px}
+/* история */
+.cpa-histblk{margin-top:20px}
+.cpa-histblk>header{margin-bottom:0;flex-wrap:wrap}
+.cpa-histblk .ohist-toggle{flex:0 1 auto;width:auto;min-height:0;padding:0;gap:8px;border:0;background:none;color:#101a38;font-size:16px;font-weight:700}
+.cpa-seg{margin-left:auto;display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:#eef1f6}
+.cpa-seg button{height:28px;padding:0 12px;border:0;border-radius:8px;background:none;color:#4d5670;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.cpa-seg button.on{background:#fff;color:#101a38;box-shadow:0 1px 2px rgba(16,26,56,.14)}
+.cpa-seg button[hidden]{display:none}
+.cpa-histblk .ohist-toggle:not(.open)~.cpa-seg{display:none}
+.cpa-histblk .ohist{margin-top:12px;border:0;border-radius:0;background:none;overflow:visible}
+.cpa-histblk .ohist-row{display:grid;grid-template-columns:34px 200px minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:9px 0;border-bottom:1px solid #eef1f6;font-size:14px}
+.cpa-histblk .ohist-row:last-child{border-bottom:0}
+.cpa-histblk .ohist-ic{width:30px;height:30px;border-radius:9px;background:#f1f4fb;display:grid;place-items:center;opacity:1;font-size:14px}
+.cpa-histblk .ohist-k{width:auto;color:#6a7390}
+.cpa-histblk .ohist-row[data-hk=st] .ohist-v,.cpa-histblk .ohist-row[data-hk=ch] .ohist-v{color:#9aa2b8}
+.cpa-histblk .ohist-v b{color:#101a38}
+.cpa-histblk .ohist-who{margin:0;font-size:12.5px;color:#6a7390;text-align:right;white-space:nowrap}
+.cpa-histblk .ohist-who b{color:#101a38;font-weight:700}
+.cpa-histblk .ohist-row.ocall-ok{padding-left:8px;padding-right:8px;border-radius:10px}
+/* подвал */
+.cpa-card .modal-foot{align-items:center;padding:14px 28px;background:#fff;border-top:1px solid #e3e8f2}
+.cpa-footinfo{margin-right:auto;min-width:0;display:flex;align-items:center;gap:8px;font-size:13px;color:#6a7390}
+.cpa-footinfo svg{flex:none;width:16px;height:16px}
+.cpa-footinfo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cpa-card .modal-foot .btn{display:inline-flex;align-items:center;justify-content:center;height:46px;min-height:0;padding:0 22px;border-radius:12px;font-size:15px;font-weight:600}
+.cpa-card .modal-foot .btn.ghost{background:#fff;border:1px solid #dbe2ee;color:#101a38}
+.cpa-card .modal-foot .btn.primary{background:#2546c9;border:1px solid #2546c9;color:#fff}
+.cpa-card .modal-foot [data-save]::before{content:"";width:16px;height:16px;margin-right:8px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/contain no-repeat}
+/* узкий экран */
+@media (max-width:1100px){
+  .overlay:has(>.cpa-card){padding:12px}
+  .modal.cpa-card{width:calc(100vw - 24px);max-width:none}
+  .cpa-cols{grid-template-columns:minmax(0,1fr)}
+  .cpa-card .modal-head{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"eye x" "ttl x" "pills pills" "ids ids";padding:16px 18px 14px}
+  .cpa-card .cpa-pills{margin-top:6px}
+  .cpa-card .modal-body{padding:16px 18px}
+  .cpa-card .modal-foot{padding:12px 18px}
+}
+@media (max-width:640px){
+  .cpa-g2,.cpa-g3{grid-template-columns:minmax(0,1fr)}
+  .cpa-card .modal-head h3{font-size:21px;white-space:normal}
+  .cpa-ids{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px}
+  .cpa-ids>div{padding:8px 12px}
+  .cpa-ids>div:nth-child(3){border-left:0}
+  .cpa-ids>div:nth-child(n+3){border-top:1px solid #e3e8f2}
+  .cpa-ids b{font-size:15px}
+  .cpa-card .modal-body{padding:12px}
+  .cpa-blk{padding:16px;border-radius:16px}
+  .cpa-sel{max-width:58%}
+  .cpa-histblk .ohist-row{grid-template-columns:34px minmax(0,1fr)}
+  .cpa-histblk .ohist-v,.cpa-histblk .ohist-who{grid-column:2;padding-left:0;text-align:left;white-space:normal}
+  .cpa-footinfo{flex:1 1 100%;font-size:12.5px}
+  /* на телефоне шапка уезжает вместе с содержимым (иначе занимает пол-экрана); подвал с кнопками остаётся внизу */
+  .modal.cpa-card{overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .cpa-card .modal-body{flex:none;overflow:visible}
+  .cpa-card .modal-foot{position:sticky;bottom:0;z-index:3;gap:8px;padding:10px 12px}
+  .cpa-card .modal-foot .btn{flex:1 1 0;order:0;height:44px;padding:0 12px}
+  .cpa-card .modal-foot .btn.primary{flex:1.4 1 0;order:0}
+  .cpa-goods .inbc-item{flex-wrap:wrap}
+}

@@ -409,6 +409,83 @@ function inbPhoneBind(){
     if(mask)mask.remove();inp.focus();
   });
 }
+/* ---------- НОВЫЙ ВИД КАРТОЧКИ ЗАКАЗА CPA (23.12.2026): значки блоков, цвет точки статуса, метки шапки, фильтр истории ---------- */
+const CPA_SVG=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const CPA_ICO={
+  user:CPA_SVG('<circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6"/>'),
+  pin:CPA_SVG('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
+  box:CPA_SVG('<path d="M3.5 7.5 12 3l8.5 4.500v9L12 21l-8.5-4.500z"/><path d="M3.5 7.5 12 12l8.5-4.500M12 12v9"/>'),
+  note:CPA_SVG('<path d="M5 5.500h14v10H10l-5 4z"/>'),
+  money:CPA_SVG('<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/>'),
+  send:CPA_SVG('<path d="M3 8.500h11v8H3zM14 11h3.500l3 3v2.500H14z"/><circle cx="7" cy="18" r="1.7"/><circle cx="17.5" cy="18" r="1.7"/>'),
+  flag:CPA_SVG('<path d="M5 21V4M5 5h11l-2 3.5 2 3.500H5"/>'),
+  clock:CPA_SVG('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.500V12l3 2"/>'),
+  trash:CPA_SVG('<path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l.800 12.500h9.400L17.5 7M10 11v5M14 11v5"/>')
+};
+// цвет точки статуса — по его названию (макет владельца): «На отправку» жёлтая, «Свежий»/«Отправлен» синяя,
+// «Оплачен» и «ОПЛ…» зелёная, «Отказ» красная, остальные серые; пустое — без точки
+function cpaStTone(t){
+  t=String(t||'').trim().toLowerCase().replace(/ё/g,'е');
+  if(!t||/^[—\-]/.test(t))return '';
+  if(t.startsWith('на отправку'))return 'amber';
+  if(t==='свежий'||t.startsWith('отправлен'))return 'blue';
+  if(t.startsWith('опл'))return 'green';
+  if(t.startsWith('отказ'))return 'red';
+  return 'grey';
+}
+/* точки у статусов, серый цвет пустых списков и метки в шапке; перекрашивается при любой смене списка в карточке.
+   Только отображение: значения по-прежнему читает и пишет inbCardSave. */
+function cpaCardDress(ov,o,ro){
+  const optText=s=>((s&&s.selectedOptions&&s.selectedOptions[0])||{}).text||'';
+  const paint=()=>{
+    ov.querySelectorAll('.cpa-sel').forEach(w=>{
+      const s=w.querySelector('select'),b=w.querySelector('b');
+      const txt=s?optText(s):(b?b.textContent:'');
+      const empty=s?s.value==='':(!String(txt).trim()||/^\s*[—\-]/.test(txt));
+      w.dataset.tone=empty?'':cpaStTone(txt);w.classList.toggle('is-nil',empty);
+    });
+    ov.querySelectorAll('.cpa-blk .field select').forEach(s=>s.classList.toggle('cpa-empty',s.value===''));
+    const pills=ov.querySelector('#ic_pills');if(!pills)return;
+    const val=(id,fb)=>{const s=ov.querySelector('#'+id);return s?optText(s):fb;};
+    const pill=(t,ttl)=>{t=String(t||'').trim();if(!t||/^[—\-]/.test(t))return '';
+      return `<span class="cpa-pill" data-tone="${cpaStTone(t)||'grey'}" title="${esc(ttl)}"><i></i>${esc(t)}</span>`;};
+    const dk=ov.querySelector('#ic_dkind');
+    pills.innerHTML=pill(val('ic_ksend_status',ketSendLabel(o.send_status)),'Статус отправки')
+      +pill(val('ic_kstatus_kz',ketKzLabel(o.status_kz)),'Статус посылки')
+      +(dk?`<span class="cpa-pill" data-tone="plain" title="Тип доставки">${CPA_ICO.pin}${dk.value==='mail'?'Почтовая':'Курьерская'}</span>`:'');
+  };
+  paint();
+  ov.addEventListener('change',e=>{if(e.target&&e.target.tagName==='SELECT')paint();});
+}
+/* история в новой карточке: «кто · когда» уходит в правую колонку строки, строки помечаются (звонок / статус / прочее)
+   для переключателя «Всё / Звонки / Статусы» — он только прячет уже загруженные строки, запросов не делает.
+   В подвал — кто и когда добавил заказ (из строки «Заказ добавлен»). */
+function cpaHistDress(ov){
+  const hb=ov.querySelector('#ic_hist'),seg=ov.querySelector('#ic_hist_seg');if(!hb)return;
+  let nCall=0,nSt=0;
+  hb.querySelectorAll('.ocall-day').forEach(d=>{d.dataset.hk='call';});
+  hb.querySelectorAll('.ohist-row').forEach(r=>{
+    const ic=(r.querySelector('.ohist-ic')||{}).textContent||'',k=String((r.querySelector('.ohist-k')||{}).textContent||'').trim();
+    const hk=/📞|🤖/.test(ic)?'call':/^Статус/i.test(k)?'st':'ch';
+    r.dataset.hk=hk;if(hk==='call')nCall++;else if(hk==='st')nSt++;
+    const v=r.querySelector('.ohist-v'),sm=v&&[...v.children].find(x=>x.tagName==='SMALL');
+    if(k==='Заказ добавлен'){
+      const f=ov.querySelector('#ic_footadd'),t=v?[...v.childNodes].filter(n=>n!==sm).map(n=>n.textContent).join('').trim():'';
+      if(f&&t&&!/^—/.test(t))f.textContent='Добавлен: '+t;
+    }
+    if(sm&&sm.textContent.length<=70){sm.classList.add('ohist-who');r.appendChild(sm);}
+  });
+  if(!seg)return;
+  const bc=seg.querySelector('[data-hf="call"]'),bs=seg.querySelector('[data-hf="st"]');
+  if(bc)bc.hidden=!nCall||!(nSt||hb.querySelector('[data-hk="ch"]'));
+  if(bs)bs.hidden=!nSt;
+  const apply=f=>{
+    seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.hf===f));
+    hb.querySelectorAll('[data-hk]').forEach(el=>{el.style.display=(f==='all'||el.dataset.hk===f)?'':'none';});
+  };
+  seg.querySelectorAll('button').forEach(b=>b.onclick=()=>apply(b.dataset.hf));
+  apply('all');
+}
 function inbCardModal(id){
   if(!_inbLogiAt){inbLogiLoad().then(()=>inbCardModal(id));return;}   // список админов и операторов логистики — до открытия карточки
   // карточку можно открыть и САМИМ ЗАКАЗОМ (объектом): так её открывает звонок обзвона, когда заказа нет
@@ -426,87 +503,141 @@ function inbCardModal(id){
   const itemsEdit=!ro&&!o.stock_written;
   _inbCardItems=itemsEdit?items.map(it=>({id:it.id,ket_sku:it.ket_sku||'',product_id:it.product_id||null,qty:+it.qty||1,qty0:+it.qty||1,matched:!!it.matched})):null;
   if(itemsEdit)_inbProdLabels=inbProdLabelMap();
-  const stRow=(k,v)=>`<div class="inbc-st"><span>${esc(k)}</span><b>${v}</b></div>`;
+  /* НОВАЯ РАСКЛАДКА КАРТОЧКИ (23.12.2026, макет владельца «карточка заказа CPA»): шапка с метками статусов и полосой ID,
+     две колонки блоков, история на всю ширину, подвал. Менялась ТОЛЬКО вёрстка: id полей, что в них подставляется,
+     обработчики и сохранение (inbCardSave читает поля по id) — прежние. Все стили — под классом .cpa-card (css/app.css),
+     другие окна CRM они не задевают. Значки блоков — CPA_ICO. */
+  const stTile=(k,v,cls)=>`<div class="cpa-tile${cls?' '+cls:''}"><span>${esc(k)}</span><b${v==='—'?' class="nil"':''}>${v}</b></div>`;
+  const blk=(ico,ttl,extra,inner,cls)=>`<section class="cpa-blk${cls?' '+cls:''}"><header><span class="cpa-ico">${CPA_ICO[ico]||''}</span><h4>${ttl}</h4>${extra||''}</header>${inner}</section>`;
+  const stLine=(lbl,ctl)=>`<div class="cpa-stline"><span>${esc(lbl)}</span>${ctl}</div>`;
+  const stSel=sel=>`<span class="cpa-sel"><i class="cpa-dot"></i>${sel}</span>`;
+  const stRo=(txt,attr)=>`<span class="cpa-sel ro"><i class="cpa-dot"></i><b${attr||''}>${esc(txt||'— нет —')}</b></span>`;
+  // строки статусов: отправки, посылки (KET), затем заказа (если включён), проверки, контроля, курьера
+  const ketLine=f=>{
+    // статусы KET меняются и в карточке (как в ячейке грида) — тому, у кого «редактирование»; пустого пункта нет
+    const lbl=f==='send_status'?'Статус отправки':'Статус посылки',cur=o[f]==null?'':String(o[f]);
+    if(ro)return stLine(lbl,stRo(f==='send_status'?ketSendLabel(o[f]):ketKzLabel(o[f])));
+    const d=ketDict(f,cur);
+    return stLine(lbl,stSel(`<select id="ic_k${f}">${cur===''?'<option value="">— нет —</option>':''}${cur!==''&&!(cur in d)?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:''}${Object.keys(d).map(c=>`<option value="${esc(c)}"${c===cur?' selected':''}>${esc(d[c])}</option>`).join('')}</select>`));
+  };
+  const xLine=k=>stLine(EXTRA_STATUS_KINDS[k],(ro||(k==='courier'&&courierStatusFrozen(o,true)&&!courierStatusOplOnly(o,true))||(k==='control'&&!controlStatusCan()))
+    ?stRo(extraStatusName(extraStatusEff(k,o)),(!ro&&k==='courier')?` title="${COURIER_ST_LOCK_HINT_CPA}"`:(!ro&&k==='control')?` title="${CONTROL_LOCK_HINT}"`:'')
+    :stSel(`<select id="ic_x${k}"${k==='courier'&&courierStatusOplOnly(o,true)?` title="${COURIER_ST_OPL_HINT}"`:''}>${extraStatusOptions(k,extraStatusEff(k,o)||'',null,k==='courier'&&courierStatusOplOnly(o,true))}</select>`));
+  const xOrder=['check','control','courier'].filter(k=>k in EXTRA_STATUS_KINDS).concat(Object.keys(EXTRA_STATUS_KINDS).filter(k=>!['check','control','courier'].includes(k)));
+  const phWrap=(inner,call)=>`<div class="cpa-ph">${inner}${call||''}</div>`;
   const body=`
-    <div class="inbc-ids">
-      <div><span>Внутренний ID</span><b>${esc(o.code||'—')}</b>${o.code&&typeof copyBtn==='function'?copyBtn(o.code,'Скопировать внутренний ID'):''}</div>
-      <div><span>Внешний ID партнёра</span><b>${esc(o.partner_ext_id||'—')}</b>${o.partner_ext_id&&typeof copyBtn==='function'?copyBtn(String(o.partner_ext_id),'Скопировать внешний ID партнёра'):''}</div>
-      <div><span>Дата добавления</span><b>${o.created_at?esc(fmtDateTime(o.created_at)):'—'}</b></div>
-      <div><span>Партнёр</span><b>${esc(inboundOrderShopLabel(o))}</b></div>
-    </div>
-    <div class="grid2">
-      <div class="field"><label>Клиент</label><input id="ic_client" value="${esc(o.client||'')}" ${dis}></div>
-      <div class="field"><label>Телефон ${typeof callBtn==='function'?callBtn(o.phone,'','ic_phone'):''}</label>${inbPhoneField('ic_phone',o.phone,'',dis)}</div>
-      <div class="field"><label>Доп. номер ${typeof callBtn==='function'?callBtn(o.phone2,'','ic_phone2'):''}</label>${inbPhoneField('ic_phone2',o.phone2,'второй номер клиента',dis,true)}</div>
-      <div class="field"><label>Тип доставки</label><select id="ic_dkind" ${dis}>
-        <option value="courier" ${inboundDeliveryType(o)==='courier'?'selected':''}>Курьерская</option>
-        <option value="mail" ${inboundDeliveryType(o)==='mail'?'selected':''}>Почтовая</option></select></div>
-      <div class="field"><label>Город</label>
-        <select id="ic_city_sel" ${dis} style="display:none"></select>
-        <input id="ic_city" value="${esc(o.city||'')}" ${dis}></div>
-      <div class="field"><label>Индекс</label><input id="ic_index" inputmode="numeric" maxlength="7" title="6 цифр; новый индекс вида Z05P5C8 переведётся в индекс отделения сам" value="${esc(o.index||'')}" ${dis}></div>
-      <div class="field"><label>Район города</label><select id="ic_district" ${dis}>${inbDistrictOptions(o.district_id,o.city)}</select></div>
-      <div class="field"><label>Курьер</label><select id="ic_cno" ${dis}>${inbCourierSelectOptions(o.courier_no)}</select></div>
-      <div class="field full" style="grid-column:1/-1"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>
-      <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis||(inbSumCanEdit(o)?'':'disabled')}></div>
-      <div class="field"><label>Сумма итого, ₸</label><input id="ic_total" inputmode="decimal" value="${total!=null?esc(String(+total)):''}" ${dis||(inbSumCanEdit(o)?'':'disabled')}>
-        <span class="hint">${inbSumCanEdit(o)?'Сколько платит клиент — с учётом скидки. Пусто — как «Сумма».':'Сумму меняют администратор, «Статус Проверки» и руководитель отдела Fulfillment.'}</span></div>
-      <div class="field"><label>Трек-номер</label><input id="ic_track" value="${esc(o.kz_code||'')}" ${dis}>
-        ${!ro&&!String(o.kz_code||'').trim()?'<button type="button" class="btn sm" id="ic_trackbtn" style="margin-top:6px;align-self:flex-start">📮 Присвоить трек-номер</button>':''}
-        ${String(o.kz_code||'').trim()?`<a class="inbc-postlink" href="https://post.kz/services/postal/${encodeURIComponent(String(o.kz_code).trim().toUpperCase())}" target="_blank" rel="noopener">📮 Отследить на post.kz</a>`:''}
-        ${(o.raw&&o.raw.kz_code&&String(o.raw.kz_code).trim()&&String(o.raw.kz_code).trim()!==String(o.kz_code||'').trim())?`<div class="hint" style="margin:4px 0 0">отправитель прислал другой трек: ${esc(String(o.raw.kz_code).trim())}</div>`:''}</div>
-      <div class="field"><label>ИП</label><select id="ic_ip" ${dis}><option value="">— не выбран —</option>
-        ${(S.post_ips||[]).map(x=>`<option value="${x.id}" ${o.post_ip_id===x.id?'selected':''}>${esc(x.name||'—')}</option>`).join('')}</select>
-        ${!o.post_ip_id&&o.sender_ip?`<div class="hint" style="margin:4px 0 0">от отправителя: ${esc(o.sender_ip)}</div>`:''}</div>
-      <div class="field"><label>Админ логистики</label><select id="ic_admin" ${dis}>${inbLogiOptions('admin',o.logist_admin)}</select></div>
-    </div>
     ${kept.length?`<div class="inbc-kept">✎ Исправлено вручную: <b>${esc(kept.map(f=>INB_FIELD_RU[f]||f).join(', '))}</b>${o.edited_by_name?' · '+esc(o.edited_by_name):''}${o.edited_at?' · '+esc(fmtDateTime(o.edited_at)):''}.
       Эти поля отправитель больше не перезаписывает.${ro?'':' <a href="#" id="ic_reset">Вернуть данные отправителя</a>'}</div>`:''}
-    <!-- 09.12.2026: товары над статусами, комментарий под ними (просьба владельца) -->
-    <h4 class="inbc-h">Товары <span class="inbc-match">${o.match_status==='matched'
-      ?'<span style="color:#1a7f37">✓ привязаны</span>'
-      :`<span style="color:var(--rust)">⚠ требуют привязки</span>${ro?'':' <button type="button" class="btn sm" id="ic_match">Привязать</button>'}`}</span></h4>
-    ${itemsEdit?`<div class="inbc-items" id="ic_items">${inbItemsEditorInner()}</div>
-      <div class="inbc-additem"><input id="ic_additem" list="inbProdList" placeholder="Добавить товар — начните вводить название" autocomplete="off">
-        <datalist id="inbProdList">${[..._inbProdLabels.keys()].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
-        <button type="button" class="btn sm" id="ic_addbtn">＋ Добавить</button></div>
-      <div class="hint" style="margin:6px 0 0">Количество и состав можно править: после сохранения отправитель этот состав больше не перезаписывает.</div>`
-    :`${(!ro&&o.stock_written)?'<div class="hint" style="margin:0 0 6px">Склад уже списал товар по этому заказу — состав не правится.</div>':''}
-    <div class="inbc-items">
-      ${items.length?items.map(it=>`<div class="inbc-item"><div><b>${esc(prodName(it)||it.ket_sku||'?')}</b>${prodName(it)?`<i>${esc(it.ket_sku||'')}</i>`:''}
-        ${it.matched?'':'<em>товар не найден на складе</em>'}</div><span>× ${esc(it.qty)}</span></div>`).join('')
-        :'<div class="wh-cat">Состав не разобран</div>'}
-      ${items.length>1?`<div class="inbc-item inbc-total"><div>Всего товаров</div><span>${items.reduce((s,it)=>s+(+it.qty||0),0)} шт.</span></div>`:''}
-    </div>`}
-    <h4 class="inbc-h">Статусы</h4>
-    <div class="inbc-stgrid">
-      <div class="inbc-st"><span>Дата доставки</span><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>
-      <div class="inbc-st"><span>Оператор логистики</span><select id="ic_oper" ${dis}>${inbLogiOptions('operator',o.logistics_operator)}</select>${!dis&&inbIsOperLogist()&&S.me&&S.me.full_name&&String(o.logistics_operator||'').trim().toLowerCase()!==String(S.me.full_name).trim().toLowerCase()?`<button type="button" class="btn ghost" id="ic_take" style="margin-top:6px">✋ Взять на себя</button>`:''}</div>
-      ${INB_ORDER_STATUS_ON?`<div class="inbc-st"><span>Статус заказа СРА к/с</span>${(!ro&&inbStatusReady())
-        ?`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`
-        :`<b>${esc(inbOrderStatusName(o)||'— нет —')}</b>`}</div>`:''}
-      ${Object.keys(EXTRA_STATUS_KINDS).map(k=>`<div class="inbc-st"><span>${EXTRA_STATUS_KINDS[k]}</span>${(ro||(k==='courier'&&courierStatusFrozen(o,true)&&!courierStatusOplOnly(o,true))||(k==='control'&&!controlStatusCan()))
-        ?`<b${(!ro&&k==='courier')?` title="${COURIER_ST_LOCK_HINT_CPA}"`:(!ro&&k==='control')?` title="${CONTROL_LOCK_HINT}"`:''}>${esc(extraStatusName(extraStatusEff(k,o))||'— нет —')}</b>`
-        :`<select id="ic_x${k}"${k==='courier'&&courierStatusOplOnly(o,true)?` title="${COURIER_ST_OPL_HINT}"`:''}>${extraStatusOptions(k,extraStatusEff(k,o)||'',null,k==='courier'&&courierStatusOplOnly(o,true))}</select>`}</div>`).join('')}
-      ${stRow('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—')}
-      ${['send_status','status_kz'].map(f=>{
-        // статусы KET меняются и в карточке (как в ячейке грида) — тому, у кого «редактирование»; пустого пункта нет
-        const lbl=f==='send_status'?'Статус отправки':'Статус посылки',cur=o[f]==null?'':String(o[f]);
-        if(ro)return stRow(lbl,esc(f==='send_status'?ketSendLabel(o[f]):ketKzLabel(o[f])));
-        const d=ketDict(f,cur);
-        return `<div class="inbc-st"><span>${lbl}</span><select id="ic_k${f}">${cur===''?'<option value="">— нет —</option>':''}${cur!==''&&!(cur in d)?`<option value="${esc(cur)}" selected>${esc(cur)}</option>`:''}${Object.keys(d).map(c=>`<option value="${esc(c)}"${c===cur?' selected':''}>${esc(d[c])}</option>`).join('')}</select></div>`;
-      }).join('')}
-      ${stRow('Статус KET · звонок',o.call_status!=null?esc(ketCallLabel(o.call_status)):'—')}
-      ${stRow('Статус почты',o.post_status?esc(o.post_status)+(o.post_status_at?' · '+esc(fmtDateTime(o.post_status_at)):''):'—')}
-      ${stRow('Звонков клиенту','всего '+(o.calls_total!=null?esc(o.calls_total):'—')+' · сегодня '+(o.calls_today!=null?esc(o.calls_today):'—'))}
-      ${stRow('Склад',o.stock_written?('списан '+esc(fmtDate(o.stock_written_at))):'не списан')}
+    <div class="cpa-cols">
+     <div class="cpa-col">
+      ${blk('user','Получатель','',`
+        <div class="field"><label>Клиент</label><input id="ic_client" value="${esc(o.client||'')}" ${dis}></div>
+        <div class="cpa-g2">
+          <div class="field"><label>Телефон</label>${phWrap(inbPhoneField('ic_phone',o.phone,'',dis),typeof callBtn==='function'?callBtn(o.phone,'','ic_phone'):'')}</div>
+          <div class="field"><label>Доп. номер</label>${phWrap(inbPhoneField('ic_phone2',o.phone2,'второй номер клиента',dis,true),typeof callBtn==='function'?callBtn(o.phone2,'','ic_phone2'):'')}</div>
+        </div>`)}
+      ${blk('pin','Доставка','',`
+        <div class="cpa-g3">
+          <div class="field"><label>Тип доставки</label><select id="ic_dkind" ${dis}>
+            <option value="courier" ${inboundDeliveryType(o)==='courier'?'selected':''}>Курьерская</option>
+            <option value="mail" ${inboundDeliveryType(o)==='mail'?'selected':''}>Почтовая</option></select></div>
+          <div class="field"><label>Индекс</label><input id="ic_index" inputmode="numeric" maxlength="7" title="6 цифр; новый индекс вида Z05P5C8 переведётся в индекс отделения сам" value="${esc(o.index||'')}" ${dis}></div>
+          <div class="field"><label>Район города</label><select id="ic_district" ${dis}>${inbDistrictOptions(o.district_id,o.city)}</select></div>
+        </div>
+        <div class="field"><label>Город</label>
+          <select id="ic_city_sel" ${dis} style="display:none"></select>
+          <input id="ic_city" value="${esc(o.city||'')}" ${dis}></div>
+        <div class="field"><label>Адрес</label><textarea id="ic_address" rows="2" ${dis}>${esc(o.address||'')}</textarea></div>`)}
+      ${blk('box','Товары',`<span class="inbc-match">${o.match_status==='matched'
+          ?'<span class="cpa-tag ok">✓ привязаны</span>'
+          :`<span class="cpa-tag warn">⚠ требуют привязки</span>${ro?'':' <button type="button" class="btn sm" id="ic_match">Привязать</button>'}`}</span>`,
+        `${itemsEdit?`<div class="inbc-items" id="ic_items">${inbItemsEditorInner()}</div>
+          <div class="inbc-additem"><input id="ic_additem" list="inbProdList" placeholder="Добавить товар — начните вводить название" autocomplete="off">
+            <datalist id="inbProdList">${[..._inbProdLabels.keys()].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+            <button type="button" class="btn sm" id="ic_addbtn">＋ Добавить</button></div>
+          <div class="hint cpa-note">Количество и состав можно править: после сохранения отправитель этот состав больше не перезаписывает.</div>`
+        :`${(!ro&&o.stock_written)?'<div class="hint cpa-note" style="margin:0 0 10px">Склад уже списал товар по этому заказу — состав не правится.</div>':''}
+        <div class="inbc-items">
+          ${items.length?items.map(it=>`<div class="inbc-item"><div><b>${esc(prodName(it)||it.ket_sku||'?')}</b>${prodName(it)?`<i>${esc(it.ket_sku||'')}</i>`:''}
+            ${it.matched?'':'<em>товар не найден на складе</em>'}</div><span>× ${esc(it.qty)}</span></div>`).join('')
+            :'<div class="wh-cat">Состав не разобран</div>'}
+          ${items.length>1?`<div class="inbc-item inbc-total"><div>Всего товаров</div><span>${items.reduce((s,it)=>s+(+it.qty||0),0)} шт.</span></div>`:''}
+        </div>`}`,'cpa-goods')}
+      ${blk('note','Комментарий','',`<div class="field inbc-comment"><textarea id="ic_comment" rows="2" aria-label="Комментарий" ${dis}>${esc(o.comment||'')}</textarea></div>`)}
+     </div>
+     <div class="cpa-col">
+      ${blk('money','Сумма','',`
+        <div class="cpa-g2">
+          <div class="field"><label>Сумма, ₸</label><input id="ic_price" inputmode="decimal" value="${sum!=null?esc(String(+sum)):''}" ${dis||(inbSumCanEdit(o)?'':'disabled')}></div>
+          <div class="field"><label>Сумма итого, ₸</label><div class="cpa-total"><input id="ic_total" inputmode="decimal" value="${total!=null?esc(String(+total)):''}" ${dis||(inbSumCanEdit(o)?'':'disabled')}><i>к оплате</i></div></div>
+        </div>
+        <span class="hint cpa-note">${inbSumCanEdit(o)?'Сколько платит клиент — с учётом скидки. Пусто — как «Сумма».':'Сумму меняют администратор, «Статус Проверки» и руководитель отдела Fulfillment.'}</span>`)}
+      ${blk('send','Отправка','',`
+        <div class="field"><label>Трек-номер</label>
+          <div class="cpa-track"><input id="ic_track" value="${esc(o.kz_code||'')}" placeholder="не присвоен" ${dis}>
+            ${!ro&&!String(o.kz_code||'').trim()?'<button type="button" class="btn sm" id="ic_trackbtn" title="Присвоить трек-номер">📮 Присвоить</button>':''}</div>
+          ${String(o.kz_code||'').trim()?`<a class="inbc-postlink" href="https://post.kz/services/postal/${encodeURIComponent(String(o.kz_code).trim().toUpperCase())}" target="_blank" rel="noopener">📮 Отследить на post.kz</a>`:''}
+          ${(o.raw&&o.raw.kz_code&&String(o.raw.kz_code).trim()&&String(o.raw.kz_code).trim()!==String(o.kz_code||'').trim())?`<div class="hint" style="margin:4px 0 0">отправитель прислал другой трек: ${esc(String(o.raw.kz_code).trim())}</div>`:''}</div>
+        <div class="cpa-g2">
+          <div class="field"><label>ИП</label><select id="ic_ip" ${dis}><option value="">— не выбран —</option>
+            ${(S.post_ips||[]).map(x=>`<option value="${x.id}" ${o.post_ip_id===x.id?'selected':''}>${esc(x.name||'—')}</option>`).join('')}</select>
+            ${!o.post_ip_id&&o.sender_ip?`<div class="hint" style="margin:4px 0 0">от отправителя: ${esc(o.sender_ip)}</div>`:''}</div>
+          <div class="field"><label>Курьер</label><select id="ic_cno" ${dis}>${inbCourierSelectOptions(o.courier_no)}</select></div>
+        </div>
+        <div class="cpa-g2">
+          <div class="field"><label>Админ логистики</label><select id="ic_admin" ${dis}>${inbLogiOptions('admin',o.logist_admin)}</select></div>
+          <div class="field"><label>Оператор логистики</label><select id="ic_oper" ${dis}>${inbLogiOptions('operator',o.logistics_operator)}</select>${!dis&&inbIsOperLogist()&&S.me&&S.me.full_name&&String(o.logistics_operator||'').trim().toLowerCase()!==String(S.me.full_name).trim().toLowerCase()?`<button type="button" class="btn ghost" id="ic_take" style="margin-top:6px">✋ Взять на себя</button>`:''}</div>
+        </div>
+        <div class="field"><label>Дата доставки</label><input type="date" id="ic_ddate" value="${esc(inbDeliveryDay(o))}" ${dis}></div>`)}
+      ${blk('flag','Статусы','',`
+        <div class="cpa-sub">Заказ</div>
+        <div class="cpa-stlist">
+          ${ketLine('send_status')}${ketLine('status_kz')}
+          ${INB_ORDER_STATUS_ON?stLine('Статус заказа СРА к/с',(!ro&&inbStatusReady())
+            ?stSel(`<select id="ic_status">${orderStatusOptions(o.order_status_id,{spa:true,kind:''})}</select>`)
+            :stRo(inbOrderStatusName(o))):''}
+          ${xOrder.map(xLine).join('')}
+        </div>
+        <div class="cpa-sub">Сводка</div>
+        <div class="cpa-tiles">
+          ${stTile('Статус KET · звонок',o.call_status!=null?esc(ketCallLabel(o.call_status)):'—')}
+          ${stTile('Статус почты',o.post_status?esc(o.post_status)+(o.post_status_at?' · '+esc(fmtDateTime(o.post_status_at)):''):'—')}
+          ${stTile('Звонков клиенту','всего '+(o.calls_total!=null?esc(o.calls_total):'—')+' · сегодня '+(o.calls_today!=null?esc(o.calls_today):'—'))}
+          ${stTile('Склад',o.stock_written?('списан '+esc(fmtDate(o.stock_written_at))):'не списан',o.stock_written?'':'warn')}
+          ${stTile('Отправлен в нас. пункт получателя',o.sent_to_city_at?esc(fmtDateTime(o.sent_to_city_at)):'—','wide')}
+        </div>`,'cpa-status')}
+     </div>
     </div>
-    <div class="field inbc-comment"><label>Комментарий</label><textarea id="ic_comment" rows="2" ${dis}>${esc(o.comment||'')}</textarea></div>
-    <div class="ohist-wrap inbc-hist">
-      <button type="button" class="ohist-toggle" id="ic_hist_toggle" aria-expanded="false"><span>История заказа и звонки</span><span class="ohist-chev">▸</span></button>
-      <div class="ohist" id="ic_hist" hidden></div></div>`;
+    <section class="cpa-blk cpa-histblk ohist-wrap inbc-hist">
+      <header><span class="cpa-ico">${CPA_ICO.clock}</span>
+        <button type="button" class="ohist-toggle" id="ic_hist_toggle" aria-expanded="false"><span>История заказа и звонки</span><span class="ohist-chev">▸</span></button>
+        <div class="cpa-seg" id="ic_hist_seg"><button type="button" class="on" data-hf="all">Всё</button><button type="button" data-hf="call">Звонки</button><button type="button" data-hf="st">Статусы</button></div>
+      </header>
+      <div class="ohist" id="ic_hist" hidden></div></section>`;
   const title='Заказ CPA '+(o.code||o.external_id||'');
   const ov=ro?showInfo(title,body,{wide:true}):showModal(title,body,()=>inbCardSave(o),{wide:true});
+  // шапка и подвал новой карточки: окно то же (showModal), в его шапку дописаны метки и полоса ID
+  const md=ov.querySelector('.modal');
+  if(md){
+    md.classList.add('cpa-card');
+    const hd=md.querySelector('.modal-head'),h3=hd&&hd.querySelector('h3');
+    const created=o.created_at?String(fmtDateTime(o.created_at)):'';
+    const cSp=created.indexOf(' '),shop=String(inboundOrderShopLabel(o)||'');
+    if(h3){
+      h3.innerHTML=`Заказ CPA <span class="cpa-mono">${esc(o.code||o.external_id||'')}</span>`;
+      h3.insertAdjacentHTML('beforebegin','<div class="cpa-eyebrow">Фулфилмент · заказ CPA</div>');
+      h3.insertAdjacentHTML('afterend','<div class="cpa-pills" id="ic_pills"></div>');
+    }
+    if(hd)hd.insertAdjacentHTML('beforeend',`<div class="cpa-ids">
+      <div><span>Внутренний ID</span><p><b class="cpa-mono">${esc(o.code||'—')}</b>${o.code&&typeof copyBtn==='function'?copyBtn(o.code,'Скопировать внутренний ID'):''}</p></div>
+      <div><span>Внешний ID партнёра</span><p><b class="cpa-mono">${esc(o.partner_ext_id||'—')}</b>${o.partner_ext_id&&typeof copyBtn==='function'?copyBtn(String(o.partner_ext_id),'Скопировать внешний ID партнёра'):''}</p></div>
+      <div><span>Дата добавления</span><p><b>${created?esc(cSp>0?created.slice(0,cSp):created):'—'}</b>${cSp>0?`<i>${esc(created.slice(cSp+1))}</i>`:''}</p></div>
+      <div><span>Партнёр</span><p>${shop.trim()?`<em class="cpa-ava">${esc(shop.trim()[0].toUpperCase())}</em>`:''}<b>${esc(shop||'—')}</b></p></div>
+    </div>`);
+    const ft=md.querySelector('.modal-foot');
+    if(ft)ft.insertAdjacentHTML('afterbegin',`<div class="cpa-footinfo">${CPA_ICO.clock}<span id="ic_footadd">Добавлен: ${created?esc(created):'—'}${o.source?' · '+esc(o.source):''}</span></div>`);
+    cpaCardDress(ov,o,ro);
+  }
   inbPhoneBind();
   // «Итог звонка» убран 09.12.2026: заказ закрывается в очереди обзвона при «Сохранить» (inbDialClose)
   // тип доставки: пока его не выбрали руками, он следует за индексом (есть индекс — почтовая)
@@ -564,8 +695,10 @@ function inbCardModal(id){
   if(ht&&hb)ht.onclick=()=>{
     const open=hb.hidden;
     hb.hidden=!open;ht.setAttribute('aria-expanded',open?'true':'false');ht.classList.toggle('open',open);
-    if(open)inbHistoryLoad(o,hb);
+    if(open)inbHistoryLoad(o,hb).then(()=>cpaHistDress(ov));
   };
+  // в новой карточке история раскрыта сразу (макет владельца 23.12.2026); свернуть можно тем же заголовком
+  if(ht&&hb)ht.onclick();
   const mb=ov.querySelector('#ic_match');
   if(mb)mb.onclick=()=>{ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();inboundMatchModal(id);};
   const rs=ov.querySelector('#ic_reset');
@@ -3224,7 +3357,7 @@ function inbItemsEditorInner(){
   return list.map(({it,i})=>{
     const p=it.product_id?(S.products||[]).find(x=>x.id===it.product_id):null;
     return `<div class="inbc-item" data-iti="${i}"><div><b>${esc((p&&p.name)||it.ket_sku||'?')}</b>${p&&it.ket_sku?`<i>${esc(it.ket_sku)}</i>`:''}${it.matched?'':'<em>товар не найден на складе</em>'}${it._new?'<em style="color:#1a7f37">добавлен</em>':''}</div>
-      <span class="inbc-qty"><button type="button" data-itq="-1" title="Меньше">−</button><input type="number" min="1" max="999" inputmode="numeric" value="${it.qty}" data-itqty><button type="button" data-itq="1" title="Больше">+</button><button type="button" class="inbc-itdel" data-itdel title="Убрать товар из заказа">✕</button></span></div>`;
+      <span class="inbc-qty"><button type="button" data-itq="-1" title="Меньше">−</button><input type="number" min="1" max="999" inputmode="numeric" value="${it.qty}" data-itqty><button type="button" data-itq="1" title="Больше">+</button><button type="button" class="inbc-itdel" data-itdel title="Убрать товар из заказа">${CPA_ICO.trash}</button></span></div>`;
   }).join('')+`<div class="inbc-item inbc-total"><div>Всего товаров</div><span>${list.reduce((s,x)=>s+(+x.it.qty||0),0)} шт.</span></div>`;
 }
 function inbItemsBind(ov){
