@@ -3299,7 +3299,7 @@ function inboundMailLabelItems(orders){
     track:o.track||o.kz_code||'',
     order:{post_ip_id:o.post_ip_id||null},   // данные отправителя на бланке — по ИП заказа
     client:o.client,address:o.address,index:o.index||'',
-    phone:typeof inbPhoneOut==='function'?inbPhoneOut(o.phone):'',      // не администратору — последние 4 цифры, как на бланке KET
+    phone:typeof inbPhoneOut==='function'?inbPhoneOut(o.phone,o):'',      // не администратору — последние 4 цифры, как на бланке KET
     amount:inbTotalSum(o)||0,                // «Сумма итого» — её платит получатель
     goods:(typeof inbGoodsText==='function'?inbGoodsText(o):'')||String(o.offer||'').trim(),   // товар — как в карточке заказа
   }));
@@ -3703,12 +3703,16 @@ async function exportInboundToExcel(rows){
   // «Товар» и «Вес» считаются по позициям заказа — у заказов не с этой страницы их надо дочитать
   const itemsOk=typeof inbEnsureItems==='function'?await inbEnsureItems(rows):true;
   refreshInboundLookups();
+  // почтовые заказы партнёров с открытым номером (js/37: CPA_PHONE_OPEN_WP) — колонка «Телефон» есть и не у администратора,
+  // заполнена только у таких заказов (23.12.2026)
+  const phOpen=o=>typeof inbPhoneOpenFor==='function'&&inbPhoneOpenFor(o);
+  const phAny=!isAdmin()&&rows.some(phOpen);
   const data=rows.map(o=>({
     'Внутренний ID':o.code||'',
     'Внешний ID партнёра':o.partner_ext_id||'',
     'Клиент':o.client||'',
     // номер клиента в CPA видит только администратор (04.12.2026) — и в файл он идёт только ему
-    ...(isAdmin()?{'Телефон':o.phone?phoneDisplay(o.phone):''}:{}),
+    ...(isAdmin()?{'Телефон':o.phone?phoneDisplay(o.phone):''}:(phAny?{'Телефон':(o.phone&&phOpen(o))?phoneDisplay(o.phone):''}:{})),
     'Индекс':typeof inbIdx==='function'?inbIdx(o):(o.index?String(o.index):''),
     'Трек-номер':o.kz_code||'',
     'Город':o.city||'',
@@ -5624,8 +5628,6 @@ function orderModal(id,readonly){
   }
   attachPhone('o_phone',d.phone);
   if(o&&o.id)acceptNutriloraGoods(o);
-  // Подсказка «такой клиент уже есть» (js/26, подключён ниже — зовём по имени с проверкой).
-  if(typeof ocsAttach==='function')ocsAttach(o,cardBar,ro);
   if(typeof kaspiAttach==='function')kaspiAttach(o,ro,cardBar);   // счёт Kaspi Pay — js/32
   // «Состав» стоит сразу под «Историей» (просьба владельца 01.12.2026). Блок Kaspi встаёт
   // после истории сам (js/32) и оказался бы между ними — возвращаем состав на место.

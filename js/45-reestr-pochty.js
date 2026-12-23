@@ -86,7 +86,7 @@ function kpRegFromInbound(rows){
     out.ok.push({id:o.id,code:o.code||o.external_id,ipId:o.post_ip_id||'',client:o.client||'',index:String(o.index||''),address:o.address||'',
       track:String(o.kz_code||'').trim(),weight:w||'',sum:inbTotalSum(o)||'',phone:o.phone||'',
       // номер клиента CPA целиком — только администратору; остальным последние 4 цифры, как в реестре самого KET
-      phoneText:(typeof isAdmin==='function'&&isAdmin())?null:String(o.phone||'').replace(/\D/g,'').slice(-4),mgr:String(o._kpStaff||''),_o:o});
+      phoneText:((typeof isAdmin==='function'&&isAdmin())||(typeof inbPhoneOpenFor==='function'&&inbPhoneOpenFor(o)))?null:String(o.phone||'').replace(/\D/g,'').slice(-4),mgr:String(o._kpStaff||''),_o:o});
   });
   return out;
 }

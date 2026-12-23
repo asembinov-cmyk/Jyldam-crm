@@ -20,8 +20,9 @@ function ordersAllCan(){
 }
 function oaKey(){return JSON.stringify([oaF,oaPage,oaPer,oaSort]);}
 // сортировка по заголовку (15.12.2026): считает база — orders_all_list, параметры sort/dir
+// «Товар» (23.12.2026, просьба владельца): по составу заказа А→Я, заказы без состава — в конце (ключ goods, db/230)
 const OA_PER=(typeof ORDERS_PAGE_SIZES!=='undefined')?ORDERS_PAGE_SIZES:[50,100,200,500,1000,1500,2000,2500];
-const OA_SORT={'Раздел':'sec','ID':'code','Создан':'created','Доставка':'dday','Отправитель':'who','Клиент':'client','Телефон':'phone',
+const OA_SORT={'Раздел':'sec','ID':'code','Создан':'created','Доставка':'dday','Отправитель':'who','Клиент':'client','Товар':'goods','Телефон':'phone',
   'Город':'city','Тип доставки':'dk','Статус заказа':'st','Статус отправки':'ks','Статус посылки':'kz','Статус почты':'post',
   'Статус курьера':'cst','Статус проверки':'chk','Статус контроля':'ctl','Курьер':'cno','Админ логистики':'adm','Сумма':'amount',
   'Дата оплаты':'pay','Трек':'track'};
@@ -136,9 +137,11 @@ function oaCity(r){
   if(r.pcity){const c=(S.cities||[]).find(x=>x.id===r.pcity);if(c)return c.name;}
   return '';
 }
+// почтовый заказ партнёра, которому номера не скрываем (js/37: CPA_PHONE_OPEN_WP); партнёр строки — r.who
+function oaPhoneOpen(r){return !!r&&r.sec==='cpa'&&r.dk==='mail'&&typeof inbPhoneOpenName==='function'&&inbPhoneOpenName(r.who);}
 function oaPhone(r){
   if(!r.phone)return '—';
-  if(r.sec==='cpa'&&typeof inbPhoneOut==='function')return esc(inbPhoneOut(r.phone));
+  if(r.sec==='cpa'&&typeof inbPhoneOut==='function')return esc(inbPhoneOut(r.phone,oaPhoneOpen(r)));
   return esc(typeof phoneDisplay==='function'?phoneDisplay(r.phone):r.phone);
 }
 function oaDay(v){if(!v)return '—';const d=String(v).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)?d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4):esc(v);}
@@ -621,7 +624,7 @@ async function oaExport(){
       try{const {data,error}=await sb.rpc('orders_goods',{p_ids:ids});if(!error)ids.forEach(id=>oaGoods.set(id,(data&&data[id])||''));}catch(e){}}}
   const dt=v=>{if(!v)return '';const x=String(v).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(x)?x.slice(8,10)+'.'+x.slice(5,7)+'.'+x.slice(0,4):String(v);};
   const tm=v=>{const t=typeof fmtDateTime==='function'&&v?fmtDateTime(v):'';return t||dt(v);};
-  const ph=r=>!r.phone?'':(r.sec==='cpa'&&typeof inbPhoneOut==='function'?inbPhoneOut(r.phone):String(r.phone));
+  const ph=r=>!r.phone?'':(r.sec==='cpa'&&typeof inbPhoneOut==='function'?inbPhoneOut(r.phone,oaPhoneOpen(r)):String(r.phone));
   const head=['Раздел','ID','Трек','Внешний ID','Внешний ID партнёра','Создан','Дата доставки','Отправитель','Клиент','Товар','Телефон','Город','Тип доставки','ИП','Статус заказа','Статус заборщика','Статус отправки','Статус посылки','Статус почты','Статус курьера','Статус курьера поставлен','Время к статусу','Статус проверки','Статус контроля','Курьер','Админ логистики','Оператор логистики','Сумма','Оплачено отправителем','Дата оплаты','Комментарий','Комментарий курьера'];
   const aoa=[head].concat(rows.map(r=>[OA_SEC[r.sec]||r.sec,r.code||'',r.track||'',r.ext||'',r.pext||'',tm(r.created_at),dt(r.dday),r.who||'',r.client||'',oaGoodsText(r)||'',ph(r),oaCity(r),
     r.dk==='mail'?'Почтовая':r.dk==='courier'?'Курьерская':'',r.pip?oaPipName(r.pip):'',oaStatus(r),oaPickupSt(r),

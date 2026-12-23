@@ -11,7 +11,7 @@
    правили руками, в inbound_orders.edited_fields, а functions/receive-order эти поля при
    обновлении не трогает. Меняете список полей здесь — поменяйте KEEP_EDITED в функции. */
 const INB_KEEP_FIELDS=['client','phone','address','city','index','price','total_price','kz_code','date_delivery','comment'];
-const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,ket_delivery,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no,partner_ext_id,post_status,post_status_at,carry_days,packed_at';
+const INB_SEL_COLS='id,code,external_id,source,client,phone,address,city,index,price,total_price,date_delivery,kz_code,post_ip_id,sender_ip,order_status_id,created_at,pay_date,comment,logist_admin,logistics_operator,delivery_kind,ket_delivery,phone2,sent_to_city_at,district_id,courier_status_id,check_status_id,control_status_id,courier_no,partner_ext_id,post_status,post_status_at,carry_days,packed_at,sid:raw->>staff_id';
 function inbCanEdit(){return isAdmin()||can('ket_orders','edit');}
 function inbCanDelete(){return isAdmin()||can('ket_orders','delete');}
 // галочки нужны и тому, кто рассылает или присваивает ИП, а не только тому, кто удаляет
@@ -379,19 +379,39 @@ const INB_FIELD_RU={courier_time:'Время к статусу курьера',c
    звонят клиентам со своих телефонов. Вернуть как было — CPA_PHONE_OPEN = false. */
 const CPA_PHONE_OPEN=false;
 function inbPhoneSee(){return (typeof isAdmin==='function'&&isAdmin())||(CPA_PHONE_OPEN&&typeof courierStatusUnlocker==='function'&&courierStatusUnlocker());}
-function inbPhoneOut(v){
+/* ПАРТНЁРЫ, У КОТОРЫХ НОМЕР КЛИЕНТА В ПОЧТОВЫХ ЗАКАЗАХ НЕ СКРЫТ (слово владельца 23.12.2026): Vector — почта через
+   ИП Mariway, клиентам этого партнёра мы не звоним (no_calls), номер нужен целиком на бланке, в реестре и в карточке.
+   Только почтовые заказы и только партнёры из списка (id партнёра склада); курьерские заказы — как у всех.
+   Партнёр заказа — по номеру у KET (sid = raw.staff_id, приходит со списком), без него — по товарам состава. */
+const CPA_PHONE_OPEN_WP=['703748a2-e5bc-48bc-baa5-215cee22ac49'];
+function inbPhoneOpenName(name){
+  const n=String(name||'').trim();
+  return !!n&&(S.warehouse_partners||[]).some(w=>CPA_PHONE_OPEN_WP.includes(w.id)&&String(w.name||'').trim()===n);
+}
+function inbPhoneOpenFor(o){
+  if(!o||!CPA_PHONE_OPEN_WP.length)return false;
+  if((o.delivery_eff?o.delivery_eff:(typeof inboundDeliveryType==='function'?inboundDeliveryType(o):''))!=='mail')return false;
+  const sid=String(o.sid||o._kpStaff||'').trim();
+  if(sid)return (S.warehouse_partners||[]).some(w=>CPA_PHONE_OPEN_WP.includes(w.id)&&String(w.ket_staff_ids||'').split(/[^0-9]+/).includes(sid));
+  return typeof inboundOrderShopIds==='function'&&inboundOrderShopIds(o).some(id=>CPA_PHONE_OPEN_WP.includes(id));
+}
+function inbPhoneSeeFor(o){return inbPhoneSee()||inbPhoneOpenFor(o);}
+// второй параметр — заказ (или true/false, когда вызывающий уже знает ответ): открытый заказ отдаёт номер целиком
+function inbPhoneOut(v,o){
   const d=String(v||'').replace(/\D/g,'');
   if(!d)return '';
-  if(inbPhoneSee())return typeof phoneDisplay==='function'?phoneDisplay(v):String(v);
+  if(inbPhoneSee()||o===true||(o&&typeof o==='object'&&inbPhoneOpenFor(o)))return typeof phoneDisplay==='function'?phoneDisplay(v):String(v);
   return d.slice(-4);
 }
 /* НОМЕРА НЕТ — ПОЛЕ ОТКРЫТО ВСЕМ, КТО ПРАВИТ ЗАКАЗ (07.12.2026): скрывать нечего, а администратор логистики
    иначе не мог вписать доп. номер — вместо поля стояло «нет номера · скрыт» без кнопки. Записанный номер
    по-прежнему скрыт, «Показать» — только администратору. Доп. номер не-администратор может ЗАМЕНИТЬ
    («✎ Заменить»): прежний ему не показывается; оставил поле пустым — прежний номер остаётся (data-keep). */
-function inbPhoneField(id,v,ph,dis,swap){
+function inbPhoneField(id,v,ph,dis,swap,open){
   const has=!!String(v||'').trim();
   const adm=inbPhoneSee();
+  // open — заказ с открытым номером (inbPhoneOpenFor): обычное поле, как у администратора после «Показать»
+  if(has&&open)return `<input type="text" inputmode="tel" id="${id}" value="${esc(v||'')}" placeholder="${esc(ph||'')}" ${dis?'disabled':''}>`;
   if(!has)return `<input type="text" inputmode="tel" id="${id}" value="" placeholder="${esc(ph||'')}" ${dis?'disabled':''}>`;
   return `<input type="hidden" id="${id}" value="${esc(v||'')}" data-ph="${esc(ph)}" data-dis="${dis?'1':''}">
     <div class="inb-phmask" data-phfor="${id}"><span>•••• •••• •• <i>скрыт</i></span>${adm?`<button type="button" class="btn sm ghost" data-phshow="${id}">👁 Показать</button>`:(swap&&!dis?`<button type="button" class="btn sm ghost" data-phswap="${id}">✎ Заменить</button>`:'')}</div>`;
@@ -538,8 +558,8 @@ function inbCardModal(id){
       ${blk('user','Получатель','',`
         <div class="field"><label>Клиент</label><input id="ic_client" value="${esc(o.client||'')}" ${dis}></div>
         <div class="cpa-g2">
-          <div class="field"><label>Телефон</label>${phWrap(inbPhoneField('ic_phone',o.phone,'',dis),typeof callBtn==='function'?callBtn(o.phone,'','ic_phone'):'')}</div>
-          <div class="field"><label>Доп. номер</label>${phWrap(inbPhoneField('ic_phone2',o.phone2,'второй номер клиента',dis,true),typeof callBtn==='function'?callBtn(o.phone2,'','ic_phone2'):'')}</div>
+          <div class="field"><label>Телефон</label>${phWrap(inbPhoneField('ic_phone',o.phone,'',dis,false,inbPhoneOpenFor(o)),typeof callBtn==='function'?callBtn(o.phone,'','ic_phone'):'')}</div>
+          <div class="field"><label>Доп. номер</label>${phWrap(inbPhoneField('ic_phone2',o.phone2,'второй номер клиента',dis,true,inbPhoneOpenFor(o)),typeof callBtn==='function'?callBtn(o.phone2,'','ic_phone2'):'')}</div>
         </div>`)}
       ${blk('pin','Доставка','',`
         <div class="cpa-g3">
@@ -3190,7 +3210,7 @@ async function inbCallsLoad(){
 function inbCallPick(o){
   const nums=[['Основной',o.phone],['Доп. номер',o.phone2]].filter(x=>inbPhone10(x[1]));
   const ov=showInfo('На какой номер звонить',`<div class="inbc-callpick">${nums.map((x,i)=>
-    `<button type="button" class="btn ${i?'':'primary'}" data-inbpicknum="${esc(inbPhone10(x[1]))}"><span>${esc(x[0])}</span>${inbPhoneSee()?`<b>${esc(typeof phoneDisplay==='function'?phoneDisplay(x[1]):x[1])}</b>`:''}</button>`).join('')}</div>${inbPhoneSee()?`<div class="inbc-teldial"><div class="muted">Позвонить со своего телефона:</div>${nums.map(x=>`<a class="btn ghost" href="tel:+7${esc(inbPhone10(x[1]))}">📱 ${esc(x[0])}: ${esc(typeof phoneDisplay==='function'?phoneDisplay(x[1]):x[1])}</a>`).join('')}</div>`:''}`,{mid:true});
+    `<button type="button" class="btn ${i?'':'primary'}" data-inbpicknum="${esc(inbPhone10(x[1]))}"><span>${esc(x[0])}</span>${inbPhoneSeeFor(o)?`<b>${esc(typeof phoneDisplay==='function'?phoneDisplay(x[1]):x[1])}</b>`:''}</button>`).join('')}</div>${inbPhoneSeeFor(o)?`<div class="inbc-teldial"><div class="muted">Позвонить со своего телефона:</div>${nums.map(x=>`<a class="btn ghost" href="tel:+7${esc(inbPhone10(x[1]))}">📱 ${esc(x[0])}: ${esc(typeof phoneDisplay==='function'?phoneDisplay(x[1]):x[1])}</a>`).join('')}</div>`:''}`,{mid:true});
   ov.querySelectorAll('[data-inbpicknum]').forEach(b=>b.onclick=()=>{
     const num=b.dataset.inbpicknum;
     ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();
@@ -3639,7 +3659,7 @@ function inbCallHistHtml(o,calls,events){
   return rows.join('');
 }
 async function inbCallHistModal(o){
-  const phones=inbPhoneSee()?[o.phone,o.phone2].filter(Boolean).map(p=>typeof phoneDisplay==='function'?phoneDisplay(p):String(p)).join(' · ')
+  const phones=inbPhoneSeeFor(o)?[o.phone,o.phone2].filter(Boolean).map(p=>typeof phoneDisplay==='function'?phoneDisplay(p):String(p)).join(' · ')
     :((o.phone||o.phone2)?'номер клиента скрыт':'');
   // СПРАВА — БОКОВАЯ КАРТОЧКА ЗАКАЗА (просьба владельца 02.12.2026): ID, ФИО, адрес, цена, город —
   // чтобы, слушая звонок, не открывать заказ отдельно. На телефоне она встаёт над звонками.
