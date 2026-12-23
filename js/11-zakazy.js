@@ -4534,9 +4534,18 @@ function weightSurcharge(weight, isCourier, bar){
 // Пересчитать «от размера пакета» здесь нельзя — кладовщик не занимается ценой и не
 // должен случайно стереть то, что поставил менеджер.
 function repriceForWeight(order, newWeight){
-  if(!order || order.paid_by_sender) return null;      // сумма намеренно 0
+  if(!order) return null;
   if(isCourierDelivery(order.delivery_id)) return null; // у курьерских надбавки нет
   const bar = isBaraholkaOrder(order);
+  /* «ОПЛАЧЕНО ОТПРАВИТЕЛЕМ» У БАРАХОЛКИ (23.12.2026, просьба владельца). Получателю — ноль, и его не трогаем,
+     а долг партнёра во взаиморасчётах — цена доставки в order_sum_orig. С 03.12 заказы создаются сразу с
+     отметкой и ценой по тарифу, вес появляется позже — и перевес в долг не попадал. Теперь попадает.
+     Заказы заборов (не Барахолка) с отметкой остаются как были: сумма намеренно 0. */
+  if(order.paid_by_sender){
+    if(!bar || order.order_sum_orig==null || order.order_sum_orig==='') return null;
+    const dp = weightSurcharge(newWeight, false, true) - weightSurcharge(order.weight, false, true);
+    return dp ? {order_sum_orig: Math.max(0, (+order.order_sum_orig || 0) + dp)} : null;
+  }
   const delta = weightSurcharge(newWeight, false, bar) - weightSurcharge(order.weight, false, bar);
   if(!delta) return null;
   const sum = Math.max(0, (orderSum(order) || 0) + delta);
@@ -5195,6 +5204,7 @@ function orderModal(id,readonly){
   // карточку можно открыть и САМИМ ЗАКАЗОМ (объектом) — только на просмотр: так её открывает входящий звонок
   // оператору, у которого нет раздела «Заказы» (cdJyOpen, js/44). В S.orders такой заказ не кладём.
   const byRow=!!(id&&typeof id==='object');
+  let paidWDelta=0;   // Барахолка, «Оплачено отправителем»: на сколько смена веса в этой карточке изменила цену доставки
   const o=byRow?id:(id?S.orders.find(x=>x.id===id):null);
   if(byRow){id=o.id;readonly=true;}
   const today=localToday();
@@ -5526,7 +5536,7 @@ function orderModal(id,readonly){
             row.order_sum_orig=(prevSum!=null&&prevSum!=='')?(parseFloat(prevSum)||0)
               :(fromPrefill!=null?fromPrefill:0);
           }
-          else{row.order_sum_orig=(o.order_sum_orig!=null?o.order_sum_orig:0);}
+          else{row.order_sum_orig=(o.order_sum_orig!=null&&o.order_sum_orig!=='')?Math.max(0,(+o.order_sum_orig||0)+paidWDelta):0;}
           row.paid_by_sender=true;row.order_sum=0;row.cost=0;
           const viaEl=document.querySelector('input[name="o_payvia"]:checked');
           if(paidForced){
@@ -6001,6 +6011,16 @@ function orderModal(id,readonly){
       if(delta&&sumEl&&!sumEl.disabled){
         sumEl.value=Math.max(0,(parseFloat(sumEl.value)||0)+delta);
         sumTouched=true; // цена уже учитывает вес — смена партнёра не должна её затереть
+      }
+      // Барахолка, «Оплачено отправителем»: поле суммы заблокировано (получателю ноль), а цена доставки —
+      // долг партнёра — лежит в prevsum. Перевес идёт в неё (23.12.2026, см. repriceForWeight).
+      else if(delta&&bar){
+        const pc=$('o_paidorder');
+        if(pc&&pc.checked){
+          pc.dataset.prevsum=String(Math.max(0,(parseFloat(pc.dataset.prevsum)||0)+delta));
+          paidWDelta+=delta;
+          if(pc._sumNote)pc._sumNote();
+        }
       }
       updateWeightHint();
     };

@@ -1043,7 +1043,8 @@ function openSortOrderModal(o,opts){
     if(!u){phoneWinDrop();toast('Не удалось сохранить, попробуйте ещё раз');return false;}
     Object.assign(o,u);
     stopBarcodeScan();
-    const priced=(payload.order_sum!=null)?` · сумма ${payload.order_sum} ₸ (перевес)`:'';
+    const priced=(payload.order_sum!=null)?` · сумма ${payload.order_sum} ₸ (перевес)`
+      :(payload.order_sum_orig!=null)?` · доставка ${payload.order_sum_orig} ₸ (перевес, платит отправитель)`:'';
     toast(unmark?'Отметка снята' : `Отмечено: «${cty||'без города'}» · ${o.client||''}${priced}`);
     renderSorting();
     if(!unmark)phonePrintAfterAccept(o);
