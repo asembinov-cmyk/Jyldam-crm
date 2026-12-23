@@ -5781,6 +5781,63 @@ html.web-login .login-card .err{color:#c0392b;font-size:14px;font-weight:600;mar
 .jy-histblk .ohist-toggle .ohist-chev{margin-left:auto;font-size:15px}
 .jy-histblk .ohist{margin:4px 0 12px}
 .jy-card .jy-col>.kaspi-box{padding:20px;border:1px solid #e3e8f2;border-radius:18px;background:#fff}
+/* --- 23.12.2026: ФОТО — ГЛАВНОЕ. Заполняльщицы читают бланк с фото, а оно было в узкой колонке и в полоске между высокой
+   шапкой и подвалом. Теперь: окно просмотра (.jy-pv) открывает фото по ширине и двигает его колесом; карточка с фото
+   (.jy-tall) занимает экран по высоте, колонка фото стоит на месте во всю видимую высоту (--jy-bh ставит jyCardFit),
+   форма листается справа. На невысоком экране шапка и подвал сжаты. --- */
+.jy-pv .obig-wrap{position:relative;height:min(60vh,560px);overflow:hidden;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none}
+.jy-pv .obig-wrap.jy-fit{touch-action:pan-y}
+.jy-pv .obig-wrap.jy-drag{cursor:grabbing}
+.jy-pv .obig-wrap .obig-photo{position:absolute;left:50%;top:50%;width:auto;height:auto;max-width:none;max-height:none;object-fit:fill;transition:none;transform-origin:center;cursor:inherit;-webkit-user-drag:none;will-change:transform}
+.jy-pv .obig-rotate{flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0 0;pointer-events:auto}
+.jy-pv .obig-rotate .btn{flex:none;width:36px;height:36px;padding:0;justify-content:center;border-radius:10px;background:#eef1f6;color:#101a38;font-size:17px;line-height:1}
+.jy-pv .obig-rotate .btn:hover{background:#dfe5f1}
+.jy-pv .obig-rotate .ai-btn,.jy-pv .obig-rotate #oPhotoSwap{order:0;width:auto!important;height:36px;margin:0!important;padding:0 12px;border-radius:10px;font-size:13.5px;font-weight:600;white-space:nowrap;box-shadow:none}
+.jy-pv .obig-rotate .ai-btn{margin-left:auto!important;background:#2546c9;color:#fff}
+.jy-pv .obig-rotate .ai-btn:hover{background:#1d3aa9}
+.jy-pv .obig-rotate #oPhotoSwap{border:1px dashed #cdd5e6;background:#fff;color:#4d5670}
+.jy-pv .obig-rotate .jy-pvfull+#oPhotoSwap{margin-left:auto!important}
+.modal.jy-card.jy-tall{width:min(1760px,calc(100vw - 40px))}
+@media (max-width:900px){.modal.jy-card.jy-tall{width:calc(100vw - 24px)}}
+@media (min-width:901px){
+  .modal.jy-card.jy-tall{height:calc(100vh - 40px);height:calc(100dvh - 40px);max-height:none}
+  .jy-tall .jy-cols{grid-template-columns:minmax(0,1.3fr) minmax(0,1.1fr) minmax(0,.95fr);gap:16px}
+  .jy-tall .jy-c1{position:sticky;top:0;height:var(--jy-bh,60vh);display:flex;flex-direction:column;gap:12px}
+  .jy-tall .jy-c1>.jy-photo{flex:0 0 auto;min-height:0}
+  .jy-tall .jy-c1>.jy-photo:not(.jy-pvb) .obig-empty{aspect-ratio:auto;height:150px}
+  .jy-tall .jy-c1>.jy-photo.jy-pvb{flex:1 1 0;display:flex;flex-direction:column;padding:10px}
+  .jy-tall .jy-c1>.jy-photo.jy-pvb>header{display:none}
+  .jy-tall .jy-pvb #o_photos{flex:1 1 0;min-height:0}
+  .jy-tall .jy-pvb .obig-wrap{flex:1 1 0;min-height:0;height:auto}
+  .jy-tall .jy-pvb .obig-by{display:none}
+  .jy-tall .jy-pvb .obig-thumbs{margin-top:8px}
+  .jy-tall .jy-pvb .obig-thumbs img{width:44px;height:44px}
+  .jy-tall .jy-c1>.jy-wa{flex:0 1 auto;min-height:0;max-height:42%;display:flex;flex-direction:column;overflow:hidden}
+  .jy-tall .jy-c1>.jy-photo:not(.jy-pvb)+.jy-wa,.jy-tall .jy-c1>.jy-wa:first-child{flex:1 1 0;max-height:none}
+  .jy-tall .jy-c1>.jy-wa>.field{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  .jy-tall .jy-c1>.jy-wa #o_chat_box{flex:1 1 auto;min-height:70px;max-height:none!important}
+}
+@media (min-width:901px) and (max-width:1560px){
+  .modal.jy-card.jy-tall{width:calc(100vw - 24px)}
+  .jy-tall .jy-cols{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+  .jy-tall .jy-cols>.jy-c1{grid-row:1/span 2}
+  .jy-tall .jy-cols>.jy-c2,.jy-tall .jy-cols>.jy-c3{grid-column:2}
+}
+@media (min-width:901px) and (max-height:860px){
+  .modal.jy-card.jy-tall{height:calc(100vh - 12px);height:calc(100dvh - 12px)}
+  .jy-tall .modal-head{grid-template-areas:"ttl pills x" "ids ids ids";gap:2px 12px;padding:9px 20px 10px}
+  .jy-tall .cpa-eyebrow{display:none}
+  .jy-tall .modal-head h3{font-size:21px}
+  .jy-tall .modal-head .x{width:34px;height:34px;border-radius:10px;font-size:19px}
+  .jy-tall .cpa-ids{margin-top:7px;border-radius:11px}
+  .jy-tall .cpa-ids>div{display:flex;align-items:center;gap:8px;padding:5px 12px}
+  .jy-tall .cpa-ids span{flex:none;margin:0;font-size:10.5px}
+  .jy-tall .cpa-ids p{flex:1 1 0;min-height:24px}
+  .jy-tall .cpa-ids b{font-size:15px}
+  .jy-tall .modal-body{padding:12px 20px 14px}
+  .jy-tall .modal-foot{padding:8px 20px}
+  .jy-tall .modal-foot .btn{height:40px}
+}
 /* узкий экран: сначала две колонки (фото слева, всё остальное справа), потом одна — форма выше фото */
 @media (max-width:1280px){
   .jy-cols{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}

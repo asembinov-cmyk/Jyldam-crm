@@ -5017,6 +5017,160 @@ function jyStTone(t){
   if(/нов|свеж|отправлен|сортир|на складе/.test(t))return 'blue';
   return 'grey';
 }
+/* ---------- ФОТО — ГЛАВНОЕ В КАРТОЧКЕ (23.12.2026, жалоба заполняльщиц: «фото маленькое, всё время увеличивать и двигать») ----------
+   jyCardFit: карточка с фото занимает экран по высоте, левая колонка (фото) стоит на месте и равна по высоте видимой
+   части окна — форма справа прокручивается отдельно, фото при этом не уезжает. Высоту считаем сами (--jy-bh): у окна
+   шапка и подвал разной высоты, а над колонками бывает строка таймера.
+   jyPhotoView: окно просмотра. Фото открывается ПО ШИРИНЕ окна (а не целиком, как раньше) — текст бланка сразу крупный.
+   Колесо мыши двигает фото вверх-вниз, как страницу; Ctrl+колесо, щипок и кнопки «−/+» меняют масштаб; мышью фото
+   таскают; щелчок — прежний круг увеличений. Выбранный масштаб запоминается на этом компьютере и ставится у следующего
+   заказа: бланки одинаковые, и подбирать увеличение на каждом заказе незачем. */
+function jyCardFit(md,body,cols){
+  md.classList.add('jy-tall');
+  const fit=()=>{
+    if(!md.isConnected)return;
+    const off=cols.getBoundingClientRect().top-body.getBoundingClientRect().top+body.scrollTop;
+    md.style.setProperty('--jy-bh',Math.max(240,Math.round(body.clientHeight-off-10))+'px');
+  };
+  fit();setTimeout(fit,60);setTimeout(fit,600);
+  if(typeof ResizeObserver==='function'){const ro=new ResizeObserver(fit);ro.observe(body);const h=md.querySelector('.modal-head');if(h)ro.observe(h);}
+  else window.addEventListener('resize',fit);
+}
+const JY_PV_KEY='jy_pv_zoom';
+function jyPhotoView(pc){
+  const wrap=pc.querySelector('.obig-wrap'),img=pc.querySelector('#obigMain');if(!wrap||!img)return;
+  pc.classList.add('jy-pv');
+  {const b=pc.closest('.jy-photo');if(b)b.classList.add('jy-pvb');}
+  img.draggable=false;
+  let s=1,cx=0,cy=0,rot=0,nw=0,nh=0,W=0,H=0,ready=false,lastBase=0,userK=null,saveT=null;
+  try{const v=parseFloat(localStorage.getItem(JY_PV_KEY));if(v>1&&v<=5)userK=v;}catch(e){}
+  const wide=()=>window.matchMedia('(min-width:901px)').matches;
+  const bw=()=>rot%180?nh:nw,bh=()=>rot%180?nw:nh;
+  const fitW=()=>W/bw(),fitAll=()=>Math.min(W/bw(),H/bh());
+  const base=()=>wide()?fitW():fitAll();           // на телефоне — целиком, чтобы страница листалась пальцем
+  const minS=()=>Math.min(fitAll(),fitW()),maxS=()=>Math.max(fitW()*6,3);
+  const clamp=()=>{
+    const mx=Math.max(0,(bw()*s-W)/2),my=Math.max(0,(bh()*s-H)/2);
+    cx=Math.max(-mx,Math.min(mx,cx));cy=Math.max(-my,Math.min(my,cy));
+  };
+  const draw=()=>{
+    img.style.transform=`translate(-50%,-50%) translate(${cx.toFixed(1)}px,${cy.toFixed(1)}px) scale(${s.toFixed(4)}) rotate(${rot}deg)`;
+    // фото целиком в окне — палец листает страницу; увеличено — жест наш
+    wrap.classList.toggle('jy-fit',bw()*s<=W+1&&bh()*s<=H+1);
+  };
+  const measure=()=>{
+    const w=wrap.clientWidth,h=wrap.clientHeight;if(!w||!h||!nw||!nh)return;
+    const k=(ready&&lastBase)?s/lastBase:null;
+    W=w;H=h;lastBase=base();
+    if(k==null){s=lastBase*((wide()&&userK)||1);cx=0;cy=0;}else s=lastBase*k;
+    s=Math.max(minS(),Math.min(maxS(),s));
+    ready=true;clamp();draw();
+  };
+  const onLoad=()=>{if(!img.naturalWidth)return;nw=img.naturalWidth;nh=img.naturalHeight;rot=0;ready=false;measure();};
+  img.addEventListener('load',onLoad);
+  if(img.complete&&img.naturalWidth)onLoad();
+  if(typeof ResizeObserver==='function')new ResizeObserver(measure).observe(wrap);
+  const save=()=>{
+    clearTimeout(saveT);
+    saveT=setTimeout(()=>{
+      if(!ready||!wide())return;
+      const k=Math.round(s/base()*100)/100;userK=(k>1.04&&k<=5)?k:null;
+      try{if(userK)localStorage.setItem(JY_PV_KEY,String(userK));else localStorage.removeItem(JY_PV_KEY);}catch(e){}
+    },250);
+  };
+  // масштаб вокруг точки (px,py — от центра окна): то, что под курсором, остаётся под курсором
+  const zoomAt=(f,px,py)=>{
+    if(!ready)return;
+    const ns=Math.max(minS(),Math.min(maxS(),s*f));f=ns/s;if(Math.abs(f-1)<1e-4)return;
+    cx=px-(px-cx)*f;cy=py-(py-cy)*f;s=ns;clamp();draw();save();
+  };
+  const rel=e=>{const r=wrap.getBoundingClientRect();return {x:e.clientX-r.left-r.width/2,y:e.clientY-r.top-r.height/2};};
+  const rotBy=d=>{
+    if(!ready)return;
+    const k=s/lastBase;rot=((rot+d)%360+360)%360;lastBase=base();s=Math.max(minS(),Math.min(maxS(),lastBase*k));cx=0;cy=0;clamp();draw();
+  };
+  const fitToggle=()=>{
+    if(!ready)return;
+    const atBase=Math.abs(s/base()-1)<0.02;
+    s=(atBase&&wide())?fitAll():base();cx=0;cy=0;clamp();draw();
+    userK=null;clearTimeout(saveT);try{localStorage.removeItem(JY_PV_KEY);}catch(e){}
+  };
+
+  /* кнопки поверх фото: к «повернуть» добавляются масштаб, «вписать» и «на весь экран» */
+  const bar=pc.querySelector('.obig-rotate');
+  if(bar&&!bar.querySelector('.jy-pvz')){
+    const mkb=(txt,ttl,fn,cls)=>{const b=document.createElement('button');b.type='button';b.className='btn sm jy-pvz'+(cls?' '+cls:'');b.textContent=txt;b.title=ttl;
+      b.onclick=e=>{e.stopPropagation();fn();};return b;};
+    const bL=bar.querySelector('#orotL'),bR=bar.querySelector('#orotR');
+    bar.insertBefore(mkb('−','Уменьшить',()=>zoomAt(1/1.25,0,0)),bar.firstChild);
+    bar.insertBefore(mkb('+','Увеличить',()=>zoomAt(1.25,0,0)),bL||null);
+    bar.insertBefore(mkb('⤢','Вписать: по ширине окна / фото целиком. Сбрасывает запомненный масштаб',fitToggle),bL||null);
+    if(bL){bL.textContent='↺';bL.title='Повернуть влево';bL.onclick=e=>{e.stopPropagation();rotBy(-90);};}
+    if(bR){bR.textContent='↻';bR.title='Повернуть вправо';bR.onclick=e=>{e.stopPropagation();rotBy(90);};}
+    bar.appendChild(mkb('🔍','Открыть фото на весь экран',()=>{
+      if(img.dataset.oviewphoto&&typeof viewPhoto==='function')viewPhoto(img.dataset.oviewphoto);},'jy-pvfull'));
+  }
+  // «Распознать» и «Фото от другого заказа» — в тот же ряд под фото, а не двумя высокими кнопками на всю ширину
+  if(bar){const ai=pc.querySelector('#oAiRecognize'),sw=pc.querySelector('#oPhotoSwap');
+    if(ai){ai.title=ai.textContent.trim();ai.textContent='🤖 Распознать';bar.appendChild(ai);}
+    if(sw){bar.appendChild(sw);}}
+  wrap.title='Колесо — вверх и вниз · Ctrl + колесо или кнопки − / + — масштаб · мышью фото можно двигать';
+
+  /* мышь и палец */
+  const pts=new Map();let drag=null,pinch=null,moved=false;
+  wrap.addEventListener('pointerdown',e=>{
+    if(e.button||!ready)return;
+    pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pts.size===1){drag={x:e.clientX,y:e.clientY,cx,cy};moved=false;}
+    else if(pts.size===2){const [a,b]=[...pts.values()];pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,s};drag=null;moved=true;}
+    try{wrap.setPointerCapture(e.pointerId);}catch(_){}
+    if(e.pointerType==='mouse')e.preventDefault();
+  });
+  wrap.addEventListener('pointermove',e=>{
+    if(!pts.has(e.pointerId))return;
+    pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pinch&&pts.size>=2){
+      const [a,b]=[...pts.values()],d=Math.hypot(a.x-b.x,a.y-b.y)||1;
+      const m=rel({clientX:(a.x+b.x)/2,clientY:(a.y+b.y)/2});
+      zoomAt(pinch.s*d/pinch.d/s,m.x,m.y);return;
+    }
+    if(!drag)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(Math.abs(dx)>4||Math.abs(dy)>4){moved=true;wrap.classList.add('jy-drag');}
+    if(!moved)return;
+    cx=drag.cx+dx;cy=drag.cy+dy;clamp();draw();
+  });
+  const up=e=>{
+    if(!pts.has(e.pointerId))return;
+    pts.delete(e.pointerId);
+    if(pts.size)return;
+    wrap.classList.remove('jy-drag');
+    const click=!moved&&e.type==='pointerup'&&drag;
+    drag=null;pinch=null;
+    if(!click)return;
+    // щелчок: по ширине → крупнее → ещё крупнее → обратно (как раньше, только вокруг места щелчка)
+    const k=s/base(),p=rel(e);
+    if(k>=2.3){s=base();cx=0;cy=0;clamp();draw();save();}
+    else zoomAt((k<1.3?1.7:2.8)*base()/s,p.x,p.y);
+  };
+  wrap.addEventListener('pointerup',up);
+  wrap.addEventListener('pointercancel',up);
+  wrap.addEventListener('wheel',e=>{
+    if(!ready)return;
+    const u=e.deltaMode===1?32:(e.deltaMode===2?H:1);
+    if(e.ctrlKey||e.metaKey){
+      e.preventDefault();
+      const p=rel(e),dy=Math.max(-60,Math.min(60,e.deltaY*u));
+      zoomAt(Math.exp(-dy*0.0045),p.x,p.y);return;
+    }
+    const overY=bh()*s>H+1,overX=bw()*s>W+1;
+    if(!overY&&!overX)return;                      // фото целиком в окне — пусть листается сама карточка
+    e.preventDefault();
+    let dx=e.deltaX*u,dy=e.deltaY*u;
+    if(e.shiftKey||!overY){dx=dx||dy;dy=0;}
+    cx-=dx;cy-=dy;clamp();draw();
+  },{passive:false});
+}
 function jyCardDress(c){
   const o=c.o,d=c.d,ro=c.ro,code=c.code;
   const first=document.getElementById('o_client');if(!first||typeof CPA_ICO==='undefined')return;
@@ -5039,6 +5193,7 @@ function jyCardDress(c){
     open.onclick=()=>{const m=md.querySelector('#obigMain');
       if(m&&m.dataset.oviewphoto&&typeof viewPhoto==='function')viewPhoto(m.dataset.oviewphoto);else toast('Фото заказа нет');};
     b.querySelector('header').appendChild(open);
+    if(ph.querySelector('#obigMain'))b.classList.add('jy-pvb');
     put(c1,put(b,ph));
   }
   const chatBox=q('o_chat_box'),chatF=chatBox&&chatBox.closest('.field');
@@ -5115,6 +5270,7 @@ function jyCardDress(c){
   body.insertBefore(cols,split);
   split.hidden=true;split.style.display='none';
   if(!c1.children.length)md.classList.add('jy-narrow');
+  else jyCardFit(md,body,cols);
 
   /* --- шапка и подвал --- */
   const head=md.querySelector('.modal-head'),h3=head&&head.querySelector('h3');
@@ -5824,7 +5980,9 @@ function orderModal(id,readonly){
       });
       // зум фото прямо в окне: клик циклически увеличивает (1x → 2x → 3.5x → 1x), можно перетаскивать
       const main=pc.querySelector('#obigMain');
-      if(main){
+      // карточка Jyldam (23.12.2026): фото смотрят в большом окне jyPhotoView; у Барахолки — прежний зум по клику
+      if(main&&!cardBar&&typeof jyPhotoView==='function'){jyPhotoView(pc);}
+      else if(main){
         let zoom=1, panX=0, panY=0, rot=0, dragging=false, moved=false, sx=0, sy=0, spx=0, spy=0;
         const apply=()=>{
           main.style.transform=`scale(${zoom}) translate(${panX}px,${panY}px) rotate(${rot}deg)`;
