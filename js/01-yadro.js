@@ -791,6 +791,14 @@ function courierStatusUnlocker(){
   const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
   return !!r&&/^администратор\s+логистики/i.test(String(r.name||'').trim());
 }
+// Терминалы Kaspi Pay курьеров (создать, вписать ИП и кассира, привязать кодом из SMS, включить) ведут администратор,
+// «Администратор логистики…» и руководитель отдела Fulfillment (слово владельца 23.12.2026). Оплаченный статус
+// в «Заказах» Jyldam это право НЕ открывает. Главное правило — в базе: kaspi_term_admin(); здесь только экран.
+function kaspiTermAdmin(){
+  if(courierStatusUnlocker())return true;
+  const r=(S.roles||[]).find(x=>x.id===(S.me&&S.me.role_id));
+  return /^руководитель\s+отдела\s+ful+fil+ment/i.test(String((r&&r.name)||'').trim());
+}
 // В Fullfilment статус курьера «ОПЛ…» меняет ещё и роль «Статус Проверки» (просьба владельца 06.12.2026);
 // в базе — courier_status_can_unlock_cpa(). Дата доставки доставленного заказа ей по-прежнему закрыта.
 // С 07.12.2026 (решение владельца: «статусы ОПЛ Общие могут менять только эти три роли — чтобы их не изменили на

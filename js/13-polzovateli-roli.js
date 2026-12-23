@@ -962,7 +962,7 @@ function staffModal(id){
       ${isAdmin()?staffViewPrefsHtml(u):''}
       ${holderNow?`<div class="st-sec" id="u_kaspi_sec">Взаиморасчёты: счёт курьеру</div>
       <div class="field full" id="u_kaspi_field"><label>Номер Kaspi курьера — на него приходит счёт, когда курьер сдаёт собранные деньги</label><input id="u_kaspi" inputmode="numeric" ${typeof stCanIssue==="function"&&stCanIssue()?"":"disabled"}><span class="hint">${typeof stCanIssue==="function"&&stCanIssue()?"":"Меняет только тот, у кого право «Взаиморасчёты → редактирование». "}Это не номер терминала Kaspi Pay (его кассир вписывается в блоке «Терминал Kaspi Pay курьера»), не телефон входа и не WhatsApp. Можно оставить пустым.</span></div>`:''}
-      ${(isAdmin()||(typeof courierStatusUnlocker==='function'&&courierStatusUnlocker()))&&u.courier_no?`<div class="st-sec">Терминал Kaspi Pay курьера</div><div class="field full" id="u_kterm"><div class="hint">Загружаем…</div></div>`:''}
+      ${(isAdmin()||(typeof kaspiTermAdmin==='function'&&kaspiTermAdmin()))&&u.courier_no?`<div class="st-sec">Терминал Kaspi Pay курьера</div><div class="field full" id="u_kterm"><div class="hint">Загружаем…</div></div>`:''}
     </div>`,
     async()=>{
       const roleId=val('u_role');
