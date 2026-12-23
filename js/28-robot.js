@@ -148,6 +148,13 @@ function robotDraw(){
         :'<span class="hint" style="margin:0">настройка не найдена</span>'}</div>
     </div>
     <div class="panel" style="margin-bottom:14px">
+      <div class="panel-head" style="flex-wrap:wrap"><h3 style="margin:0;flex:1">WhatsApp: «посылка передана на курьерскую доставку» — Jyldam</h3>
+        ${robotWa&&('courier_notify' in robotWa)&&isAdmin()?`<button class="btn ${robotWa.courier_notify?'ghost':'primary'} sm" id="robWaCurToggle">${robotWa.courier_notify?'⏸ Выключить':'▶ Включить'}</button>`:''}</div>
+      <div style="padding:12px 20px;font-size:14px">${robotWa&&('courier_notify' in robotWa)?(robotWa.courier_notify?'<b style="color:var(--moss)">Включено</b> — ':'<b>Выключено</b> — когда включите, ')
+        +'курьерскому заказу Jyldam (не Барахолка), который склад отсортировал, уходит WhatsApp тем же шаблоном, что кнопка «🚚 Курьерское оповещение» в «Действии» (Настройки → Рассылка WhatsApp). Один раз на заказ, с 9:00 до 21:00; закрытым заказам и заказам без номера не уходит. Ручная рассылка тем же шаблоном заказ не задвоит.'
+        :'<span class="hint" style="margin:0">настройка не найдена</span>'}</div>
+    </div>
+    <div class="panel" style="margin-bottom:14px">
       <div class="panel-head"><h3 style="margin:0;flex:1">Сценарии — что говорит робот</h3>
         ${edit?'<button class="btn primary sm" id="robAdd">＋ Сценарий</button>':''}</div>
       <div class="table-scroll"><table class="resp-table">
@@ -184,6 +191,14 @@ function robotDraw(){
     const {error}=await sb.from('wa_auto_config').update({cpa_post_arrived:on,updated_at:new Date(nowMs()).toISOString()}).eq('id',1);
     if(error){toast('Не сохранилось: '+error.message,6000);return;}
     logAction('update','wa_auto_config',{entity_label:on?'WhatsApp «в отделении» для Fullfilment включён':'WhatsApp «в отделении» для Fullfilment выключен'});
+    toast(on?'Включено':'Выключено');re();
+  };
+  if($('robWaCurToggle'))$('robWaCurToggle').onclick=async()=>{
+    const on=!robotWa.courier_notify;
+    if(on&&!confirm('Включить WhatsApp «посылка передана на курьерскую доставку» для курьерских заказов Jyldam?\n\nСообщения платные и уходят клиентам автоматически, когда склад отсортировал заказ.'))return;
+    const {error}=await sb.from('wa_auto_config').update({courier_notify:on,updated_at:new Date(nowMs()).toISOString()}).eq('id',1);
+    if(error){toast('Не сохранилось: '+error.message,6000);return;}
+    logAction('update','wa_auto_config',{entity_label:on?'WhatsApp «курьерская доставка» для Jyldam включён':'WhatsApp «курьерская доставка» для Jyldam выключен'});
     toast(on?'Включено':'Выключено');re();
   };
   if($('robParSave'))$('robParSave').onclick=async()=>{
