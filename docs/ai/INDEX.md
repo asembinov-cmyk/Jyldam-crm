@@ -55,4 +55,5 @@
 
 - `docs/ai/modules/whatsapp-assistant.md` ← новое по ассистенту WhatsApp с 20.12.2026
 - `docs/ai/modules/leadvertex-kaztrade.md` ← Казтрейд: забор заказов из LeadVertex (с 23.12.2026)
+- `docs/ai/modules/leadvertex-alliance.md` ← Альянс: трек и «Отправлен» в их LeadVertex (с 24.12.2026)
   (история — разделы 16, 17, 22 архива пока не перенесена).
