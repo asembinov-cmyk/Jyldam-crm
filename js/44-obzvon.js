@@ -312,7 +312,7 @@ async function cdIncoming(d){
 }
 function cdCallOpen(c){
   const b=document.getElementById('cdCallBar');if(b)b.remove();
-  if(c&&c.kind==='orders'){if(typeof orderModal==='function')orderModal(c.order);return;}
+  if(c&&c.kind==='orders'){cdJyOpen(c.order,c.code);return;}
   if(c&&c.row&&typeof inbCardModal==='function')inbCardModal(c.row);
 }
 
@@ -348,10 +348,24 @@ async function cdAnyOpen(c){
   if(document.querySelector('.overlay .modal')){cdAnyBar(c);return;}
   cdAnyGo(c.rows[0]);
 }
+/* ЗАКАЗ JYLDAM ПО ВХОДЯЩЕМУ ЗВОНКУ (23.12.2026). В памяти его может не быть: заказ старше загруженного периода
+   или у оператора нет раздела «Заказы» (входящая линия Fullfilment — решение владельца: карточку показывать,
+   только на просмотр). Раньше в этом случае открывалась пустая форма нового заказа либо ничего.
+   Читаем из базы: с правом на «Заказы» — кладём в память и открываем как обычно, без права — на просмотр. */
+async function cdJyOpen(id,code){
+  if(typeof orderModal!=='function'||!id)return;
+  if((S.orders||[]).some(x=>x.id===id)){orderModal(id);return;}
+  let o=null;
+  try{const {data,error}=await sb.from('orders').select('*').eq('id',id).maybeSingle();if(!error&&data)o=data;}catch(e){}
+  if(!o){toast('Заказ '+(code||'')+' не удалось открыть — найдите его поиском',6000);return;}
+  const bar=typeof isBaraholkaOrder==='function'&&isBaraholkaOrder(o);
+  if(typeof canOrder==='function'&&canOrder('view',bar)&&typeof histMerge==='function'){histMerge('orders',[o]);orderModal(id);}
+  else orderModal(o,true);
+}
 async function cdAnyGo(r){
   const b=document.getElementById('cdCallBar');if(b)b.remove();
   if(!r)return;
-  if(r.kind==='orders'){if(typeof orderModal==='function')orderModal(r.id);return;}
+  if(r.kind==='orders'){cdJyOpen(r.id,r.code);return;}
   let o=(S.inbound_orders||[]).find(x=>x.id===r.id)||null;
   if(!o){
     try{const {data,error}=await sb.from('inbound_orders').select(typeof INB_SEL_COLS==='string'?INB_SEL_COLS:'*').eq('id',r.id).maybeSingle();if(!error&&data)o=data;}catch(e){}

@@ -5192,7 +5192,11 @@ function jyCardDress(c){
   const tick=setInterval(()=>{if(!document.body.contains(md)){clearInterval(tick);return;}sync();},500);
 }
 function orderModal(id,readonly){
-  const o=id?S.orders.find(x=>x.id===id):null;
+  // карточку можно открыть и САМИМ ЗАКАЗОМ (объектом) — только на просмотр: так её открывает входящий звонок
+  // оператору, у которого нет раздела «Заказы» (cdJyOpen, js/44). В S.orders такой заказ не кладём.
+  const byRow=!!(id&&typeof id==='object');
+  const o=byRow?id:(id?S.orders.find(x=>x.id===id):null);
+  if(byRow){id=o.id;readonly=true;}
   const today=localToday();
   const code=o?o.code:genOrderCode();
   const d=o||{code,sender:'',partner_id:'',pickup_date:today,weight:'',client:'',phone:'',courier_city_id:'',pickup_city_id:'',address:'',qty:'',status_id:defaultOrderStatusId(),delivery_id:'',index:'',track:'',sales_id:'',processor_id:'',cost:'',pay_date:'',post_ip_id:'',order_courier_id:''};
