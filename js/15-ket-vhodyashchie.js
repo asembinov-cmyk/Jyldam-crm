@@ -313,6 +313,9 @@ const INB_SORT={
   check_status:{emb:'chk:extra_statuses!inbound_orders_check_status_id_fkey(name)',ord:'chk(name)'},
   control_status:{emb:'ctl:extra_statuses!inbound_orders_control_status_id_fkey(name)',ord:'ctl(name)'},
   district:{emb:'dst:districts!inbound_orders_district_id_fkey(name)',ord:'dst(name)'},
+  // «Товар» (24.12.2026, просьба владельца — как во «Всех заказах»): состав заказа А→Я, заказы без состава — в конце.
+  // Считает база: связь goods_line → представление inbound_goods_sort (db/237), текст тот же, что в ячейке.
+  goods:{emb:'gs:goods_line(goods)',ord:'gs(goods)'},
 };
 function inbSortOn(){return !!(inbSort&&inbSort.key&&INB_SORT[inbSort.key]);}
 function inbSortBtn(key){
