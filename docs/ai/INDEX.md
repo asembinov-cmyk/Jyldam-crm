@@ -57,4 +57,5 @@
 - `docs/ai/modules/leadvertex-kaztrade.md` ← Казтрейд: забор заказов из LeadVertex (с 23.12.2026)
 - `docs/ai/modules/leadvertex-alliance.md` ← Альянс: трек и «Отправлен» в их LeadVertex (с 24.12.2026)
 - `docs/ai/modules/courier-cities.md` ← курьерские города: три таблицы, как добавить город, что править в документации API (24.12.2026)
+- `docs/ai/modules/vse-zakazy.md` ← «Все заказы»: дата хранения, рассылка «Заказ прибыл» (с 24.12.2026)
   (история — разделы 16, 17, 22 архива пока не перенесена).

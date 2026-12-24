@@ -262,15 +262,18 @@ async function inbWaNotify(key){
   let rows;
   try{rows=await inbSelectedRows();}
   catch(e){waBlockModal('Заказы не прочитаны','Не удалось прочитать отмеченные заказы: '+esc(dbErrText(e)));return;}
+  return waNotifySelection(key,{rows:inbWaRows(rows),section:'cpa'});
+}
+// заказы Fullfilment в том виде, в каком их читают подстановки рассылки (js/21); ими же шлют «Все заказы» (js/48)
+function inbWaRows(rows){
   refreshInboundLookups();
   const shop=o=>{const s=inboundOrderShopLabel(o);return (s==='—'||s==='ещё не привязан')?'':s;};
-  const list=rows.map(o=>{
+  return rows.map(o=>{
     const sum=inbTotalSum(o);                // в сообщение клиенту идёт «Сумма итого»
     return {id:null,_inb:o.id,code:String(o.code||o.external_id||''),client:o.client||'',phone:o.phone||'',
       track:o.kz_code||'',index:inbIdx(o),address:o.address||'',deliver_date:inbDeliveryDay(o),
       order_sum:sum,cost:sum,sender:shop(o),_city:o.city||''};
   });
-  return waNotifySelection(key,{rows:list,section:'cpa'});
 }
 
 /* МАССОВОЕ ПРИСВОЕНИЕ ИП. ИП — из справочника «ИП для Почты»; в заказ пишется и ссылка

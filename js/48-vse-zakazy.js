@@ -11,7 +11,7 @@ function oaDkLock(){const v=(typeof viewPrefs==='function'&&viewPrefs('cpa').dk)
    «На доставке сегодня». Считает база (orders_all_list): фильтр, которого у раздела нет (админ логистики, внешний ID
    партнёра — только у Fullfilment), убирает из списка заказы других разделов. Как в Fullfilment, статусы KET, курьер,
    внешний ID, даты доставки и оплаты и поиск от 3 знаков снимают дату добавления «по умолчанию» (сегодня). */
-function oaFresh(){return {q:'',section:'',delivery:'',from:'',to:'',addDef:true,dfrom:'',dto:'',pfrom:'',pto:'',
+function oaFresh(){return {q:'',section:'',delivery:'',from:'',to:'',addDef:true,dfrom:'',dto:'',pfrom:'',pto:'',sfrom:'',sto:'',
   partners:[],ks:[],kz:[],cst:[],cno:[],admins:[],cities:[],pext:'',ost:[],post:[],chk:[],ctl:[],pip:[],kps:[]};}
 let oaF=oaFresh(),oaCityLabels={},oaPage=1,oaPer=50,oaSort={key:'',dir:1},oaData=null,oaLoading=null,oaInit=false,oaSeq=0;
 function ordersAllCan(){
@@ -25,11 +25,11 @@ const OA_PER=(typeof ORDERS_PAGE_SIZES!=='undefined')?ORDERS_PAGE_SIZES:[50,100,
 const OA_SORT={'Раздел':'sec','ID':'code','Создан':'created','Доставка':'dday','Отправитель':'who','Клиент':'client','Товар':'goods','Телефон':'phone',
   'Город':'city','Тип доставки':'dk','Статус заказа':'st','Статус отправки':'ks','Статус посылки':'kz','Статус почты':'post',
   'Статус курьера':'cst','Статус проверки':'chk','Статус контроля':'ctl','Курьер':'cno','Админ логистики':'adm','Сумма':'amount',
-  'Дата оплаты':'pay','Трек':'track'};
+  'Дата оплаты':'pay','Дата хранения':'stor','Трек':'track'};
 // столбцы можно переставлять мышкой (15.12.2026): порядок — у каждого сотрудника свой (userPref 'oaColOrder')
 const OA_COLS=["Раздел","ID","Создан","Доставка","Отправитель","Клиент","Товар","Телефон","Город","Тип доставки","Статус заказа","Статус заборщика",
   "Статус отправки","Статус посылки","Статус почты","Статус курьера","Статус проверки","Статус контроля","Курьер","Админ логистики","Сумма",
-  "Дата оплаты","Статус оплаты Pay","Трек","Комментарий"];
+  "Дата оплаты","Дата хранения","Статус оплаты Pay","Трек","Комментарий"];
 let oaColOrder=null;
 function oaCols(){
   if(!oaColOrder){let o=typeof userPref==='function'?userPref('oaColOrder'):undefined;
@@ -53,11 +53,11 @@ function oaListTerms(){
 }
 function oaPext(){return String(oaF.pext||'').split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean).slice(0,500);}
 // дата добавления «по умолчанию» (сегодня) снимается фильтрами, которые ищут по всем датам — как в Fullfilment
-function oaAddOff(){return oaF.addDef&&!!(oaF.ks.length||oaF.kz.length||oaF.cno.length||oaPext().length||oaF.dfrom||oaF.dto||oaF.pfrom||oaF.pto||String(oaF.q||'').trim().length>=3);}
+function oaAddOff(){return oaF.addDef&&!!(oaF.ks.length||oaF.kz.length||oaF.cno.length||oaPext().length||oaF.dfrom||oaF.dto||oaF.pfrom||oaF.pto||oaF.sfrom||oaF.sto||String(oaF.q||'').trim().length>=3);}
 function oaPipName(id){if(id==='-')return 'не указан';const ip=(S.post_ips||[]).find(x=>x.id===id);return (ip&&ip.name)||'—';}
 function oaParams(){
   const ql=oaListTerms(),off=oaAddOff(),p={q:ql?'':oaF.q,section:oaF.section,delivery:oaDkLock()||oaF.delivery,from:off?'':oaF.from,to:off?'':oaF.to,
-    dfrom:oaF.dfrom,dto:oaF.dto,pfrom:oaF.pfrom,pto:oaF.pto,limit:oaPer,offset:(oaPage-1)*oaPer};
+    dfrom:oaF.dfrom,dto:oaF.dto,pfrom:oaF.pfrom,pto:oaF.pto,sfrom:oaF.sfrom||'',sto:oaF.sto||'',limit:oaPer,offset:(oaPage-1)*oaPer};
   if(ql)p.qlist=ql;
   if(oaSort.key){p.sort=oaSort.key;p.dir=String(oaSort.dir);}
   ['partners','ks','kz','cst','cno','admins'].forEach(k=>{if(oaF[k].length)p[k]=oaF[k];});
@@ -91,6 +91,9 @@ function oaDrValue(k){
   const T=(f,t)=>typeof inbDrText==='function'?inbDrText(f,t):(f||t?(f||'…')+' — '+(t||'…'):'');
   if(k==='add'){const off=oaAddOff(),t=off?'':T(oaF.from,oaF.to);
     return {name:'Добавлен',on:!!t,text:t||'любая',title:off?'Дата добавления не действует: выбранные фильтры ищут по всем датам':'Дата добавления заказа'};}
+  // «Хранение» (24.12.2026, просьба отдела почты): день, когда заказ перевели в статус посылки «Хранение» (storage_at, db/236)
+  if(k==='stor'){const t=T(oaF.sfrom||'',oaF.sto||'');
+    return {name:'Хранение',on:!!t,text:t||'любая',title:'Дата хранения: когда заказ перевели в статус посылки «Хранение»'};}
   const f=k==='del'?oaF.dfrom:oaF.pfrom,to=k==='del'?oaF.dto:oaF.pto,t=T(f,to);
   return {name:k==='del'?'Доставка':'Оплата',on:!!t,text:t||'любая',title:k==='del'?'Дата доставки':'Дата оплаты'};
 }
@@ -217,6 +220,7 @@ function oaRowHtml(r,i){
   c['Админ логистики']=`<td data-label="Админ логистики">${esc(r.adm||'—')}${r.oper?`<small class="cell-time">оператор ${esc(r.oper)}</small>`:''}</td>`;
   c['Сумма']=`<td data-label="Сумма">${oaSumWrap(r,r.paid?'<span class="wh-cat">оплачено отправителем</span>':(r.amount!=null?(disc?'<b class="sum-diff">':'')+Math.round(r.amount).toLocaleString('ru-RU')+' ₸'+(disc?'</b>':''):'—'))}${disc?`<small class="cell-time">без скидки ${Math.round(+r.price).toLocaleString('ru-RU')}</small>`:''}</td>`;
   c['Дата оплаты']=`<td data-label="Дата оплаты">${oaDay(r.pay)}</td>`;
+  c['Дата хранения']=`<td data-label="Дата хранения" title="Когда заказ перевели в статус посылки «Хранение»">${r.stor&&typeof extraStatusAtText==='function'?esc(extraStatusAtText(r.stor)):'—'}</td>`;
   c['Статус оплаты Pay']=typeof kpsCell==='function'?kpsCell(r.sec==='cpa'?'cpa':'orders',r):'<td data-label="Статус оплаты Pay">—</td>';
   c['Трек']=`<td data-label="Трек">${r.track?`<span class="id-copy">${esc(r.track)}${typeof copyBtn==='function'?copyBtn(r.track):''}</span>`:'—'}</td>`;
   c['Комментарий']=`<td data-label="Комментарий">${note?`<span class="oa-note" title="${esc(note)}">${esc(note)}</span>`:'—'}</td>`;
@@ -453,6 +457,7 @@ function oaActHtml(){
       ${typeof finPostCan==='function'&&finPostCan()?'<button type="button" class="act-item" id="oaActFin">🏦 Провести в «Движение денежных средств»</button><span class="act-note">Jyldam и Fullfilment одним окном: отмеченные заказы, а без отметок — весь отбор.</span>':''}
       ${edit&&typeof payregPick==='function'?'<button type="button" class="act-item" id="oaActPayreg" title="Реестр платежей Казпочты (код 5652): по треку ставит «Оплачен», дату оплаты и ИИН покупателя, сверяет суммы">📥 Загрузить реестр платежей</button>':''}
       ${typeof postBreakdownOpen==='function'?'<button type="button" class="act-item" id="oaActPostBr" title="Как в KET: сумма оплаченных почтовых заказов по каждому ИП и партнёру — Jyldam и Fullfilment вместе">🧾 Расшифровка почты</button>':''}
+      ${typeof waNotifySelection==='function'&&typeof isStaff==='function'&&isStaff()?'<button type="button" class="act-item" id="oaActArrived" title="WhatsApp «Прибыл заказ» получателям отмеченных почтовых заказов с треком — Jyldam, Барахолка и Fullfilment одним нажатием">📦 Заказ прибыл</button><span class="act-note">WhatsApp получателям отмеченных почтовых заказов с треком — все разделы сразу. Кому уже уходило — пропускаются.</span>':''}
       ${typeof robotQueueAll==='function'&&typeof robotCanQueue==='function'&&robotCanQueue()?'<button type="button" class="act-item" id="oaActRobot" title="Поставить отмеченные заказы в очередь робота-обзвона — Jyldam и Fullfilment">🤖 Робот-обзвон</button>':''}
       <button type="button" class="act-item" id="oaActNone">☐ Снять все отметки</button>
     </span></span>`;
@@ -483,7 +488,58 @@ function oaActBind(){
   };
   if($('oaActRobot'))$('oaActRobot').onclick=()=>{const all=[...oaSel.values()];
     robotQueueAll(all.filter(r=>r&&r.sec==='cpa').map(r=>r.id),all.filter(r=>r&&r.sec!=='cpa').map(r=>r.id));};
+  if($('oaActArrived'))$('oaActArrived').onclick=()=>oaArrived();
   $('oaActNone').onclick=()=>{oaSel.clear();renderOrdersAll();};
+}
+/* «ЗАКАЗ ПРИБЫЛ» ИЗ «ВСЕХ ЗАКАЗОВ» (24.12.2026, просьба отдела почты: «буду все отправлять одновременно»).
+   Та же рассылка, что кнопка «Прибыл заказ» в разделах (js/21, waNotifySelection): шаблон кнопки, проверка «кому уже
+   уходило», подтверждение с числом сообщений и очередь сервера — оттуда. Здесь только сбор: отмеченные заказы читаются
+   из своих таблиц и делятся на Fullfilment, Jyldam и Барахолку — шаблон у раздела свой (Настройки → Рассылка WhatsApp),
+   поэтому подтверждений до трёх, по одному на раздел; следующее появляется, когда закрыто окно предыдущего.
+   Уходит только почтовым заказам с треком: курьерские и без трека пропускаются, сколько — видно в подсказке. */
+let _oaArrBusy=false;
+async function oaArrived(){
+  if(_oaArrBusy)return;
+  if(typeof waNotifySelection!=='function'){toast('Рассылка ещё не загрузилась — обновите страницу');return;}
+  const sel=[...oaSel.values()].filter(x=>x&&x.id);
+  if(!sel.length){waBlockModal('Заказы не отмечены','Отметьте заказы галочками в первой колонке — рассылка идёт только по отмеченным.');return;}
+  _oaArrBusy=true;
+  try{
+    const mail=sel.filter(x=>x.dk==='mail');
+    if(!mail.length){waBlockModal('Не на что отправлять',`Среди отмеченных заказов (${sel.length}) нет почтовых: «Заказ прибыл» уходит только почтовым заказам с треком.`);return;}
+    if(mail.length>400)toast(`Читаем отмеченные заказы: ${mail.length.toLocaleString('ru-RU')}…`,20000);
+    const read=async(table,cols,ids,memList)=>{
+      const mem=new Map((memList||[]).map(o=>[o.id,o])),out=ids.map(id=>mem.get(id)).filter(Boolean),miss=ids.filter(id=>!mem.has(id));
+      for(let i=0;i<miss.length;i+=200){
+        const {data,error}=await sb.from(table).select(cols).in('id',miss.slice(i,i+200));
+        if(error)throw error;
+        (data||[]).forEach(o=>out.push(o));
+      }
+      return out;
+    };
+    let cpa,ord;
+    try{
+      cpa=await read('inbound_orders',typeof INB_SEL_COLS!=='undefined'?INB_SEL_COLS:'*',mail.filter(x=>x.sec==='cpa').map(x=>x.id),S.inbound_orders);
+      ord=await read('orders','*',mail.filter(x=>x.sec!=='cpa').map(x=>x.id),S.orders);
+    }catch(e){waBlockModal('Заказы не прочитаны','Не удалось прочитать отмеченные заказы: '+esc(dbErrText(e)));return;}
+    const hasTrack=t=>!!String(t||'').trim();
+    const isBar=o=>typeof isBaraholkaOrder==='function'?isBaraholkaOrder(o):o.calc_group==='baraholka';
+    const cpaOk=cpa.filter(o=>hasTrack(o.kz_code)),ordOk=ord.filter(o=>hasTrack(o.track));
+    const bar=ordOk.filter(isBar),jy=ordOk.filter(o=>!isBar(o));
+    const total=cpaOk.length+bar.length+jy.length,noTrack=cpa.length+ord.length-total,cour=sel.length-mail.length;
+    const skipNote=[cour?`курьерских — ${cour}`:'',noTrack?`без трека — ${noTrack}`:''].filter(Boolean).join(', ');
+    if(!total){waBlockModal('Не на что отправлять',`У отмеченных почтовых заказов (${mail.length}) нет трек-номера — «Заказ прибыл» без трека не уходит.`);return;}
+    const cfg=typeof waCfgLoad==='function'?await waCfgLoad():null,mainKey=cfg&&cfg.arrived_main&&cfg.arrived_main.template?'arrived_main':'';
+    const parts=[
+      cpaOk.length?['Fullfilment',cpaOk.length,()=>waNotifySelection('arrived',{rows:inbWaRows(cpaOk),section:'cpa'})]:null,
+      jy.length?['Jyldam',jy.length,()=>waNotifySelection('arrived',null,{rows:jy,tag:'Jyldam',...(mainKey?{cfgKey:mainKey}:{})})]:null,
+      bar.length?['Барахолка',bar.length,()=>waNotifySelection('arrived',null,{rows:bar,tag:'Барахолка'})]:null,
+    ].filter(Boolean);
+    toast(`«Заказ прибыл»: ${parts.map(p=>p[0]+' — '+p[1]).join(', ')}`+(skipNote?`. Не уйдут: ${skipNote}`:''),9000);
+    // окно итога предыдущего раздела должно быть закрыто — иначе следующее подтверждение легло бы поверх него
+    const closed=()=>new Promise(res=>{const t=setInterval(()=>{if(!document.querySelector('.overlay')){clearInterval(t);res();}},250);});
+    for(const p of parts){await closed();await p[2]();}
+  }finally{_oaArrBusy=false;}
 }
 /* «ПРОВЕСТИ В ДДС» ИЗ «ВСЕХ ЗАКАЗОВ» (10.12.2026, просьба владельца): почта Jyldam и Fullfilment одним окном.
    Отмеченные заказы, а без отметок — весь отбор (номера отдаёт база, ids:true). Заказы делятся по таблицам:
@@ -625,12 +681,12 @@ async function oaExport(){
   const dt=v=>{if(!v)return '';const x=String(v).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(x)?x.slice(8,10)+'.'+x.slice(5,7)+'.'+x.slice(0,4):String(v);};
   const tm=v=>{const t=typeof fmtDateTime==='function'&&v?fmtDateTime(v):'';return t||dt(v);};
   const ph=r=>!r.phone?'':(r.sec==='cpa'&&typeof inbPhoneOut==='function'?inbPhoneOut(r.phone,oaPhoneOpen(r)):String(r.phone));
-  const head=['Раздел','ID','Трек','Внешний ID','Внешний ID партнёра','Создан','Дата доставки','Отправитель','Клиент','Товар','Телефон','Город','Тип доставки','ИП','Статус заказа','Статус заборщика','Статус отправки','Статус посылки','Статус почты','Статус курьера','Статус курьера поставлен','Время к статусу','Статус проверки','Статус контроля','Курьер','Админ логистики','Оператор логистики','Сумма','Оплачено отправителем','Дата оплаты','Комментарий','Комментарий курьера'];
+  const head=['Раздел','ID','Трек','Внешний ID','Внешний ID партнёра','Создан','Дата доставки','Отправитель','Клиент','Товар','Телефон','Город','Тип доставки','ИП','Статус заказа','Статус заборщика','Статус отправки','Статус посылки','Статус почты','Статус курьера','Статус курьера поставлен','Время к статусу','Статус проверки','Статус контроля','Курьер','Админ логистики','Оператор логистики','Сумма','Оплачено отправителем','Дата оплаты','Дата хранения','Комментарий','Комментарий курьера'];
   const aoa=[head].concat(rows.map(r=>[OA_SEC[r.sec]||r.sec,r.code||'',r.track||'',r.ext||'',r.pext||'',tm(r.created_at),dt(r.dday),r.who||'',r.client||'',oaGoodsText(r)||'',ph(r),oaCity(r),
     r.dk==='mail'?'Почтовая':r.dk==='courier'?'Курьерская':'',r.pip?oaPipName(r.pip):'',oaStatus(r),oaPickupSt(r),
     r.ks!=null&&r.ks!==''?ketSendLabel(r.ks):'',r.kz!=null&&r.kz!==''?ketKzLabel(r.kz):'',r.post||'',
     r.cst?extraStatusName(r.cst):'',r.cst&&r.cst_at?tm(r.cst_at):'',r.ctime||'',oaXSt(r,'check'),oaXSt(r,'control'),
-    r.courier_no?oaCnoName(r.courier_no):'',r.adm||'',r.oper||'',r.paid?0:(r.amount!=null?Math.round(+r.amount):''),r.paid?'да':'',dt(r.pay),r.note||'',r.cnote||'']));
+    r.courier_no?oaCnoName(r.courier_no):'',r.adm||'',r.oper||'',r.paid?0:(r.amount!=null?Math.round(+r.amount):''),r.paid?'да':'',dt(r.pay),r.stor?tm(r.stor):'',r.note||'',r.cnote||'']));
   const ws=XLSX.utils.aoa_to_sheet(aoa);
   if(typeof xlsxAutoCols==='function')ws['!cols']=xlsxAutoCols(aoa,8,50);
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Все заказы');
@@ -681,7 +737,7 @@ function renderOrdersAll(){
         <button type="button" id="oaAdmin" class="inbf-pick${oaF.admins.length?' on':''}" title="Админ логистики — есть только у заказов Fullfilment">${esc(oaPickLabel('Админ логистики',oaF.admins,n=>n==='-'?'не назначен':n))}</button>
         <input id="oaPext" class="inb-fpe${oaPext().length?' on':''}" placeholder="Внешний ID партнёра" title="Внешний ID заказа у партнёра (только Fullfilment): можно несколько через пробел или запятую. Ищет по всем датам, применяется по Enter" value="${esc(oaF.pext||'')}">
       </div>
-      <div class="inb-dr-row">${['add','del','pay'].map(k=>{const v=oaDrValue(k);
+      <div class="inb-dr-row">${['add','del','pay','stor'].map(k=>{const v=oaDrValue(k);
         return `<button type="button" class="inb-dr${v.on?' on':''}" data-oadr="${k}" title="${esc(v.title)}"><span class="inb-dr-ic" aria-hidden="true"></span><span class="inb-dr-k">${esc(v.name)}</span><span class="inb-dr-v">${esc(v.text)}</span>${v.on?'<span class="inb-dr-x" data-oadrx="'+k+'" title="Снять">×</span>':''}</button>`;}).join('')}
         ${oaDkLock()==='mail'?'':`<label class="inb-ontoday${oaOnToday()?' on':''}" title="Курьерские · статус отправки «Отправлен» · статус посылки «На доставку» · дата доставки сегодня"><input type="checkbox" id="oaOnToday" ${oaOnToday()?'checked':''}> На доставке сегодня</label>`}
         <button type="button" class="btn ghost sm oa-clear" id="oaReset" title="Снять все фильтры">× Сбросить</button>
@@ -799,11 +855,11 @@ function renderOrdersAll(){
   pe.onchange=()=>{if(pe.value.trim()!==oaF.pext){oaF.pext=pe.value.trim();go();}};
   document.querySelectorAll('[data-oadr]').forEach(b=>b.onclick=e=>{
     if(e.target.closest('[data-oadrx]'))return;e.stopPropagation();const k=b.dataset.oadr;
-    const F=k==='add'?['from','to']:k==='del'?['dfrom','dto']:['pfrom','pto'];
+    const F=k==='add'?['from','to']:k==='del'?['dfrom','dto']:k==='stor'?['sfrom','sto']:['pfrom','pto'];
     inbDateRangePop(b,{kind:k,from:oaF[F[0]],to:oaF[F[1]],anyOn:k==='add'&&!oaF.from&&!oaF.to,
       onApply:(f,t,pk)=>{if(pk==='def'){f=localDaysAgo(1);t=localToday();}oaF[F[0]]=f||'';oaF[F[1]]=t||'';if(k==='add')oaF.addDef=false;go();}});});
   document.querySelectorAll('[data-oadrx]').forEach(x=>x.onclick=e=>{e.stopPropagation();const k=x.dataset.oadrx;
-    if(k==='add'){oaF.from='';oaF.to='';oaF.addDef=false;}else if(k==='del'){oaF.dfrom='';oaF.dto='';}else{oaF.pfrom='';oaF.pto='';}go();});
+    if(k==='add'){oaF.from='';oaF.to='';oaF.addDef=false;}else if(k==='del'){oaF.dfrom='';oaF.dto='';}else if(k==='stor'){oaF.sfrom='';oaF.sto='';}else{oaF.pfrom='';oaF.pto='';}go();});
   if($('oaOnToday'))$('oaOnToday').onchange=e=>{const on=e.target.checked;
     if(on){oaF.delivery='courier';oaF.ks=['0'];oaF.kz=['2'];oaF.dfrom=td;oaF.dto=td;}
     else{oaF.delivery='';oaF.ks=[];oaF.kz=[];oaF.dfrom='';oaF.dto='';}go();};
