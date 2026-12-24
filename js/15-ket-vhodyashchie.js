@@ -266,6 +266,20 @@ function inbCourierStPicked(){return String(inbFilter.courierStatus||'').split('
    Поэтому кнопки «Все даты» больше нет: она выкачивала в браузер всю историю (сто тысяч заказов), а нужна была
    как раз затем, чтобы найти старый заказ. Заданные руками даты «Добавлен: с — по» главнее. */
 function inbSearchAllDates(){return String(inbFilter.q||'').replace(/\s/g,'').length>=3;}
+/* (24.12.2026) ПОКА ЧЕЛОВЕК ПЕЧАТАЕТ, ПОИСК НЕ ЗАПУСКАЕТСЯ ПО КОРОТКОМУ КУСКУ ЦИФР.
+   Поиск шёл на каждую набранную цифру: по 3–4 цифрам телефона база находила тысячи заказов за все
+   даты и отдавала их страницами, пока человек ещё набирал номер. Запросы по полному номеру из-за
+   этого шли по 3–7 секунд, а подсчёт обрывался по времени — на экране «поиск завис и ничего не нашёл».
+   Строка только из цифр (и знаков телефона), в которой цифр меньше шести, во время набора не ищется;
+   Enter или уход из поля ищут как раньше — короткий ID по-прежнему находится. Когда весь список уже
+   в памяти (отбор идёт на экране, базу не спрашиваем), ничего не придерживаем. */
+const INB_Q_MIN_DIGITS=6;
+function inbQHold(v){
+  if(S.inbound_full_loaded)return false;
+  const s=String(v||'').trim();
+  if(!s||/[^\d\s+()\-]/.test(s))return false;
+  return s.replace(/\D/g,'').length<INB_Q_MIN_DIGITS;
+}
 function inbPartnerFilterIds(){
   let ids=null;
   {const pk=inbPartnerPicked();if(pk.length)ids=pk;}
@@ -2023,6 +2037,7 @@ function drawInboundOrders(){
         <input class="search" id="inbq" placeholder="Поиск: ID, трек, ФИО, телефон… можно списком через пробел или запятую, хоть тысячу" value="${esc(inbFilter.q)}">
         ${typeof inbActHtml==='function'?inbActHtml():''}
       </div>
+      <div class="hint" id="inbqHint" style="display:none;margin:-10px 0 -4px">Наберите от ${INB_Q_MIN_DIGITS} цифр или нажмите Enter — тогда начнётся поиск.</div>
       <div class="inbf-grid">
         <button type="button" id="inbpartner" class="inbf-pick${inbPartnerPicked().length?' on':''}" title="Партнёр: можно отметить нескольких">${esc(typeof inbPartnerLabel==='function'?inbPartnerLabel():'Все партнёры')}</button>
         <select id="inbdelivery"><option value="">Все типы доставки</option>
@@ -2182,8 +2197,14 @@ ${INB_ORDER_STATUS_ON?`<button type="button" id="inborderstatus" class="inbf-pic
     if(fid){const el=$(fid);if(el){el.focus();try{el.setSelectionRange(a,b==null?a:b);}catch(e){}}}
   };
   if($('inbq')){
-    $('inbq').oninput=e=>{inbFilter.q=e.target.value;clearTimeout(_inbQTimer);_inbQTimer=setTimeout(redraw,350);};
-    $('inbq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(_inbQTimer);inbFilter.q=e.target.value;redraw();}};
+    // короткий кусок цифр во время набора не ищем (inbQHold); подсказка под строкой говорит, чего ждём
+    const qHint=on=>{const h=$('inbqHint');if(h)h.style.display=on?'':'none';};
+    $('inbq').oninput=e=>{clearTimeout(_inbQTimer);const v=e.target.value;
+      if(inbQHold(v)){qHint(v!==inbFilter.q);return;}
+      qHint(false);inbFilter.q=v;_inbQTimer=setTimeout(redraw,350);};
+    $('inbq').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(_inbQTimer);qHint(false);inbFilter.q=e.target.value;redraw();}};
+    // ушли из поля с набранным, но не искавшимся значением — ищем: иначе следующая перерисовка молча стёрла бы набранное
+    $('inbq').onchange=e=>{if(e.target.value!==inbFilter.q){clearTimeout(_inbQTimer);qHint(false);inbFilter.q=e.target.value;redraw();}};
   }
   // Столбец из Excel вставляется в строку поиска без переносов — значения слиплись бы, а ФИО
   // с пробелами нельзя было бы отличить друг от друга. Переносы строк заменяем запятыми.
