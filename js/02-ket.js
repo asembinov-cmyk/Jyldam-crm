@@ -2192,7 +2192,57 @@ function histLogIds(){
   const q=String(hf.q||'').trim().toUpperCase();if(q.length<5)return [];
   const ids=(S.orders||[]).filter(o=>String(o.code||'')===q||String(o.ket_id||'')===q||String(o.track||'').trim().toUpperCase()===q).map(o=>String(o.id));
   if(_histLogIdsDb.q===q)_histLogIdsDb.ids.forEach(x=>{if(!ids.includes(x))ids.push(x);});
+  if(_histInb.q===q)_histInb.ids.forEach(x=>{if(!ids.includes(x))ids.push(x);});
   return ids;
+}
+/* ЗАКАЗЫ FULLFILMENT В «ИСТОРИИ ИЗМЕНЕНИЙ» (24.12.2026: поиск по номеру партнёра 104787 «не ищет»).
+   Журнал действий знает о заказе Fullfilment мало: массовые действия пишутся в него одной строкой «…— заказов N»
+   без номеров, а правки от KET и партнёра не попадают вовсе. Подробную историю каждого заказа пишет база
+   (inbound_order_events, её показывает карточка заказа). Поэтому по набранному номеру — наш ID, номер KET,
+   номер заказа у партнёра или трек — события заказа подтягиваются функцией inb_events_search (db/241) и встают
+   в общий список теми же строками. Событие, которое уже есть в журнале действий, второй раз не показывается. */
+let _histInb={q:'',ids:[],rows:[]};
+function histInbRow(e,i,q){
+  const lbl=(typeof INB_HIST_RU!=='undefined'&&INB_HIST_RU[e.field])||(typeof INB_FIELD_RU!=='undefined'&&INB_FIELD_RU[e.field])||e.field;
+  const val=v=>typeof inbHistVal==='function'?inbHistVal(e.field,v):(v==null||v===''?'—':String(v));
+  const up=v=>String(v||'').trim().toUpperCase();
+  // в подписи — наш ID и то, по чему заказ нашёлся: иначе по номеру партнёра непонятно, чей это заказ
+  const how=up(e.code)===q?'':up(e.partner_ext_id)===q?` · № партнёра ${e.partner_ext_id}`
+    :up(e.external_id)===q?(e.source==='ket'?` · KET ${e.external_id}`:` · № партнёра ${e.external_id}`)
+    :up(e.kz_code)===q?` · трек ${e.kz_code}`:'';
+  const row={id:'ioe'+i,_ioe:true,created_at:e.at,user_name:e.actor||'—',entity:'inbound_orders',entity_id:String(e.order_id),
+    entity_label:'Заказ CPA '+(e.code||'')+how,action:'update',changes:[]};
+  if(e.field==='created')row.action='create';
+  else if(e.field==='ket_push')row.changes=[{field:e.field,label:lbl,old:'—',new:String(e.new_val||'—')}];
+  else{
+    if(/^(send_status|status_kz|call_status|return_status|order_status_id|courier_status_id|check_status_id|control_status_id)$/.test(e.field))row.action='status';
+    row.changes=[{field:e.field,label:lbl,old:val(e.old_val),new:val(e.new_val)}];
+  }
+  return row;
+}
+async function histInbFetch(){
+  const q=String(hf.q||'').trim().toUpperCase();
+  _histInb={q,ids:[],rows:[]};
+  if(!/^(\d{5,12}|[A-Z]{2}\d{9}[A-Z]{2})$/.test(q))return;
+  try{
+    const {data,error}=await sb.rpc('inb_events_search',{p_q:q});
+    if(error){console.warn('inb_events_search',error);return;}
+    if(_histInb.q!==q)return;
+    _histInb.rows=(data||[]).map((e,i)=>histInbRow(e,i,q));
+    _histInb.ids=[...new Set((data||[]).map(e=>String(e.order_id)))];
+  }catch(e){console.warn('histInbFetch',e);}
+}
+// события заказа, которых нет в журнале действий: то же поле у того же заказа в пределах 15 секунд — это одна и та же правка
+function histInbMerge(log){
+  if(!_histInb.rows.length)return log;
+  const seen=log.filter(r=>r.entity==='inbound_orders'&&r.entity_id&&Array.isArray(r.changes)&&r.changes.length)
+    .map(r=>({id:String(r.entity_id),t:new Date(r.created_at).getTime(),f:r.changes.map(c=>c.field)}));
+  const add=_histInb.rows.filter(x=>{
+    const f=x.changes[0]&&x.changes[0].field;if(!f)return true;
+    const t=new Date(x.created_at).getTime();
+    return !seen.some(s=>s.id===x.entity_id&&Math.abs(s.t-t)<15000&&s.f.includes(f));
+  });
+  return log.concat(add).sort((a,b)=>(new Date(b.created_at).getTime()||0)-(new Date(a.created_at).getTime()||0));
 }
 async function histLogIdsFetch(){
   const q=String(hf.q||'').trim().toUpperCase();
@@ -2209,7 +2259,8 @@ async function loadActivityLog(){
   try{
     let qb=sb.from('activity_log').select('*');
     const q=String(hf.q||'').trim().replace(/[,()"\\%*]/g,' ').replace(/\s+/g,' ').trim();
-    if(q.length>=3)await histLogIdsFetch();
+    if(q.length>=3)await Promise.all([histLogIdsFetch(),histInbFetch()]);
+    else _histInb={q:'',ids:[],rows:[]};
     if(q.length>=3){const w=q.replace(/ /g,'*'),ids=histLogIds();if(/^[0-9a-f-]{36}$/i.test(q))ids.push(q);
       qb=qb.or(`entity_label.ilike."*${w}*",user_name.ilike."*${w}*"`+(ids.length?`,entity_id.in.(${ids.join(',')})`:''));}
     if(!histLogSearchAll()){
@@ -2221,7 +2272,7 @@ async function loadActivityLog(){
     if(hf.user)qb=qb.eq('user_name',hf.user);
     const {data,error}=await qb.order('created_at',{ascending:false}).limit(1000);
     if(error){console.error('activity_log',error);S.activityLog=[];return;}
-    S.activityLog=data||[];
+    S.activityLog=histInbMerge(data||[]);
   }catch(e){console.error(e);S.activityLog=[];}
 }
 function logActorName(r){return r.user_name||'—';}
