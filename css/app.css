@@ -4403,6 +4403,11 @@ body.nav-collapsed .sidebar-refresh::after{content:'⟳';font-size:15px}
 .inb2 td.inb-cmt:hover{background:#F1F4FC}
 .inb-cmt-t{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .inb-cmt-t.is-empty{color:#A6AEC3;font-style:italic}
+/* «Комментарий» в таблице заказов Jyldam (24.12.2026) — те же классы текста и поля, что в Fullfilment */
+@media(min-width:761px){.orders-tbl td.ord-cmt{max-width:220px;min-width:130px}}
+@media(max-width:760px){.orders-tbl td.ord-cmt .inb-cmt-t{white-space:normal;overflow:visible}}
+.orders-tbl td.ord-cmt:not(.ro){cursor:text}
+.orders-tbl td.ord-cmt:not(.ro):hover{background:#F1F4FC}
 .inb-cmt-in{width:100%;min-width:180px;box-sizing:border-box;font:inherit;font-size:13px;line-height:1.35;padding:6px 8px;border:1.5px solid #4C6FFF;border-radius:8px;background:#fff;color:inherit;resize:vertical;outline:none}
 @media(max-width:760px){.inb-cmt-in{font-size:16px}}
 

@@ -4046,13 +4046,15 @@ function drawOrders(){
      доставка там почтовая и даты доставки у неё не бывает, а город — всегда Алматы и
      ставится заготовкой, то есть обе колонки показывали бы прочерк во всех строках. */
   const barGrid=ordersMode==='baraholka';
+  // «Комментарий» — у сотрудников, кроме Барахолки (24.12.2026): пишут админы, курьер видит в кабинете
+  const cmtCol=staff&&!barGrid,cmtEd=cmtCol&&canOrder('edit');
   const pickupCourierCol=!ordersMode;
   const stCols=ordersStatusCols();
   const pkMap=new Map((S.pickups||[]).map(p=>[p.id,p]));
   const sortCls=col=>'fin-th fin-sortable'+(ordersSort.col===col?(ordersSort.dir===1?' fin-sort-asc':' fin-sort-desc'):'');
   el.innerHTML=ordersDupBarHtml(allRows.length)+`<div class="table-scroll"><table class="resp-table resp-collapse orders-tbl"><thead><tr>
     <th class="ord-n">№</th>${staff?'<th style="width:34px"><input type="checkbox" id="ketChkAll" title="Выбрать все"></th>':''}${noPhoto?'':'<th>Фото</th>'}<th class="${sortCls('id')}" data-osort="id">ID</th><th class="${sortCls('pickdate')}" data-osort="pickdate">Дата забора</th>${barGrid?'':`<th class="${sortCls('deldate')}" data-osort="deldate">Дата доставки</th>`}<th class="${sortCls('paydate')}" data-osort="paydate">Дата оплаты</th><th class="${sortCls('sender')}" data-osort="sender">Отправитель</th>${barGrid?'':'<th>Состав</th>'}${pickupCourierCol?`<th class="${sortCls('courier')}" data-osort="courier">Курьер заборщик</th>`:''}<th class="${sortCls('client')}" data-osort="client">ФИО клиента</th><th class="${sortCls('phone')}" data-osort="phone">Телефон</th><th class="${sortCls('weight')}" data-osort="weight">Вес</th>${barGrid?'':(ordersThFltOn('size')?ordersThFltHtml('size','Размер пакета'):`<th class="${sortCls('size')}" data-osort="size">Размер пакета</th>`)}
-    <th class="${sortCls('delivery')}" data-osort="delivery">Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?`<th class="${sortCls('city')}" data-osort="city">Город</th>`:''}<th class="${sortCls('address')}" data-osort="address">Адрес</th>${staff?`<th class="${sortCls('sum')}" data-osort="sum">Стоимость</th><th class="${sortCls('payer')}" data-osort="payer">Кто платит</th>`:''}<th class="${sortCls('track')}" data-osort="track">Трек-код</th>${(barGrid||(staff&&ordersMode!=='courier'))?`<th class="${sortCls('postip')}" data-osort="postip">ИП для Почты</th>`:''}
+    <th class="${sortCls('delivery')}" data-osort="delivery">Тип доставки</th>${(ordersMode!=='mail'&&!barGrid)?`<th class="${sortCls('city')}" data-osort="city">Город</th>`:''}<th class="${sortCls('address')}" data-osort="address">Адрес</th>${cmtCol?'<th>Комментарий</th>':''}${staff?`<th class="${sortCls('sum')}" data-osort="sum">Стоимость</th><th class="${sortCls('payer')}" data-osort="payer">Кто платит</th>`:''}<th class="${sortCls('track')}" data-osort="track">Трек-код</th>${(barGrid||(staff&&ordersMode!=='courier'))?`<th class="${sortCls('postip')}" data-osort="postip">ИП для Почты</th>`:''}
     ${ordersStatusColsAll().map(c=>ordersThFltOn(c)?ordersThFltHtml(c,ordersStatusColLabel(c)):(c==='chist'||c==='kps')?`<th>${ordersStatusColLabel(c)}</th>`:`<th class="${sortCls(c||'st')}" data-osort="${c||'st'}">${ordersStatusColLabel(c)}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.map((o,i)=>{
       const ph=pickupPhotos(o);
@@ -4081,7 +4083,7 @@ function drawOrders(){
       <td data-label="Вес">${o.weight?esc(fmtWeight(o.weight))+' кг':'—'}</td>${barGrid?'':`<td data-label="Размер пакета" class="td-size${o.size?'':' st-na'}">${o.size?`<span class="size-chip">${esc(String(o.size).toUpperCase())}</span>`:'—'}</td>`}
       <td data-label="Тип доставки">${o.delivery_id?esc(deliveryName(o.delivery_id)):'—'}</td>
       ${(ordersMode!=='mail'&&!barGrid)?`<td data-label="Город">${isCourierDelivery(o.delivery_id)?esc(courierCityName(o.courier_city_id)):(o.city_id?esc(cityName(o.city_id)):'—')}</td>`:''}
-      <td data-label="Адрес">${esc(o.address)||'—'}</td>
+      <td data-label="Адрес">${esc(o.address)||'—'}</td>${cmtCol?ordersCmtCellHtml(o,cmtEd):''}
       ${staff?`<td data-label="Стоимость">${orderSumCellHtml(o)}</td><td data-label="Кто платит">${senderPayCell(o)}</td>`:''}
       <td data-label="Трек-код">${o.track?esc(o.track)+copyBtn(o.track):'—'}${
         (o.ket_last_error&&!(o.ket_id&&String(o.ket_id)!=='0'))
@@ -4107,6 +4109,11 @@ function drawOrders(){
   el.querySelectorAll('[data-oflt]').forEach(th=>th.onclick=e=>{e.stopPropagation();ordersThFltOpen(th.dataset.oflt,th);});
   el.querySelectorAll('[data-oviewphoto]').forEach(im=>im.onclick=e=>{e.stopPropagation();viewPhoto(im.dataset.oviewphoto);});
   el.querySelectorAll('[data-oedit]').forEach(b=>b.onclick=()=>orderModal(b.dataset.oedit));
+  // комментарий пишется прямо в ячейке (как в Fullfilment); stopPropagation — чтобы тап не сворачивал строку на телефоне
+  el.querySelectorAll('[data-ocmt]').forEach(td=>td.onclick=e=>{
+    e.stopPropagation();if(e.target.tagName==='TEXTAREA')return;
+    const co=S.orders.find(x=>x.id===td.dataset.ocmt);if(co)ordersCmtEdit(td,co);
+  });
   el.querySelectorAll('[data-oview]').forEach(b=>b.onclick=()=>orderModal(b.dataset.oview,true));
   // мобила: тап по строке сворачивает/разворачивает карточку заказа
   el.querySelectorAll('[data-orow]').forEach(tr=>tr.onclick=e=>{
@@ -4118,7 +4125,7 @@ function drawOrders(){
   el.querySelectorAll('[data-obc]').forEach(b=>b.onclick=()=>showBarcode(b.dataset.obc));
   // двойной клик по строке открывает заказ: на редактирование, если есть право, иначе просмотр
   el.querySelectorAll('[data-orow]').forEach(tr=>tr.ondblclick=e=>{
-    if(e.target.closest('button,select,input,a'))return;
+    if(e.target.closest('button,select,input,a,textarea,.ord-cmt'))return;
     orderModal(tr.dataset.orow,!canOrder('edit'));
   });
   ordersCourierBind(el);     // курьер-доставщик: ленивый список в ячейке
@@ -4601,6 +4608,51 @@ function orderPaidNoteText(price){
   return (n>0?'доставка '+Math.round(n).toLocaleString('ru-RU')+' ₸ — ':'')+'платит отправитель';
 }
 // ячейка «Стоимость» в гриде
+/* КОММЕНТАРИЙ К ЗАКАЗУ JYLDAM В ТАБЛИЦЕ (24.12.2026, слово владельца «верни комментарий в заказы жылдам»).
+   Пишут админы, курьер видит текст на заказе в своём кабинете (courier_cab отдаёт поле comment, js/41).
+   Правка как в Fullfilment (inbCommentEdit, js/37): нажали на ячейку — поле; Enter или уход из поля
+   сохраняет, Shift+Enter — новая строка, Escape — отмена. В KET комментарий не уходит. */
+function ordersCmtInner(o){
+  const t=String(o.comment||'').trim();
+  return `<span class="inb-cmt-t${t?'':' is-empty'}">${esc(t||'написать…')}</span>`;
+}
+function ordersCmtCellHtml(o,ed){
+  const t=String(o.comment||'').trim();
+  return ed?`<td data-label="Комментарий" class="ord-cmt" data-ocmt="${o.id}" title="${esc(t||'Нажмите, чтобы написать комментарий — его увидит курьер')}">${ordersCmtInner(o)}</td>`
+    :`<td data-label="Комментарий" class="ord-cmt ro" title="${esc(t)}">${t?`<span class="inb-cmt-t">${esc(t)}</span>`:'—'}</td>`;
+}
+function ordersCmtPaint(td,o){
+  const t=String(o.comment||'').trim();
+  td.title=t||'Нажмите, чтобы написать комментарий — его увидит курьер';
+  td.innerHTML=ordersCmtInner(o);
+}
+function ordersCmtEdit(td,o){
+  if(td.querySelector('textarea'))return;
+  const ta=document.createElement('textarea');
+  ta.className='inb-cmt-in';ta.rows=2;ta.maxLength=500;ta.value=o.comment||'';
+  td.innerHTML='';td.appendChild(ta);ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length);
+  let done=false;
+  const finish=async save=>{
+    if(done)return;done=true;
+    const next=String(ta.value||'').trim(),old=String(o.comment||'').trim();
+    if(!save||next===old){ordersCmtPaint(td,o);return;}
+    ta.disabled=true;
+    const u=await dbUpdate('orders',o.id,{comment:next||null});
+    if(!u){if(td.isConnected)ordersCmtPaint(td,o);return;}
+    o.comment=u.comment;
+    logAction('update','orders',{entity_id:o.id,entity_label:orderLabel(o),
+      changes:[{field:'comment',label:'Комментарий',old:old||'—',new:next||'—'}]});
+    if(td.isConnected)ordersCmtPaint(td,o);
+    toast(next?'Комментарий сохранён — курьер увидит его на заказе':'Комментарий убран');
+  };
+  ta.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();finish(true);}
+    else if(e.key==='Escape'){e.preventDefault();finish(false);}
+    e.stopPropagation();
+  };
+  ta.onblur=()=>finish(true);
+  ta.onclick=e=>e.stopPropagation();
+}
 function orderSumCellHtml(o){
   if(o&&o.paid_by_sender)return '0 ₸<span class="sum-sub">'+esc(orderPaidNoteText(orderRememberedPrice(o)))+'</span>';
   const n=orderSum(o);
@@ -5214,7 +5266,7 @@ function jyCardDress(c){
     idxHint=fIdx.querySelector('.hint');
     const lb=fIdx.querySelector('label');if(lb)lb.insertAdjacentHTML('beforeend',' <i class="jy-chip">6 цифр</i>');
   }
-  put(bRec,F('o_client'),fPhone,fIdx,F('o_address'));
+  put(bRec,F('o_client'),fPhone,fIdx,F('o_address'),F('o_comment'));
   if(idxHint){idxHint.className='cpa-note mail-only';if(fIdx.style.display==='none')idxHint.style.display='none';bRec.appendChild(idxHint);}
 
   const bDel=blk('send','Доставка и оплата','jy-del');
@@ -5495,6 +5547,7 @@ function orderModal(id,readonly){
       <div class="field full"><label>Адрес получателя</label>${cardBar
         ? `<textarea id="o_address" rows="2" style="resize:vertical;min-height:62px" ${dis}>${esc(d.address)}</textarea>`
         : `<textarea id="o_address" rows="2" ${dis}>${esc(d.address)}</textarea>`}<div id="o_addr_info" class="idx-info"></div></div>
+      ${cardBar?'':`<div class="field full"><label>Комментарий <span style="font-weight:400;color:var(--muted)">— видит курьер на заказе</span></label><textarea id="o_comment" rows="2" maxlength="500" placeholder="Например: позвонить за час, код домофона, оставить у соседей" style="resize:vertical" ${dis}>${esc((o&&o.comment)||d.comment||'')}</textarea></div>`}
       <div class="field"><label>${cardBar?'Статус заказа':'Статус заказа JYLDAM'}</label><select id="o_status" ${dis}>${orderStatusOptions(d.status_id,{bar:cardBar,kind:orderStatusKindOf(d),empty:'—'})}</select></div>
       <div class="field"><label>Вес (кг)${cardBar?' *':''}</label><input type="text" inputmode="decimal" id="o_weight" value="${esc(fmtWeight(d.weight))}" placeholder="0,000" ${dis}><span class="hint" id="o_weight_hint">Три знака после запятой — как на весах. Недостающие нули система допишет сама: 1,3 → 1,300.</span></div>
       <div class="field mail-only" style="${isCourierDelivery(d.delivery_id)?'display:none':''}"><label>Трек-код</label>
@@ -5616,11 +5669,17 @@ function orderModal(id,readonly){
         courier_city_id:isCourierDelivery(val('o_delivery'))?(val('o_city')||null):null,address:val('o_address').trim(),
         fizlico_pickup_address:$('o_fizlico_pickup_addr')?val('o_fizlico_pickup_addr').trim()||null:null,
         pickup_city_id:val('o_pickupcity')||null,
-        // «Город (почтовая)» и «Комментарий» убраны из карточки 28.09.2026 по просьбе владельца.
-        // Поля в базе остались: у старых заказов там данные, и затирать их нечем — просто не
+        // «Город (почтовая)» убран из карточки 28.09.2026 по просьбе владельца.
+        // Поле в базе осталось: у старых заказов там данные, и затирать их нечем — просто не
         // трогаем. Город почтового заказа теперь нигде не заполняется, и в «Сортировке» он
         // будет пустым; если понадобится, поле возвращается одной строкой разметки.
         ...(o&&o.city_id!=null?{}:{city_id:null}),
+        // «Комментарий» убирали вместе с городом и вернули 24.12.2026 (слово владельца): его пишут админы,
+        // курьер видит на заказе в своём кабинете. Пишем, только если текст меняли в этой карточке, —
+        // иначе карточка, открытая давно, затёрла бы комментарий, написанный тем временем из таблицы.
+        ...(()=>{const ce=$('o_comment');if(!ce)return {};
+          const nv=String(ce.value||'').trim()||null,ov=String((o&&o.comment)||'').trim()||null;
+          return nv===ov?{}:{comment:nv};})(),
         order_sum:(val('o_sum')!==''?parseFloat(val('o_sum')):null),
         status_id:val('o_status')||null,delivery_id:val('o_delivery')||null,
         index:val('o_index').trim(),track:val('o_track').trim(),sales_id:d.sales_id||null,processor_id:d.processor_id||null,

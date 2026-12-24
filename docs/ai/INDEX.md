@@ -60,4 +60,5 @@
 - `docs/ai/modules/vse-zakazy.md` ← «Все заказы»: дата хранения, рассылка «Заказ прибыл» (с 24.12.2026)
 - `docs/ai/modules/fullfilment-grid.md` ← грид Fullfilment: сортировка по заголовку, «Товар» А→Я (с 24.12.2026)
 - `docs/ai/modules/partner-report-mail.md` ← отчёт партнёру на почту при выгрузке курьерского реестра (с 24.12.2026)
+- `docs/ai/modules/order-comment.md` ← комментарий к заказу для курьера: Jyldam и Fullfilment (с 24.12.2026)
   (история — разделы 16, 17, 22 архива пока не перенесена).
