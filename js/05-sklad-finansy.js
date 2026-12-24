@@ -1220,7 +1220,15 @@ function renderFinance(){
   const pick=(id,key,list,hint)=>{const b=$(id);if(b)b.onclick=()=>inbPickPop(b,{list,width:380,picked:String(finFilter[key]||'').split(',').filter(Boolean),placeholder:'Поиск…',hint,
     apply:ids=>{finFilter[key]=ids.join(',');redraw();}});};
   pick('finfKassa','kassa',srt((S.finance_kassa||[]).filter(k=>!k.archived||String(finFilter.kassa||'').split(',').includes(k.id))).map(k=>({id:k.id,name:k.name||'—'})),'Отметьте одну или несколько касс');
-  pick('finfPartner','partner',srt((S.finance_partners||[]).filter(k=>!k.archived||String(finFilter.partner||'').split(',').includes(k.id))).map(p=>({id:p.id,name:p.name||'—'})),'Отметьте одного или нескольких партнёров');
+  // партнёр — тот же список, что в справочнике: с проводками с 2026 года и новые (finPartnerActive, 24.12.2026);
+  // уже выбранный в фильтре остаётся в списке
+  if($('finfPartner'))$('finfPartner').onclick=async()=>{
+    const b=$('finfPartner');
+    if(!finPartnerUsed&&!(await finPartnerUsedLoad()))return;
+    const picked=String(finFilter.partner||'').split(',').filter(Boolean);
+    inbPickPop(b,{list:srt((S.finance_partners||[]).filter(p=>picked.includes(p.id)||finPartnerActive(p))).map(p=>({id:p.id,name:p.name||'—'})),width:380,picked,placeholder:'Поиск…',
+      hint:'Партнёры, по которым были проводки с 2026 года',apply:ids=>{finFilter.partner=ids.join(',');redraw();}});
+  };
   // категория — только использованные с 2026 года (просьба владельца 05.12.2026), с числом проводок;
   // уже выбранная в фильтре остаётся в списке
   if($('finfCategory'))$('finfCategory').onclick=async()=>{
