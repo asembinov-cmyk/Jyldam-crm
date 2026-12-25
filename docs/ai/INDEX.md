@@ -62,6 +62,7 @@
 - `docs/ai/modules/partner-report-mail.md` ← отчёт партнёру на почту при выгрузке курьерского реестра (с 24.12.2026)
 - `docs/ai/modules/order-comment.md` ← комментарий к заказу для курьера: Jyldam и Fullfilment (с 24.12.2026)
 - `docs/ai/modules/fullfilment-dosylka.md` ← досылка клиенту из карточки заказа Fullfilment (с 24.12.2026)
+- `docs/ai/modules/client-track.md` ← страница отслеживания: ответ Казпочты главнее статуса посылки (с 25.12.2026)
 - `docs/ai/modules/post-zero-paid.md` ← почтовые заказы по нулю: «Оплачен» по выдаче на почте (с 25.12.2026)
 - `docs/ai/modules/history-log.md` ← «История изменений»: как ищет, события заказов Fullfilment (с 24.12.2026)
   (история — разделы 16, 17, 22 архива пока не перенесена).
