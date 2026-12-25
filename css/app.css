@@ -5860,3 +5860,10 @@ html.web-login .login-card .err{color:#c0392b;font-size:14px;font-weight:600;mar
   .jy-c3{order:2}
   .jy-photo .obig-photo{max-height:60vh}
 }
+
+/* (25.12.2026) Пометка «экран мог устареть» — js/02 rtStaleBadge. Ниже карточек и окон (.overlay — 100), чтобы их не перекрывать. */
+.rt-stale{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:95;display:flex;align-items:center;gap:10px;
+  max-width:calc(100vw - 24px);padding:8px 10px 8px 14px;border-radius:12px;background:#FFF4D6;color:#5C4300;
+  border:1px solid #E8C766;box-shadow:0 6px 18px rgba(20,30,60,.18);font-size:14px;line-height:1.25}
+.rt-stale button{flex:none;border:0;border-radius:9px;padding:7px 12px;background:#5C4300;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.rt-stale button:disabled{opacity:.6;cursor:default}

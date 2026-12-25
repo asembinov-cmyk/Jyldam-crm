@@ -1036,12 +1036,17 @@ async function enterApp(){
 
 // ── ФОНОВОЕ АВТООБНОВЛЕНИЕ ДАННЫХ (каждые 30 сек, безопасно) ──
 let _autoRefreshTimer=null;
+let _rtWatchTimer=null;
 let _rtVisBound=false;
 function startAutoRefresh(){
   if(_autoRefreshTimer)clearInterval(_autoRefreshTimer);
   // Раз в три минуты — ДЕШЁВАЯ сверка (два запроса без строк данных), а не перекачка
   // таблиц, как было до 05.11.2026. Сами изменения доносит Realtime.
   _autoRefreshTimer=setInterval(autoRefreshTick,180000);
+  // (25.12.2026) сторож свежести: отложенная перерисовка, догон «давно не сверялись» и пометка — см. rtWatchTick
+  if(!_rtLastSyncAt)_rtLastSyncAt=nowMs();   // данные только что загружены
+  if(_rtWatchTimer)clearInterval(_rtWatchTimer);
+  _rtWatchTimer=setInterval(rtWatchTick,2000);
   startRealtime(); // мгновенные обновления
   startPresence(); // кто сейчас в системе
   // ВОЗВРАЩЕНИЕ НА ВКЛАДКУ. Телефон и ноутбук, уснув, рвут websocket молча: статус
@@ -1072,6 +1077,11 @@ let _rtChannel=null,_rtPending=false,_rtTimer=null;
    не нужно: полная сверка идёт только когда канал реально падал или когда число строк
    в базе разошлось с памятью вкладки. */
 let _rtOk=false,_rtDownSince=null,_rtSyncing=false,_lastFullSync=0,_rtHiddenAt=0,_rtCatchUpPending=null;
+/* (25.12.2026) КОГДА ДАННЫЕ В ПАМЯТИ ПОСЛЕДНИЙ РАЗ СВЕРЕНЫ С БАЗОЙ, была ли ошибка в идущей сверке, ждёт ли экран
+   перерисовки и когда в последний раз пробовали догнать «давно не сверялись». */
+let _rtLastSyncAt=0,_rtSyncFailed=false,_rtRedrawPending=false,_rtStaleTryAt=0;
+const RT_STALE_TRY_MS=300000;      // 5 минут без сверки (обычный тик — 3) — догоняем сами, не дожидаясь тика
+const RT_STALE_WARN_MS=480000;     // 8 минут без сверки — говорим человеку, что экран мог устареть
 const RT_FULL_RESYNC_MS=1800000;   // 30 минут — жёсткая страховка, пока нет updated_at (db/57)
 const RT_DELTA_OVERLAP_MS=60000;   // перехлёст метки дельты: часы клиента и базы не совпадают до секунды
 const RT_HIDDEN_CATCHUP_MS=120000; // вернулись на вкладку позже этого — догоняем
@@ -1129,7 +1139,7 @@ async function rtSyncDelta(){
     let rows=[];
     const hf=histFilter(t,'sync');if(hf===false)continue;   // у курьера без карточек строк нет
     try{rows=await dbList(t,{order:'updated_at',asc:false,gte:{col:'updated_at',val:since},filter:hf||undefined});}
-    catch(e){console.warn('rtSyncDelta',t,e&&e.message);return changed;} // метку НЕ сдвигаем
+    catch(e){console.warn('rtSyncDelta',t,e&&e.message);_rtSyncFailed=true;return changed;} // метку НЕ сдвигаем
     const r=mergeRows(S[t],rows);
     changed+=r.added+r.updated;
   }
@@ -1209,7 +1219,7 @@ async function rtReconcile(){
     if(!Array.isArray(arr))continue;
     const hf=histFilter(t,'sync');if(hf===false)continue;
     const cnt=await dbCount(t,{gte:{col:'created_at',val:since},filter:hf||undefined});
-    if(cnt==null)continue;              // не смогли спросить — выводов не делаем
+    if(cnt==null){_rtSyncFailed=true;continue;}   // не смогли спросить — выводов не делаем
     let mine=0;
     for(const r of arr)if(r&&r.created_at>=since)mine++;
     if(cnt===mine)continue;             // сходится
@@ -1220,7 +1230,9 @@ async function rtReconcile(){
 
 /* Перерисовка с сохранением прокрутки — только если человек сейчас не работает. */
 function rtRedraw(){
-  if(!canAutoRefresh())return;
+  // (25.12.2026) человек занят — не теряем перерисовку, а откладываем: её выполнит rtWatchTick, когда он освободится
+  if(!canAutoRefresh()){_rtRedrawPending=true;return;}
+  _rtRedrawPending=false;
   const sx=window.scrollX,sy=window.scrollY;
   try{render();}catch(e){console.error('rtRedraw',e);}
   requestAnimationFrame(()=>{try{window.scrollTo(sx,sy);}catch(e){}});
@@ -1244,8 +1256,11 @@ async function rtCatchUp(reason){
 
      Откладываем, а не отменяем: причина запоминается и догон случится на следующем
      тике, когда человек закроет карточку. */
-  if(!canAutoRefresh()){_rtCatchUpPending=reason;return;}
-  _rtSyncing=true;
+  /* (25.12.2026) Условие — canAutoMerge, а не canAutoRefresh. Раньше догон откладывался и тогда, когда курсор просто
+     стоял в поле поиска или был открыт фильтр: оформитель со вставленным списком номеров больше часа видел заказы,
+     давно принятые складом, «не принятыми». Карточку по-прежнему не трогаем; экран рисует rtRedraw, когда можно. */
+  if(!canAutoMerge()){_rtCatchUpPending=reason;return;}
+  _rtSyncing=true;_rtSyncFailed=false;
   try{
     console.log('[sync] догоняем:',reason);
     let changed=0;
@@ -1274,6 +1289,7 @@ async function rtCatchUp(reason){
         _lastFullSync=nowMs();
       }
     }
+    if(!_rtSyncFailed)_rtLastSyncAt=nowMs();
     if(changed)rtRedraw();
   }catch(e){console.error('rtCatchUp',e);}
   finally{_rtSyncing=false;rtRunPendingCatchUp();}
@@ -1287,7 +1303,7 @@ async function rtCatchUp(reason){
    Возвращает число изменённых строк, чтобы кнопка могла сказать честно. */
 async function rtManualRefresh(){
   if(_rtSyncing)return 0;
-  _rtSyncing=true;
+  _rtSyncing=true;_rtSyncFailed=false;
   try{
     let changed=0;
     if(rtDeltaReady()){
@@ -1298,6 +1314,7 @@ async function rtManualRefresh(){
       changed+=await rtReload('pickups');
     }
     _lastFullSync=nowMs();
+    if(!_rtSyncFailed){_rtLastSyncAt=nowMs();_rtRedrawPending=false;rtStaleBadge(false);}
     return changed;
   }catch(e){console.error('rtManualRefresh',e);return 0;}
   finally{_rtSyncing=false;rtRunPendingCatchUp();}
@@ -1314,14 +1331,14 @@ function rtRunPendingCatchUp(){
 /* Дешёвая периодическая проверка — то, что заменило перекачку таблиц. */
 async function rtIntegrityCheck(){
   if(_rtSyncing)return;
-  // Человек работает в карточке или печатает — ничего не сверяем и не сливаем (см.
-  // rtCatchUp). Проверка повторится на следующем тике, через три минуты.
-  if(!canAutoRefresh())return;
+  // Человек работает в карточке — ничего не сверяем и не сливаем (см. rtCatchUp). Проверка повторится
+  // на следующем тике, через три минуты. Печатает в поиске — сверяем (25.12.2026, canAutoMerge).
+  if(!canAutoMerge())return;
   // Накопившийся догон выполняем первым: он мог не состояться как раз из-за открытой
   // карточки, и без этого остался бы висеть до перезагрузки страницы.
   if(_rtCatchUpPending){const r=_rtCatchUpPending;_rtCatchUpPending=null;await rtCatchUp(r);return;}
   if(!rtHealthy()){await rtCatchUp('Realtime не на связи');return;}
-  _rtSyncing=true;
+  _rtSyncing=true;_rtSyncFailed=false;
   try{
     let changed=0;
     const delta=rtDeltaReady();
@@ -1335,6 +1352,7 @@ async function rtIntegrityCheck(){
       changed+=await rtReload('pickups');
       _lastFullSync=nowMs();
     }
+    if(!_rtSyncFailed)_rtLastSyncAt=nowMs();
     if(changed)rtRedraw();
   }catch(e){console.error('rtIntegrityCheck',e);}
   finally{_rtSyncing=false;rtRunPendingCatchUp();}
@@ -1529,7 +1547,7 @@ function scheduleRtRender(table){
   if(_rtTimer)clearTimeout(_rtTimer);
   _rtTimer=setTimeout(()=>{
     _rtTimer=null;
-    if(!canAutoRefresh())return; // пользователь занят — не мешаем, обновим позже
+    if(!canAutoRefresh()){_rtRedrawPending=true;return;} // пользователь занят — не мешаем, обновим позже (rtWatchTick)
     try{render();buildNav({skipTabFix:true});}catch(e){}
   },400);
 }
@@ -1553,11 +1571,70 @@ function canAutoRefresh(){
   if($('loginScreen')&&$('loginScreen').style.display!=='none')return false;
   return true;
 }
-async function autoRefreshTick(){
-  if(!canAutoRefresh())return; // человек работает или вкладка скрыта — пропускаем цикл
+/* (25.12.2026) МОЖНО ЛИ ВЛИВАТЬ СВЕЖИЕ ДАННЫЕ В ПАМЯТЬ — условие мягче, чем canAutoRefresh (можно ли РИСОВАТЬ).
+   Жалоба оформителя: «у склада в сортировке одно количество, у меня другое». Он работал со вставленным в поиск
+   списком номеров, курсор стоял в поле — и сверка с базой не шла вовсе, экран отстал от склада на полтора часа.
+   Печатать в поиске или держать открытым фильтр данным не мешает: слияние экран не трогает.
+   Не вливаем: при открытой карточке или окне (правка в ней затёрлась бы снимком, снятым до сохранения, см.
+   rtCatchUp), при вводе в ячейке таблицы, в списке или многострочном поле, в скрытой вкладке и на экране входа. */
+function canAutoMerge(){
+  if(document.querySelector('.overlay'))return false;
+  if(document.hidden)return false;
+  if($('loginScreen')&&$('loginScreen').style.display!=='none')return false;
+  const a=document.activeElement;
+  if(a&&/^(TEXTAREA|SELECT)$/.test(a.tagName))return false;
+  if(a&&a.tagName==='INPUT'&&a.closest&&a.closest('td,th'))return false;
+  return true;
+}
+/* Пометка «экран мог устареть». Появляется, когда сверка с базой не проходила дольше RT_STALE_WARN_MS —
+   пропала связь или человек долго сидел в окне. Кнопка сверяет сразу; получилось — пометка уходит. */
+function rtStaleBadge(show){
+  let el=document.getElementById('rtStale');
+  if(!show){if(el)el.remove();return;}
+  const d=new Date(_rtLastSyncAt-_serverSkewMs);
+  const hm=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  if(!el){
+    el=document.createElement('div');el.id='rtStale';el.className='rt-stale';
+    el.innerHTML='<span></span><button type="button">Обновить</button>';
+    document.body.appendChild(el);
+    el.querySelector('button').onclick=async()=>{
+      const b=el.querySelector('button');b.disabled=true;b.textContent='…';
+      try{
+        await rtManualRefresh();
+        if(nowMs()-_rtLastSyncAt<60000){
+          try{await refreshForTab(S.tab);}catch(e){}
+          try{render();}catch(e){}
+          toast('Обновлено');
+        }else toast('Не удалось обновить — проверьте интернет');
+      }finally{if(b.isConnected){b.disabled=false;b.textContent='Обновить';}}
+    };
+  }
+  const t='Данные могли устареть: последняя сверка в '+hm;
+  const sp=el.querySelector('span');if(sp.textContent!==t)sp.textContent=t;
+}
+/* Сторож свежести, раз в 2 секунды, без запросов к базе:
+   — рисует отложенное, как только человек освободился (раньше такая перерисовка терялась);
+   — если сверки не было дольше RT_STALE_TRY_MS (тик пропущен: ноутбук спал, шла долгая работа в окне) — догоняет
+     сам, не чаще раза в минуту;
+   — показывает и убирает пометку. Поверх открытой карточки не показываем: там не до неё. */
+function rtWatchTick(){
   try{
-    // 1. Заказы и заявки: проверка целостности, а не перекачка.
+    if(!S.me||!_rtLastSyncAt||document.hidden)return;
+    if($('loginScreen')&&$('loginScreen').style.display!=='none'){rtStaleBadge(false);return;}
+    if(_rtRedrawPending&&canAutoRefresh())rtRedraw();
+    const stale=nowMs()-_rtLastSyncAt;
+    if(stale>RT_STALE_TRY_MS&&!_rtSyncing&&canAutoMerge()&&nowMs()-_rtStaleTryAt>60000){
+      _rtStaleTryAt=nowMs();rtCatchUp('давно не сверялись');
+    }
+    rtStaleBadge(stale>RT_STALE_WARN_MS&&!_rtSyncing&&!document.querySelector('.overlay'));
+  }catch(e){}
+}
+async function autoRefreshTick(){
+  if(!canAutoMerge())return; // открыта карточка или вкладка скрыта — пропускаем цикл
+  try{
+    // 1. Заказы и заявки: проверка целостности, а не перекачка. Идёт и когда человек печатает в поиске.
     await rtIntegrityCheck();
+    if(!canAutoRefresh())return; // печатает или листает — данные догнали, экран не трогаем
     // 2. Справочники текущего экрана — мелкие таблицы, их перезагрузка дешёвая.
     const sx=window.scrollX, sy=window.scrollY;
     await refreshForTab(S.tab);
