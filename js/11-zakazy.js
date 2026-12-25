@@ -2957,6 +2957,7 @@ function mailLabelGoodsLines(text,font,sizes,widths,room){
   return {size:sizes[0],lines:[]};
 }
 async function generateMailLabelsPdf(items,opts){
+  if(typeof kpFillAddr==='function')await kpFillAddr(items);
   await ensurePdfLib();
   if(!window.PDFLib){toast('Библиотека PDF не загрузилась — проверьте интернет и обновите страницу');return null;}
   const {PDFDocument,rgb}=PDFLib;
@@ -5248,13 +5249,17 @@ function jyCardDress(c){
     if(ph.querySelector('#obigMain'))b.classList.add('jy-pvb');
     put(c1,put(b,ph));
   }
+  // переписка: есть фото — она справа, внизу формы, и вся высота левой колонки остаётся фото (24.12.2026); нет фото — слева
+  let bChat=null;
+  const hasPhoto=!!(ph&&ph.querySelector('#obigMain'));
   const chatBox=q('o_chat_box'),chatF=chatBox&&chatBox.closest('.field');
   if(chatF){
     const b=blk('chat','WhatsApp','jy-wa');
     const sync=q('o_chat_sync');if(sync){sync.className='jy-hbtn';sync.style.marginLeft='';b.querySelector('header').appendChild(sync);}
     const sm=chatF.querySelector('small');if(sm){sm.className='cpa-note';sm.removeAttribute('style');chatF.appendChild(sm);}
     chatF.removeAttribute('style');
-    put(c1,put(b,chatF));
+    put(b,chatF);
+    if(hasPhoto)bChat=b;else put(c1,b);
   }
 
   /* --- средняя колонка: получатель, доставка и оплата, состав --- */
@@ -5312,7 +5317,7 @@ function jyCardDress(c){
     bHist=mk('section','cpa-blk jy-histblk');put(bHist,fHist);
     const t=q('o_hist_toggle');if(t)t.insertAdjacentHTML('afterbegin',`<span class="cpa-ico">${CPA_ICO.clock}</span>`);
   }
-  put(c3,bPick,bPost,bSt,bHist,q('kaspiBox'));
+  put(c3,bPick,bPost,bSt,bChat,bHist,q('kaspiBox'));
 
   /* --- всё, что в блоки не попало, не теряем: уходит в «Прочее» (поле без id — это «ID заказа», он теперь в шапке) --- */
   const rest=[...split.querySelectorAll('.oform-col .field')].filter(f=>f.querySelector('[id]')||f.id);

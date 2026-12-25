@@ -5806,7 +5806,7 @@ html.web-login .login-card .err{color:#c0392b;font-size:14px;font-weight:600;mar
 @media (max-width:900px){.modal.jy-card.jy-tall{width:calc(100vw - 24px)}}
 @media (min-width:901px){
   .modal.jy-card.jy-tall{height:calc(100vh - 40px);height:calc(100dvh - 40px);max-height:none}
-  .jy-tall .jy-cols{grid-template-columns:minmax(0,1.3fr) minmax(0,1.1fr) minmax(0,.95fr);gap:16px}
+  .jy-tall .jy-cols{grid-template-columns:minmax(0,1.5fr) minmax(0,1.05fr) minmax(0,.9fr);gap:16px}
   .jy-tall .jy-c1{position:sticky;top:0;height:var(--jy-bh,60vh);display:flex;flex-direction:column;gap:12px}
   .jy-tall .jy-c1>.jy-photo{flex:0 0 auto;min-height:0}
   .jy-tall .jy-c1>.jy-photo:not(.jy-pvb) .obig-empty{aspect-ratio:auto;height:150px}
@@ -5824,7 +5824,7 @@ html.web-login .login-card .err{color:#c0392b;font-size:14px;font-weight:600;mar
 }
 @media (min-width:901px) and (max-width:1560px){
   .modal.jy-card.jy-tall{width:calc(100vw - 24px)}
-  .jy-tall .jy-cols{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+  .jy-tall .jy-cols{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
   .jy-tall .jy-cols>.jy-c1{grid-row:1/span 2}
   .jy-tall .jy-cols>.jy-c2,.jy-tall .jy-cols>.jy-c3{grid-column:2}
 }

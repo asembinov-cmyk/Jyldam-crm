@@ -315,6 +315,7 @@ async function kpRegOpen(src,rows,opts){
   if(typeof XLSX==='undefined'){toast('Библиотека Excel ещё загружается — нажмите ещё раз через пару секунд');return;}
   if(!rows||!rows.length){toast('Сначала отметьте заказы галочками');return;}
   const pack=src==='cpa'?kpRegFromInbound(rows):kpRegFromOrders(rows);
+  if(typeof kpFillAddr==='function')await kpFillAddr(pack.ok);   // пустой адрес — адрес отделения по индексу, как в карточке
   const withDone=!!(opts&&opts.withDone);
   let already=new Map();
   try{already=await kpRegAlready(src,pack.ok.map(r=>r.id));}

@@ -664,6 +664,10 @@ function inbCardModal(id){
     </div>`);
     const ft=md.querySelector('.modal-foot');
     if(ft)ft.insertAdjacentHTML('afterbegin',`<div class="cpa-footinfo">${CPA_ICO.clock}<span id="ic_footadd">Добавлен: ${created?esc(created):'—'}${o.source?' · '+esc(o.source):''}</span></div>`);
+    if(ft&&inbDosylCan(o)){
+      ft.querySelector('.cpa-footinfo').insertAdjacentHTML('afterend','<button type="button" class="btn ghost" id="ic_dosyl" title="Новый заказ этому же клиенту: телефон и адрес скопируются">📦 Досылка</button>');
+      ft.querySelector('#ic_dosyl').onclick=()=>inbDosylModal(o,()=>{ov.remove();if(typeof syncModalOpenClass==='function')syncModalOpenClass();});
+    }
     cpaCardDress(ov,o,ro);
   }
   inbPhoneBind();
@@ -740,6 +744,77 @@ async function inbDialClose(o){
   if(!o||!o.id)return 0;
   if(!((typeof cdCan==='function'&&cdCan())||(typeof cdIsOperator==='function'&&cdIsOperator())||(typeof inbIsLogist==='function'&&inbIsLogist())))return 0;
   try{const {data,error}=await sb.rpc('cpa_dial_close',{p_inbound:o.id});if(error)return 0;return (data&&data.queue_closed)||0;}catch(e){return 0;}
+}
+/* ДОСЫЛКА (24.12.2026, просьба отдела почты: «нужно создать заказ Адвертекс и отправить клиенту 1–2 упаковки»).
+   Кнопки «Создать заказ» в Fullfilment нет: заказы присылают партнёры. Досылка создаётся из карточки прежнего заказа:
+   клиент, телефон, адрес, индекс и тип доставки копируются из базы, поэтому номер показывать не нужно — он остаётся
+   скрытым. Новый заказ числится за партнёром (source и inbound_partner_id его прямого подключения), в KET не уходит.
+   external_id — D<наш ID>-<номер досылки>; ИП, трек и дату доставки ставят как любому новому заказу.
+   Партнёры — только из списка: у остальных статусы уходят в их системы по номеру заказа, а досылки там нет. */
+const INB_DOSYL_STAFF=['99906877'];   // Advertex
+function inbDosylStaff(o){return String((o&&(o.sid||String(o.source||'').replace(/^api-/,'')))||'').trim();}
+function inbDosylCan(o){return !!(o&&o.id)&&(isAdmin()||can('ket_orders','create'))&&INB_DOSYL_STAFF.includes(inbDosylStaff(o));}
+async function inbDosylModal(o,closeCard){
+  const staff=inbDosylStaff(o);
+  const [ro,rp,ri]=await Promise.all([
+    sb.from('inbound_orders').select('id,code,external_id,partner_ext_id,client,phone,phone2,address,city,index,ket_delivery,delivery_kind,delivery_eff,district_id').eq('id',o.id).single(),
+    sb.from('inbound_partners').select('id,partner_name,source_code,warehouse_partner_id').eq('staff_no',staff).eq('is_active',true).maybeSingle(),
+    sb.from('inbound_order_items').select('ket_sku,product_id,qty').eq('inbound_order_id',o.id)]);
+  const src=ro.data,partner=rp.data;
+  if(ro.error||rp.error||ri.error||!src||!partner){toast('Не удалось открыть досылку: '+dbErrText(ro.error||rp.error||ri.error||{message:'партнёр не найден'}));return;}
+  const rw=await sb.from('products').select('id,name,ket_sku').eq('partner_id',partner.warehouse_partner_id).order('name');
+  if(rw.error){toast('Не удалось загрузить товары: '+dbErrText(rw.error));return;}
+  const prods=(rw.data||[]).filter(p=>productKetSkuList(p).length);
+  const label=p=>`${p.name} · ${productKetSkuList(p)[0]}`;
+  const items=(ri.data||[]).map(it=>({ket_sku:it.ket_sku,product_id:it.product_id,name:(prods.find(p=>p.id===it.product_id)||{}).name||it.ket_sku,was:+it.qty||1}));
+  const mail=src.delivery_eff==='mail';
+  showModal('Досылка клиенту · '+partner.partner_name,`
+    <div class="hint" style="margin-bottom:12px">Новый заказ по заказу <b>${esc(src.code||'')}</b>. Телефон, адрес и доставка скопируются.<br>
+      <b>${esc(src.client||'—')}</b> · ${mail?'почта, '+esc(src.index||'без индекса'):'курьер, '+esc(src.city||'')} · ${esc(src.address||'адреса нет')}</div>
+    <div class="field full"><label>Что отправить (0 — не отправлять)</label>
+      ${items.map((it,i)=>`<div class="inbc-item"><div><b>${esc(it.name)}</b><i>в заказе было: ${it.was}</i></div><input type="number" min="0" max="999" inputmode="numeric" value="0" data-dsq="${i}" style="width:84px"></div>`).join('')}</div>
+    <div class="field full"><label>Другой товар партнёра</label><div style="display:flex;gap:8px">
+      <input id="ds_prod" list="ds_list" placeholder="начните вводить название" style="flex:1"><input id="ds_qty" type="number" min="1" max="999" inputmode="numeric" value="1" style="width:84px"></div>
+      <datalist id="ds_list">${prods.map(p=>`<option value="${esc(label(p))}"></option>`).join('')}</datalist></div>
+    <div class="field"><label>К оплате получателем, ₸</label><input id="ds_sum" inputmode="numeric" value="0"></div>
+    <div class="field full"><label>Комментарий</label><input id="ds_note" maxlength="300" value="${esc('Досылка к заказу '+(src.code||''))}"></div>`,async()=>{
+    const list=[];
+    const add=(sku,pid,qty)=>{const ex=list.find(x=>x.ket_sku===sku);if(ex)ex.qty+=qty;else list.push({ket_sku:sku,product_id:pid||null,qty,matched:!!pid});};
+    for(const el of document.querySelectorAll('[data-dsq]')){
+      const n=Number(el.value||0);
+      if(!Number.isInteger(n)||n<0||n>999){toast('Количество — целое число от 0 до 999');return false;}
+      if(n)add(items[+el.dataset.dsq].ket_sku,items[+el.dataset.dsq].product_id,n);
+    }
+    const nm=$('ds_prod').value.trim();
+    if(nm){
+      const p=prods.find(x=>label(x)===nm),n=Number($('ds_qty').value);
+      if(!p){toast('Выберите товар из подсказки');return false;}
+      if(!Number.isInteger(n)||n<1||n>999){toast('Количество — целое число от 1 до 999');return false;}
+      add(productKetSkuList(p)[0],p.id,n);
+    }
+    if(!list.length){toast('Укажите, что отправить');return false;}
+    const sum=Number(String($('ds_sum').value||'0').replace(/\s/g,'').replace(',','.'));
+    if(!Number.isFinite(sum)||sum<0){toast('Сумма — число, не меньше нуля');return false;}
+    // номер досылки — следующий по этому заказу; одинаковый номер база не примет (source + external_id)
+    const prev=await sb.from('inbound_orders').select('external_id').eq('source',partner.source_code).like('external_id','D'+src.code+'-%');
+    if(prev.error){toast(dbErrText(prev.error));return false;}
+    const no=(prev.data||[]).reduce((m,x)=>Math.max(m,+String(x.external_id).split('-').pop()||0),0)+1;
+    const row=await dbInsert('inbound_orders',{external_id:`D${src.code}-${no}`,partner_ext_id:`${src.partner_ext_id||src.external_id}-D${no}`,
+      source:partner.source_code,inbound_partner_id:partner.id,client:src.client,phone:src.phone,phone2:src.phone2,address:src.address,city:src.city,index:src.index,
+      ket_delivery:src.ket_delivery,delivery_kind:src.delivery_kind||(mail?'mail':'courier'),district_id:mail?null:src.district_id,
+      price:sum,total_price:sum,offer:list.map(x=>`${x.ket_sku} - ${x.qty}`).join(', '),status:'1',call_status:1,send_status:'6',status_kz:'17',
+      match_status:list.every(x=>x.matched)?'matched':'unmatched',comment:$('ds_note').value.trim()||null,raw:{staff_id:staff,dosyl_of:src.code}});
+    if(!row)return false;
+    const ins=await sb.from('inbound_order_items').insert(list.map(x=>({inbound_order_id:row.id,...x})));
+    if(ins.error){
+      const del=await sb.from('inbound_orders').delete().eq('id',row.id);
+      toast(del.error?`Заказ ${row.code} создан без товаров — добавьте их в карточке`:'Досылка не создана: '+dbErrText(ins.error),7000);
+      return !!del.error;
+    }
+    toast('Создан заказ '+row.code+' — найдите его по номеру, чтобы присвоить '+(mail?'ИП и трек':'дату и курьера'),8000);
+    if(typeof closeCard==='function')closeCard();
+    if(S.tab==='ket_orders'&&typeof drawInboundOrders==='function')drawInboundOrders();
+  },{saveLabel:'Создать заказ'});
 }
 async function inbCardSave(o){
   const g=id=>{const el=$(id);return el?String(el.value||'').trim():'';};
