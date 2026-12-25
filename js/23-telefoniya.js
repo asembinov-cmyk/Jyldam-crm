@@ -946,7 +946,7 @@ document.addEventListener('click',async e=>{
   const [src,id]=String(a.dataset.telord||'').split(':');if(!id)return;
   if(src==='orders'){if(typeof orderModal==='function')orderModal(id);return;}
   try{
-    const {data,error}=await sb.from('inbound_orders').select(typeof INB_SEL_COLS==='string'?INB_SEL_COLS:'*').eq('id',id).maybeSingle();
+    const {data,error}=await sb.from('inbound_orders').select(typeof INB_CARD_COLS==='string'?INB_CARD_COLS:'*').eq('id',id).maybeSingle();
     if(error||!data){toast('Заказ не найден');return;}
     if(typeof inbEnsureItems==='function'){try{await inbEnsureItems([data]);}catch(x){}}
     if(typeof inbCardModal==='function')inbCardModal(data);

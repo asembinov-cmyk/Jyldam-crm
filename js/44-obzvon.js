@@ -296,7 +296,7 @@ async function cdIncoming(d){
   let o=(S.inbound_orders||[]).find(x=>x.id===d.order)||null;
   if(!o){
     try{
-      const cols=typeof INB_SEL_COLS==='string'?INB_SEL_COLS:'*';
+      const cols=typeof INB_CARD_COLS==='string'?INB_CARD_COLS:'*';   // карточке нужен заказ целиком
       const {data,error}=await sb.from('inbound_orders').select(cols).eq('id',d.order).maybeSingle();
       if(!error&&data)o=data;
     }catch(e){}
@@ -368,7 +368,7 @@ async function cdAnyGo(r){
   if(r.kind==='orders'){cdJyOpen(r.id,r.code);return;}
   let o=(S.inbound_orders||[]).find(x=>x.id===r.id)||null;
   if(!o){
-    try{const {data,error}=await sb.from('inbound_orders').select(typeof INB_SEL_COLS==='string'?INB_SEL_COLS:'*').eq('id',r.id).maybeSingle();if(!error&&data)o=data;}catch(e){}
+    try{const {data,error}=await sb.from('inbound_orders').select(typeof INB_CARD_COLS==='string'?INB_CARD_COLS:'*').eq('id',r.id).maybeSingle();if(!error&&data)o=data;}catch(e){}
   }
   if(!o){toast('Заказ '+(r.code||'')+' не удалось открыть — найдите его поиском',6000);return;}
   if(typeof inbEnsureItems==='function'){try{await inbEnsureItems([o]);}catch(e){}}
