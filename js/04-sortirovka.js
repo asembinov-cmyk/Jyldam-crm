@@ -562,7 +562,7 @@ function renderSortManualPick(data,extraCandidates){
     if(!list.length)return `<div class="hint" style="padding:10px 0">${ql?'Ничего не найдено':'Начните вводить ФИО, телефон или адрес'}</div>`;
     return list.map(o=>{
       const courier=isCourierDelivery(o.delivery_id);
-      const cty=courier?cityName(o.courier_city_id):cityName(o.city_id);
+      const cty=courier?courierCityName(o.courier_city_id):cityName(o.city_id);
       return `<div class="sort-cand" data-sortpick="${o.id}" style="padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;text-align:left">
         <div style="font-weight:600">${esc(o.client||'—')} <span style="float:right;color:var(--muted);font-weight:400">${esc(cty||'')}</span></div>
         <div style="font-size:12px;color:var(--muted)">${esc(o.address||'—')} · ${esc(o.phone||'')}</div>
@@ -588,7 +588,7 @@ function renderSortManualPick(data,extraCandidates){
         const meName=(S.me&&(S.me.full_name||S.me.email))||'';
         phonePrintPrep();
         const u=await dbUpdate('orders',o.id,{sorted_at:new Date().toISOString(),sorted_by_name:meName});
-        if(u){Object.assign(o,u);const courier=isCourierDelivery(o.delivery_id);const cty=courier?cityName(o.courier_city_id):cityName(o.city_id);toast(`Отмечено: «${cty}» · ${o.client||''}`);renderSorting();phonePrintAfterAccept(o);}
+        if(u){Object.assign(o,u);const courier=isCourierDelivery(o.delivery_id);const cty=courier?courierCityName(o.courier_city_id):cityName(o.city_id);toast(`Отмечено: «${cty}» · ${o.client||''}`);renderSorting();phonePrintAfterAccept(o);}
         else{phoneWinDrop();toast('Не удалось сохранить');}
       };
     });
@@ -845,7 +845,7 @@ function orderWaybillItems(orders){
   return orders.map(o=>({
     no:o.code||'',orderNo:o.code||'',
     created:o.created_at?fmtDateTime(o.created_at):'',
-    city:o.courier_city_id?cityName(o.courier_city_id):'',
+    city:o.courier_city_id?courierCityName(o.courier_city_id).replace(/^—$/,''):'',   // (26.12.2026) справочник курьерских городов, не почтовых
     courier:String(o.courier_no||'').trim(),
     client:o.client||'',note:o.comment||'',shop:o.sender||'',
     lines:(typeof orderGoodsLines==='function'?orderGoodsLines(o):[]).map(it=>({name:it.name,qty:parseInt(it.qty,10)||1})),
@@ -944,7 +944,8 @@ function openSortOrderModal(o,opts){
   const ctyId=courier?o.courier_city_id:o.city_id;
   // cityName для неизвестного города возвращает прочерк — здесь он не нужен:
   // строка с городом либо есть целиком, либо её нет совсем.
-  const cty=ctyId?cityName(ctyId):'';
+  // (26.12.2026) у курьерского заказа город лежит в справочнике курьерских городов — раньше искали в почтовом и получали прочерк
+  const cty=ctyId?(courier?courierCityName(ctyId):cityName(ctyId)).replace(/^—$/,''):'';
   const deliveryType=courier?'🚚 Курьерская доставка':'📮 Почтовая доставка';
   const phone=typeof phoneDisplay==='function'?phoneDisplay(o.phone||''):(o.phone||'');
   // Вес и штрих-код спрашиваем только у почтовых: курьерские никуда не сдаются по
@@ -976,7 +977,7 @@ function openSortOrderModal(o,opts){
       <div style="font-size:13px;color:var(--muted);margin-bottom:8px">Похоже ещё на ${others.length} ${others.length===1?'заказ':'заказа'} — нажмите, если нужен другой:</div>
       ${others.map(x=>{
         const c2=isCourierDelivery(x.o.delivery_id);
-        const cty2=c2?cityName(x.o.courier_city_id):cityName(x.o.city_id);
+        const cty2=c2?courierCityName(x.o.courier_city_id):cityName(x.o.city_id);
         return `<div data-sortother="${x.o.id}" style="padding:9px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer">
           <div style="font-weight:600;font-size:14px">${esc(x.o.client||'—')} <span style="float:right;font-weight:400;color:var(--muted)">${esc(cty2||'')}</span></div>
           <div style="font-size:12px;color:var(--muted)">${esc(x.o.address||'—')}${x.o.phone?' · '+esc(phoneDisplay(x.o.phone)):''}</div>
@@ -990,7 +991,7 @@ function openSortOrderModal(o,opts){
       ${dupCands.length?`<div style="font-size:13px;font-weight:700;margin:10px 0 6px">Заказы этого партнёра, которые ещё не поступили на склад — нажмите, если пакет для него:</div>
       ${dupCands.map(x=>{
         const c2=isCourierDelivery(x.delivery_id);
-        const cty2=c2?cityName(x.courier_city_id):cityName(x.city_id);
+        const cty2=c2?courierCityName(x.courier_city_id):cityName(x.city_id);
         return `<div data-sortother="${x.id}" style="padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:6px;cursor:pointer;background:#fff">
           <div style="font-weight:600;font-size:14px">№ ${esc(x.code||'')} · ${esc(x.client||'—')} <span style="float:right;font-weight:400;color:var(--muted)">${esc(cty2&&cty2!=='—'?cty2:(c2?'':'почта'))}</span></div>
           <div style="font-size:12px;color:var(--muted)">оформлен ${esc(fmtDate?fmtDate(x.created_at):String(x.created_at||'').slice(0,10))}${x.address?' · '+esc(x.address):''}</div>

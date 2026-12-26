@@ -56,7 +56,8 @@ function cbPhone(p){
 }
 function cbAddress(o){
   const a=String(o.address||'').trim();
-  const city=o.courier_city_id?String(cityName(o.courier_city_id)||'').trim():'';
+  // (26.12.2026) courier_city_id — это справочник КУРЬЕРСКИХ городов: cityName искал в почтовом и печатал «г. —»
+  const city=o.courier_city_id?String(courierCityName(o.courier_city_id)||'').trim().replace(/^—$/,''):'';
   // город уже есть в адресе («Алматы», «Алматинская обл.») — не повторяем: сверяем по основе слова
   if(!city||a.toLowerCase().includes(city.toLowerCase().slice(0,Math.max(4,city.length-1))))return a;
   return `г. ${city}${a?', '+a:''}`;

@@ -640,11 +640,11 @@ async function fillRefresh(){
       off += PAGE;
     }
     fillLoadedFrom = from;
-    const byId = {}; (S.orders || []).forEach((o, i) => { byId[o.id] = i; });
-    (data || []).forEach(row => {
-      if(byId[row.id] != null) Object.assign(S.orders[byId[row.id]], row);
-      else S.orders.unshift(row);
-    });
+    // (26.12.2026) Раньше здесь запоминались МЕСТА заказов в памяти, а новый заказ вставал первым и
+    // сдвигал остальные: следующая строка выдачи записывалась поверх СОСЕДНЕГО заказа, и во вкладке
+    // два заказа смешивались. mergeRows (js/01) сверяет по id и новые строки вставляет после сверки.
+    if(!Array.isArray(S.orders)) S.orders = [];
+    mergeRows(S.orders, data || []);
   }catch(e){ console.error('fillRefresh', e); toast('Не удалось обновить'); }
   fillChat = null;   // «Обновить» пересчитывает и заказы из чата
   renderFilling();

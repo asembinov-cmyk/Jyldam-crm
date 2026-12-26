@@ -1095,8 +1095,12 @@ function startRealtime(){
       .on('postgres_changes',{event:'*',schema:'public',table:'pickups'},payload=>applyRealtime('pickups',payload))
       // изменения заказов
       .on('postgres_changes',{event:'*',schema:'public',table:'orders'},payload=>applyRealtime('orders',payload))
-      // изменения статусов заказов КЕТ (send_status/status_kz/call_status) — приходят от вебхука KET
-      .on('postgres_changes',{event:'*',schema:'public',table:'inbound_orders'},payload=>applyRealtime('inbound_orders',payload))
+      /* (26.12.2026) Подписки на inbound_orders здесь БОЛЬШЕ НЕТ. Таблицы нет в рассылке базы
+         (publication supabase_realtime), а сервер в таком случае отказывает ВСЕЙ подписке канала:
+         «Unable to subscribe to changes with given parameters» — и заказы с заявками тоже переставали
+         приходить, хотя канал числился подключённым (SUBSCRIBED). Проверено живым запросом: с этой
+         таблицей — отказ, без неё — «Subscribed to PostgreSQL». Возвращать строку ТОЛЬКО после того,
+         как таблицу добавят в рассылку; обработчик applyRealtime('inbound_orders') для этого оставлен. */
       // СТАТУС КАНАЛА. Realtime историю НЕ досылает — он транслирует только то, что
       // происходит сейчас. Значит за время простоя изменения потеряны безвозвратно,
       // и единственный способ их не упустить — узнать о простое и догнать.
