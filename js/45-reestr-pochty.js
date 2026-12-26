@@ -475,71 +475,12 @@ function inbCourierRegWorkbook(list,cityOf){
   XLSX.utils.book_append_sheet(wb,ws,'Реестр заказов');
   return {wb,cols:head.length};
 }
-/* ОТЧЁТ ПАРТНЁРУ НА ПОЧТУ (24.12.2026, просьба владельца; db/239, функция partner-report-mail).
-   При «Выгрузке реестра курьерской доставки» партнёру, у которого в базе указан адрес для отчёта
-   (inbound_partners.report_email), уходит письмо с двумя файлами ТОЛЬКО по его заказам: упаковочный
-   лист (товары) и реестр клиентов. Файлы партнёра сотруднику не скачиваются — только в письмо.
-   Адрес получателя знает сервер: браузер передаёт номер партнёра, а не адрес. Перед отправкой —
-   подтверждение, в нём видно, отправляли ли отчёт сегодня: повторное нажатие не шлёт письмо молча. */
-function inbOrderOfPartner(o,p){
-  const sid=String((o&&(o.sid||(o.raw&&o.raw.staff_id)))||'').trim();
-  if(sid&&p.staff_no)return sid===String(p.staff_no).trim();
-  if(p.warehouse_partner_id&&typeof inboundOrderShopIds==='function'){try{return inboundOrderShopIds(o).includes(p.warehouse_partner_id);}catch(e){}}
-  return false;
-}
-function inbPartnerRegWorkbook(list,cityOf){
-  const goodsOf=o=>{const t=typeof inbGoodsText==='function'?inbGoodsText(o):'';return t||String(o.offer||'').trim();};
-  const dmy=v=>{const d=String(v||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)&&!/^0000/.test(d)?d.split('-').reverse().join('.'):'';};
-  const sum=o=>+(typeof inbTotalSum==='function'?inbTotalSum(o):(o.total_price!=null&&o.total_price!==''?o.total_price:o.price))||0;
-  const head=['№','Номер заказа партнёра','ID Jyldam','Клиент','Телефон','Город','Адрес','Товар','Сумма','Дата доставки','Комментарий'];
-  const aoa=[head];
-  list.forEach((o,i)=>aoa.push([i+1,String(o.partner_ext_id||o.external_id||''),String(o.code||''),String(o.client||''),
-    [o.phone,o.phone2].map(x=>String(x||'').trim()).filter(Boolean).join(', '),cityOf?cityOf(o):String(o.city||''),String(o.address||''),
-    goodsOf(o),sum(o),dmy(o.date_delivery),String(o.comment||'')]));
-  const foot=head.map(()=>'');foot[0]='Итого';foot[1]=list.length;foot[head.indexOf('Сумма')]=list.reduce((a,o)=>a+sum(o),0);
-  aoa.push([]);aoa.push(foot);
-  const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(aoa);
-  if(typeof xlsxAutoCols==='function')ws['!cols']=xlsxAutoCols(aoa,6,60);
-  XLSX.utils.book_append_sheet(wb,ws,'Реестр клиентов');
-  return {wb,cols:head.length};
-}
-function kpBytesB64(bytes){
-  const u=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);let bin='';
-  for(let i=0;i<u.length;i+=0x8000)bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));
-  return btoa(bin);
-}
-async function inbPartnerReportMail(list,cityOf){
-  const ps=(S.inbound_partners||[]).filter(p=>p&&p.is_active!==false&&String(p.report_email||'').trim());
-  if(!ps.length||typeof callEdge!=='function')return;
-  for(const p of ps){
-    const mine=list.filter(o=>inbOrderOfPartner(o,p));
-    if(!mine.length)continue;
-    const nm=String(p.partner_name||'партнёр').trim();
-    const st=await callEdge('partner-report-mail',{action:'status',partner_id:p.id});
-    if(!st||!st.success){toast(`Отчёт партнёру «${nm}» не отправлен: `+((st&&st.error)||'сервер не ответил'),9000);continue;}
-    if(!st.configured){console.warn('отчёт партнёру: почта на сервере ещё не подключена');continue;}   // до подключения Resend — молча
-    if(!st.has_email)continue;
-    const sent=(st.today||[]).filter(x=>x.status==='sent');
-    const hm=x=>new Date(x.at).toTimeString().slice(0,5);
-    const was=sent.length?`\n\nСегодня отчёт этому партнёру уже отправляли: ${sent.length} раз(а), последний в ${hm(sent[0])}`+(sent[0].by?` (${sent[0].by})`:'')+`, заказов ${sent[0].orders}.`:'';
-    if(!confirm(`Отправить отчёт партнёру «${nm}» на почту ${st.email_hint||''}?\n\nКурьерских заказов партнёра в выгрузке: ${mine.length}.\nВ письме два файла: упаковочный лист (товары) и реестр клиентов.`+was))continue;
-    toast(`Отправляем отчёт партнёру «${nm}»…`,20000);
-    try{
-      const tag=kpSafeName(nm).replace(/\s+/g,'_'),stamp=kpStamp();
-      const pack=kpPackWorkbook('cpa',mine.map(o=>({_o:o})),cityOf?{cityOf}:undefined);
-      const reg=inbPartnerRegWorkbook(mine,cityOf);
-      const files=[
-        {name:`Упаковочный_лист_${tag}_${stamp}_${mine.length}.xls`,b64:kpBytesB64(xlsPrintBytes(pack.wb))},
-        {name:`Реестр_клиентов_${tag}_${stamp}_${mine.length}.xls`,b64:kpBytesB64(xlsPrintBytes(reg.wb,{fitW:1,fitH:0}))},
-      ];
-      const r=await callEdge('partner-report-mail',{action:'send',partner_id:p.id,orders:mine.length,files});
-      if(r&&r.success){
-        toast(`Отчёт партнёру «${nm}» отправлен на ${r.to||st.email_hint||'почту'}: заказов ${mine.length}`,8000);
-        if(typeof logAction==='function')logAction('export','inbound_orders',{entity_label:`Отчёт партнёру на почту: ${nm}, заказов ${mine.length}`,meta:{partner:p.id,orders:mine.length,files:files.length}});
-      }else toast(`Отчёт партнёру «${nm}» не отправлен: `+((r&&r.error)||'сервер не ответил'),10000);
-    }catch(e){console.warn('отчёт партнёру не собрался',e);toast(`Отчёт партнёру «${nm}» не собрался: `+(e&&e.message||e),9000);}
-  }
-}
+/* ОТЧЁТ ПАРТНЁРУ НА ПОЧТУ — БОЛЬШЕ НЕ ИЗ БРАУЗЕРА (26.12.2026, просьба владельца). Письмо было привязано
+   к «Выгрузке реестра курьерской доставки», а склад выгружает реестр по городам, много раз за день: окно
+   «Отправить отчёт?» всплывало на каждый город, его закрывали, и партнёр оставался без отчёта; ушедшее
+   письмо содержало только кусок дня. Теперь письмо одно в день и уходит само: планировщик в 20:00 зовёт
+   функцию partner-report-mail (действие daily), она собирает оба файла по всем курьерским заказам партнёра,
+   отправленным за день в города («Отправлен в нас. пункт получателя»). Выгрузка реестра письма не шлёт. */
 /* «🧾 РАСШИФРОВКА ПОЧТЫ» (15.12.2026, просьба владельца, как кнопка в панели KET): по оплаченным почтовым заказам
    отбора — сумма по каждому ИП и внутри него по партнёрам, итог по ИП и общий итог. Считает база:
    post_breakdown(ид Fullfilment, ид Jyldam) — в счёт идут только почтовые со «Статусом отправки: Оплачен»
@@ -657,7 +598,5 @@ async function inbCourierRegistry(all){
       meta:{orders:list.length,files:zip.length,cols:regCols,goods:pack?{partners:pack.partners,qty:pack.total}:null,from:picked?'selected':'filters'}});
     const skippedN=src.length-cour.length;
     toast(`Архив скачан: курьерских заказов ${list.length}, файлов в папке ${zip.length}`+(skippedN?` · не курьерских пропущено: ${skippedN}`:'')+(warns.length?' · '+warns.join('; '):''),warns.length||skippedN?9000:5000);
-    // отчёт партнёру на почту — после архива: сбой письма не должен мешать скачиванию
-    try{await inbPartnerReportMail(list,cityOf);}catch(e){console.warn('отчёт партнёру на почту',e);}
   }finally{_inbCrBusy=false;}
 }
