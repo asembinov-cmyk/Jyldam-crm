@@ -3243,16 +3243,21 @@ function inbCallsOf(o){
   for(const p of ps){const c=_inbCalls.get(p);if(!c)return null;t+=c.total;d+=c.today;a+=c.admin||0;ad+=c.adminToday||0;}
   return {total:t,today:d,admin:a,adminToday:ad};
 }
-function inbCallsText(o,kind){const c=inbCallsOf(o);return c&&c[kind]?String(c[kind]):'';}
-/* «Звонков админ» (12.12.2026): сколько раз клиенту звонили администраторы логистики Fullfilment —
-   всего, а под числом — сколько из них сегодня. Считает база (tel_call_counts2) по роли звонившего. */
+function inbCallsText(o,kind){const c=inbCallsOf(o),k=kind==='admin'?'adminToday':kind;return c&&c[k]?String(c[k]):'';}
+/* «Звонков админ сегодня»: сколько раз клиенту СЕГОДНЯ звонили администраторы логистики Fullfilment. Считает база
+   (tel_call_counts2) по роли звонившего. С 26.12.2026 (слово владельца: «чтобы обновлялся каждый день») колонка
+   показывает число за сегодняшние сутки по Астане и каждый день начинается с нуля; раньше стояло число за всё
+   время, а сегодняшнее — мелко под ним. Сколько звонили всего — в подсказке при наведении. */
 function inbCallsInner(c,kind){
+  if(kind==='admin'){
+    const tip=c.admin?' title="За всё время: '+c.admin+'"':'';
+    return c.adminToday?'<b'+tip+'>'+c.adminToday+'</b>':'<span'+tip+'>—</span>';
+  }
   if(!c[kind])return '—';
-  if(kind==='admin'&&c.adminToday)return '<b>'+c.admin+'</b><div style="font-size:11px;color:var(--muted);line-height:1.2">сегодня '+c.adminToday+'</div>';
   return '<b>'+c[kind]+'</b>';
 }
 function inbCallsCell(o,kind){
-  const label=kind==='today'?'Звонков сегодня':kind==='admin'?'Звонков админ':'Всего звонков';
+  const label=kind==='today'?'Звонков сегодня':kind==='admin'?'Звонков админ сегодня':'Всего звонков';
   const c=inbCallsOf(o);
   return `<td data-label="${label}" data-inbcalls="${kind}">${c?inbCallsInner(c,kind):'…'}</td>`;
 }

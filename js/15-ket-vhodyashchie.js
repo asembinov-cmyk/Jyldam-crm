@@ -217,9 +217,10 @@ const INB_DAY_COLS={created_at:'created_at',packed_at:'packed_at',sent_city:'sen
 // колонки, по которым поиска в заголовке нет: значение считается в браузере, база по нему не отберёт
 const INB_NOFILTER_COLS={goods:1,kaspi:1,weight:1,calls_total:1,call:1,call_hist:1};
 /* «ЗВОНКОВ СЕГОДНЯ» И «ЗВОНКОВ АДМИН» — ФИЛЬТР В ЗАГОЛОВКЕ СЧИТАЕТ БАЗА (21.12.2026, просьба владельца). У inbound_orders
-   «вычисляемые поля» calls_today_n / calls_admin_n (db/206: счётчик по номеру tel_phone_stats, основной + доп. номер).
+   «вычисляемые поля» calls_today_n / calls_admin_today_n (db/206, db/245: счётчик по номеру tel_phone_stats, основной +
+   доп. номер). «Звонков админ» с 26.12.2026 — за сегодня (слово владельца), поэтому и фильтр по сегодняшнему числу.
    В поле фильтра — число: «0» — не звонили, «2» — ровно два, «2+» — два и больше, «1-3» — от одного до трёх, «<3» — меньше трёх. */
-const INB_CALLS_COLS={calls_today:'calls_today_n',calls_admin:'calls_admin_n'};
+const INB_CALLS_COLS={calls_today:'calls_today_n',calls_admin:'calls_admin_today_n'};
 function inbCallsCond(v){
   const t=String(v==null?'':v).replace(/\s/g,'');if(!t)return null;let m;
   if((m=/^(\d+)$/.exec(t)))return {min:+m[1],max:+m[1]};
@@ -1107,7 +1108,7 @@ function filteredInbound(){
       const col=INB_COLUMNS.find(c=>c.key===key);if(!col)continue;
       if(INB_CALLS_COLS[key]){
         const cond=inbCallsCond(val),cs=typeof inbCallsOf==='function'?inbCallsOf(o):null;
-        if(cond&&cs&&!inbCallsHit(cond,key==='calls_today'?cs.today:cs.admin))return false;
+        if(cond&&cs&&!inbCallsHit(cond,key==='calls_today'?cs.today:cs.adminToday))return false;
         continue;
       }
       if(!col.text(o).toLowerCase().includes(val))return false;
@@ -1618,9 +1619,9 @@ const INB_COLUMNS=[
     cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'total'):'<td data-label="Всего звонков">—</td>'},
   {key:'calls_today',label:'Звонков сегодня',text:o=>typeof inbCallsText==='function'?inbCallsText(o,'today'):'',
     cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'today'):'<td data-label="Звонков сегодня">—</td>'},
-  // сколько из этих звонков сделали администраторы логистики Fullfilment (просьба владельца 12.12.2026; tel_call_counts2)
-  {key:'calls_admin',label:'Звонков админ',text:o=>typeof inbCallsText==='function'?inbCallsText(o,'admin'):'',
-    cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'admin'):'<td data-label="Звонков админ">—</td>'},
+  // сколько раз СЕГОДНЯ звонили администраторы логистики Fullfilment (12.12.2026; с 26.12.2026 — за день; tel_call_counts2)
+  {key:'calls_admin',label:'Звонков админ сегодня',text:o=>typeof inbCallsText==='function'?inbCallsText(o,'admin'):'',
+    cell:o=>typeof inbCallsCell==='function'?inbCallsCell(o,'admin'):'<td data-label="Звонков админ сегодня">—</td>'},
   // все звонки клиенту и статус курьера за сегодня — окно по кнопке (inbCallHistModal в js/37-cpa.js)
   // последний счёт Kaspi Pay по заказу (кабинет курьера) — js/32-kaspi.js, kpsCell/kpsLoad (08.12.2026)
   {key:'kaspi',label:'Статус оплаты Pay',text:o=>typeof kpsText==='function'?kpsText('cpa',o):'',
@@ -1703,7 +1704,7 @@ function inbColumnsInOrder(){inbColsSync();return inbColOrder.map(k=>INB_COLUMNS
 // ширины столбцов — можно тянуть за правый край мышкой, запоминаем в браузере
 const INB_COL_DEFAULT_WIDTHS={address:250,send_status:150,status_kz:170,post_status:170,call_hist:130,district:152,courier_status:170,check_status:170,control_status:170,courier_no:130,pay_date:116,call:72,comment:200,sent_city:190,code:124,external_id:124,partner_ext_id:140,created_at:132,date_delivery:116,client:224,phone:156,city:112,index:96,
   weight:90,amount:110,total:120,delivery:130,ket_delivery:150,shop:170,goods:240,packed_at:132,ket_status:170,return_status:170,calls_total:110,
-  calls_today:120,calls_admin:120,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
+  calls_today:120,calls_admin:150,logistics_operator:170,logist_admin:170,sender_ip:150,kz_code:150,stock:110,jy_status:180,jy_status_post:180};
 let inbColWidths={};
 function inbColWidth(key){return inbColWidths[key]||INB_COL_DEFAULT_WIDTHS[key]||140;}
 // фильтр по клику на конкретную колонку — {key: текст фильтра}
