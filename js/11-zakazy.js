@@ -3004,8 +3004,11 @@ async function generateMailLabelsPdf(items,opts){
     // 6) индекс ПОЛУЧАТЕЛЯ (внизу справа) — из карточки заказа, а не из настроек отправителя
     drawFitText(page,it.index||'',560,yOf(507),100,font,11);
     // 6а) ТОВАР ЗАКАЗА — как в карточке («Название ×2, …»), между штрих-кодом и «Кому» (просьба владельца 08.12.2026)
+    // (26.12.2026) На этикетке 100×150 для сканера (bcRaster) это место занимает сам штрих-код — раньше он закрывал
+    // первые строки товара. Там товар пишется двумя строками НАД кодом (см. ниже, после белых полей).
+    const goodsTop=!!(opts&&opts.bcRaster)&&!!String(it.track||'').trim();
     {const g=String(it.goods||'').replace(/\s+/g,' ').trim();
-      if(g){page.drawText('Товар:',{x:404,y:yOf(327),size:9,font:fontBold});
+      if(g&&!goodsTop){page.drawText('Товар:',{x:404,y:yOf(327),size:9,font:fontBold});
         // место — от 327 до 363 пт сверху (ниже стоит «Кімге / Кому»)
         const gl=mailLabelGoodsLines(g,font,[9,8,7.5,7,6.5,6],[255,291],36);
         gl.lines.forEach((ln,k)=>drawFitText(page,ln,k?404:440,yOf(327+k*gl.lh),k?291:255,font,gl.size));}}
@@ -3030,10 +3033,16 @@ async function generateMailLabelsPdf(items,opts){
           // x≈699 не затрагивается — иначе в ней осталась бы дыра.
           page.drawRectangle({x:512,y:yOf(292),width:128,height:72,color:rgb(1,1,1)});
           // на этикетке 100×150 бланк ужат в 0,61 — код 58 мм выходил 35 мм; там он во всю колонку (232 пт, ~50 мм на этикетке)
-          const rs=!!(opts&&opts.bcRaster);   // этикетка 100×150 для сканера: место под код 58×30 мм на этикетке (+ пустые поля), см. mailBcOverlay
-          const bw=rs?308:(opts&&opts.wideBc)?232:A4_BC_W,bh=rs?128:A4_BC_H;
+          // ЭТИКЕТКА 100×150 ДЛЯ СКАНЕРА (bcRaster), 26.12.2026 — код ШИРЕ: на почте код 58 мм (полоса 3 точки) не
+          // читали. Место — 415×84 пт A4: от x=282 до рамки, от 254 до 338 пт сверху; на этикетке это 89×18 мм,
+          // полоса 4 точки (0,5 мм), сам код 78 мм, пустые поля по 5,5 мм (mailBcOverlay, js/04). Границы сняты с
+          // отрисованного бланка: левее x=300 в строке 238–246 стоит «тенге», ниже 342 — текст договора (до x≈340),
+          // выше 222 — подпись «№ ШПИ». Шире некуда.
+          // opts.bcW — ширина кода на листе, пт (лист A4 из двух бланков: 208 пт → 52 мм после ужатия в 0,707).
+          const rs=!!(opts&&opts.bcRaster);
+          const bw=rs?415:(opts&&opts.bcW)?opts.bcW:(opts&&opts.wideBc)?232:A4_BC_W,bh=rs?84:A4_BC_H;
           // по центру правой колонки (она идёт от 455 до 699)
-          const bx=rs?697-bw:455+(244-bw)/2,by=yOf(226)-bh;
+          const bx=rs?697-bw:455+(244-bw)/2,by=rs?yOf(338):yOf(226)-bh;
           // ТИХОЕ ПОЛЕ: по краям штрих-кода сканеру нужна пустая полоса (без неё код не читается)
           page.drawRectangle(rs?{x:bx,y:by,width:bw,height:bh,color:rgb(1,1,1)}:{x:Math.max(457,bx-12),y:by,width:Math.min(697,bx+bw+12)-Math.max(457,bx-12),height:bh,color:rgb(1,1,1)});
           if(opts&&opts.bcRaster){
@@ -3046,6 +3055,11 @@ async function generateMailLabelsPdf(items,opts){
         }catch(e){console.error('вставка штрих-кода',e);}
       }
     }
+    // товар на этикетке для сканера — две строки над штрих-кодом (между подписью «№ ШПИ» и кодом), во всю ширину места
+    if(goodsTop){const g=String(it.goods||'').replace(/\s+/g,' ').trim();
+      if(g){page.drawText('Товар:',{x:304,y:yOf(237),size:9,font:fontBold});
+        const gl=mailLabelGoodsLines(g,font,[9,8,7.5,7,6.5,6],[355,391],10.5);
+        gl.lines.forEach((ln,k)=>drawFitText(page,ln,k?304:340,yOf(237+k*gl.lh),k?391:355,font,gl.size));}}
   }
   return await outDoc.save();
 }
@@ -3266,7 +3280,9 @@ async function composeTwoUpPdf(singleBytes){
 }
 // готовый лист (или несколько) по списку заказов — по два бланка на лист
 async function buildMailLabelSheet(orders){
-  const single=await generateMailLabelsPdf(mailLabelItems(orders));
+  // (26.12.2026) бланк на листе ужат в 0,707 — код 58 мм выходил 41 мм (полоса 0,26 мм). Рисуем его 208 пт:
+  // на листе это 52 мм, полоса 0,33 мм, пустые поля по 4,5 мм.
+  const single=await generateMailLabelsPdf(mailLabelItems(orders),{bcW:208});
   if(!single)return null;
   return await composeTwoUpPdf(single);
 }

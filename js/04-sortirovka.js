@@ -1252,7 +1252,7 @@ function mailBcOverlay(cx,list,k){
       const cv=document.createElement('canvas');
       JsBarcode(cv,b.code,{format:'CODE128',width:1,height:1,displayValue:false,margin:0});
       const M=cv.width,row=cv.getContext('2d').getImageData(0,0,M,1).data;
-      let m=Math.floor(len/(M+16));            // ширина модуля в точках, с полем 8 модулей с каждой стороны (код ~58 мм → 3 точки)
+      let m=Math.floor(len/(M+16));            // ширина модуля в точках, с полем 8 модулей с каждой стороны (с 26.12.2026 место 89 мм: код 78 мм → 4 точки)
       if(m<2&&Math.floor(len/(M+8))>=2)m=2;    // 2 точки важнее широкого поля
       if(m<1)m=1;
       const off=top+Math.floor((len-M*m)/2);
